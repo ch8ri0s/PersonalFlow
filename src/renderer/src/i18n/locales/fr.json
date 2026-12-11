@@ -826,8 +826,7 @@
         "description": "Permettre aux assistants IA de consulter les contacts de votre réseau"
       },
       "aiProviders": {
-        "title": "Fournisseurs IA",
-        "description": "Vérifier que l'IA locale (Ollama) fonctionne"
+        "description": "État de l'IA locale, le modèle utilisé et sa configuration"
       },
       "captureHealth": {
         "title": "Santé des captures",
@@ -1378,7 +1377,7 @@
       "privacy": "Confidentialité",
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
-      "aiProviders": "Fournisseurs IA",
+      "aiProviders": "IA locale",
       "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
       "analytics": "Analytique",
@@ -1888,14 +1887,16 @@
     "loadFailed": "Échec du chargement des paramètres",
     "unexpectedError": "Une erreur inattendue s'est produite",
     "aiProviders": {
-      "ollama": {
-        "title": "Ollama",
-        "description": "Inférence IA locale via Ollama",
-        "running": "En cours d'exécution",
-        "notRunning": "Non démarré",
-        "availableModels": "Modèles disponibles",
-        "helpLink": "Installer Ollama",
-        "checking": "Vérification..."
+      "localAi": {
+        "title": "IA locale",
+        "modelInUse": "Modèle utilisé : {{model}}",
+        "picker": {
+          "legend": "Modèle",
+          "default": "{{model}} (par défaut)",
+          "alternative": "{{model}} : meilleures réponses, plus lent",
+          "installed": "{{model}} (installé)",
+          "current": "{{model}} (utilisé)"
+        }
       }
     }
   },
@@ -3037,6 +3038,40 @@
       "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
     }
   },
+  "import": {
+    "exportHints": {
+      "title": "Exporter vos contacts depuis une autre application",
+      "toggle": "Exporter depuis une autre application",
+      "intro": "Enregistrez vos contacts en fichier CSV ou vCard dans l'application qui les contient aujourd'hui, puis choisissez ce fichier ci-dessous.",
+      "sources": {
+        "outlook": {
+          "name": "Outlook",
+          "step1": "Dans Outlook, sélectionnez Fichier, puis Ouvrir et exporter, puis Importer/Exporter.",
+          "step2": "Choisissez Exporter des données vers un fichier, puis Valeurs séparées par une virgule.",
+          "step3": "Sélectionnez votre dossier Contacts et enregistrez le fichier.",
+          "newOutlook": "Vous utilisez le nouvel Outlook ? Ouvrez Contacts, sélectionnez Gérer les contacts, puis Exporter des contacts."
+        },
+        "outlookCom": {
+          "name": "Outlook.com",
+          "step1": "Ouvrez Outlook.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez Gérer les contacts, puis Exporter des contacts.",
+          "step3": "Choisissez Tous les contacts et sélectionnez Exporter. Un fichier CSV est téléchargé."
+        },
+        "google": {
+          "name": "Google Contacts",
+          "step1": "Ouvrez contacts.google.com dans votre navigateur.",
+          "step2": "Sélectionnez les contacts à exporter, ou aucun pour tous les exporter, puis sélectionnez Exporter.",
+          "step3": "Choisissez vCard ou CSV Google et sélectionnez Exporter. Le fichier est téléchargé."
+        },
+        "icloud": {
+          "name": "iCloud",
+          "step1": "Ouvrez iCloud.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez les contacts à exporter, ou sélectionnez-les tous.",
+          "step3": "Ouvrez le menu des autres options, choisissez Exporter une vCard et enregistrez le fichier."
+        }
+      }
+    }
+  },
   "analytics": {
     "totalSyncs": "Total des synchronisations",
     "successRate": "Taux de réussite",
@@ -3767,8 +3802,8 @@
       },
       "workRelationships": {
         "title": "Aucune entreprise à afficher",
-        "description": "Ajoutez les informations d'employeur à vos contacts, ou importez-les depuis LinkedIn, pour voir le réseau d'entreprises.",
-        "cta": "Importer depuis LinkedIn"
+        "description": "Ajoutez les informations d'employeur à vos contacts pour voir le réseau d'entreprises.",
+        "cta": "Importer des contacts"
       },
       "tagLinked": {
         "title": "Aucune étiquette à afficher",
@@ -4139,6 +4174,23 @@
       "captionSampled_other": "{{count, number}} contacts affichés sur {{total, number}}"
     }
   },
+  "emptyChoices": {
+    "heading": "Aucun contact pour l'instant",
+    "description": "Ajoutez vos contacts. Ils restent sur cet ordinateur.",
+    "appleContacts": {
+      "title": "Contacts Apple",
+      "detail": "Synchronisez les contacts de ce Mac."
+    },
+    "importFile": {
+      "title": "Importer un fichier",
+      "detail": "Un fichier CSV ou vCard.",
+      "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+    },
+    "createContact": {
+      "title": "Créer un contact",
+      "detail": "Saisissez les coordonnées d'une personne."
+    }
+  },
   "pagination": {
     "page": "Page",
     "of": "sur",
@@ -4150,6 +4202,13 @@
     "goToPage": "Aller à la page",
     "showingRange": "{{start}}–{{end}} sur {{total}}",
     "perPage": "{{count}} par page"
+  },
+  "dataTable": {
+    "searchPlaceholder": "Rechercher...",
+    "noResults": "Aucun résultat trouvé.",
+    "noResultsMatchSearch": "Aucun résultat ne correspond à votre recherche.",
+    "clearSearch": "Effacer la recherche",
+    "createFromSearch": "Créer comme nouveau"
   },
   "contactIntelligence": {
     "enhancement": {

@@ -8,9 +8,9 @@ Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap +
 
 **The graph's Escape is one `window` capture listener** (`useGraphEscape`), so it runs before your handler and `stopPropagation()` shields nothing. A layer in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `data-shell-popover`, `role="menu"`, or `role="dialog"` without `data-graph-overlay`). Text fields outside graph overlays keep their Escape; never add a second graph Escape listener (DW-249).
 
-## Modal Data Flow (CRITICAL)
+## Modal Data Flow
 
-Multi-step modals MUST collect data through the step flow:
+Multi-step modals collect data through the step flow (a footer button that submits directly skips the step's data):
 
 1. Step keeps data in local state → 2. step's `handleNext()` packages a stepData object → 3. `onNext(stepData)` passes it to the modal → 4. modal merges into contactData → 5. modal calls `handleSubmit()` on the last step.
 
@@ -34,7 +34,7 @@ Multi-step modals MUST collect data through the step flow:
 
 ## Gates & testing
 
-- `npm run check:components` enforces component size limits (ADR-0036), locally and in the PR `Quality` job. The 500-line **file** limit counts code lines only (blank and comment lines excluded) and is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
+- `npm run check:components` enforces component size limits (ADR-0036), locally and in the PR `Quality` job. The 500-line **file** limit counts code lines only (blank and comment lines excluded) and is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
 - Component tests use the vitest `happy-dom` project; render helpers (real paths): see `tests/CLAUDE.md` § Helpers.
 - Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
 

@@ -6,7 +6,7 @@
 
 Exposes three intents that surface in Spotlight, Shortcuts app, and Apple Intelligence:
 
-- **AddContactIntent** — "Add contact to PersonalFlow" (URL or vCard input)
+- **AddContactIntent** — "Add contact to PersonalFLOW" (URL or vCard input)
 - **LogInteractionIntent** — "Log interaction with [contact]" (contact picker, date, notes)
 - **SearchNetworkIntent** — "Search my network for [query]" (returns matching contacts)
 

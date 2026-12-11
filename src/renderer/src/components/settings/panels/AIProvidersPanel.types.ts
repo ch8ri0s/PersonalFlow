@@ -2,9 +2,9 @@
 /**
  * Props for AIProvidersPanel.
  *
- * Story 91.3 (AD-29): the panel shows Ollama only. The Local SLM / cloud
- * mode choice, provider/key types, token usage and the bundled-model
- * download were removed with their UI.
+ * Story 91.10 (AD-29): the panel is Settings → Local AI (status, model in
+ * use, model picker, setup guide). No provider, key, usage, bundled-model or
+ * hardware UI remains.
  */
 
 import type { LocalAIGuideRequest } from '../../../pages/settings/useSettingsNavigateListener';

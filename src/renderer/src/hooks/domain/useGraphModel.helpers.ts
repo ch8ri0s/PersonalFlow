@@ -299,9 +299,11 @@ export function countVisibleEdges(
  *     seeded Contact neighbours on the mode's hub relation. `hubMinContacts:
  *     null` (Company mode) means never prune — a one-employee company and a
  *     zero-employee company both stay.
- *  2. **Contacts.** A seed Contact survives when it has at least one hub-
- *     relation edge to a *surviving* hub. Company mode's threshold is therefore
- *     fixed at ≥1 — the policy owns it, and it is not user-tunable.
+ *  2. **Contacts.** With `pruneContacts: false` (Company mode, Story 90.8)
+ *     every seed Contact is drawn, related or not. With `pruneContacts: true`
+ *     (Tag mode) a seed Contact survives only when it has at least one hub-
+ *     relation edge to a *surviving* hub — the policy owns that rule, and it
+ *     is not user-tunable.
  *  3. **Everything else.** Any other seed entity type is off this mode's
  *     topology (Companies in Tag mode) and is hidden — they carry no hub-
  *     relation edge and would otherwise corrupt `graphExtent()`.
@@ -314,9 +316,9 @@ export function countVisibleEdges(
  * an explicit `viewMode` beats the relation filter).
  *
  * @param isFocusedNetwork - A focused ego network (`centerEntityId`) is a
- * *curated* node set with no notion of "the mode's hub": centre a contact with
- * no `works_at` and step 1 finds zero hubs, step 2 hides every contact and step
- * 3 hides the rest — a fully blank canvas. Decluttering is a property of a mode
+ * *curated* node set with no notion of "the mode's hub": in Tag mode, centre a
+ * contact with no tag and step 1 finds zero hubs, step 2 hides every contact
+ * and step 3 hides the rest — a fully blank canvas. Decluttering is a property of a mode
  * topology, never of a curated network, so the policy does not run at all here.
  */
 export function applyDeclutterPolicy(
@@ -327,7 +329,7 @@ export function applyDeclutterPolicy(
 ): void {
   if (isFocusedNetwork) return;
 
-  const { hubEntityType, hubRelationType, hubMinContacts } =
+  const { hubEntityType, hubRelationType, hubMinContacts, pruneContacts } =
     getDeclutterPolicy(mode);
 
   // Step 1 — hubs.
@@ -342,9 +344,14 @@ export function applyDeclutterPolicy(
     if (show) visibleHubIds.add(id);
   });
 
-  // Step 2 — contacts with at least one edge to a surviving hub.
+  // Step 2 — contacts. Company mode draws every contact (Story 90.8); Tag mode
+  // keeps only contacts with at least one edge to a surviving hub.
   graph.forEachNode((id, attrs) => {
     if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
+    if (!pruneContacts) {
+      graph.setNodeAttribute(id, 'hidden', false);
+      return;
+    }
     let hasVisibleHub = false;
     graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
       if (hasVisibleHub) return;

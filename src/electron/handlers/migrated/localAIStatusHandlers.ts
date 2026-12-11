@@ -7,25 +7,19 @@
  * - `ai:adoptFoundLocalModel` ("Use this model", Story 91.9) saves the found
  *   model as `ai.model` only when a fresh read still finds it, and returns
  *   the status after it.
- * - `ai:getOllamaStatus` is a no-probe adapter over the same read, kept for
- *   the two legacy Settings readers until Story 91.10 deletes them.
+ * - `ai:getLocalModelChoices` (Settings model picker, Story 91.10) returns
+ *   the model in use and the models offered.
+ * - `ai:setLocalModel` saves a picked model as `ai.model` only when main's
+ *   recomputed choices still offer it and it is not already in use; returns
+ *   the status after it.
  *
- * Neither handler talks to Ollama: `LocalAIStatusService` (owned by
+ * No handler talks to Ollama: `LocalAIStatusService` (owned by
  * `AIProviderManager`) is the only prober. Registered from
  * `registerAiProviderHandlers`.
  */
 import type { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';
-import type { LocalAIState } from '../../../services/ai/LocalAIStatusService';
 import { schemas } from '../../validation/schemas';
-
-/** States in which Ollama answered the version probe (legacy `running`). */
-const OLLAMA_RUNNING_STATES: ReadonlySet<LocalAIState> = new Set([
-  'ollama_outdated',
-  'model_missing',
-  'other_model_available',
-  'ready',
-]);
 
 export function registerLocalAIStatusHandlers(
   factory: IPCHandlerFactory,
@@ -61,18 +55,26 @@ export function registerLocalAIStatusHandlers(
     },
   });
 
+  // Each read lists installed models (tags + capped show probes).
   factory.register({
-    channel: 'ai:getOllamaStatus',
-    schema: schemas.ai.getOllamaStatus,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    channel: 'ai:getLocalModelChoices',
+    schema: schemas.ai.getLocalModelChoices,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
     requires: requiresAIProviderManager,
     handler: async (_params, _event, _context, aiProviderManager) => {
-      const { state } = await aiProviderManager.getLocalAIStatus();
-      const running = OLLAMA_RUNNING_STATES.has(state);
-      return {
-        success: true,
-        data: { installed: running || state === 'not_running', running },
-      };
+      const choices = await aiProviderManager.getLocalModelChoices();
+      return { success: true, data: choices };
+    },
+  });
+
+  factory.register({
+    channel: 'ai:setLocalModel',
+    schema: schemas.ai.setLocalModel,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    requires: requiresAIProviderManager,
+    handler: async (params, _event, _context, aiProviderManager) => {
+      const status = await aiProviderManager.setLocalModel(params.model);
+      return { success: true, data: status };
     },
   });
 }

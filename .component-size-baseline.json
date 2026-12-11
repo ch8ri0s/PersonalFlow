@@ -86,12 +86,6 @@
         "lines": 425
       }
     ],
-    "src/renderer/src/components/settings/panels/useAIProvidersPanel.ts": [
-      {
-        "name": "useAIProvidersPanel",
-        "lines": 385
-      }
-    ],
     "src/renderer/src/hooks/activity/useActivityCenter.ts": [
       {
         "name": "useActivityCenter",

@@ -50,11 +50,21 @@ import {
   cleanupProviders,
 } from './helpers/AIProviderHelpers';
 import { OllamaPromptServices } from './helpers/OllamaPromptServices';
-import { resolveOllamaModel } from './ollamaConfig';
-import { LocalAIStatusService } from './LocalAIStatusService';
+import {
+  OLLAMA_ALTERNATIVE_MODEL,
+  OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB,
+  OLLAMA_DEFAULT_MODEL,
+  resolveOllamaModel,
+} from './ollamaConfig';
+import {
+  LocalAIStatusService,
+  normalizeOllamaTag,
+} from './LocalAIStatusService';
 import type {
   LocalAIStatus,
   LocalAIStatusListener,
+  LocalModelChoice,
+  LocalModelChoices,
 } from './LocalAIStatusService';
 import { getAIConfigDefaults } from '../../config/ai.config';
 import type { SettingsService } from '../kg/SettingsService';
@@ -67,6 +77,8 @@ export interface LocalAIStatusReader {
   getCachedStatus(): LocalAIStatus | null;
   invalidate(): void;
   onChange(listener: LocalAIStatusListener): () => void;
+  /** Eligible installed models (on demand; `[]` when Ollama is silent). */
+  listUsableModels(exclude?: readonly string[]): Promise<string[]>;
   start(): void;
   stop(): void;
 }
@@ -209,11 +221,65 @@ export class AIProviderManager implements GenerationPort {
     const fresh = await this.localAIStatus.getStatus({ recheck: true });
     if (
       fresh.state !== 'other_model_available' ||
-      fresh.found_model !== model ||
-      !this.settingsService
+      fresh.found_model !== model
     ) {
       return fresh;
     }
+    return this.saveLocalModel(model, fresh);
+  }
+
+  /**
+   * The Settings model picker (Story 91.10): the model in use and the
+   * models offered — the default, the alternative at
+   * {@link OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB} GB or more (nominal
+   * `total_memory_gb`), then the eligible installed models (same rule as the
+   * status read's found model). The default and alternative tags are never
+   * listed as installed, so the alternative stays gated. Never throws.
+   */
+  async getLocalModelChoices(): Promise<LocalModelChoices> {
+    const status = await this.localAIStatus.getStatus();
+    const current = normalizeOllamaTag(await this.resolveModel());
+    const defaultModel = normalizeOllamaTag(OLLAMA_DEFAULT_MODEL);
+    const alternative = normalizeOllamaTag(OLLAMA_ALTERNATIVE_MODEL);
+    const choices: LocalModelChoice[] = [
+      { model: defaultModel, kind: 'default' },
+    ];
+    if (status.total_memory_gb >= OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB) {
+      choices.push({ model: alternative, kind: 'alternative' });
+    }
+    const installed = await this.localAIStatus.listUsableModels([
+      defaultModel,
+      alternative,
+    ]);
+    for (const model of installed) {
+      choices.push({ model, kind: 'installed' });
+    }
+    return { current, choices };
+  }
+
+  /**
+   * Save a picked model as `ai.model` (Story 91.10). Main recomputes the
+   * choices: a model not among them, or equal to the current `ai.model`,
+   * writes nothing. Returns the status after it. Never throws.
+   */
+  async setLocalModel(model: string): Promise<LocalAIStatus> {
+    const { current, choices } = await this.getLocalModelChoices();
+    const picked = normalizeOllamaTag(model);
+    if (picked === current || !choices.some((c) => c.model === picked)) {
+      return this.localAIStatus.getStatus({ recheck: true });
+    }
+    return this.saveLocalModel(picked, await this.localAIStatus.getStatus());
+  }
+
+  /**
+   * Save `ai.model`, then read the status again. On a failed write nothing
+   * changes and `fallback` is returned (also without a settings service).
+   */
+  private async saveLocalModel(
+    model: string,
+    fallback: LocalAIStatus
+  ): Promise<LocalAIStatus> {
+    if (!this.settingsService) return fallback;
     try {
       const saved = await this.settingsService.setSetting({
         key: 'ai.model',
@@ -224,13 +290,13 @@ export class AIProviderManager implements GenerationPort {
         logger.warn('[AIProviderManager] could not save ai.model', {
           error: saved.error,
         });
-        return fresh;
+        return fallback;
       }
     } catch (error) {
       logger.warn('[AIProviderManager] could not save ai.model', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return fresh;
+      return fallback;
     }
     // A background read started under the old `ai.model` must not answer
     // for the reread: invalidate() makes the next read wait for it, then

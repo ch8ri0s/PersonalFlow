@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/** Shared setup building blocks (Story 90.7): reused by 90.8, 91.9, 92.4 and Epic 93. */
+/** Shared setup building blocks (Story 90.7): reused by 90.8, 91.9, 92.4 and Epic 93. `EmptyChoices` is Story 90.8's. */
 export {
   StatusMark,
   STATUS_STATES,
@@ -35,3 +35,8 @@ export {
   setupText,
   setupTextLinkClass,
 } from './setupClasses';
+export {
+  EmptyChoices,
+  type EmptyChoice,
+  type EmptyChoicesProps,
+} from './EmptyChoices';

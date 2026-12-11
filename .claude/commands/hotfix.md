@@ -30,9 +30,9 @@ Create a Git Flow hotfix branch for emergency production fixes:
   - ❌ Invalid: `fix`, `hotfix1`, `bug`
 - **Check main branch exists**: Ensure `main` branch is present
 - **Verify no uncommitted changes**: Clean working directory required
-- **Confirm emergency status**: Hotfixes are for CRITICAL production issues only
+- **Confirm emergency status**: hotfixes are for production-breaking issues only
 
-**⚠️ IMPORTANT: Hotfix Usage Guidelines**
+**Hotfix usage**
 
 Hotfixes are ONLY for:
 
@@ -101,9 +101,9 @@ Base: main (production)
 Will merge to: main (PR), then dev (back-merge PR)
 Suggested version: v1.2.1
 
-⚠️ CRITICAL HOTFIX WORKFLOW
+Hotfix workflow
 
-This is an EMERGENCY production fix. Follow these steps:
+This is a production fix. Follow these steps:
 
 1. 🔍 Identify the Issue
    - Reproduce the bug
@@ -166,7 +166,7 @@ Examples:
   /hotfix payment-processing-failure
   /hotfix auth-bypass-vulnerability
 
-⚠️ IMPORTANT: Hotfixes are for CRITICAL production issues only!
+Hotfixes are for production-breaking issues only.
 
 For non-critical fixes, use:
   /feature <name> - Regular bug fixes

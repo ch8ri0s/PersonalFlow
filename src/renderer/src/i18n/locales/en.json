@@ -3768,8 +3768,8 @@
       },
       "workRelationships": {
         "title": "No companies to show",
-        "description": "Add employer information to your contacts, or import them from LinkedIn, to see the company network.",
-        "cta": "Import from LinkedIn"
+        "description": "Add employer information to your contacts to see the company network.",
+        "cta": "Import contacts"
       },
       "tagLinked": {
         "title": "No tags to show",
@@ -4140,6 +4140,23 @@
       "captionSampled_other": "Showing {{count, number}} of {{total, number}} contacts"
     }
   },
+  "emptyChoices": {
+    "heading": "No contacts yet",
+    "description": "Bring your contacts in. They stay on this computer.",
+    "appleContacts": {
+      "title": "Apple Contacts",
+      "detail": "Sync the contacts on this Mac."
+    },
+    "importFile": {
+      "title": "Import a file",
+      "detail": "A CSV or vCard file.",
+      "exportNote": "From another app? Export your contacts as a CSV or vCard file first."
+    },
+    "createContact": {
+      "title": "Create a contact",
+      "detail": "Type in one person's details."
+    }
+  },
   "pagination": {
     "page": "Page",
     "of": "of",
@@ -4151,6 +4168,13 @@
     "goToPage": "Go to page",
     "showingRange": "{{start}}–{{end}} of {{total}}",
     "perPage": "{{count}} per page"
+  },
+  "dataTable": {
+    "searchPlaceholder": "Search...",
+    "noResults": "No results found.",
+    "noResultsMatchSearch": "No results match your search.",
+    "clearSearch": "Clear search",
+    "createFromSearch": "Create as new"
   },
   "contactIntelligence": {
     "enhancement": {

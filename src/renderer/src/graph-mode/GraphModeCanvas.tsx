@@ -25,6 +25,7 @@ import { relationsForMode } from '../hooks/domain/graphModeRelations';
 import { normalizeGraphNodeMode } from '../hooks/domain/useGraphNodeModePersistence';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 import { GraphLoadError } from './GraphLoadError';
+import { NoContactsChoices } from '../pages/contacts/NoContactsChoices';
 
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
@@ -39,6 +40,15 @@ export const GraphModeCanvas: React.FC = () => {
   const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
+  );
+  // Story 90.8: with no contact at all the graph offers the ways in; Create a
+  // contact opens the global add modal, as on `/network`.
+  const setShowGlobalAddModal = useUIStore(
+    (state) => state.setShowGlobalAddModal
+  );
+  const openGlobalAddModal = useCallback(
+    () => setShowGlobalAddModal(true),
+    [setShowGlobalAddModal]
   );
 
   // Register keyboard shortcuts
@@ -107,6 +117,9 @@ export const GraphModeCanvas: React.FC = () => {
           onGraphRevisionChange={setGraphRevision}
           canvasErrorFallback={sigmaErrorFallback}
           onEscapeOverlays={handleEscapeOverlays}
+          noContactsContent={
+            <NoContactsChoices onCreateContact={openGlobalAddModal} />
+          }
         />
       </div>
 

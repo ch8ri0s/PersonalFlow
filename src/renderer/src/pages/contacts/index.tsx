@@ -33,6 +33,8 @@ import { TypedRecordsToolbar } from '../../components/records/TypedRecordsToolba
 import { useTypedRecords } from '../../components/records/useTypedRecords';
 import { useRecordColumns } from '../../components/records/useRecordColumns';
 import { SearchMoreResultsHint } from '../../components/shared/SearchMoreResultsHint';
+import { NoContactsChoices } from './NoContactsChoices';
+import { isNoContactsState } from './noContactsState';
 
 /**
  * Map one text-search result to the table's `Contact` shape. `searchClient`
@@ -214,6 +216,17 @@ export const ContactsPage: React.FC = () => {
         onSortChange: handleSortChange,
       };
 
+  const noContacts = isNoContactsState({
+    loading: isLoadingContacts,
+    hasError: Boolean(error || localError),
+    searchQuery: searchQuery ?? '',
+    companyFilter,
+    verificationStale,
+    recordsFilterActive: records.filterActive,
+    contactCount: contacts?.length ?? 0,
+    totalContacts: contactsLogic.totalContacts,
+  });
+
   if (loading && !contacts?.length) {
     return (
       <div
@@ -284,22 +297,28 @@ export const ContactsPage: React.FC = () => {
         className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"
       >
-        <TableCard title="" data-testid="page-contacts-table-card">
-          <VirtualizedContactTable
-            contacts={displayContacts ?? []}
-            onEditContact={handleEditContact}
-            onDeleteContact={handleDeleteContact}
-            onCreateFromSearch={handleCreateFromSearch}
-            onSearchTermChange={setSearchQuery}
-            isLoading={isLoadingContacts}
-            error={localError}
-            highlightMap={searchHighlightMap}
-            {...serverTableProps}
-            onSelectedIdsChange={setSelectedContactIds}
-            extraColumns={recordColumns}
-            data-testid="page-contacts-table"
-          />
-        </TableCard>
+        {noContacts ? (
+          <div className="flex h-full items-center justify-center overflow-y-auto p-6">
+            <NoContactsChoices onCreateContact={handleAddContact} />
+          </div>
+        ) : (
+          <TableCard title="" data-testid="page-contacts-table-card">
+            <VirtualizedContactTable
+              contacts={displayContacts ?? []}
+              onEditContact={handleEditContact}
+              onDeleteContact={handleDeleteContact}
+              onCreateFromSearch={handleCreateFromSearch}
+              onSearchTermChange={setSearchQuery}
+              isLoading={isLoadingContacts}
+              error={localError}
+              highlightMap={searchHighlightMap}
+              {...serverTableProps}
+              onSelectedIdsChange={setSelectedContactIds}
+              extraColumns={recordColumns}
+              data-testid="page-contacts-table"
+            />
+          </TableCard>
+        )}
       </div>
       <ContactModals
         showAddModal={contactsLogic.showAddModal}

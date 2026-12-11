@@ -54,16 +54,6 @@ const CONTACT = {
   job_title: 'Engineer',
 };
 
-/**
- * DW-1180: the graph's company-mode empty state still names LinkedIn until
- * Story 90.8 (graph and contacts empty states) replaces its copy. Tolerated,
- * not required; delete this list once 90.8 is on dev.
- */
-const GRAPH_EMPTY_STATE_DW_1180 = [
-  'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
-  'Import from LinkedIn',
-] as const;
-
 /** Open each Radix select under `scope`, check its options, close it. */
 async function checkSelectMenus(
   page: Page,
@@ -216,14 +206,11 @@ test.describe('Hidden sources on a fresh install @regression @workflows @hidden-
       const graph = new GraphModePage(mainWindow);
       await graph.enter();
       await expectNoEndlessSpinner(mainWindow, 'Graph');
-      const allowed = GRAPH_EMPTY_STATE_DW_1180;
-      await expectNoHiddenSourceLeak(mainWindow, 'Graph', { allowed });
+      await expectNoHiddenSourceLeak(mainWindow, 'Graph');
       for (const mode of ['workRelationships', 'tagLinked'] as const) {
         await graph.selectViewMode(mode);
         await expectNoEndlessSpinner(mainWindow, `Graph → ${mode}`);
-        await expectNoHiddenSourceLeak(mainWindow, `Graph → ${mode}`, {
-          allowed,
-        });
+        await expectNoHiddenSourceLeak(mainWindow, `Graph → ${mode}`);
       }
       await graph.backToClassic();
     });

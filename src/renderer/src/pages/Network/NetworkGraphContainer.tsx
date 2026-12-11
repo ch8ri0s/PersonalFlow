@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useCallback } from 'react';
 import { KnowledgeGraphView } from '../../components/RelationshipGraph/KnowledgeGraphView';
 import type { GraphFocusHandle } from '../../components/RelationshipGraph/KnowledgeGraphView';
 import { relationsForMode } from '../../hooks/domain/graphModeRelations';
 import { normalizeGraphNodeMode } from '../../hooks/domain/useGraphNodeModePersistence';
 import { useUIStore } from '../../stores/uiStore';
+import { NoContactsChoices } from '../contacts/NoContactsChoices';
 
 interface NetworkGraphContainerProps {
   /** Focus seam owned by the page, filled by the graph (Story 61.4). */
@@ -26,6 +27,15 @@ export const NetworkGraphContainer: React.FC<NetworkGraphContainerProps> = ({
   const filterByRelationType = relationsForMode(
     normalizeGraphNodeMode(viewMode)
   );
+  // Story 90.8: with no contact at all the graph offers the ways in; Create a
+  // contact opens the global add modal (the page has no modal of its own).
+  const setShowGlobalAddModal = useUIStore(
+    (state) => state.setShowGlobalAddModal
+  );
+  const openGlobalAddModal = useCallback(
+    () => setShowGlobalAddModal(true),
+    [setShowGlobalAddModal]
+  );
 
   return (
     <div
@@ -37,6 +47,9 @@ export const NetworkGraphContainer: React.FC<NetworkGraphContainerProps> = ({
         filterByRelationType={filterByRelationType}
         graphFocusRef={graphFocusRef}
         onGraphRevisionChange={onGraphRevisionChange}
+        noContactsContent={
+          <NoContactsChoices onCreateContact={openGlobalAddModal} />
+        }
       />
     </div>
   );

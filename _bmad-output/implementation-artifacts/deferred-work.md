@@ -4451,7 +4451,8 @@ location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx 
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
 reason: The empty-state remedy navigates to `/onboarding/linkedin`. Since 93.3 that route redirects (to step 1 before completion, to the dashboard after), so the card's action is a dead end and implies a hidden source. Point it at the FR-L1 choices (Story 90.8's `empty-choices`) or `/contacts` when 90.8 lands.
-status: open
+status: done 2026-12-10
+resolution: Story 90.8. The mode card's remedy now carries its `source` (`linkedin`) and renders only when `useHiddenSources` does not hide it, so the LinkedIn route stays in code but is unreachable; the copy no longer names LinkedIn. With no contact at all, `/network` shows the `empty-choices` ways in instead of any card.
 
 ### DW-900: The renderer's copy of the `registerAssistant` result types can drift from main
 
@@ -4845,6 +4846,23 @@ severity: medium
 reason: `kg:settings:getAssistantRepairs` returns main's outcomes. The renderer keys on `status` (`repaired`, `repair_failed`, `removal_failed`) and reads `removal`, `code` and `path` from a type restated by hand, which is the same convention as 92.3's and 92.8's result types. Each side's tests use their own fixtures. If main renames a status or field, the persisted leftover (DW-1111) and the repair lines silently disappear. Add a `rendererReads` to the contract case with the store seeded, or a shared fixture both sides import.
 status: open
 
+### DW-1160: The empty contacts list and graph send Apple Contacts to Settings
+
+origin: Story 90.8 build, 2026-12-10 (decided without the owner)
+location: src/renderer/src/pages/contacts/NoContactsChoices.tsx (`NO_CONTACTS_ROUTES.appleContacts`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
+severity: low
+reason: EXPERIENCE › Empty screens says the compact Apple Contacts row shows the same consent, permission and sync states as step 1, in place. That flow is Story 93.4's, so the row navigates to `/settings` (the existing Mac Contacts connect), the same interim as step 1 (DW-760), and never shows a row state. When 93.4 lands, feed the row its `{state, status}` and the in-row activation (`EmptyChoices` already accepts both) and close this entry.
+status: open
+
+### DW-1161: Company-mode layout with thousands of unrelated contacts is unverified
+
+origin: Story 90.8 review, 2026-12-10
+location: src/renderer/src/hooks/domain/useGraphModel.helpers.ts (`applyDeclutterPolicy`, `pruneContacts: false`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
+severity: medium (unverified)
+reason: Company mode now draws every contact (FR-L16), so an imported address book with no employers becomes thousands of unconnected nodes under ForceAtlas2 (LinLog, gravity 0.05). Unit tests use a handful of nodes; nobody has looked at layout convergence, camera framing or frame time at 5k unrelated contacts. Settle it with a live run on a 5k-contact vCard import with no organisations; tune gravity or the iteration budget for edge-less seeds if the layout scatters.
+
 ### DW-1180: The graph's company-mode empty state still names LinkedIn
 
 origin: Story 89.6 build (fresh-install walk), 2026-12-10
@@ -4852,7 +4870,7 @@ location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx,
 source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
 severity: medium
 reason: On a fresh install the graph's Work relationships empty state says "…or import them from LinkedIn…" with an "Import from LinkedIn" button, which FR-L9 forbids. It is in Story 90.8's area (graph and contacts empty states), so 89.6 did not edit it; 90.8's builder confirmed their PR #1193 replaces the copy (en and fr) and hides the LinkedIn CTA while LinkedIn is hidden. The fresh-install walk tolerates exactly those two strings on the graph (it still passes once they are gone, and any other leak fails). When 90.8 is on dev, delete `GRAPH_EMPTY_STATE_DW_1180` and its `allowed` use, and close this entry.
-status: open
+status: done 2026-12-11 (Story 90.8, #1193, dropped the LinkedIn copy; Story 89.6 removed the walk's tolerated strings so the graph steps now require no hidden-source text)
 
 ### DW-1181: The upgraded-install half of the hidden-source inventory is not walked yet
 

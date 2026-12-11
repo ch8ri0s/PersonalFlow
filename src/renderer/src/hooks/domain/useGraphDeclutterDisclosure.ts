@@ -173,6 +173,33 @@ function errorDecision(
 }
 
 /**
+ * The `'generic'` decision, or `null` when it does not apply (Story 90.8).
+ *
+ * No contact at all is a claim about the seeds alone, so it needs no survivor
+ * tally — and none ever arrives for an empty seed set: `useGraphModel` skips
+ * seed-edge population, so the declutter policy never runs and the summary
+ * stays `null`. Judged only once this mode's seeds have landed and no load is
+ * in flight.
+ */
+function noContactsDecision(
+  base: GraphEmptyStateDecision,
+  {
+    mode,
+    seedNodes,
+    seedNodesMode,
+    seedLoading,
+  }: Pick<DecisionInputs, 'mode' | 'seedNodes' | 'seedNodesMode'> & {
+    seedLoading: boolean;
+  }
+): GraphEmptyStateDecision | null {
+  if (seedNodesMode !== mode || seedLoading) return null;
+  if (countSeedsByRole(seedNodes, mode).contactSeedCount > 0) return null;
+  return base.state === 'generic' && base.mode === mode
+    ? base
+    : { state: 'generic', mode };
+}
+
+/**
  * The next decision, given the currently held one. Pure, so the whole gating
  * story is testable without a renderer.
  */
@@ -212,6 +239,14 @@ export function nextEmptyDecision(
   // decision cannot be refreshed while the canvas is unmounted, so when the
   // inputs change it must fall back to the canvas and be measured again —
   // that is what stops `'mode'` from latching for ever.
+  const noContacts = noContactsDecision(base, {
+    mode,
+    seedNodes,
+    seedNodesMode,
+    seedLoading,
+  });
+  if (noContacts !== null) return noContacts;
+
   const summary = usableSummary(declutter, mode);
   if (seedNodesMode !== mode || summary === null) {
     if (rearmed && base.state !== 'canvas') return canvasDecision(mode);
@@ -223,6 +258,7 @@ export function nextEmptyDecision(
     contactSeedCount,
     hubSeedCount,
     hubSurvivorCount: summary.hubSurvivorCount,
+    contactSurvivorCount: summary.contactSurvivorCount,
   });
   return base.state === state && base.mode === mode ? base : { state, mode };
 }

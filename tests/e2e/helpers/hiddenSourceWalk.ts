@@ -99,28 +99,20 @@ export async function hiddenSourceLeaks(
 export interface LeakCheckOptions {
   /** Only read under this selector (default: the whole page). */
   root?: string;
-  /**
-   * Exact texts tolerated on this surface, each tied to an open DW entry
-   * owned by another story. Tolerated, not required: the check still passes
-   * once that story removes them. Every other leak still fails.
-   */
-  allowed?: readonly string[];
 }
 
 /** Soft-assert that the surface named `surface` shows nothing hidden. */
 export async function expectNoHiddenSourceLeak(
   page: Page,
   surface: string,
-  { root = 'body', allowed = [] }: LeakCheckOptions = {}
+  { root = 'body' }: LeakCheckOptions = {}
 ): Promise<void> {
   // A drifted selector would read nothing and pass: the root must exist.
   await expect(
     page.locator(root).first(),
     `${surface}: ${root}`
   ).toBeAttached();
-  const leaks = (await hiddenSourceLeaks(page, root)).filter(
-    (leak) => !allowed.includes(leak.text)
-  );
+  const leaks = await hiddenSourceLeaks(page, root);
   expect.soft(leaks, `${surface}: hidden-source text`).toEqual([]);
 }
 

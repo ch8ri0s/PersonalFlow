@@ -1,44 +1,97 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * useImportExecution Hook
- * Handles import execution and state management
+ * Runs `bulk-import:execute` and normalizes its result into report counts.
+ *
+ * The wire (camelCased at the bridge) is the bulk-import service result:
+ * `{totalProcessed, created[], updated[], merged[], errors[{index, error}],
+ * sessionId}` (Story 93.5: the old `successful` / `failed` fields were never
+ * sent). `normalizeCsvImportResult` turns it into counts.
  */
 
 import { useState, useCallback } from 'react';
 import { bulkImportClient } from '../../../ipc/clients';
+import { logger } from '../../../utils/logger';
 
-interface ImportResult {
+/** One row the import could not save. */
+export interface CsvImportFailedRow {
+  /** 1-based position among the file's data rows (header excluded). */
+  rowNumber: number;
+  error: string;
+}
+
+/** The CSV import report, in counts. */
+export interface CsvImportReport {
   sessionId: string;
   totalProcessed: number;
-  successful: number;
-  failed: number;
+  /** New contacts (`created`). */
+  added: number;
+  /** Existing contacts updated or merged into (`updated` + `merged`). */
+  merged: number;
+  /** Rows neither added, merged nor failed (e.g. duplicates skipped); never negative. */
   skipped: number;
-  errors: Array<{
-    rowNumber: number;
-    error: string;
-  }>;
-  completedAt: string;
+  failed: number;
+  errors: CsvImportFailedRow[];
 }
+
+const lengthOf = (value: unknown): number =>
+  Array.isArray(value) ? value.length : 0;
+
+const toFailedRow = (raw: unknown, position: number): CsvImportFailedRow => {
+  const entry = (raw ?? {}) as { index?: unknown; error?: unknown };
+  const index = typeof entry.index === 'number' ? entry.index : position;
+  return {
+    rowNumber: index + 1,
+    error: typeof entry.error === 'string' ? entry.error : '',
+  };
+};
+
+/** The execute result as report counts. Pure; tolerates missing arrays. */
+export function normalizeCsvImportResult(raw: unknown): CsvImportReport {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const added = lengthOf(data.created);
+  const merged = lengthOf(data.updated) + lengthOf(data.merged);
+  const errors = Array.isArray(data.errors)
+    ? data.errors.map((entry, position) => toFailedRow(entry, position))
+    : [];
+  const totalProcessed =
+    typeof data.totalProcessed === 'number' ? data.totalProcessed : 0;
+  return {
+    sessionId: typeof data.sessionId === 'string' ? data.sessionId : '',
+    totalProcessed,
+    added,
+    merged,
+    skipped: Math.max(0, totalProcessed - added - merged - errors.length),
+    failed: errors.length,
+    errors,
+  };
+}
+
+export type CsvImportStatus =
+  | { status: 'importing' }
+  | { status: 'done'; report: CsvImportReport }
+  | { status: 'failed'; reason: string };
 
 interface UseImportExecutionParams {
   sessionId: string;
-  mappings: any[];
+  mappings: unknown[];
   importOptions: {
     duplicate_handling: 'skip' | 'update' | 'create_anyway';
     create_companies: boolean;
     user_id?: string;
   };
-  onImportComplete: (result: ImportResult) => void;
+  /** Each status the import goes through (importing, then done or failed). */
+  onStatusChange?: (status: CsvImportStatus) => void;
 }
 
 export const useImportExecution = ({
   sessionId,
   mappings,
   importOptions,
-  onImportComplete,
+  onStatusChange,
 }: UseImportExecutionParams) => {
   const [isImporting, setIsImporting] = useState(false);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [result, setResult] = useState<CsvImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [startTime, setStartTime] = useState<number | null>(null);
 
@@ -46,6 +99,7 @@ export const useImportExecution = ({
     setIsImporting(true);
     setError(null);
     setStartTime(Date.now());
+    onStatusChange?.({ status: 'importing' });
 
     try {
       const importResult = await bulkImportClient.execute({
@@ -55,17 +109,21 @@ export const useImportExecution = ({
       });
 
       if (!importResult.success) {
-        throw new Error(importResult.error || 'Import failed');
+        throw new Error(importResult.error || '');
       }
 
-      setResult(importResult.data as ImportResult);
-      onImportComplete(importResult.data as ImportResult);
+      const report = normalizeCsvImportResult(importResult.data);
+      setResult(report);
+      onStatusChange?.({ status: 'done', report });
     } catch (err) {
-      setError((err as Error).message);
+      const reason = err instanceof Error ? err.message : String(err);
+      logger.error('CSV import failed', { error: reason });
+      setError(reason);
+      onStatusChange?.({ status: 'failed', reason });
     } finally {
       setIsImporting(false);
     }
-  }, [sessionId, mappings, importOptions, onImportComplete]);
+  }, [sessionId, mappings, importOptions, onStatusChange]);
 
   return {
     isImporting,

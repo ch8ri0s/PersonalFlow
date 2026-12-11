@@ -73,12 +73,20 @@ vi.mock(
       files,
       onFilesChange,
       onExit,
+      onViewContacts,
+      onClose,
     }: {
       files: File[];
       onFilesChange: (files: File[]) => void;
       onExit: () => void;
+      onViewContacts?: () => void;
+      onClose?: () => void;
     }) => (
-      <div data-testid="vcard-import-flow">
+      <div
+        data-testid="vcard-import-flow"
+        data-view-contacts={onViewContacts ? 'yes' : 'no'}
+        data-close={onClose ? 'yes' : 'no'}
+      >
         <span data-testid="vcard-file-names">
           {files.map((f) => f.name).join(',')}
         </span>
@@ -214,22 +222,46 @@ vi.mock(
   () => ({
     ImportExecution: ({
       onBack,
-      onImportComplete,
+      onStatusChange,
+      onViewContacts,
       onImportAnother,
+      onClose,
     }: {
       sessionId: string;
       mappings: any[];
       importOptions: any;
-      onImportComplete: (result: any) => void;
+      onStatusChange?: (status: any) => void;
       onBack: () => void;
-      onViewContacts: () => void;
-      onImportAnother: () => void;
+      onViewContacts?: () => void;
+      onImportAnother?: () => void;
+      onClose?: () => void;
     }) => (
-      <div data-testid="import-execution">
+      <div
+        data-testid="import-execution"
+        // The page's report keeps "View contacts" and "Import another file".
+        data-report-actions={[
+          onViewContacts && 'view-contacts',
+          onImportAnother && 'import-another',
+          onClose && 'close',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
         <span>Importing...</span>
         <button
           data-testid="execution-complete"
-          onClick={() => onImportComplete({ successful: 2 })}
+          onClick={() =>
+            onStatusChange?.({
+              status: 'done',
+              report: {
+                added: 2,
+                merged: 0,
+                skipped: 0,
+                failed: 0,
+                errors: [],
+              },
+            })
+          }
         >
           Complete
         </button>
@@ -424,7 +456,15 @@ describe('ImportContacts Page', () => {
 
       fireEvent.click(screen.getByTestId('choose-vcards-button'));
 
-      expect(screen.getByTestId('vcard-import-flow')).toBeInTheDocument();
+      // The page's vCard report keeps "View contacts" (Story 93.5).
+      expect(screen.getByTestId('vcard-import-flow')).toHaveAttribute(
+        'data-view-contacts',
+        'yes'
+      );
+      expect(screen.getByTestId('vcard-import-flow')).toHaveAttribute(
+        'data-close',
+        'no'
+      );
       expect(screen.getByTestId('vcard-file-names')).toHaveTextContent(
         'a.vcf,b.vcf'
       );
@@ -848,6 +888,10 @@ describe('ImportContacts Page', () => {
       await waitFor(() => screen.getByTestId('import-execution'));
 
       // The import finishing must not leave the step that shows its summary.
+      expect(screen.getByTestId('import-execution')).toHaveAttribute(
+        'data-report-actions',
+        'view-contacts import-another'
+      );
       fireEvent.click(screen.getByTestId('execution-complete'));
       expect(screen.getByTestId('import-execution')).toBeInTheDocument();
 

@@ -122,6 +122,55 @@ const NAVIGATION_HOOK_INTERNAL_BARREL_PATTERN = {
   message: GRAPH_NAVIGATION_BAN_MESSAGE,
 };
 
+// Story 91.11 (AD-29): one port talks to Ollama. Outside the port file that
+// owns the client (src/services/ai/OllamaProvider.ts) and the constant module
+// (src/services/ai/ollamaConfig.ts), no code may import a generation client
+// (`ollama`, `ai-sdk-ollama`, `ai`, `@ai-sdk/*`) or the bundled
+// `TextGenerationService`, build a `'text-generation'` /
+// `'text2text-generation'` pipeline or hard-code the Ollama port `11434`.
+// Static, dynamic, `require` and re-export forms are all covered; the port
+// literal is matched on digit boundaries. Flat config replaces — not
+// merges — `no-restricted-syntax` for the files a later block matches, so
+// every block that sets the rule for a src/ subset spreads this list (today:
+// the renderer window.kg gate). esquery regexes cannot hold a `/`, so `\x2F`
+// stands for it. Pinned by
+// tests/unit/architecture/ad29-single-generation-port.test.ts, which also
+// scans the files ESLint does not lint.
+const AD29_MODULE_REGEX = String.raw`/^(?:(?:ollama|ai-sdk-ollama|ai)(?:\x2F.*)?|@ai-sdk\x2F.*|(?:.*\x2F)?TextGenerationService(?:\.[cm]?[jt]sx?)?)$/`;
+const AD29_IMPORT_MESSAGE =
+  'AD-29: only the generation port talks to Ollama. Do not import ollama, ai-sdk-ollama, ai, @ai-sdk/* or the bundled TextGenerationService — generate through AIProviderManager (the GenerationPort). Only src/services/ai/OllamaProvider.ts owns the client.';
+const AD29_RESTRICTED_SYNTAX = [
+  ...[
+    'ImportDeclaration',
+    'ExportNamedDeclaration',
+    'ExportAllDeclaration',
+    'ImportExpression',
+  ].map((node) => ({
+    selector: `${node}[source.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  })),
+  {
+    selector: `CallExpression[callee.name='require'][arguments.0.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  },
+  {
+    selector: `TSExternalModuleReference[expression.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  },
+  {
+    selector:
+      'Literal[value=/^(?:text2text|text)-generation$/], TemplateElement[value.raw=/^(?:text2text|text)-generation$/]',
+    message:
+      "AD-29: no 'text-generation' / 'text2text-generation' pipeline — text generation runs on Ollama through AIProviderManager; the bundled pipeline is unreachable (Story 91.3).",
+  },
+  {
+    selector:
+      String.raw`Literal[value=11434], Literal[raw=/(?<!\d)11434(?!\d)/], TemplateElement[value.raw=/(?<!\d)11434(?!\d)/]`,
+    message:
+      'AD-29: do not hard-code the Ollama port 11434 — import OLLAMA_BASE_URL / OLLAMA_DEFAULT_PORT from src/services/ai/ollamaConfig.ts, the one constant module.',
+  },
+];
+
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
@@ -328,6 +377,21 @@ export default [
         'error',
         { patterns: SRC_RESTRICTED_IMPORT_PATTERNS },
       ],
+    },
+  },
+
+  // Story 91.11 (AD-29): one generation port. Exempt only the port file that
+  // owns the Ollama client and the constant module that owns the port number
+  // (AIProviderManager.ts is the port too but needs no exemption). Must stay
+  // ahead of the renderer window.kg block, which re-spreads the list.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/services/ai/OllamaProvider.ts',
+      'src/services/ai/ollamaConfig.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...AD29_RESTRICTED_SYNTAX],
     },
   },
 
@@ -543,6 +607,8 @@ export default [
           message:
             'Do not access window.kg.* directly from the renderer (including window.kg.invoke). Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or add a new one if the channel is not yet covered. See MEMORY.md → "Typed IPC client required for all renderer calls".',
         },
+        // Flat config replaces the rule for these files: keep the AD-29 gate.
+        ...AD29_RESTRICTED_SYNTAX,
       ],
     },
   },

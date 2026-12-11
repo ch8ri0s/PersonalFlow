@@ -865,7 +865,7 @@ development_status:
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
   91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
   91-10-local-ai-in-settings: done # Story 91.10 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-10-local-ai-in-settings.md
-  91-11-the-ad-29-gate-in-ci: backlog
+  91-11-the-ad-29-gate-in-ci: done # Story 91.11 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-11-the-ad-29-gate-in-ci.md
   epic-91-retrospective: optional
   epic-92: in-progress # Connect an assistant in one confirmation (10 stories)
   92-1-one-host-table-with-a-launch-path-that-survives-updates: done
@@ -883,7 +883,7 @@ development_status:
   93-1-the-onboarding-frame: done
   93-2-a-live-graph-pane-beside-the-steps: done
   93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
-  93-4-sync-apple-contacts-from-step-1: backlog
+  93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
   93-5-import-a-file-from-step-1: backlog
   93-6-create-a-contact-in-step-1: backlog
   93-7-step-2-ask-your-contacts: backlog

@@ -62,17 +62,22 @@ const FORBIDDEN_REQUIRES =
 /**
  * Network modules (NFR-CF6, Story 92.10): the proxy talks to the ledger over
  * a local socket (`node:net`) and stdio only. An HTTP, TLS or UDP module, a
- * listener or a global `fetch` in the output would expose it to the network.
+ * listener, a global `fetch` or a `WebSocket` in the output would expose it
+ * to the network.
  */
 const NETWORK_REQUIRES =
   /(?:require|import)\(\s*["'`]((?:node:)?(?:http|https|http2|dgram|tls))["'`]\s*\)/g;
 const NETWORK_CALLS = [
   { pattern: /\.listen\(/, label: '.listen(' },
   { pattern: /\bcreateServer\(/, label: 'createServer(' },
-  // A global `fetch(`, not a method (`x.fetch(`) or `prefetch(`.
-  { pattern: /(?<![\w$.])fetch\(/, label: 'fetch(' },
-  // The same global reached through its owner object.
-  { pattern: /\b(?:globalThis|window|self)\.fetch\(/, label: 'fetch(' },
+  // A global `fetch(` (bare or on `globalThis`, `window`, `self`, optional
+  // whitespace before the parenthesis), not a method on another object
+  // (`x.fetch(`) or `prefetch(`. One violation per file, however reached.
+  {
+    pattern: /(?:(?<![\w$.])|\b(?:globalThis|window|self)\.)fetch\s*\(/,
+    label: 'fetch(',
+  },
+  { pattern: /\bnew\s+WebSocket\s*\(/, label: 'new WebSocket(' },
 ];
 
 /** Network-module violations found in one emitted file. */

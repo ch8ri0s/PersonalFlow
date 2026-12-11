@@ -8,8 +8,8 @@
  *   declares its bound: a JSON Schema `maximum`, or a "max N" in that
  *   argument's description (the handlers clamp to it). `find-contacts` is the
  *   one exemption, logged as DW-1190.
- * - A read tool without a count argument is scoped to the entities it names,
- *   or is listed below with why its answer stays bounded, so a new unbounded
+ * - A read tool without a count argument is scoped to the entities it names
+ *   (a required id-shaped argument), or is listed below with why its answer stays bounded, so a new unbounded
  *   list tool fails here.
  * - One ledger frame is at most 1 MiB, the ceiling of any single answer.
  */
@@ -35,6 +35,9 @@ const BOUNDED_WITHOUT_COUNT: Readonly<Record<string, string>> = {
   'crm-summary': 'aggregate counts and top-N lists, no contact rows',
   'find-duplicates': 'the handler returns at most 50 pairs (MAX_PAIRS)',
 };
+
+/** An argument naming the entity a call is scoped to (`id`, `contact_id`, `entity_id_a`). */
+const ENTITY_ID_ARG = /^(?:id|\w+_id(?:_[a-z])?|\w+_ids)$/;
 
 const BULK_WORDING =
   /\b(export|exports|exporting|dump|backup|back up)\b|\ball (?:the |your |of the )?contacts\b|\bevery contact\b/i;
@@ -117,8 +120,10 @@ describe('no bulk export to assistants (Story 92.10)', () => {
       // eslint-disable-next-line security/detect-object-injection -- catalog names
       if (BOUNDED_WITHOUT_COUNT[entry.name]) return false;
       const scopedBy = Object.keys(shape).filter(
-        // eslint-disable-next-line security/detect-object-injection -- schema keys
-        (arg) => !(shape[arg] as z.ZodType).isOptional()
+        (arg) =>
+          ENTITY_ID_ARG.test(arg) &&
+          // eslint-disable-next-line security/detect-object-injection -- schema keys
+          !(shape[arg] as z.ZodType).isOptional()
       );
       return scopedBy.length === 0;
     }).map((entry) => entry.name);

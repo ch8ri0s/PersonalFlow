@@ -466,7 +466,7 @@ The application version is managed in `package.json` and must match the Git tag 
 
 ### Release smoke test: assistants (manual, macOS)
 
-Run this once per release on the packaged macOS build, after installing it from the DMG. It repeats the ChatGPT desktop part of the PRD Q3 check (B1–B4, first run 2026-12-07) against the real app instead of the Q3 test server. It is not a release gate. Record the result in the release notes. CI cannot run it.
+Run this once per release on the packaged macOS build, after installing it from the DMG. It repeats the ChatGPT desktop part of the PRD Q3 check (B1–B4, first run 2026-12-07) against the real app instead of the Q3 test server. It does not decide whether the release ships: a failure changes the release notes and the picker (see the fallbacks below). Record the result in the release notes. CI cannot run it.
 
 1. Install the packaged app and seed one contact you can recognise (for example "Ada Lovelace").
 2. In PersonalFLOW, open Settings → Integrations → AI Agent Access, pick **ChatGPT desktop** and confirm. Check the result rows: "Connected" and "Skills added". If PersonalFLOW later asks "Approve ChatGPT desktop?" (first connection, Story 92.7), approve it.

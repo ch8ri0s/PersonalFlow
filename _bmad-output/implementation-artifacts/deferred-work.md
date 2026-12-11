@@ -4895,13 +4895,13 @@ severity: medium
 reason: Every other list-shaped read tool declares and clamps a bound (`search-graph` max 25, `query-entities` max 50, `gap-analysis` `page_size` max 50, `find-duplicates` 50 pairs). `find-contacts` takes any `limit`, so a blank query with a large `limit` returns every in-scope contact, capped only by the 1 MiB ledger frame. That is close to the bulk export FR-L22 rules out. 92.10 could not fix it because these files belong to PR #1196 (and changing the schema regenerates the proxy snapshot and the skill). Fix: add `.max(N)` (or a "max N" plus a handler clamp, like `search-graph`), regenerate the snapshot and skill, then remove the `find-contacts` exemption from `tests/unit/mcp/noBulkExport.test.ts` (`UNBOUNDED_EXEMPTIONS`). That test fails if the exemption outlives the fix.
 status: open
 
-### DW-1191: The skill still says "there is no approval prompt", which is stale since Story 92.7
+### DW-1191: The skill's access paragraphs do not say where to re-enable: "there is no approval prompt" is stale since Story 92.7, and the `CONSENT_REVOKED` and `MCP_DISABLED` paragraphs name no place
 
 origin: Story 92.10 build, 2026-12-11 (decided without the owner, D4)
-location: src/mcp/skill/SKILL.template.md:51 (rendered into `SKILL.md` and `skillContent.ts`)
+location: src/mcp/skill/SKILL.template.md ("Access levels": line 51 and the `CONSENT_REVOKED` bullet; the `MCP_DISABLED` paragraph), rendered into `SKILL.md` and `skillContent.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
 severity: low
-reason: Since 92.7 an assistant's first connection writes a pending grant that the user approves in PersonalFLOW ("Approve {name}?"), so a `HOST_NOT_ENABLED` can clear without the assistant being reconfigured. The skill's sentence tells the assistant there is no approval prompt, which can lead it to tell the user nothing can be done. 92.10 could not edit it because the skill files belong to PR #1196. Fix: reword the sentence to "ask the user to approve or enable this assistant in Settings → Integrations → AI Agent Access", regenerate the skill and its snapshot.
+reason: Since 92.7 an assistant's first connection writes a pending grant that the user approves in PersonalFLOW ("Approve {name}?"), so a `HOST_NOT_ENABLED` can clear without the assistant being reconfigured. The skill's sentence tells the assistant there is no approval prompt, which can lead it to tell the user nothing can be done. 92.10 could not edit it because the skill files belong to PR #1196. The same section's `CONSENT_REVOKED` bullet ("tell the user; do not retry until they enable it again") and `MCP_DISABLED` paragraph ("tell the user agent access is off") do not say where the user turns it back on, unlike the shared refusal texts since 92.10 (`CONSENT_REVOKED_MESSAGE` and both `MCP_DISABLED` texts name Settings → Integrations → AI Agent Access). Fix: reword the sentence to "ask the user to approve or enable this assistant in Settings → Integrations → AI Agent Access", make the `CONSENT_REVOKED` and `MCP_DISABLED` paragraphs name the same place, then regenerate the skill and its snapshot.
 status: open
 
 ### DW-1192: The not-running refusals still invite `start-personalflow` without the user's request

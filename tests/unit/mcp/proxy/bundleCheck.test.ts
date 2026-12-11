@@ -170,7 +170,11 @@ describe('MCP proxy bundle', () => {
       [';fetch(url)', 'fetch('],
       ['globalThis.fetch(u)', 'fetch('],
       ['window.fetch(u)', 'fetch('],
-    ])('flags a listener or a global fetch: %s', (text, label) => {
+      ['self.fetch(u)', 'fetch('],
+      ['fetch (url)', 'fetch('],
+      ['globalThis.fetch (u)', 'fetch('],
+      ['new WebSocket("wss://example.com")', 'new WebSocket('],
+    ])('flags a listener, a global fetch or a WebSocket: %s', (text, label) => {
       expect(check(text)).toEqual([`network module: ${label} in server.js`]);
     });
 

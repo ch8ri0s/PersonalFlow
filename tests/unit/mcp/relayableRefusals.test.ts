@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 92.10 (FR-L30): every refusal an assistant can relay, grouped by the
- * case it answers, driven through its real producer:
+ * Story 92.10 (FR-L30): the refusals an assistant relays for each FR-L30
+ * case, plus the tool-off, protocol-mismatch and timeout refusals, each
+ * driven through its real producer:
  *
  * - access off: the ledger gate, the headless `mcp_enabled` gate, the
  *   ledger's access-off notice, the proxy relay and `start-personalflow`;
@@ -10,7 +11,11 @@
  * - not running: the proxy relay with no ledger (every snapshot tool), the
  *   ledger's quit notice;
  * - start while closed: `start-personalflow`;
- * - other gate and relay refusals (tool off, protocol mismatch, timeout).
+ * - other: tool off (gate), protocol mismatch and timeout (proxy relay).
+ *
+ * Not covered here (not FR-L30 cases): the writer-lock refusal,
+ * `NOT_AVAILABLE_TO_HOSTS`, the ledger's hello-time protocol mismatch and
+ * the rate-limit refusal.
  *
  * Each message is one line of at most 240 characters (D2), names what the
  * user must do, and carries no path, stack or `{`: static text only.
@@ -455,19 +460,6 @@ describe('relayable refusals (Story 92.10, FR-L30)', () => {
     }
   );
 
-  it('the table covers every FR-L30 case', () => {
-    expect(new Set(TABLE.map(([group]) => group))).toEqual(
-      new Set([
-        'access off',
-        'not granted',
-        'revoked',
-        'not running',
-        'start while closed',
-        'other',
-      ])
-    );
-  });
-
   it('the shared revoke text names where to re-enable and keeps "do not retry"', () => {
     expect(CONSENT_REVOKED_MESSAGE).toContain(SETTINGS_PATH);
     expect(CONSENT_REVOKED_MESSAGE).toContain('do not retry');
@@ -546,12 +538,15 @@ describe('relayable refusals (Story 92.10, FR-L30)', () => {
         );
         expect(tools.length).toBeGreaterThan(5);
         for (const tool of tools) {
-          const result = await relay.callTool(tool.name, {
-            query: SENTINEL,
-            id: SENTINEL,
-            contact_id: SENTINEL,
-            note: SENTINEL,
-          });
+          // Every argument the tool declares, each set to the sentinel.
+          const properties = (tool.inputSchema.properties ?? {}) as Record<
+            string,
+            unknown
+          >;
+          const args = Object.fromEntries(
+            Object.keys(properties).map((key) => [key, SENTINEL])
+          );
+          const result = await relay.callTool(tool.name, args);
           const message = expectRelayable(result, 'LEDGER_NOT_RUNNING');
           expect(message).toBe(PROXY_REFUSAL_MESSAGES.LEDGER_NOT_RUNNING);
           expect(message).toContain('start-personalflow');

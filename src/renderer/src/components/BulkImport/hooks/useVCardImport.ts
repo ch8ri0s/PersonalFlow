@@ -38,20 +38,20 @@ export type VCardImportStatus = Exclude<VCardImportState, { status: 'idle' }>;
 export function useVCardImport(
   onStatusChange?: (status: VCardImportStatus) => void
 ) {
-  const [state, setRawState] = useState<VCardImportState>({ status: 'idle' });
+  const [state, setState] = useState<VCardImportState>({ status: 'idle' });
   const latestOnStatusChange = useRef(onStatusChange);
   useEffect(() => {
     latestOnStatusChange.current = onStatusChange;
   }, [onStatusChange]);
 
-  const setState = useCallback((next: VCardImportStatus) => {
-    setRawState(next);
+  const moveTo = useCallback((next: VCardImportStatus) => {
+    setState(next);
     latestOnStatusChange.current?.(next);
   }, []);
 
   const startImport = useCallback(
     async (files: File[], duplicateHandling: VCardDuplicateHandling) => {
-      setState({ status: 'importing' });
+      moveTo({ status: 'importing' });
       try {
         const encoded = await Promise.all(
           files.map(async (file) => ({
@@ -64,15 +64,15 @@ export function useVCardImport(
           duplicateHandling,
         });
         if (!result.success || !result.data) {
-          setState({ status: 'failed', reason: result.error ?? '' });
+          moveTo({ status: 'failed', reason: result.error ?? '' });
           return;
         }
-        setState({ status: 'done', report: result.data });
+        moveTo({ status: 'done', report: result.data });
       } catch (error) {
-        setState({ status: 'failed', reason: (error as Error).message });
+        moveTo({ status: 'failed', reason: (error as Error).message });
       }
     },
-    [setState]
+    [moveTo]
   );
 
   return { state, startImport };

@@ -107,11 +107,10 @@ export const ImportFileDialog: React.FC<ImportFileDialogProps> = ({
             {t(`${KEY}.lockNotice`)}
           </p>
         )}
-        <div
-          role="region"
+        {/* Focusable so keyboard users can scroll a long step (WCAG 2.1.1). */}
+        <section
           aria-labelledby={titleId}
-          // Focusable so keyboard users can scroll a long step (WCAG 2.1.1).
-          tabIndex={0}
+          tabIndex={0} // NOSONAR typescript:S6845 — focusable scroll region
           className="min-h-0 flex-1 overflow-y-auto rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           data-testid="import-file-dialog-body"
         >
@@ -122,7 +121,7 @@ export const ImportFileDialog: React.FC<ImportFileDialogProps> = ({
             onClose={onClose}
             csvPercentage={csvPercentage}
           />
-        </div>
+        </section>
         <div
           role="status"
           aria-live="polite"

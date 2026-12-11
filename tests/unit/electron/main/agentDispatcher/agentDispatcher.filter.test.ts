@@ -108,12 +108,12 @@ describe('ledger response filter (Story 72.4)', () => {
     expect(audit.records[0].raw).not.toContain('alex@acme.example');
   });
 
-  it('hands the tool the settings the filter applies (Story 90.6: lookups match only what is shown)', async () => {
+  it('hands the tool the lookup kinds the filter lets through (Story 90.6)', async () => {
     grants.redaction.redacted_fields = ['phone'];
     await findContacts();
-    expect(handler.mock.calls[0][1].filter_settings).toEqual({
-      redacted_fields: ['phone'],
-      summaries_only: false,
+    expect(handler.mock.calls[0][1].contact_lookup).toEqual({
+      match_phones: false,
+      match_emails: true,
     });
   });
 

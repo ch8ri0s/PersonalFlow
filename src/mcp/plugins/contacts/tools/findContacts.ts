@@ -8,10 +8,6 @@
  */
 
 import { FIND_CONTACTS } from '../../../catalog/entries';
-import {
-  STRICTEST_FILTER_SETTINGS,
-  lookupMatchingFor,
-} from '../../../catalog/responseFilter/settings';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
@@ -22,10 +18,13 @@ import {
   mapEntityToContact,
 } from '../../../utils';
 
+/** No settings on the call: match no email or phone (fail closed). */
+const NO_CONTACT_DETAILS = { match_phones: false, match_emails: false };
+
 export function createFindContactsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_CONTACTS> {
-  return async (args, { scope, filter_settings }) => {
+  return async (args, { scope, contact_lookup }) => {
     try {
       const { query, tag, company, limit = 20 } = args;
 
@@ -36,7 +35,7 @@ export function createFindContactsHandler(
           query,
           limit,
           // FR-L23: never match a kind the assistant does not receive.
-          ...lookupMatchingFor(filter_settings ?? STRICTEST_FILTER_SETTINGS),
+          ...(contact_lookup ?? NO_CONTACT_DETAILS),
         })
       ).map((entity) => mapEntityToContact(entity));
 

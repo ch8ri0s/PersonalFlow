@@ -44,7 +44,10 @@ import type { SearchServiceFacade } from '../../../../../src/services/kg/SearchS
 import type { AgentReadScope } from '../../../../../src/types/kg/agentReadScope';
 import type { AgentHandlerServices } from '../../../../../src/mcp/catalog/handlerTypes';
 import { createFindContactsHandler } from '../../../../../src/mcp/plugins/contacts/tools/findContacts';
-import type { ResponseFilterSettings } from '../../../../../src/mcp/catalog/responseFilter';
+import {
+  lookupMatchingFor,
+  type ResponseFilterSettings,
+} from '../../../../../src/mcp/catalog/responseFilter';
 import {
   _resetSystemDefaultCountryForTest,
   setSystemDefaultCountry,
@@ -239,7 +242,10 @@ describe('find-contacts parity with in-app search (Story 90.6)', () => {
   ): Promise<string[]> {
     const response = await findContacts({ ...args, limit: 50 }, {
       scope,
-      ...(filter_settings ? { filter_settings } : {}),
+      // As the gate derives it from the settings its filter applies.
+      ...(filter_settings
+        ? { contact_lookup: lookupMatchingFor(filter_settings) }
+        : {}),
     } as never);
     expect(response.isError).toBeFalsy();
     const body = JSON.parse((response.content[0] as { text: string }).text) as {

@@ -12,7 +12,6 @@ import type { AgentToolArgs } from './entries';
 import type { AgentSurfaceServices, AgentToolEntry } from './types';
 import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { AgentToolMode } from '../../shared/agentSurface/agentHostGrant';
-import type { ResponseFilterSettings } from './responseFilter/settings';
 
 /**
  * Interim reaches past the service layer, each with its exit story. No `db`
@@ -62,11 +61,19 @@ export interface AgentToolCallContext {
    */
   mode?: AgentToolMode;
   /**
-   * Story 90.6: the redaction settings the response filter applies to this
-   * call (the same grant), so a lookup never matches on a kind of data the
-   * assistant does not receive. Absent: a handler reads the strictest.
+   * Story 90.6: which contact-detail kinds a lookup may match on, derived by
+   * the caller (`lookupMatchingFor`) from the redaction settings the
+   * response filter applies to this call, so a lookup never matches a kind
+   * the assistant does not receive. Handlers never read the settings
+   * themselves (AD-22). Absent: match neither.
    */
-  filter_settings?: ResponseFilterSettings;
+  contact_lookup?: ContactLookupMatching;
+}
+
+/** The contact-detail kinds a lookup may match on (Story 90.6). */
+export interface ContactLookupMatching {
+  match_phones: boolean;
+  match_emails: boolean;
 }
 
 /** The ledger session a dispatcher-routed call belongs to (Story 77.1). */

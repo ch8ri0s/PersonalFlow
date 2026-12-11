@@ -71,7 +71,10 @@ import type {
 } from '../../../mcp/catalog/handlerTypes';
 import { checkScopedArguments } from '../../../mcp/catalog/scopeCheck';
 import { writeResultAuditReason } from '../../../mcp/catalog/writeResults';
-import { withAgentMarker } from '../../../mcp/catalog/responseFilter';
+import {
+  lookupMatchingFor,
+  withAgentMarker,
+} from '../../../mcp/catalog/responseFilter';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
 import { logger } from '../../../utils/logger';
@@ -519,12 +522,12 @@ export function createAgentDispatcher(
   ): Promise<{ result: AgentToolResult; threw: boolean }> {
     try {
       const mode = gate.admittedMode?.(ctx, entry);
-      const filter_settings = filter.settingsFor?.(ctx);
+      const settings = filter.settingsFor?.(ctx);
       const raw = await handlerFor(entry)(call.args, {
         scope: call.scope,
         caller: callerOf(ctx),
         ...(mode ? { mode } : {}),
-        ...(filter_settings ? { filter_settings } : {}),
+        ...(settings ? { contact_lookup: lookupMatchingFor(settings) } : {}),
       });
       return { result: await filter.apply(ctx, entry, raw), threw: false };
     } catch (error) {

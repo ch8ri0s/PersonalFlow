@@ -40,6 +40,7 @@ import { checkScopedArguments } from './scopeCheck';
 import {
   applyResponseFilter,
   createGrantSettingsResolver,
+  lookupMatchingFor,
   withAgentMarker,
   type GrantSettingsResolver,
 } from './responseFilter';
@@ -193,7 +194,7 @@ function gated(
         // Story 77.4: the mode on the grant the gate admitted the call with.
         ...(admission.mode ? { mode: admission.mode } : {}),
         // Story 90.6: lookups match only what the filter lets through.
-        filter_settings: settings,
+        contact_lookup: lookupMatchingFor(settings),
       });
       return applyResponseFilter(entry, raw, settings);
     } catch (error) {

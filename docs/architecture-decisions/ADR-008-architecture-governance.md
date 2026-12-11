@@ -15,15 +15,16 @@ Enforce architecture boundaries via CI-runnable tests and document all compatibi
 
 ## Governance Gates (CI)
 
-Three architecture test suites run as part of the normal test suite:
+These architecture gates run as part of the normal test suite and lint:
 
 | Gate | File | What it catches |
 |------|------|-----------------|
 | **IPC Contract Integrity** | `tests/unit/architecture/ipc-contract-integrity.test.ts` | Handler channels not in preload/security allowlists, dead prefixes, channel snapshot drift |
 | **Composition Root Gate** | `tests/unit/architecture/composition-root-gate.test.ts` | Direct construction of `MainDatabaseService`, `CoreServiceRegistry`, `ElectronAdapter`, `McpAdapter` outside approved locations |
 | **Source Hygiene Gate** | `tests/unit/architecture/source-hygiene.test.ts` | `.bak`, `.backup`, `.old`, `.example.ts`, `.sample.ts` files in `src/` |
+| **AD-29 Single Generation Port** (Story 91.11) | `eslint.config.js` (`AD29_RESTRICTED_SYNTAX`) + `tests/unit/architecture/ad29-single-generation-port.test.ts` | Outside `src/services/ai/OllamaProvider.ts` (the port's client) and `src/services/ai/ollamaConfig.ts` (the constant module): static, dynamic, `require` or re-export imports of `ollama`, `ai-sdk-ollama`, `@ai-sdk/*` or `TextGenerationService`; a `'text-generation'` literal; any `11434` literal. The test pins the lint rule in every `src/` block region and scans the shipped files ESLint does not lint (`.js`, preload, migrations, `extensions/**`); an allowance that no longer matches fails |
 
-These tests are in `tests/unit/architecture/` and run in the Vitest `node` project.
+The tests are in `tests/unit/architecture/` and run in the Vitest `node` project.
 
 ## Compatibility Layers and Exit Conditions
 
@@ -34,6 +35,7 @@ These tests are in `tests/unit/architecture/` and run in the Vitest `node` proje
 | `(db as any).db.pragma()` | `src/core/composition/CoreServiceRegistry.ts:160` | Epic A1 | Expose `setPragma()` on `MainDatabaseService` |
 | `ServiceContainer` alias | `src/mcp/headlessInit.ts` | Epic A1 | Remove when MCP plugins use `McpServices` directly |
 | `DuplicateDetectionService` in MCP | `src/mcp/headlessInit.ts` | Epic A1 | Remove when MCP maintenance plugin uses correct service type |
+| Bundled generation path (AD-29 allowances) | `src/services/kg/transformers/TransformersFacade.ts` (`TextGenerationService` import), `src/services/kg/transformers/pipeline/TransformersPipelineManager.ts` (`'text-generation'` pipeline) | Epic 94 / Story 91.6 | Unreachable since Story 91.3. Delete the bundled generation code (Story 91.6 moves the eval harness to the port, Epic 94 deletes the model), then drop both `eslint-disable-next-line` lines and their `ALLOWANCES` entries in the AD-29 test (DW-1250) |
 
 No new compatibility layer or privileged exception may be introduced without adding an entry to this table with an explicit exit condition.
 

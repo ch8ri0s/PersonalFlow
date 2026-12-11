@@ -34,7 +34,7 @@ export async function up(db: DatabaseService): Promise<void> {
 }
 ```
 
-## snake_case Is Non-Negotiable
+## snake_case in backend code
 
 Every identifier in backend code uses snake_case:
 
@@ -45,16 +45,12 @@ Every identifier in backend code uses snake_case:
 
 The transformer layer converts to camelCase for the frontend. Never use camelCase in services/handlers.
 
-## BaseRepository DB Access
-
-BaseRepository accesses the DB via `(this.db as any).db.prepare()`. When writing tests that wrap a real DB, pass `{ db: realSqliteDb }` as the dbService parameter.
-
 ## Options Object Pattern
 
-Functions with >4 parameters MUST use an options object (ESLint `max-params` rule, max 5):
+More than 5 positional parameters fail ESLint `max-params` (max 5); use an options object:
 
 ```typescript
-// WRONG - triggers ESLint max-params
+// WRONG - a sixth positional parameter would trip ESLint max-params
 function createEntity(
   type: string,
   name: string,
@@ -85,8 +81,8 @@ When adding a new handler file, you must do ALL of these:
 1. Create contract types in `specs/NNN-feature/contracts/` or `src/contracts/<domain>/` (NOT `/src/electron/contracts/` — it doesn't exist)
 2. Create handler in `/src/electron/handlers/migrated/`
 3. Register in `registerHandlers.ts` via `registerAndLog()`
-4. Expose in preload — BOTH the `src/main/preload.ts` allowlist AND the matching channel module in `src/main/preload/`
-5. Update the handler count in the corresponding registration test
+4. Add the prefix once in `src/shared/ipcChannelAllowlist.ts` and expose the channel from a family module in `src/main/preload/`
+5. Assert the new `register…Handlers` module in `tests/unit/handlers/registerHandlers.test.ts` (`toHaveBeenCalledTimes(1)`; there is no global count)
 
 Missing any step causes silent failures — the handler registers but the renderer can't call it.
 

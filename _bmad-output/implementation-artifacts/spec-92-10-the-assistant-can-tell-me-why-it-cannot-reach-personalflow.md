@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-92-context.md'
   - '{project-root}/tests/CLAUDE.md'
+final_revision: 'facddf6167bdfd33ced6b916f4c8b2bbd766b88e'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

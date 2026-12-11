@@ -1,7 +1,7 @@
 ---
 epicNumber: 92
 title: 'Connect an assistant in one confirmation'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: [89, 90] # 92.2 needs 89.4; 92.4 needs 90.7

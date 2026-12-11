@@ -37,6 +37,7 @@
     "eval:prompts:baseline": "node eval/prompts/scripts/run-eval.mjs --write-baseline",
     "eval:ratchet": "node eval/prompts/ratchet.mjs",
     "eval:agent": "node eval/agent/run.mjs",
+    "eval:nl-query": "node --import tsx --import ./eval/prompts/scripts/register-electron-stub.mjs eval/nl-query/run.ts",
     "prepare-icon": "node scripts/generate-app-icons.cjs",
     "prepare-icon:dev": "cross-env NODE_ENV=development node scripts/generate-app-icons.cjs",
     "prepare-icon:prod": "cross-env NODE_ENV=production node scripts/generate-app-icons.cjs",

@@ -26,6 +26,13 @@ export function appleSyncCases(): ContractCase[] {
       ),
       appleSyncClient.disconnect
     ),
+    viaClient(
+      a(
+        'getPermissionStatus',
+        'src/renderer/src/pages/onboarding/step1/appleSync.ts:119'
+      ),
+      appleSyncClient.getPermissionStatus
+    ),
     viaClient(a('getStatus', `${PANEL}:138`), appleSyncClient.getStatus),
     viaClient(
       a(

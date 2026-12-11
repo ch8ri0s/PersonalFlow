@@ -3960,7 +3960,30 @@
       "privacy": "Your contacts stay on this computer.",
       "appleContacts": {
         "title": "Apple Contacts",
-        "detail": "Sync the contacts on this Mac."
+        "detail": "Sync the contacts on this Mac.",
+        "checking": "In progress: checking access to your contacts",
+        "syncing": "In progress: syncing your contacts",
+        "soFar_one": "In progress: {{count}} contact so far",
+        "soFar_other": "In progress: {{count}} contacts so far",
+        "added_one": "Done: {{count}} contact added",
+        "added_other": "Done: {{count}} contacts added",
+        "noneAdded": "Done: no new contacts",
+        "refused": "Failed: PersonalFLOW is not allowed to read your contacts. Allow it in System Settings, then try again.",
+        "restricted": "Failed: access to Contacts is restricted on this Mac, for example by a profile. System Settings may not let you change it.",
+        "syncFailed": "Failed: the sync did not finish. Contacts already added are kept.",
+        "openSettings": "Open System Settings",
+        "tryAgain": "Try again",
+        "announce": {
+          "added_one": "{{count}} contact added from Apple Contacts.",
+          "added_other": "{{count}} contacts added from Apple Contacts.",
+          "addedContinue_one": "{{count}} contact added from Apple Contacts. Continue is available.",
+          "addedContinue_other": "{{count}} contacts added from Apple Contacts. Continue is available.",
+          "noneAdded": "No new contacts from Apple Contacts.",
+          "refused": "PersonalFLOW does not have access to Apple Contacts. You can allow it in System Settings.",
+          "restricted": "Access to Apple Contacts is restricted on this Mac.",
+          "syncFailed": "The Apple Contacts sync did not finish. Contacts already added are kept."
+        },
+        "failedWithReason": "Failed: {{reason}}"
       },
       "importFile": {
         "title": "Import a file",

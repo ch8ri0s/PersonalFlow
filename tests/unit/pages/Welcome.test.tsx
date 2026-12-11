@@ -1,8 +1,9 @@
 /**
  * @vitest-environment happy-dom
  *
- * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3): the supported
- * ways in, the live contact count in the footer, and no hidden source.
+ * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3, 93.4): the
+ * supported ways in, Apple Contacts syncing in place, the live contact count
+ * in the footer, and no hidden source.
  */
 import React, { useSyncExternalStore } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -23,8 +24,47 @@ import {
   resetWaysInSession,
   setWayInState,
 } from '../../../src/renderer/src/pages/onboarding/step1/waysInSession';
+import {
+  getAppleSyncSnapshot,
+  resetAppleSync,
+} from '../../../src/renderer/src/pages/onboarding/step1/appleSync';
+import { OnboardingFrameContext } from '../../../src/renderer/src/pages/onboarding/frame/onboardingFrameContext';
 
 const mockNavigate = vi.fn();
+const mockAnnounce = vi.fn();
+const mac = vi.hoisted(() => ({
+  getPermissionStatus: vi.fn(),
+  requestPermission: vi.fn(),
+  import: vi.fn(),
+}));
+const hasConsent = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../src/renderer/src/ipc/clients', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../../../src/renderer/src/ipc/clients')
+    >();
+  return {
+    ...actual,
+    appleSyncClient: mac,
+    privacyClient: { ...actual.privacyClient, hasConsent },
+  };
+});
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/step1/useStoredContactCount',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    readStoredContactCount: () => Promise.resolve(count.value ?? 0),
+    useStoredContactCount: () =>
+      useSyncExternalStore(
+        (listener: () => void) => {
+          count.listeners.add(listener);
+          return () => count.listeners.delete(listener);
+        },
+        () => count.value
+      ),
+  })
+);
 const mockRecordStep = vi.fn().mockResolvedValue(undefined);
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
 
@@ -58,27 +98,15 @@ vi.mock('../../../src/renderer/src/hooks/app/useOnboarding', () => ({
   }),
 }));
 
-vi.mock(
-  '../../../src/renderer/src/pages/onboarding/step1/useStoredContactCount',
-  () => ({
-    useStoredContactCount: () =>
-      useSyncExternalStore(
-        (listener: () => void) => {
-          count.listeners.add(listener);
-          return () => count.listeners.delete(listener);
-        },
-        () => count.value
-      ),
-  })
-);
-
 const { Welcome } = await import('../../../src/renderer/src/pages/Welcome');
 
 const renderWelcome = () =>
   render(
-    <MemoryRouter initialEntries={['/welcome']}>
-      <Welcome />
-    </MemoryRouter>
+    <OnboardingFrameContext.Provider value={{ announce: mockAnnounce }}>
+      <MemoryRouter initialEntries={['/welcome']}>
+        <Welcome />
+      </MemoryRouter>
+    </OnboardingFrameContext.Provider>
   );
 
 type Platform = 'darwin' | 'win32' | 'linux';
@@ -104,6 +132,20 @@ describe('Welcome (step 1 of 3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetWaysInSession();
+    resetAppleSync();
+    hasConsent.mockResolvedValue({ success: true, data: true });
+    mac.getPermissionStatus.mockResolvedValue({
+      success: true,
+      data: { status: 'authorized', canRequest: false },
+    });
+    mac.requestPermission.mockResolvedValue({
+      success: true,
+      data: { granted: true },
+    });
+    mac.import.mockResolvedValue({
+      success: true,
+      data: { created: 512, updated: 0, conflicts: 0, errors: 0 },
+    });
     count.value = 0;
     previousElectron = window.electron;
     setPlatform('darwin');
@@ -182,13 +224,94 @@ describe('Welcome (step 1 of 3)', () => {
     );
 
     it.each([
-      ['Apple Contacts', '/settings'],
       ['Import a file', '/import-contacts'],
       ['Create a contact', '/onboarding/manual'],
     ])('activating "%s" opens %s (interim, no dead row)', (title, route) => {
       renderWelcome();
       fireEvent.click(screen.getByRole('button', { name: title }));
       expect(mockNavigate).toHaveBeenCalledWith(route);
+    });
+
+    it('no consent: activating Apple Contacts shows the consent dialog in the page, no sync IPC', async () => {
+      hasConsent.mockResolvedValue({ success: true, data: false });
+      renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+
+      expect(
+        await screen.findByTestId('integration-consent-cancel')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(mac.getPermissionStatus).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('Apple Contacts syncs in place: no navigation, Done with the count, one announcement with the Continue hint', async () => {
+      renderWelcome();
+      const apple = () => screen.getAllByRole('listitem')[0];
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+
+      await waitFor(() =>
+        expect(apple()).toHaveAttribute('data-state', 'done')
+      );
+      expect(apple()).toHaveTextContent('512 contacts added');
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
+      expect(mockAnnounce).toHaveBeenCalledWith(
+        '512 contacts added from Apple Contacts. Continue is available.'
+      );
+    });
+
+    it('AC: Continue during a sync opens step 2 and the store later reads Done with the count', async () => {
+      let resolveImport!: (value: unknown) => void;
+      mac.import.mockReturnValue(
+        new Promise((resolve) => {
+          resolveImport = resolve;
+        })
+      );
+      count.value = 3;
+      const view = renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+          'data-state',
+          'inProgress'
+        )
+      );
+
+      fireEvent.click(screen.getByTestId('onboarding-continue'));
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/ai');
+      view.unmount();
+
+      await act(async () => {
+        resolveImport({
+          success: true,
+          data: { created: 40, updated: 0, conflicts: 0, errors: 0 },
+        });
+      });
+      await waitFor(() =>
+        expect(getAppleSyncSnapshot()).toMatchObject({
+          phase: 'done',
+          added: 40,
+        })
+      );
+    });
+
+    it('AC: Done survives Back and return in the same session', async () => {
+      const first = renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+          'data-state',
+          'done'
+        )
+      );
+      first.unmount();
+
+      renderWelcome();
+      const apple = screen.getAllByRole('listitem')[0];
+      expect(apple).toHaveAttribute('data-state', 'done');
+      expect(apple).toHaveTextContent('512 contacts added');
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
     });
 
     it('a row used this session keeps its state when step 1 mounts again', () => {

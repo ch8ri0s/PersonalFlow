@@ -198,6 +198,7 @@ export class TransformersPipelineManager {
   private createTextPipeline(
     onProgress?: (event: DownloadProgressEvent) => void
   ) {
+    // eslint-disable-next-line no-restricted-syntax -- AD-29: bundled generation kept unreachable until Epic 94 / Story 91.6 retire it (DW-1250)
     return this.pipeline('text-generation', this.config.textModel, {
       dtype: 'q4',
       revision: 'main',

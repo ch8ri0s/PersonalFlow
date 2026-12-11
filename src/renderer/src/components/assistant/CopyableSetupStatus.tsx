@@ -103,8 +103,10 @@ export const CopyableSetupStatus = ({
     const confirmed = confirmedRef.current;
     confirmedRef.current = false;
     // Approve may have gone (the host left `pending`): the status line then.
+    // A failure that landed before the dialog finished closing keeps focus
+    // on its line (the effect below focused it first).
     (confirmed
-      ? statusRef.current
+      ? (failedRef.current ?? statusRef.current)
       : (approveRef.current ?? statusRef.current)
     )?.focus();
   }, []);

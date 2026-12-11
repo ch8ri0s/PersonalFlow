@@ -1,10 +1,10 @@
 # PersonalFlow Frontend Gotchas
 
-Critical pitfalls when building React components, hooks, and UI in PersonalFlow.
+Pitfalls that fail silently when building React components, hooks, and UI in PersonalFlow.
 
-## React Keys: ALWAYS Stable IDs, NEVER Array Index
+## React Keys: Stable IDs, Not Array Index
 
-This is the #1 source of subtle UI bugs. ALWAYS use stable identifiers:
+Index keys are a common source of subtle UI bugs. Use stable identifiers:
 
 ```typescript
 // CORRECT
@@ -31,9 +31,9 @@ const newMethod: ContactMethod = {
 
 In the Electron renderer, use `globalThis.crypto.randomUUID()` — NOT `crypto.randomUUID()`. The bare `crypto` triggers an ESLint `no-undef` error because it's not in the renderer's global scope.
 
-## i18n: ALL User-Facing Strings Must Use Translation Keys
+## i18n: User-Facing Strings Use Translation Keys
 
-No hardcoded text. Always use `useTranslation()`:
+No hardcoded text; use `useTranslation()`:
 
 ```typescript
 const { t } = useTranslation();
@@ -51,19 +51,19 @@ When adding new keys:
 
 The validate script scans source for `tSettings(...)`, `tCommon(...)`, `t(...)` etc. and reports keys that are used but not defined. Run it any time you add i18n keys or new components.
 
-## Modal Data Flow: NEVER Bypass handleNext()
+## Modal Data Flow: Go Through handleNext()
 
-Multi-step modals follow a strict flow:
+Multi-step modals follow this flow:
 
 1. Step local state → `handleNext()` packages stepData
 2. `onNext(stepData)` → modal merges into contactData
-3. `handleSubmit()` on LAST step only
+3. `handleSubmit()` on the last step only
 
-NEVER call `handleSubmit()` directly from a step — it bypasses data collection and sends stale/empty data.
+Calling `handleSubmit()` directly from a step bypasses data collection and sends stale or empty data.
 
 ## Accessibility: DialogDescription Is Required
 
-EVERY Dialog MUST include `DialogDescription`. If there's no visible description, use `sr-only`:
+Every Dialog includes a `DialogDescription`. If there's no visible description, use `sr-only`:
 
 ```typescript
 <Dialog>
@@ -79,20 +79,13 @@ EVERY Dialog MUST include `DialogDescription`. If there's no visible description
 </Dialog>
 ```
 
-Icon-only buttons MUST have `aria-label`:
+Icon-only buttons need an `aria-label`:
 
 ```typescript
 <Button variant="ghost" size="icon" aria-label={t('common.close')}>
   <X className="h-4 w-4" />
 </Button>
 ```
-
-## sonner Toast Import
-
-`sonner` is not directly installed — it's imported transitively via hooks barrel. Import from `sonner` as normal in components, but be aware:
-
-- Tests mock it via resolve alias in vitest.config.ts
-- `useMergeNotifications.tsx` uses `react-hot-toast` instead (legacy)
 
 ## useUnifiedData: Never Put `data` in Fetch Dependencies
 

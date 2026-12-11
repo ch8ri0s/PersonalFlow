@@ -20,8 +20,10 @@ PersonalFlow-specific React scaffolding with correct patterns, IPC hooks, and sh
 
 ```typescript
 import { useState, useCallback } from 'react';
-import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
+import { Button } from '../../ui';
+import { useTranslation } from '../../hooks';
+import { useToast } from '../../hooks/app/useToast';
+import { contactClient } from '../../ipc/clients'; // typed client: camelCase in, snake_case on the wire (AD-5)
 
 interface MyComponentProps {
   entityId: string;
@@ -29,27 +31,30 @@ interface MyComponentProps {
 }
 
 export function MyComponent({ entityId, onSuccess }: MyComponentProps) {
+  const { t } = useTranslation();
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleAction = useCallback(async () => {
     setIsLoading(true);
     try {
-      const result = await window.kg.invoke('entity:action', { entity_id: entityId });
+      // Pick the real operation from the client's type
+      const result = await contactClient.someOperation({ entityId });
 
       if (result.success) {
-        toast.success('Action completed');
+        toast.success(t('myFeature.actionDone'));
         onSuccess?.();
       } else {
-        toast.error(result.error?.message || 'Action failed');
+        toast.error(result.error || t('myFeature.actionFailed')); // error is a string
       }
     } finally {
       setIsLoading(false);
     }
-  }, [entityId, onSuccess]);
+  }, [entityId, onSuccess, t, toast]);
 
   return (
     <Button onClick={handleAction} disabled={isLoading}>
-      {isLoading ? 'Processing...' : 'Do Action'}
+      {isLoading ? t('common.processing') : t('myFeature.action')}
     </Button>
   );
 }
@@ -59,6 +64,7 @@ export function MyComponent({ entityId, onSuccess }: MyComponentProps) {
 
 ```typescript
 import { useState, useCallback } from 'react';
+import { contactClient } from '../ipc/clients';
 
 interface UseEntityActionResult {
   execute: (entityId: string) => Promise<boolean>;
@@ -75,12 +81,10 @@ export function useEntityAction(): UseEntityActionResult {
     setError(null);
 
     try {
-      const result = await window.kg.invoke('entity:action', {
-        entity_id: entityId,
-      });
+      const result = await contactClient.someOperation({ entityId });
 
       if (!result.success) {
-        setError(result.error?.message || 'Action failed');
+        setError(result.error || 'Action failed');
         return false;
       }
       return true;
@@ -101,15 +105,17 @@ export function useEntityAction(): UseEntityActionResult {
 ```typescript
 import { useState } from 'react';
 import {
+  Button,
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+  Input,
+  Label,
+} from '../../ui';
+import { useTranslation } from '../../hooks';
 
 interface MyModalProps {
   isOpen: boolean;
@@ -123,6 +129,7 @@ interface FormData {
 }
 
 export function MyModal({ isOpen, onClose, onSubmit }: MyModalProps) {
+  const { t } = useTranslation();
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
     lastName: '',
@@ -144,11 +151,14 @@ export function MyModal({ isOpen, onClose, onSubmit }: MyModalProps) {
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create New</DialogTitle>
+          <DialogTitle>{t('myModal.title')}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {t('myModal.description')}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="firstName">First Name</Label>
+            <Label htmlFor="firstName">{t('contact.firstName')}</Label>
             <Input
               id="firstName"
               value={formData.firstName}
@@ -156,7 +166,7 @@ export function MyModal({ isOpen, onClose, onSubmit }: MyModalProps) {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="lastName">Last Name</Label>
+            <Label htmlFor="lastName">{t('contact.lastName')}</Label>
             <Input
               id="lastName"
               value={formData.lastName}
@@ -165,10 +175,10 @@ export function MyModal({ isOpen, onClose, onSubmit }: MyModalProps) {
           </div>
           <DialogFooter>
             <Button variant="outline" type="button" onClick={onClose} disabled={isSubmitting}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving...' : 'Save'}
+              {isSubmitting ? t('common.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </form>
@@ -229,56 +239,9 @@ const onCompanySelect = (companyId: string) => { ... };
 
 ## IPC Call Pattern
 
-```typescript
-// Always use window.kg.invoke with snake_case params (backend convention)
-const result = await window.kg.invoke('entity:create', {
-  entity_type: 'Contact', // snake_case for IPC
-  data: {
-    first_name: firstName, // Convert camelCase → snake_case
-    last_name: lastName,
-  },
-});
+Call the backend through the typed clients in `src/renderer/src/ipc/clients.ts` with camelCase arguments. The client converts camelCase to snake_case at the bridge (AD-5), so components never build snake_case payloads or call `window.*` directly. Each call resolves to a `ServiceResult` (`result.success`, `result.data`, and `result.error` as a string). Pick the operation from the client's type, for example `contactClient`, `companyClient`, `tagClient`.
 
-// Handle ServiceResult
-if (result.success) {
-  // result.data available
-} else {
-  // result.error?.message, result.error?.code
-}
-```
-
-## Performance Patterns
-
-```typescript
-// Memoize expensive computations
-const sortedItems = useMemo(
-  () => items.sort((a, b) => a.name.localeCompare(b.name)),
-  [items]
-);
-
-// Memoize callbacks
-const handleClick = useCallback(() => {
-  doSomething(id);
-}, [id]);
-
-// Virtualize large lists
-import { VirtualizedDataTable } from '@/ui/VirtualizedDataTable';
-
-// Debounce search
-import { useDebouncedCallback } from 'use-debounce';
-const debouncedSearch = useDebouncedCallback(search, 300);
-```
-
-## UI Components
-
-Use shadcn/ui from `@/components/ui/`:
-
-| Component              | Import                   |
-| ---------------------- | ------------------------ |
-| Button, Input, Select  | `@/components/ui/button` |
-| Dialog, Sheet, Popover | `@/components/ui/dialog` |
-| Table, Card, Badge     | `@/components/ui/table`  |
-| Toast                  | `sonner`                 |
+Import UI primitives from the `ui` barrel (`src/renderer/src/ui/index.ts`), toasts from `useToast()` (`hooks/app/useToast`), debouncing from `hooks/ui/useDebounce`, and virtualized lists from `@tanstack/react-virtual` (`useVirtualizer`).
 
 ## File Structure
 
@@ -296,7 +259,7 @@ src/renderer/src/
 
 ## Gotchas
 
-> **MUST READ before frontend work.** See [gotchas.md](gotchas.md) for React keys, accessibility, i18n, and modal data flow pitfalls.
+> Read [gotchas.md](gotchas.md) before frontend work: it covers React keys, accessibility, i18n and modal data flow pitfalls.
 
 ## Escalation
 

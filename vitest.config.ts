@@ -1,6 +1,15 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
 
+// PR "Integration (related)" sets PF_EXCLUDE_PERF=1: wall-clock perf budgets
+// (e.g. entity-update-latency's NFR1 5 ms p95) fail on load on the shared
+// self-hosted runners, not on regressions. Perf files keep their CI home in
+// nightly-tests.yml (`npm run test:perf`), which leaves the variable unset.
+// The vitest CLI `--exclude` flag does not reach project-level includes, so
+// the switch has to live here.
+const NODE_DB_PERF_GLOB = 'tests/performance/**/*.perf.test.{js,ts}';
+const excludePerf = process.env.PF_EXCLUDE_PERF === '1';
+
 export default defineConfig({
   test: {
     // Global test configuration
@@ -207,7 +216,7 @@ export default defineConfig({
           sequence: { groupOrder: 2 },
           include: [
             'tests/integration/**/*.{test,spec}.{js,ts}',
-            'tests/performance/**/*.perf.test.{js,ts}',
+            ...(excludePerf ? [] : [NODE_DB_PERF_GLOB]),
           ],
           exclude: [
             // React component integration tests go to happy-dom project

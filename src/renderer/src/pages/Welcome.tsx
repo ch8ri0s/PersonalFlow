@@ -50,7 +50,10 @@ export const Welcome: React.FC = () => {
         />
       }
     >
-      <WaysInList labelledBy={ONBOARDING_HEADING_ID} />
+      <WaysInList
+        labelledBy={ONBOARDING_HEADING_ID}
+        storedCount={contactCount}
+      />
     </OnboardingPane>
   );
 };

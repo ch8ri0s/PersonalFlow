@@ -2,7 +2,9 @@
 /**
  * The proxy-side `start-personalflow` tool (Story 70.5).
  *
- * - It acts only when called: never at connect, never on another tool.
+ * - It acts only when called: never at connect, never on another tool. Its
+ *   description says to call it only after a not-running answer and when the
+ *   user asks to open the app (FR-L30, Story 92.10).
  * - If a ledger answers, it reports "already running" and spawns nothing.
  * - Otherwise it launches the app in the background (Story 70.6, superseding
  *   70.5 D3): `process.execPath --background`, detached, with
@@ -36,7 +38,7 @@ export const START_PERSONALFLOW_TOOL = {
   name: START_PERSONALFLOW_TOOL_NAME,
   title: 'Start PersonalFLOW',
   description:
-    'Open the PersonalFLOW app on this computer so its contact tools can answer. Call it only when a PersonalFLOW tool reported that the app is not running.',
+    'Open the PersonalFLOW app on this computer so its contact tools can answer. Call it only after a PersonalFLOW tool reported that the app is not running, and only when the user asks you to open PersonalFLOW.',
   inputSchema: {
     type: 'object',
     properties: {},

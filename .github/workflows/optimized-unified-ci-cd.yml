@@ -451,6 +451,10 @@ jobs:
           CI: true
           NODE_ENV: test
           NODE_OPTIONS: '--max-old-space-size=8192'
+          # Drop tests/performance/** from node-db here: wall-clock budgets fail
+          # on runner load, not regressions. They still run nightly
+          # (nightly-tests.yml `performance` job). See vitest.config.ts.
+          PF_EXCLUDE_PERF: '1'
 
   # --- Build validation (no Windows on push/PR) ---
   # Self-hosted macOS (PF_MACOS_RUNS_ON). Fork PRs never reach the persistent

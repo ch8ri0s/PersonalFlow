@@ -28,9 +28,13 @@ export const LEGACY_HOST_NO_GRANT_MESSAGE =
 export const HOST_UNCONFIRMED_MESSAGE =
   'PersonalFLOW could not confirm that this assistant is enabled, so this call was refused. Ask the user to open PersonalFLOW once so it can finish updating, then try again.';
 
-/** `CONSENT_REVOKED`: the user revoked this assistant. */
+/**
+ * `CONSENT_REVOKED`: the user revoked this assistant. Shared by both gates
+ * and the ledger's mid-session revoke (Story 92.10), so every revoke names
+ * where to turn the assistant back on.
+ */
 export const CONSENT_REVOKED_MESSAGE =
-  "The user revoked this assistant's access in PersonalFLOW. Tell the user; do not retry until they enable it again.";
+  "The user revoked this assistant's access in PersonalFLOW. Tell the user they can enable it again in Settings → Integrations → AI Agent Access; do not retry until they do.";
 
 /** `TOOL_OFF`: the tool's mode is `off` for this assistant. */
 export const TOOL_OFF_MESSAGE =

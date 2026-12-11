@@ -146,8 +146,6 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'macContacts:deleteSyncState':
     'KEEP — Apple Contacts plugin (story 36-1); consent-gated surface (epic 62), no UI caller yet',
-  'macContacts:getPermissionStatus':
-    'e2e-only (settings-integrations-apple-contacts.spec.ts): registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'macContacts:viewContacts':
     'KEEP — Apple Contacts plugin (story 36-1); consent-gated surface (epic 62, spec-dw-apple-consent-gated-surfaces), no UI caller yet',
   'merge:validate-selections':

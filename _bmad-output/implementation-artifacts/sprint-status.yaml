@@ -865,9 +865,9 @@ development_status:
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
   91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
   91-10-local-ai-in-settings: done # Story 91.10 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-10-local-ai-in-settings.md
-  91-11-the-ad-29-gate-in-ci: backlog
+  91-11-the-ad-29-gate-in-ci: done # Story 91.11 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-11-the-ad-29-gate-in-ci.md
   epic-91-retrospective: optional
-  epic-92: in-progress # Connect an assistant in one confirmation (10 stories)
+  epic-92: done # Connect an assistant in one confirmation (10 stories)
   92-1-one-host-table-with-a-launch-path-that-survives-updates: done
   92-2-the-skills-rendered-from-the-catalog: done # spec-92-2-the-skills-rendered-from-the-catalog.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev
   92-3-one-writer-places-personalflow-in-an-assistants-config: done # spec-92-3-one-writer-places-personalflow-in-an-assistants-config.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev; host-config writer in main, kg:settings:registerAssistant; review: 8 patched, 13 rejected, DW-900..901 deferred
@@ -877,13 +877,13 @@ development_status:
   92-7-approve-an-assistant-at-its-first-connection: done # spec-92-7-approve-an-assistant-at-its-first-connection.md done (bmad-build 2026-12-10; review: 8 patched, 11 rejected, DW-1070..1073); this flip lands with the PR merge to dev
   92-8-revoking-one-assistant-removes-its-entry: done # spec-92-8-revoking-one-assistant-removes-its-entry.md done (bmad-build 2026-12-10; review: 6 patched, 8 rejected, 1 false, DW-1110..1113); this flip lands with the PR merge to dev
   92-9-stale-entries-are-repaired-at-launch: done # spec-92-9-stale-entries-are-repaired-at-launch.md done (bmad-build 2026-12-10; review: 6 patched, 14 rejected, 3 false, DW-1150..1153); this flip lands with the PR merge to dev
-  92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: backlog
+  92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: done # spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md done (bmad-build 2026-12-11; review: 5 patched, 11 rejected, 1 deferred, DW-1190..1192; AC4 ChatGPT Q3 run is manual and unverified); this flip lands with the PR merge to dev
   epic-92-retrospective: optional
   epic-93: in-progress # A first run that shows your own graph (10 stories)
   93-1-the-onboarding-frame: done
   93-2-a-live-graph-pane-beside-the-steps: done
   93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
-  93-4-sync-apple-contacts-from-step-1: backlog
+  93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
   93-5-import-a-file-from-step-1: backlog
   93-6-create-a-contact-in-step-1: backlog
   93-7-step-2-ask-your-contacts: backlog

@@ -12,6 +12,10 @@
  * - Story 70.6: after a quit (synchronous shutdown, then stop) the same
  *   proxy answers `LEDGER_NOT_RUNNING` and stays up; once the ledger is back
  *   with a new key, its next call succeeds without a host restart.
+ * - Story 92.10 (FR-L30): an assistant not granted (`--host codex-cli`) gets
+ *   `HOST_NOT_ENABLED` and a pending row; with agent access off it gets
+ *   `MCP_DISABLED` naming Settings; with the app down, `start-personalflow`
+ *   under plain Node answers static text and no seeded data.
  *
  * Covers everything below the `src/main/index.ts` call sites (D5); the
  * wiring itself is the Playwright launch smoke test's job.
@@ -43,6 +47,9 @@ import { createHostGrantGate } from '../../../src/electron/main/agentDispatcher/
 import { createGrantResponseFilter } from '../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import { createHostGrantSnapshots } from '../../../src/electron/main/agentDispatcher/hostGrantSnapshots';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { HOST_NOT_ENABLED_MESSAGE } from '../../../src/mcp/hostGrantMessages';
+import { NO_APP_BINARY_MESSAGE } from '../../../src/mcp/proxy/startPersonalflow';
+import { PROXY_REFUSAL_MESSAGES } from '../../../src/mcp/proxy/toolRelay';
 import { grantServiceFor } from './legacyHostGrant';
 import {
   recordingAuditSink,
@@ -54,6 +61,13 @@ const REPO_ROOT = path.join(__dirname, '../../..');
 const { buildMcpProxy } = require_(
   path.join(REPO_ROOT, 'scripts/build-mcp-proxy.cjs')
 );
+
+const SEEDED_NAMES = ['Ada', 'Lovelace', 'Grace', 'Hopper'];
+
+/** The `error.message` of a typed refusal. */
+function refusalMessage(result: Record<string, any>): string {
+  return JSON.parse(result.content[0].text).error.message;
+}
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',
@@ -300,6 +314,10 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
         arguments: { query: 'Ada' },
       });
       expect(readAgentErrorCode(call.result)).toBe('LEDGER_NOT_RUNNING');
+      // Story 92.10: the relayable text names what to do.
+      expect(refusalMessage(call.result)).toBe(
+        PROXY_REFUSAL_MESSAGES.LEDGER_NOT_RUNNING
+      );
       expect(call.result._meta).toEqual({ via: 'PersonalFLOW' });
     } finally {
       proxy.child.kill();
@@ -337,6 +355,85 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
       const back = await read(3);
       expect(back.result.content[0].text).toContain('Ada');
       expect(back.result._meta.via).toBe('PersonalFLOW');
+    } finally {
+      proxy.child.kill();
+    }
+  }, 60_000);
+
+  it('Story 92.10: an assistant not granted gets HOST_NOT_ENABLED with the shared text, and a pending row', async () => {
+    const proxy = rawProxy(bundle, [
+      '--descriptor',
+      descriptorPath,
+      '--host',
+      'codex-cli',
+    ]);
+    try {
+      const call = await proxy.request(1, 'tools/call', {
+        name: 'find-contacts',
+        arguments: { query: 'Ada' },
+        _meta: MODERN_META,
+      });
+      expect(readAgentErrorCode(call.result)).toBe('HOST_NOT_ENABLED');
+      expect(refusalMessage(call.result)).toBe(HOST_NOT_ENABLED_MESSAGE);
+      expect(call.result._meta.via).toBe('PersonalFLOW');
+      const text = JSON.stringify(call.result);
+      for (const name of SEEDED_NAMES) expect(text).not.toContain(name);
+      const state = await grantServiceFor(services).loadState('codex-cli');
+      expect(state.state).toBe('pending');
+    } finally {
+      proxy.child.kill();
+    }
+  }, 60_000);
+
+  it('Story 92.10: with agent access off the assistant gets MCP_DISABLED naming Settings', async () => {
+    const proxy = rawProxy(bundle, [
+      '--descriptor',
+      descriptorPath,
+      '--host',
+      'claude-code',
+    ]);
+    try {
+      const off = await services.settingsService.setSetting({
+        key: 'mcp_enabled',
+        value: false,
+      });
+      expect(off.success).toBe(true);
+      const call = await proxy.request(1, 'tools/call', {
+        name: 'find-contacts',
+        arguments: { query: 'Ada' },
+        _meta: MODERN_META,
+      });
+      expect(readAgentErrorCode(call.result)).toBe('MCP_DISABLED');
+      expect(refusalMessage(call.result)).toContain(
+        'Settings → Integrations → AI Agent Access'
+      );
+      const text = JSON.stringify(call.result);
+      for (const name of SEEDED_NAMES) expect(text).not.toContain(name);
+    } finally {
+      proxy.child.kill();
+      const on = await services.settingsService.setSetting({
+        key: 'mcp_enabled',
+        value: true,
+      });
+      expect(on.success).toBe(true);
+    }
+  }, 60_000);
+
+  it('Story 92.10: app down, start-personalflow under plain Node answers static text and no seeded data', async () => {
+    const proxy = rawProxy(bundle, [
+      '--descriptor',
+      path.join(tmpDir, 'nowhere', 'descriptor.json'),
+    ]);
+    try {
+      const call = await proxy.request(1, 'tools/call', {
+        name: 'start-personalflow',
+        arguments: {},
+        _meta: MODERN_META,
+      });
+      expect(readAgentErrorCode(call.result)).toBe('NOT_AVAILABLE_TO_HOSTS');
+      expect(refusalMessage(call.result)).toBe(NO_APP_BINARY_MESSAGE);
+      const text = JSON.stringify(call.result);
+      for (const name of SEEDED_NAMES) expect(text).not.toContain(name);
     } finally {
       proxy.child.kill();
     }

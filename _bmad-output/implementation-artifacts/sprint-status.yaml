@@ -877,7 +877,7 @@ development_status:
   92-7-approve-an-assistant-at-its-first-connection: done # spec-92-7-approve-an-assistant-at-its-first-connection.md done (bmad-build 2026-12-10; review: 8 patched, 11 rejected, DW-1070..1073); this flip lands with the PR merge to dev
   92-8-revoking-one-assistant-removes-its-entry: done # spec-92-8-revoking-one-assistant-removes-its-entry.md done (bmad-build 2026-12-10; review: 6 patched, 8 rejected, 1 false, DW-1110..1113); this flip lands with the PR merge to dev
   92-9-stale-entries-are-repaired-at-launch: done # spec-92-9-stale-entries-are-repaired-at-launch.md done (bmad-build 2026-12-10; review: 6 patched, 14 rejected, 3 false, DW-1150..1153); this flip lands with the PR merge to dev
-  92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: backlog
+  92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: done # spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md done (bmad-build 2026-12-11; review: 5 patched, 11 rejected, 1 deferred, DW-1190..1192; AC4 ChatGPT Q3 run is manual and unverified); this flip lands with the PR merge to dev
   epic-92-retrospective: optional
   epic-93: in-progress # A first run that shows your own graph (10 stories)
   93-1-the-onboarding-frame: done

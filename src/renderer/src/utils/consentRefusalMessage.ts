@@ -23,15 +23,21 @@ export function isConsentRefusalCode(code: unknown): code is string {
   return code === CONSENT_REQUIRED_CODE || code === CONSENT_UNAVAILABLE_CODE;
 }
 
+/** The translation key for a consent refusal code; null for any other code. */
+export function consentRefusalKey(code: string | undefined): string | null {
+  if (code === CONSENT_REQUIRED_CODE) {
+    return 'settings.integrations.consentInactiveMessage';
+  }
+  if (code === CONSENT_UNAVAILABLE_CODE) {
+    return 'settings.integrations.consentUnavailableMessage';
+  }
+  return null;
+}
+
 export function consentRefusalMessage(
   code: string | undefined,
   t: (key: string) => string
 ): string | null {
-  if (code === CONSENT_REQUIRED_CODE) {
-    return t('settings.integrations.consentInactiveMessage');
-  }
-  if (code === CONSENT_UNAVAILABLE_CODE) {
-    return t('settings.integrations.consentUnavailableMessage');
-  }
-  return null;
+  const key = consentRefusalKey(code);
+  return key === null ? null : t(key);
 }

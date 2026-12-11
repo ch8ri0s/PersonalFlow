@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  consentRefusalKey,
   consentRefusalMessage,
   isConsentRefusalCode,
 } from '../../../src/renderer/src/utils/consentRefusalMessage';
@@ -15,6 +16,19 @@ import enLocale from '../../../src/renderer/src/i18n/locales/en.json';
 import frLocale from '../../../src/renderer/src/i18n/locales/fr.json';
 
 const t = (key: string) => `t:${key}`;
+
+describe('consentRefusalKey', () => {
+  it('maps each consent refusal code to its key, anything else to null', () => {
+    expect(consentRefusalKey(CONSENT_REQUIRED_CODE)).toBe(
+      'settings.integrations.consentInactiveMessage'
+    );
+    expect(consentRefusalKey(CONSENT_UNAVAILABLE_CODE)).toBe(
+      'settings.integrations.consentUnavailableMessage'
+    );
+    expect(consentRefusalKey('RATE_LIMIT_EXCEEDED')).toBeNull();
+    expect(consentRefusalKey(undefined)).toBeNull();
+  });
+});
 
 describe('consentRefusalMessage', () => {
   // DW-308 — callers do not read the consent record, so the copy must stay

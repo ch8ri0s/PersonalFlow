@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { VCardImportFlow } from '../../../../src/renderer/src/components/BulkImport/VCardImportFlow';
 import { fileToBase64 } from '../../../../src/renderer/src/components/BulkImport/hooks/useVCardImport';
 
@@ -72,13 +72,14 @@ describe('VCardImportFlow', () => {
     const importing = await screen.findByRole('heading', {
       name: 'Importing contacts from 1 file…',
     });
-    expect(importing).toHaveFocus();
+    // Focus moves in an effect after the view renders: wait for it.
+    await waitFor(() => expect(importing).toHaveFocus());
 
     resolve({ success: false, error: 'nope' });
     const failed = await screen.findByRole('heading', {
       name: 'The import did not finish',
     });
-    expect(failed).toHaveFocus();
+    await waitFor(() => expect(failed).toHaveFocus());
   });
 
   it('keys same-named chosen files apart', () => {
@@ -174,9 +175,11 @@ describe('VCardImportFlow', () => {
     expect(
       screen.getByRole('heading', { name: 'Import finished', level: 2 })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Import finished' })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: 'Import finished' })
+      ).toHaveFocus()
+    );
     const list = screen.getByTestId('vcard-report-not-imported');
     expect(list.tagName).toBe('UL');
     expect(list.querySelectorAll('li')).toHaveLength(2);
@@ -207,12 +210,14 @@ describe('VCardImportFlow', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('database is locked');
     expect(alert).not.toHaveTextContent('The import did not finish');
-    expect(
-      screen.getByRole('heading', {
-        name: 'The import did not finish',
-        level: 2,
-      })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', {
+          name: 'The import did not finish',
+          level: 2,
+        })
+      ).toHaveFocus()
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByTestId('vcard-report');

@@ -3043,6 +3043,40 @@
       "fileRejected": "{{name}}: the file could not be read (too long or malformed), nothing was imported from it"
     }
   },
+  "import": {
+    "exportHints": {
+      "title": "Export your contacts from another app",
+      "toggle": "Exporting from another app",
+      "intro": "Save your contacts as a CSV or vCard file in the app that holds them now, then choose that file below.",
+      "sources": {
+        "outlook": {
+          "name": "Outlook",
+          "step1": "In Outlook, select File, then Open & Export, then Import/Export.",
+          "step2": "Choose Export to a file, then Comma Separated Values.",
+          "step3": "Select your Contacts folder and save the file.",
+          "newOutlook": "Using the new Outlook? Open People, select Manage contacts, then Export contacts."
+        },
+        "outlookCom": {
+          "name": "Outlook.com",
+          "step1": "Sign in to Outlook.com in your browser and open People.",
+          "step2": "Select Manage contacts, then Export contacts.",
+          "step3": "Choose All contacts and select Export. A CSV file downloads."
+        },
+        "google": {
+          "name": "Google Contacts",
+          "step1": "Open contacts.google.com in your browser.",
+          "step2": "Select the contacts to export, or none to export them all, then select Export.",
+          "step3": "Choose vCard or Google CSV and select Export. The file downloads."
+        },
+        "icloud": {
+          "name": "iCloud",
+          "step1": "Sign in to iCloud.com in your browser and open Contacts.",
+          "step2": "Select the contacts to export, or select them all.",
+          "step3": "Open the more options menu, choose Export vCard and save the file."
+        }
+      }
+    }
+  },
   "analytics": {
     "totalSyncs": "Total Syncs",
     "successRate": "Success Rate",

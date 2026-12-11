@@ -11,10 +11,13 @@
  * - The frame is a pathless layout route around the three steps and the two
  *   guides (local AI, assistant: Story 93.7); once completed it redirects to
  *   the dashboard (unless the DEV-only `?dev-welcome` bypass is on).
- * - The legacy `/onboarding/{gmail,linkedin,manual}` pages stay outside the
- *   frame. A legacy page whose source is hidden (AD-31, Story 93.3) stays
+ * - The legacy `/onboarding/{gmail,linkedin}` pages stay outside the frame.
+ *   A legacy page whose source is hidden (AD-31, Story 93.3) stays
  *   registered (an unregistered path would fall through to `*` inside the
  *   shell) but redirects to step 1; its code stays, unreachable.
+ * - `/onboarding/manual` (the old create-a-contact page) is gone: its form is
+ *   step 1's `contact-form` (Story 93.6). The path stays registered and
+ *   redirects to step 1 (or the dashboard once onboarding is completed).
  */
 import React, { Suspense, lazy } from 'react';
 import { Route, Navigate } from 'react-router-dom';
@@ -56,11 +59,6 @@ const GmailOnboarding = lazy(() =>
     default: m.GmailOnboarding,
   }))
 );
-const ManualOnboarding = lazy(() =>
-  import('../pages/onboarding/ManualOnboarding').then((m) => ({
-    default: m.ManualOnboarding,
-  }))
-);
 const LinkedInOnboarding = lazy(() =>
   import('../pages/onboarding/LinkedInOnboarding').then((m) => ({
     default: m.LinkedInOnboarding,
@@ -76,12 +74,12 @@ export const PageLoading: React.FC = () => (
 
 /**
  * The legacy pages outside the frame. `source` is the plugin a page depends on
- * (checked against AD-31's hidden list); `null` when it depends on none.
+ * (checked against AD-31's hidden list).
  */
 const LEGACY_PAGES: ReadonlyArray<{
   path: string;
   routeName: string;
-  source: string | null;
+  source: string;
   page: React.ReactNode;
 }> = [
   {
@@ -95,12 +93,6 @@ const LEGACY_PAGES: ReadonlyArray<{
     routeName: 'LinkedIn Onboarding',
     source: 'linkedin',
     page: <LinkedInOnboarding />,
-  },
-  {
-    path: '/onboarding/manual',
-    routeName: 'Manual Onboarding',
-    source: null,
-    page: <ManualOnboarding />,
   },
 ];
 
@@ -166,13 +158,24 @@ export function onboardingRoutes({
         />
       </Route>
 
+      {/* The old create-a-contact page: now step 1's form (Story 93.6). */}
+      <Route
+        path="/onboarding/manual"
+        element={
+          <Navigate
+            to={closed ? '/dashboard' : ONBOARDING_STEP_ROUTES[1]}
+            replace
+          />
+        }
+      />
+
       {/* Legacy pages (Stories 8-2, 8-5): outside the frame. */}
       {LEGACY_PAGES.map(({ path, routeName, source, page }) => (
         <Route
           key={path}
           path={path}
           element={
-            source !== null && isHiddenSource(source) ? (
+            isHiddenSource(source) ? (
               <Navigate
                 to={closed ? '/dashboard' : ONBOARDING_STEP_ROUTES[1]}
                 replace

@@ -262,15 +262,20 @@
   last_verified: null
 
 - id: onboarding-manual-path
-  title: Manual onboarding path completes without requiring third-party auth
+  title: Create a contact in step 1 without third-party auth (Story 93.6)
   area: workflows
   priority: 2
   steps:
-    - Launch app
-    - Activate the Create a contact way in on step 1
-    - Complete each step of the manual flow
-    - Assert landing page is contacts and no external auth was triggered
-  spec: tests/e2e/workflows/onboarding-manual-path.spec.ts
+    - Launch app without prior onboarding state
+    - Activate the Create a contact way in; the form replaces the choices in step 1
+    - Save blank (field errors), then fill and save
+    - Assert the focused "added" line, Continue with 1 contact and the graph legend (1 contact, 1 organisation)
+    - Back to choices, Continue, Skip step 2, Open contacts on step 3
+    - Assert the contact persisted and no external auth was triggered
+  # 2026-12-11 (Story 93.6): the old /onboarding/manual page and its Skip-path
+  # spec are gone (the path redirects to step 1); the full create path holds
+  # the journey.
+  spec: tests/e2e/workflows/onboarding-manual-create-contact.spec.ts
   added: 2026-04-21
   last_verified: null
 

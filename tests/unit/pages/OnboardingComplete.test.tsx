@@ -105,6 +105,8 @@ type Callback = (...args: unknown[]) => void;
 let listeners: Map<string, Set<Callback>>;
 let grant: { hostId: string; state: string; displayName: string | null } | null;
 let approveSucceeds: boolean;
+/** More grant rows, after `grant` (snake_case, as main sends them). */
+let extraGrants: Record<string, unknown>[];
 
 const makeStatus = (
   state: LocalAIStatus['state'],
@@ -160,8 +162,9 @@ function wire() {
                   redacted_fields: [],
                   summaries_only: false,
                 },
+                ...extraGrants,
               ]
-            : [],
+            : extraGrants,
         };
       case 'kg:settings:get':
         return { success: true, data: true };
@@ -237,6 +240,7 @@ describe('OnboardingComplete (step 3 of 3)', () => {
     );
     grant = null;
     approveSucceeds = true;
+    extraGrants = [];
     wire();
   });
 
@@ -393,6 +397,22 @@ describe('OnboardingComplete (step 3 of 3)', () => {
     expect(within(tile('local-ai')).queryByRole('button')).toBeNull();
   });
 
+  it('local AI: not running → ready is announced once, never on first render', () => {
+    markLocalAiVisited();
+    inputs.localAi = makeStatus('not_running');
+    const { rerenderStep3 } = renderStep3();
+    expect(announce).not.toHaveBeenCalled();
+
+    inputs.localAi = makeStatus('ready', 'qwen3.5:9b-q4_K_M');
+    rerenderStep3();
+    expect(tile('local-ai')).toHaveTextContent(sum.status.ready);
+    rerenderStep3();
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(
+      announced(sum.localAi.readyTitle, sum.status.ready)
+    );
+  });
+
   it('local AI started: In progress with the shared sentence and "Set up local AI"', () => {
     markLocalAiVisited();
     inputs.localAi = makeStatus('not_running');
@@ -511,6 +531,35 @@ describe('OnboardingComplete (step 3 of 3)', () => {
         expect(tile('assistant')).toHaveTextContent(sum.needsApproval)
       );
       expect(announce).toHaveBeenCalledTimes(1);
+    });
+
+    it('waiting at pending while another assistant is enabled: the privacy line names the enabled one', async () => {
+      handSetup();
+      grant = {
+        hostId: 'other-assistant',
+        state: 'pending',
+        displayName: null,
+      };
+      extraGrants = [
+        {
+          host_id: 'claude-desktop',
+          state: 'enabled',
+          display_name: 'Claude',
+          tool_modes: [],
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+        },
+      ];
+      renderStep3();
+      expect(
+        await screen.findByRole('button', { name: approveName })
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('onboarding-privacy')).toHaveTextContent(
+          fill(sum.privacyConnected, { name: 'Claude' })
+        )
+      );
     });
 
     it('Approve confirmed: Connected, focus on the tile status', async () => {

@@ -262,6 +262,38 @@ describe('deriveAssistantTile', () => {
     });
   });
 
+  it('hand setup ignored in Settings (revoked): Not set up, or an assistant enabled before', () => {
+    const hand = session({
+      assistant: outcome({
+        kind: 'handSetup',
+        hostId: 'cursor',
+        name: 'Cursor',
+      }),
+    });
+    const revoked = assistant({ session: hand, grant: 'revoked' });
+    expect(revoked.status?.words.key).toBe(`${S}.status.notSetUp`);
+    expect(revoked.detail?.key).not.toBe(`${S}.notConnectedHint`);
+    expect(revoked.button).toBe('connectAssistant');
+    const earlier = assistant({
+      session: hand,
+      grant: 'revoked',
+      enabledHost: { hostId: 'claude-desktop', name: 'Claude' },
+    });
+    expect(earlier.status?.words.key).toBe(`${S}.status.connected`);
+    expect(earlier.connectedName).toBe('Claude');
+  });
+
+  it('a switch between connected assistants changes the announce identity', () => {
+    const claude = assistant({
+      enabledHost: { hostId: 'claude-desktop', name: 'Claude' },
+    });
+    const cursor = assistant({
+      enabledHost: { hostId: 'cursor', name: 'Cursor' },
+    });
+    expect(claude.announceKey).not.toBeNull();
+    expect(claude.announceKey).not.toBe(cursor.announceKey);
+  });
+
   it('hand setup: Not connected yet → Needs your approval + Approve → Connected', () => {
     const hand = session({
       assistant: outcome({

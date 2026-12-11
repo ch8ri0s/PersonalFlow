@@ -159,7 +159,7 @@ function connectedTile(name: string, settled: boolean): AssistantTileView {
     status: status('done', 'status.connected'),
     title: text('assistant.connectedTitle', { name }),
     detail: text('assistant.askIn', { name }),
-    announceKey: settled ? 'assistant:connected' : null,
+    announceKey: settled ? `assistant:connected:${name}` : null,
     connectedName: name,
   };
 }
@@ -176,9 +176,16 @@ function notSetUpAssistant(settled: boolean): AssistantTileView {
 
 function handSetupTile(
   name: string,
-  grant: HostGrantState | null
+  grant: HostGrantState | null,
+  enabledHost: EnabledAssistantHost | null
 ): AssistantTileView {
   if (grant === 'enabled') return connectedTile(name, true);
+  // Ignored (revoked) in Settings: it can no longer be approved there.
+  if (grant === 'revoked') {
+    return enabledHost
+      ? connectedTile(enabledHost.name, true)
+      : notSetUpAssistant(true);
+  }
   const title = text('assistant.handSetupTitle', { name });
   if (grant === 'pending') {
     return {
@@ -209,7 +216,9 @@ export function deriveAssistantTile(
       ? connectedTile(enabledHost.name, true)
       : notSetUpAssistant(enabledHostRead);
   }
-  if (outcome.kind === 'handSetup') return handSetupTile(outcome.name, grant);
+  if (outcome.kind === 'handSetup') {
+    return handSetupTile(outcome.name, grant, enabledHost);
+  }
   // Connected this session; revoked (or removed) elsewhere since → another
   // enabled assistant if there is one, else Not set up.
   if (grant === 'revoked' || grant === 'none') {

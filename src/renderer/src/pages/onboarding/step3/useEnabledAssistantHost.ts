@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * The empty-session fallback of step 3's assistant tile (Story 93.9): with no
- * step-2 outcome this renderer session (e.g. after a relaunch), the tile and
- * the privacy line read the live grants. Returns the first `enabled` host,
+ * The live grants behind step 3's assistant tile and privacy line (Story
+ * 93.9): they stand in for a missing, failed or revoked step-2 outcome (e.g.
+ * after a relaunch), and the privacy line names any enabled assistant.
+ * Returns the first `enabled` host,
  * named by its stored `displayName` or else its label. Reads
  * `kg:privacy:listAgentHostGrants` once and again on
  * `app:agent-host-grants-changed` (no polling); latest read wins, a failed
- * read keeps the last known answer. `active: false` reads nothing.
+ * read keeps the last known answer.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appEvents, privacyClient } from '../../../ipc/clients';
@@ -34,9 +35,7 @@ const isGrantRow = (row: unknown): row is GrantRow =>
   typeof (row as { hostId?: unknown }).hostId === 'string' &&
   typeof (row as { state?: unknown }).state === 'string';
 
-export function useEnabledAssistantHost(
-  active: boolean
-): EnabledAssistantHostResult {
+export function useEnabledAssistantHost(): EnabledAssistantHostResult {
   const { tSettings } = useTranslation();
   const [row, setRow] = useState<GrantRow | null>(null);
   const [read, setRead] = useState(false);
@@ -44,10 +43,9 @@ export function useEnabledAssistantHost(
   const sequenceRef = useRef(0);
 
   const reload = useCallback(() => setReadCount((count) => count + 1), []);
-  useIPCEvent(appEvents, AGENT_HOST_GRANTS_CHANGED_EVENT, reload, active);
+  useIPCEvent(appEvents, AGENT_HOST_GRANTS_CHANGED_EVENT, reload);
 
   useEffect(() => {
-    if (!active) return;
     const sequence = ++sequenceRef.current;
     void (async () => {
       try {
@@ -64,7 +62,7 @@ export function useEnabledAssistantHost(
         // Keep the last known answer; the next event re-reads.
       }
     })();
-  }, [active, readCount]);
+  }, [readCount]);
 
   // An unmount drops any read still in flight.
   useEffect(
@@ -80,5 +78,5 @@ export function useEnabledAssistantHost(
         name: row.displayName?.trim() || agentHostLabel(row.hostId, tSettings),
       }
     : null;
-  return { host: active ? host : null, read };
+  return { host, read };
 }

@@ -2,7 +2,7 @@
 title: 'Story 93.9: Step 3, "Setup complete"'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'ca143eb6e9395e7d931235dcc31b157f58c5a395'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -95,6 +95,28 @@ context:
 - `useRowApproval` extraction is a pure move (no behaviour change).
 - Hidden-source check: the WAYS_IN sources are never hidden today, so the test also scans every tile state's rendered text for /gmail|linkedin|calendar|outlook/i (the repo's existing pattern; 89.6's e2e walk is not on dev yet).
 - Non-interactive run; gaps decided without the owner and recorded as DWs: local AI Ready shows even if the guide was not opened (it is the true state); contacts source wording is single-source, generic "several", or generic "stored" (no fragment-built lists); a pending count shows the tile without a mark; step 3 announces the Apple outcome (DW-1202).
+
+## Review Triage Log
+
+| #   | Finding | Layer | Verdict | Action |
+| --- | ------- | ----- | ------- | ------ |
+| 1   | 3 s fallback can complete while step 3 is still mounted, so the /dashboard redirect returns; exit buttons stay disabled after | blind, edge-case | low | reject: needs a route commit slower than 3 s or a dropped navigation; then reaching /dashboard is the intended degrade |
+| 2   | Back pressed after an exit, before the commit, completes onboarding | blind, edge-case | low | reject: the commit lands within one transition; the window is milliseconds |
+| 3   | A failed completion write is swallowed | blind, edge-case | low | defer: pre-existing (93.1 ignored it too) → DW-1281 |
+| 4   | Privacy line names an enabled host while the tile is not Connected, against the frozen wording | blind | low | reject: the fix edits this build's spec; the line stays true in every state; flagged to the owner in DW-1280 (5) |
+| 5   | A failed Apple sync with contacts reads Done / stored, no failure wording | blind | false | the frozen matrix row says "failed → Done/Not set up by count" |
+| 6   | Revoked hand setup reads "Not connected yet" with a false Settings hint, ignores the enabled fallback | blind, edge-case | medium | patch: revoked → enabled host or Not set up; test |
+| 7   | "Needs your approval" with no button for a non-approvable host | blind, edge-case | false | `copyableSetupHostId` returns `ApprovableHostId` only; a hand setup never holds `chatgpt-desktop`/`legacy-unnamed` |
+| 8   | Fallback grant read failing leaves `read` false, so later changes are never announced | blind, edge-case | low | reject: display is unaffected; marking it read on failure would announce a false change |
+| 9   | `useEnabledAssistantHost(active)` is always true; first enabled host is order-dependent | blind | low | patch: drop the dead parameter; ordering rejected (one host shown by design, DW-1280) |
+| 10  | DW-1202 left open, tracker statuses mid-flight, DWs marked done before merge | blind | false | DW-1202 is not this build's to settle (reported to the owner); row/spec flip to done in the PR; done-in-PR is the repo convention |
+| 11  | Shared approval hook lives in `step2/` and its file name differs from its export | blind | low | reject: cosmetic; a pure move keeps 93.8's seam stable |
+| 12  | Frame exit test waits the real 3 s fallback; no unit test drives a real router unmount; stories have no states | blind | low | reject: margin is 2× (6 s wait); the e2e drives the real exit |
+| 13  | Connected host switching to another enabled host is not announced | edge-case | low | patch: the Connected announce key includes the name |
+| 14  | Apple `done` before the count refresh could announce "No contacts yet" then Done | edge-case | maybe-false | reject: the count refetches on each `kg:change` during the sync; would only be low |
+| 15  | No component test for the privacy line naming an enabled host while a hand setup is pending | verification-gap | medium | patch: test |
+| 16  | No test for the local AI tile's announce-once | verification-gap | medium | patch: test |
+| 17  | Page header comment states the privacy rule as "only while Connected" | blind (via 4) | low | patch: comment matches `privacyKey` |
 
 ## Verification
 

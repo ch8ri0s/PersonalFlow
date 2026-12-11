@@ -5003,6 +5003,15 @@ severity: low
 reason: To confirm with the owner: (1) the local AI tile reads Ready whenever the AD-29 status is `ready`, even if the guide was not opened this session (it is the true state; step 2 shows a result only after a visit); (2) the contacts detail is one whole sentence: the single way used this session by name, "Added in more than one way." for several, or "Stored on this computer." when none was recorded this session (a relaunch) or the only way's source is hidden: no lists built from fragments; (3) a stored count not read yet shows the contacts tile with no mark; (4) step 3 announces the end of an Apple sync that carries on after step 1 (DW-1202's open point), once, with the final count, and every tile state change uses one template, "{title}: {status}"; (5) with no step-2 outcome, a failed connect or a connection revoked since, the assistant tile shows the first `enabled` grant only (a second enabled host is not listed), named by its stored display name or its label; while a hand setup waits for approval the tile shows that setup, and the privacy line still names an enabled assistant if there is one; (6) every tile title, detail and the step-3 lede are sample copy (OQ1/OQ17), en + fr.
 status: open
 
+### DW-1281: A failed onboarding-completion write on step 3's exit is swallowed
+
+origin: Story 93.9 review (blind hunter, edge-case hunter), 2026-12-11
+location: src/renderer/src/hooks/app/useOnboarding.ts (`runOnboardingWrite` returns false on failure); src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`useCompleteAfterExit`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: low
+reason: Pre-existing (the 93.1 exit also ignored the result). If `updateOnboarding(3, true)` fails, the user is already on `/contacts` or `/network` with onboarding still incomplete: nothing is logged or retried, and the next launch resumes onboarding at step 3. Fix: log at warn and retry once (or on the next shell mount) when the write resolves false.
+status: open
+
 ## Deferred from: Story 93.4 Sync Apple Contacts from step 1 (2026-12-11)
 
 ### DW-1200: Apple sync failures are announced politely, never assertively

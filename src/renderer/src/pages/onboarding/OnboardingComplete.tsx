@@ -2,8 +2,9 @@
 /**
  * Step 3 of 3, "Setup complete" (Stories 93.1, 93.9): three summary tiles
  * (contacts, assistant, local AI) derived live from steps 1 and 2, a privacy
- * line that names the assistant only while its tile reads Connected, and the
- * two exits. Entering the step records it; the footer is Back only.
+ * line that names the assistant while its tile reads Connected, or else any
+ * enabled assistant (otherwise contacts stay on this computer), and the two
+ * exits. Entering the step records it; the footer is Back only.
  *
  * Exits (DW-1205): "Open the graph" (primary, → /network) and "Open contacts"
  * (outline, → /contacts) navigate first and set `onboarding_completed` once

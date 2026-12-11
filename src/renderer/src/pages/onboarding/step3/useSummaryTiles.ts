@@ -42,7 +42,7 @@ export function useSummaryTiles(): SummaryTiles {
   const { session, grant, localAiStatus } = choices;
   // The live grants: they stand in for a missing, failed or revoked
   // outcome, and the privacy line names any enabled assistant.
-  const fallback = useEnabledAssistantHost(true);
+  const fallback = useEnabledAssistantHost();
 
   const contacts = deriveContactsTile({
     count,

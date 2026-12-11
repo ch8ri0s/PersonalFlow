@@ -3997,7 +3997,25 @@
     },
     "ai": {
       "title": "Ask your contacts",
-      "lede": "Set up an assistant you already use, or local AI on this computer. You can skip this."
+      "lede": "Set up an assistant you already use, or local AI on this computer. You can skip this.",
+      "privacy": "Your contacts stay on this computer unless an assistant reads them. What an assistant reads goes to its provider.",
+      "rows": {
+        "assistant": {
+          "title": "An assistant you already have",
+          "detail": "An assistant you already use asks your contacts for you."
+        },
+        "localAi": {
+          "title": "Fully local with Ollama",
+          "detail": "Ollama runs a model on this computer to answer about your contacts."
+        }
+      },
+      "connected": "Connected · {{name}}",
+      "skillsNotAdded": "Connected; skills not added",
+      "notConnectedYet": "Not connected yet",
+      "needsApproval": "Needs your approval",
+      "approve": "Approve",
+      "approveLabel": "Approve {{name}}",
+      "announce": "{{name}} needs your approval. Approve is available."
     },
     "summary": {
       "title": "Setup complete",

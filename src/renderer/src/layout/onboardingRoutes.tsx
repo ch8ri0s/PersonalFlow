@@ -9,8 +9,8 @@
  *   resume step's route (a guide records nothing, so a relaunch with a guide
  *   open resumes at the guide's opener step).
  * - The frame is a pathless layout route around the three steps and the two
- *   guide mount points; once completed it redirects to the dashboard (unless
- *   the DEV-only `?dev-welcome` bypass is on).
+ *   guides (local AI, assistant: Story 93.7); once completed it redirects to
+ *   the dashboard (unless the DEV-only `?dev-welcome` bypass is on).
  * - The legacy `/onboarding/{gmail,linkedin,manual}` pages stay outside the
  *   frame. A legacy page whose source is hidden (AD-31, Story 93.3) stays
  *   registered (an unregistered path would fall through to `*` inside the
@@ -41,9 +41,14 @@ const OnboardingComplete = lazy(() =>
     default: m.OnboardingComplete,
   }))
 );
-const OnboardingGuidePlaceholder = lazy(() =>
-  import('../pages/onboarding/OnboardingGuidePlaceholder').then((m) => ({
-    default: m.OnboardingGuidePlaceholder,
+const OnboardingLocalAiGuide = lazy(() =>
+  import('../pages/onboarding/OnboardingLocalAiGuide').then((m) => ({
+    default: m.OnboardingLocalAiGuide,
+  }))
+);
+const OnboardingAssistantGuide = lazy(() =>
+  import('../pages/onboarding/OnboardingAssistantGuide').then((m) => ({
+    default: m.OnboardingAssistantGuide,
   }))
 );
 const GmailOnboarding = lazy(() =>
@@ -153,11 +158,11 @@ export function onboardingRoutes({
         />
         <Route
           path={ONBOARDING_GUIDE_ROUTES.localAi}
-          element={<OnboardingGuidePlaceholder guide="localAi" />}
+          element={<OnboardingLocalAiGuide />}
         />
         <Route
           path={ONBOARDING_GUIDE_ROUTES.assistant}
-          element={<OnboardingGuidePlaceholder guide="assistant" />}
+          element={<OnboardingAssistantGuide />}
         />
       </Route>
 

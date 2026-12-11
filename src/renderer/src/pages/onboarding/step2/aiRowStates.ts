@@ -21,10 +21,8 @@
  * - `hasStatus`: a row shows a result status. Unavailable is not an outcome,
  *   so it does not count.
  */
-import type {
-  ChoiceRowState,
-  ChoiceRowStatus,
-} from '../../../components/setup/ChoiceRow';
+import type { ChoiceRowState } from '../../../components/setup/ChoiceRow';
+import type { StatusState } from '../../../components/setup/StatusMark';
 import type { LocalAIStatus } from '../../../ipc/events/aiEvents';
 import { localAIStatusSentence } from '../../../components/ai/LocalAIStatusNotice';
 import type { HostGrantState } from '../../../components/assistant/useHostGrantState';
@@ -40,7 +38,7 @@ export interface RowText {
 export interface AiRowView {
   state: ChoiceRowState;
   /** The status line: its mark override (if any) and words. */
-  status?: { mark?: ChoiceRowStatus['mark']; words: RowText };
+  status?: { mark?: StatusState; words: RowText };
   note?: RowText;
   /** Shows Approve (the assistant is waiting for approval). */
   approve: boolean;
@@ -77,7 +75,7 @@ const idle = (note?: RowText): AiRowView => ({
 const withStatus = (
   state: ChoiceRowState,
   words: RowText,
-  extra: { mark?: ChoiceRowStatus['mark']; note?: RowText; approve?: boolean }
+  extra: { mark?: StatusState; note?: RowText; approve?: boolean }
 ): AiRowView => ({
   state,
   status: { mark: extra.mark, words },

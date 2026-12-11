@@ -4216,8 +4216,8 @@
       "helperAssistantName": "{{name}}",
       "helperOllama": "Ollama",
       "helperConnected": "{{name}} est connecté.",
-      "helperNeedsApproval": "{{name}} attend votre approbation.",
-      "helperNotConnectedYet": "{{name}} n’est pas encore connecté."
+      "helperNeedsApproval": "Votre approbation est requise pour {{name}}.",
+      "helperNotConnectedYet": "{{name}} n'est pas encore connecté."
     }
   },
   "emptyChoices": {

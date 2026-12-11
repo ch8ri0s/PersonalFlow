@@ -146,7 +146,7 @@ describe('useOnboardingGraphHelpers', () => {
     connect('handSetup');
     const { result } = renderHook(() => useOnboardingGraphHelpers());
     expect(result.current.sentences).toEqual([
-      { id: 'assistant', text: 'Claude Desktop n’est pas encore connecté.' },
+      { id: 'assistant', text: "Claude Desktop n'est pas encore connecté." },
     ]);
   });
 });

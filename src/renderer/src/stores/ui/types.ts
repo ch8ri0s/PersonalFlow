@@ -10,7 +10,7 @@
 
 import type { StateCreator } from 'zustand';
 
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 
 // =============================================================================
 // Domain types

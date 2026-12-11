@@ -3688,7 +3688,8 @@ location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importer
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
 severity: low
 reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
-status: open
+status: done 2026-12-11
+resolution: 2026-12-11 feature/dw-187-337-graph-search-cleanup — `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` now live in the import-free leaf `src/renderer/src/hooks/domain/graphNodeMode.ts`; `useGraphModel.positionCache.ts` imports the type from it and no longer exports either, with no re-export shim. All 25 importers (stores, graph components, graph hooks and their tests) import from the leaf. No behaviour change.
 
 ### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)
 

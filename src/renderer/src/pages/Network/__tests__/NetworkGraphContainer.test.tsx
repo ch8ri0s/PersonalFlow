@@ -15,7 +15,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
-import type { GraphNodeMode } from '../../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../../hooks/domain/graphNodeMode';
 
 const { capturedProps, settingsGet, settingsUpdate } = vi.hoisted(() => ({
   capturedProps: [] as Array<Record<string, unknown>>,

@@ -28,7 +28,7 @@ import { Button } from '../../ui/shadcn/button';
 import { GraphEmptyState } from './GraphEmptyState';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
 import { useHiddenSources } from '../../hooks/app/useHiddenSources';
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 import type { GraphEmptyDecision } from '../../hooks/domain/graphDeclutterPolicy';
 
 export { decideGraphEmptyState } from '../../hooks/domain/graphDeclutterPolicy';

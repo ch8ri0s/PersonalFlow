@@ -5,7 +5,7 @@
  * trigger lives here.
  */
 
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 import type {
   GraphModeState,
   GraphSlice,

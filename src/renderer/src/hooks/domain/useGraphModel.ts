@@ -36,8 +36,8 @@ import {
   mergeSeedEdges,
   updateHiddenNeighborCounts,
 } from './useGraphModel.seedEdges';
+import type { GraphNodeMode } from './graphNodeMode';
 import {
-  type GraphNodeMode,
   computeSeedSignature,
   createGraphPositionCache,
   refreshCachedPositions,

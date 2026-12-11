@@ -124,6 +124,15 @@ export interface ContactSearchOptions {
   entity_types?: EntityType[];
   limit: number;
   agent_scope?: AgentReadScope;
+  /**
+   * Story 90.6: `false` when the caller may not see phone numbers (an
+   * assistant whose settings omit them): no phone leg, and a text hit is
+   * kept only if it still matches with the contact's phone keys removed, so
+   * a hit can never rest on a number. Default `true`.
+   */
+  match_phones?: boolean;
+  /** As `match_phones`, for email addresses (no email leg, email keys removed). */
+  match_emails?: boolean;
 }
 
 export interface DuplicateSearchOptions {

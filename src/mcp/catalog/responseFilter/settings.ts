@@ -33,6 +33,20 @@ export const STRICTEST_FILTER_SETTINGS: ResponseFilterSettings = {
   summaries_only: true,
 };
 
+/**
+ * Story 90.6: which contact-lookup legs an assistant may match on. A kind
+ * it never receives (redacted, or every kind under Summaries Only) is never
+ * matched, so a search hit cannot reveal a value the response would omit.
+ */
+export function lookupMatchingFor(settings: ResponseFilterSettings): {
+  match_phones: boolean;
+  match_emails: boolean;
+} {
+  const visible = (field: RedactionField): boolean =>
+    !settings.summaries_only && !settings.redacted_fields.includes(field);
+  return { match_phones: visible('phone'), match_emails: visible('email') };
+}
+
 export type GrantSettingsResolver = (
   grant: GrantRedactionSource | null
 ) => ResponseFilterSettings;

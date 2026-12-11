@@ -60,6 +60,20 @@ export interface AgentToolCallContext {
    * until Story 79.2, and an absent mode as `propose` too.
    */
   mode?: AgentToolMode;
+  /**
+   * Story 90.6: which contact-detail kinds a lookup may match on, derived by
+   * the caller (`lookupMatchingFor`) from the redaction settings the
+   * response filter applies to this call, so a lookup never matches a kind
+   * the assistant does not receive. Handlers never read the settings
+   * themselves (AD-22). Absent: match neither.
+   */
+  contact_lookup?: ContactLookupMatching;
+}
+
+/** The contact-detail kinds a lookup may match on (Story 90.6). */
+export interface ContactLookupMatching {
+  match_phones: boolean;
+  match_emails: boolean;
 }
 
 /** The ledger session a dispatcher-routed call belongs to (Story 77.1). */

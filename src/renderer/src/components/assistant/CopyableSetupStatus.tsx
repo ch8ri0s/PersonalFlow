@@ -102,9 +102,11 @@ export const CopyableSetupStatus = ({
     event.preventDefault();
     const confirmed = confirmedRef.current;
     confirmedRef.current = false;
+    // Radix runs this a tick after the dialog closes, so a fast failure may
+    // already be showing: keep focus on it rather than taking it back.
     // Approve may have gone (the host left `pending`): the status line then.
     (confirmed
-      ? statusRef.current
+      ? (failedRef.current ?? statusRef.current)
       : (approveRef.current ?? statusRef.current)
     )?.focus();
   }, []);

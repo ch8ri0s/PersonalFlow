@@ -9,7 +9,13 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { AssistantCopyableSetup } from '../../../../src/renderer/src/components/assistant/AssistantCopyableSetup';
 import type { AssistantEntry } from '../../../../src/renderer/src/components/assistant/assistantEntries';
 import { AGENT_HOST_GRANTS_CHANGED_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
@@ -313,6 +319,38 @@ describe('AssistantCopyableSetup — live approval status (Story 92.7)', () => {
       expect(screen.getByTestId('assistant-copyable-approve')).toBeTruthy();
     }
   );
+
+  it('a failure that lands before the dialog returns focus keeps the focus', async () => {
+    grantState = 'pending';
+    approveResponse = undefined;
+    mockInvoke.mockImplementation(
+      ((base) => async (channel: string, params?: unknown) =>
+        channel === 'kg:settings:approveAssistant'
+          ? Promise.reject(new Error('boom'))
+          : base(channel, params))(
+        mockInvoke.getMockImplementation() as (
+          channel: string,
+          params?: unknown
+        ) => Promise<unknown>
+      )
+    );
+    renderSetup(other, 'Other assistant');
+    await expectState('pending');
+    fireEvent.click(screen.getByTestId('assistant-copyable-approve'));
+    await screen.findByRole('alertdialog');
+    // `act` commits the failure before the dialog's deferred close-focus runs:
+    // the order that used to send focus back to the status line.
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.approve.confirm })
+      );
+    });
+    const failure = screen.getByTestId('assistant-copyable-approve-failed');
+    // Let the dialog's close-focus (a setTimeout) run, then check where focus settled.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(failure);
+  });
 
   it('Ignored elsewhere while the dialog is open: the dialog closes, nothing is written', async () => {
     grantState = 'pending';

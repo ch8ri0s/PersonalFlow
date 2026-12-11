@@ -108,6 +108,15 @@ describe('ledger response filter (Story 72.4)', () => {
     expect(audit.records[0].raw).not.toContain('alex@acme.example');
   });
 
+  it('hands the tool the lookup kinds the filter lets through (Story 90.6)', async () => {
+    grants.redaction.redacted_fields = ['phone'];
+    await findContacts();
+    expect(handler.mock.calls[0][1].contact_lookup).toEqual({
+      match_phones: false,
+      match_emails: true,
+    });
+  });
+
   it('a saved change applies to the next call (cache cleared by the grant write)', async () => {
     await findContacts();
     grants.redaction.summaries_only = true;

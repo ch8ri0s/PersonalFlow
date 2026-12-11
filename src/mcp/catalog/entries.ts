@@ -58,12 +58,12 @@ export const FIND_CONTACTS = defineAgentTool({
   name: 'find-contacts',
   title: 'Find Contacts',
   description:
-    'Search PersonalFLOW contacts by name, email, company, tag, or free text.',
+    'Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text.',
   input: z.object({
     query: z
       .string()
       .describe(
-        'Free text search — searches name, email, company, tags, notes'
+        'Free text search — searches name, email, phone numbers in any format, company, tags, notes'
       ),
     tag: z.string().optional().describe('Filter by tag'),
     company: z.string().optional().describe('Filter by company name'),

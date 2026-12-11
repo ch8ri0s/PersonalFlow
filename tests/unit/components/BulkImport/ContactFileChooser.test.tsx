@@ -174,3 +174,41 @@ describe('ContactFileChooser upload state', () => {
     );
   });
 });
+
+describe('ContactFileChooser — errors describe "Choose files" (Story 93.5)', () => {
+  const describedBy = () =>
+    (
+      screen
+        .getByTestId('contact-file-chooser-button')
+        .getAttribute('aria-describedby') ?? ''
+    ).split(' ');
+
+  it('a wrong type adds the inline alert to the button description; the chooser stays', () => {
+    render(
+      <ContactFileChooser onCsvSelected={vi.fn()} onVCardsSelected={vi.fn()} />
+    );
+    expect(describedBy()).toEqual([
+      'contact-file-chooser-formats',
+      'contact-file-chooser-limits',
+    ]);
+
+    choose([file('notes.txt')]);
+    const alert = screen.getByTestId('contact-file-chooser-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(describedBy()).toContain(alert.id);
+    expect(screen.getByTestId('contact-file-chooser-button')).toBeEnabled();
+  });
+
+  it('a failed CSV upload is described too', () => {
+    render(
+      <ContactFileChooser
+        onCsvSelected={vi.fn()}
+        onVCardsSelected={vi.fn()}
+        uploadError="Failed to parse CSV file"
+      />
+    );
+    expect(describedBy()).toContain(
+      screen.getByTestId('csv-upload-zone-error').id
+    );
+  });
+});

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * find-contacts tool — Search contacts by name, email, company, tag, or free text.
- * Story 32.2
+ * find-contacts tool — Search contacts by name, email, phone, company or tag.
+ * Story 32.2; Story 90.6: name, email and phone lookups go through the
+ * in-app deterministic matcher (`ContactLookupService`, via
+ * `AgentReadService.searchContacts`), so assistants find the same contacts
+ * as in-app search, minus those out of scope.
  */
 
 import { FIND_CONTACTS } from '../../../catalog/entries';
@@ -15,17 +18,25 @@ import {
   mapEntityToContact,
 } from '../../../utils';
 
+/** No settings on the call: match no email or phone (fail closed). */
+const NO_CONTACT_DETAILS = { match_phones: false, match_emails: false };
+
 export function createFindContactsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_CONTACTS> {
-  return async (args, { scope }) => {
+  return async (args, { scope, contact_lookup }) => {
     try {
       const { query, tag, company, limit = 20 } = args;
 
       // Story 72.5: scoped in SQL; a contact whose company is hidden comes
       // back without it (D2), so the company filter below cannot match it.
       let contacts = (
-        await services.agentReadService.searchContacts(scope, { query, limit })
+        await services.agentReadService.searchContacts(scope, {
+          query,
+          limit,
+          // FR-L23: never match a kind the assistant does not receive.
+          ...(contact_lookup ?? NO_CONTACT_DETAILS),
+        })
       ).map((entity) => mapEntityToContact(entity));
 
       // Client-side filter by company name if provided

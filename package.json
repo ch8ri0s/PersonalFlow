@@ -308,7 +308,7 @@
     "libphonenumber-js": "^1.12.38",
     "lru-cache": "^11.2.6",
     "lucide-react": "^1.17.0",
-    "natural": "^8.1.1",
+    "natural": "8.1.1",
     "onnxruntime-node": "^1.29.0",
     "papaparse": "^5.5.3",
     "posthog-node": "^5.28.0",
@@ -401,7 +401,7 @@
     "png-to-ico": "^3.0.1",
     "postcss": "^8.5.8",
     "prettier": "^3.8.1",
-    "promptfoo": "0.124.0",
+    "promptfoo": "0.127.0",
     "sharp": "^0.35.5",
     "storybook": "^10.2.16",
     "tailwindcss": "^4.2.1",
@@ -433,16 +433,7 @@
     "prebuild-install": {
       "node-abi": "^4.31.0"
     },
-    "cross-spawn": "^7.0.7",
-    "engine.io-client": {
-      "ws": "^8.23.0"
-    },
-    "pac-proxy-agent": {
-      "get-uri": "^8.0.2"
-    },
-    "promptfoo": {
-      "@hono/node-server": "^2.1.6"
-    }
+    "cross-spawn": "^7.0.7"
   },
   "build": {
     "appId": "com.personalflow.crm",

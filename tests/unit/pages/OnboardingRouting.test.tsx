@@ -88,10 +88,17 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../src/renderer/src/pages/onboarding/OnboardingGuidePlaceholder',
+  '../../../src/renderer/src/pages/onboarding/OnboardingLocalAiGuide',
   () => ({
-    OnboardingGuidePlaceholder: ({ guide }: { guide: string }) => (
-      <div data-testid={`guide-${guide}`}>Guide</div>
+    OnboardingLocalAiGuide: () => <div data-testid="guide-localAi">Guide</div>,
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/OnboardingAssistantGuide',
+  () => ({
+    OnboardingAssistantGuide: () => (
+      <div data-testid="guide-assistant">Guide</div>
     ),
   })
 );

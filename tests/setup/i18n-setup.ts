@@ -999,6 +999,7 @@ i18n.use(initReactI18next).init({
           importing: 'Importing Contacts...',
           startingImport: 'Starting import...',
           rowsProcessed: '{{processed}} of {{total}} rows processed',
+          percentImported: '{{percent}}% of the rows imported',
           processed: 'Processed',
           successful: 'Successful',
           failed: 'Failed',

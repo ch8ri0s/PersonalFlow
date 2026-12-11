@@ -40,6 +40,7 @@ import { checkScopedArguments } from './scopeCheck';
 import {
   applyResponseFilter,
   createGrantSettingsResolver,
+  lookupMatchingFor,
   withAgentMarker,
   type GrantSettingsResolver,
 } from './responseFilter';
@@ -187,12 +188,15 @@ function gated(
       }
       const outOfScope = await checkIds(entry, args, { services, scope });
       if (outOfScope) return withAgentMarker(outOfScope);
+      const settings = resolveSettings(admission.grant);
       const raw = await handler(args, {
         scope,
         // Story 77.4: the mode on the grant the gate admitted the call with.
         ...(admission.mode ? { mode: admission.mode } : {}),
+        // Story 90.6: lookups match only what the filter lets through.
+        contact_lookup: lookupMatchingFor(settings),
       });
-      return applyResponseFilter(entry, raw, resolveSettings(admission.grant));
+      return applyResponseFilter(entry, raw, settings);
     } catch (error) {
       // A throw from the gate, the handler factory or the handler never
       // reaches the SDK, which would answer with its raw text (Story 72.4).

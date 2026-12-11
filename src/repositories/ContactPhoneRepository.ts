@@ -72,11 +72,14 @@ export class ContactPhoneRepository extends BaseRepository<Entity> {
   /**
    * Every current phone of every current, non-deleted contact. The number
    * falls back to the phone's name (the factory stores the number there too)
-   * and the country to the legacy `country_code`. With an agent scope, only
-   * contacts in scope.
+   * and the country to the legacy `country_code`. With an agent scope, both
+   * the contact and the Phone entity must be in scope (Story 90.6), so a
+   * Sensitive Phone, or one shared with a Sensitive contact, is never read.
    */
   listContactPhones(agent_scope?: AgentReadScope): ContactPhoneRow[] {
-    const scoped = agent_scope ? ` AND ${agentScopedEntitySql('c')}` : '';
+    const scoped = agent_scope
+      ? ` AND ${agentScopedEntitySql('c')} AND ${agentScopedEntitySql('p')}`
+      : '';
     return this.executeQuery<ContactPhoneRow>(
       `SELECT c.id AS contact_id, c.name AS contact_name,
               COALESCE(${jsonTextSql('p', 'number')}, p.name) AS number,

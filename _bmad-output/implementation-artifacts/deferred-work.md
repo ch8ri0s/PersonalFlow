@@ -4761,6 +4761,15 @@ severity: medium
 reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
 status: open
 
+### DW-1210: The Settings model picker lists at most eight installed models
+
+origin: Story 91.10 review (edge-case hunter), 2026-12-10
+location: src/services/ai/LocalAIStatusService.ts (`usableModels`, `OLLAMA_MAX_SHOW_PROBES`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-10-local-ai-in-settings.md`
+severity: low
+reason: The picker reuses the status read's eligibility rule, which sorts fitting models (alternative first, then by name) and probes `/api/show` for at most eight of them before checking `tools`. A user with more than eight fitting models never sees the eligible ones past the cap, even if earlier ones lack tool calls. The cap protects the status read's 3 s recheck; the on-demand picker listing could probe more (in batches) or probe only models not yet known to lack tools.
+status: open
+
 ## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
 
 ### DW-1080: The hidden-source check exempts the LinkedIn URL contact field

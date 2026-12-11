@@ -347,7 +347,7 @@ describe('AI Hardware IPC Handlers', () => {
     });
   });
 
-  it('ai:getOllamaStatus moved to the AI provider handlers (Story 91.2)', () => {
+  it('ai:getOllamaStatus is not registered (removed by Story 91.10)', () => {
     expect(factory.getHandler('ai:getOllamaStatus')).toBeUndefined();
   });
 });

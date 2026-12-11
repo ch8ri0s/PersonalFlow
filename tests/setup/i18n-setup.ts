@@ -782,7 +782,7 @@ i18n.use(initReactI18next).init({
             privacy: 'Privacy',
             integrations: 'Integrations',
             ai: 'AI & Automation',
-            aiProviders: 'AI Providers',
+            aiProviders: enLocale.settings.tabs.aiProviders,
             diagnostics: 'Diagnostics',
             sync: 'Synchronization',
             analytics: 'Analytics',
@@ -859,17 +859,8 @@ i18n.use(initReactI18next).init({
               calendar: 'Calendar',
             },
           },
-          aiProviders: {
-            ollama: {
-              title: 'Ollama',
-              description: 'Local AI inference via Ollama',
-              running: 'Running',
-              notRunning: 'Not running',
-              availableModels: 'Available models',
-              helpLink: 'Install Ollama',
-              checking: 'Checking...',
-            },
-          },
+          // Story 91.10: Settings → Local AI — the real catalog
+          aiProviders: enLocale.settings.aiProviders,
         },
         aiSettings: {
           gmailSyncPreview: 'Gmail & Calendar Preview',

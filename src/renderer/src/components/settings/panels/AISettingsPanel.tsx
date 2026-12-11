@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * AISettingsPanel — the "AI" settings tab: deduplication stats and
- * thresholds. Local AI (Ollama) lives in the "AI Providers" tab.
+ * thresholds. Local AI (Ollama) lives in the "Local AI" tab.
  *
  * History: this panel used to offer an "OpenAI (API)" provider option, a
  * "Prompt Management" card, an AI hardware card recommending a runtime for

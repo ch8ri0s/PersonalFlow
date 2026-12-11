@@ -2,7 +2,7 @@
 title: 'Story 93.7: Step 2, "Ask your contacts"'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd129855f31c40c2483f5740ca053ba20b86bd347'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -94,6 +94,26 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| #   | Finding | Layer | Verdict | Action |
+| --- | ------- | ----- | ------- | ------ |
+| 1   | A `failed` outcome replaces a pending hand setup, hiding Approve | blind | medium | patch: `failed` never replaces an outcome; test |
+| 2   | Connected never checked against the live grant (revoke elsewhere keeps Continue) | blind, edge-case | medium | patch: watch the connected host's grant; `none`/`revoked` → idle |
+| 3   | Step 2 forgets outcomes after a relaunch | blind | false | by design: UX-DR35 session reset, same as step 1 |
+| 4   | Approve failure focuses the status line, no error text or announcement; null-grant reset clears the failure | blind, edge-case | medium | patch: failure words + announce + focus Approve; reset only on non-null non-pending |
+| 5   | Unchecked `as ApprovableHostId` cast | blind | low | patch: type guard |
+| 6   | `titleId` only required by comment when embedded | blind, edge-case | low | patch: discriminated union |
+| 7   | `chatgpt-desktop` check duplicated in `entryFlags` | blind | low | reject: two one-line checks, no caller diverges today |
+| 8   | Status line focusable with no visible focus | blind | medium | patch: focus-visible ring when `statusRef` |
+| 9   | Heading ref resolved via `getElementById` | blind | low | reject: the pane owns the h1 and its id is a constant; the getter is resolved only at focus-fallback time |
+| 10  | e2e early `return` silently skips the local AI half | blind | low | patch: `test.skip` with reason, heading focus asserted |
+| 11  | Missing tests: Settings non-embedded regions, Try again announce, e2e Approve | blind | low | reject: Settings 92.4–92.7 tests pass unchanged; e2e Approve needs a live MCP host call |
+| 12  | 5 s `waitFor` in the frame test | blind | low | patch: the frame test preloads the lazy route modules in `beforeAll` (cold import exceeded the per-test timeout under load) |
+| 13  | `exhaustive-deps` disable in `AssistantGuide` | blind | low | patch: `useRef(embedded)` |
+| 14  | Failed-connect test does not check the assertive region | verification-gap | medium | patch: assert assertive text, frame announce not called |
+| 15  | Hand setup `enabled` → primary Continue only tested as a pure function | verification-gap | low | patch: component test |
+| 16  | No test closes the Approve dialog when the grant flips elsewhere | verification-gap | low | patch: test |
+| 17  | Grant state and announce memory carry over a host change | verification-gap, edge-case | medium | patch: `useHostGrantState` resets on host change; announce memory reset |
 
 ## Verification
 

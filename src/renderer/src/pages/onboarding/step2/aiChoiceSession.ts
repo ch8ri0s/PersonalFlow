@@ -8,8 +8,8 @@
  * - `localAi.visited`: the local AI guide was opened (the row then shows the
  *   live AD-29 status as its result);
  * - `assistant`: the assistant guide's latest outcome (a connect result, or
- *   the copyable setup shown), or `null`; a connection is kept over a later
- *   non-connected outcome (Back never undoes work).
+ *   the copyable setup shown), or `null`; a failure never replaces an
+ *   earlier outcome, and only a connection replaces a connection.
  *
  * The onboarding guides write it; step 2 reads it. It is also the seam the
  * graph helper nodes (93.8) and step 3's tiles (93.9) read.
@@ -48,14 +48,15 @@ export function markLocalAiVisited(): void {
 }
 
 /**
- * The assistant guide's latest outcome. A connection is never undone by a
- * later look elsewhere: once `connected`, only another `connected` replaces
- * it (a copyable setup opened, or a failed connect of another host, keeps
- * it).
+ * The assistant guide's latest outcome. A failure never replaces what an
+ * earlier outcome reached (a pending hand setup keeps its Approve), and a
+ * connection is replaced only by another connection (a copyable setup
+ * opened afterwards keeps it): Back never undoes work.
  */
 export function setAssistantOutcome(outcome: AssistantGuideOutcome): void {
-  if (snapshot.assistant?.kind === 'connected' && outcome.kind !== 'connected')
-    return;
+  const current = snapshot.assistant;
+  if (current && outcome.kind === 'failed') return;
+  if (current?.kind === 'connected' && outcome.kind !== 'connected') return;
   write({ ...snapshot, assistant: outcome });
 }
 

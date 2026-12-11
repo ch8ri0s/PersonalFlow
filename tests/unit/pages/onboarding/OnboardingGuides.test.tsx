@@ -25,6 +25,7 @@ import { OnboardingFrameContext } from '../../../../src/renderer/src/pages/onboa
 import {
   getAiChoiceSession,
   resetAiChoiceSession,
+  setAssistantOutcome,
 } from '../../../../src/renderer/src/pages/onboarding/step2/aiChoiceSession';
 import { OnboardingLocalAiGuide } from '../../../../src/renderer/src/pages/onboarding/OnboardingLocalAiGuide';
 import {
@@ -187,13 +188,13 @@ const CONSENT_FAILED = {
   },
 };
 
-function mockIpc(connect: unknown) {
+function mockIpc(connect: unknown, grants: unknown[] = []) {
   mockInvoke.mockImplementation(async (channel: string) => {
     switch (channel) {
       case 'kg:settings:listAssistants':
         return { success: true, data: darwinRows };
       case 'kg:privacy:listAgentHostGrants':
-        return { success: true, data: [] };
+        return { success: true, data: grants };
       case 'kg:settings:get':
         return { success: true, data: true };
       case 'kg:settings:connectAssistant':
@@ -301,6 +302,43 @@ describe('OnboardingAssistantGuide (Story 93.7)', () => {
     );
     expect(proceed()).toHaveAttribute('data-variant', 'outline');
     expect(getAiChoiceSession().assistant?.kind).toBe('failed');
+    // A failure is assertive, in the guide's own region; never through the frame.
+    const failure = assistantCopy.result.announce.failed.replace(
+      '{{name}}',
+      'Claude Desktop'
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('assistant-announce-assertive')
+      ).toHaveTextContent(failure)
+    );
+    expect(announce).not.toHaveBeenCalledWith(failure);
+  });
+
+  it('a hand setup whose grant is enabled makes Continue primary', async () => {
+    setAssistantOutcome({
+      kind: 'handSetup',
+      hostId: 'other-assistant',
+      name: 'Other assistant',
+      skillsFailed: false,
+      sharesWithCodex: false,
+      untested: true,
+    });
+    mockIpc(connected(), [
+      {
+        host_id: 'other-assistant',
+        state: 'enabled',
+        display_name: null,
+        tool_modes: [],
+        merge_mode: 'off',
+        redacted_fields: [],
+        summaries_only: false,
+      },
+    ]);
+    renderGuide('/onboarding/assistant');
+    await waitFor(() =>
+      expect(proceed()).toHaveAttribute('data-variant', 'default')
+    );
   });
 
   it('"Set up local AI" opens the local AI guide with the same opener', async () => {

@@ -188,17 +188,23 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     const localAi = list.getByRole('button', {
       name: 'Fully local with Ollama',
     });
-    if ((await localAi.getAttribute('aria-disabled')) === 'true') {
+    const localAiUnavailable =
+      (await localAi.getAttribute('aria-disabled')) === 'true';
+    if (localAiUnavailable) {
       await expect(
         list.getByText(
           /Local AI (is not available on this operating system|needs more memory than this computer has)\./
         )
       ).toBeVisible();
-      return;
     }
+    test.skip(
+      localAiUnavailable,
+      'Local AI is unavailable on this machine (OS or memory floor): the local AI guide half is skipped'
+    );
     await localAi.click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/local-ai/);
     await expect(heading).toHaveText(/^Step 2 of 3:.*Set up local AI/);
+    await expect(heading).toBeFocused();
     await mainWindow.getByRole('button', { name: 'Back' }).click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/ai/);
   });

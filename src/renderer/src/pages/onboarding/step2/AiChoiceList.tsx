@@ -8,10 +8,14 @@
  *
  * - Activating a row (any activatable state) opens its guide; the other row
  *   stays pickable.
- * - Needs your approval offers Approve ("Approve {name}"): the approval-mode
- *   dialog, then `kg:settings:approveAssistant`. A confirmed approval puts
- *   focus on the row's status line; Cancel or `Esc` returns it to Approve.
- * - The change to Needs your approval is announced once, through the frame.
+ * - Needs your approval offers Approve ("Approve {name}", an approvable host
+ *   only): the approval-mode dialog, then `kg:settings:approveAssistant`.
+ *   A successful approval puts focus on the row's status line; a failure
+ *   keeps Needs your approval, reads "Couldn't approve. Try again.", is
+ *   announced once and puts focus on Approve. Cancel or `Esc` returns focus
+ *   to Approve. The host leaving `pending` elsewhere closes the dialog.
+ * - The change to Needs your approval is announced once, through the frame
+ *   (never on the first read of a host).
  */
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Bot, Cpu } from 'lucide-react';
@@ -20,7 +24,7 @@ import { ChoiceList, ChoiceRow } from '../../../components/setup/ChoiceRow';
 import { AssistantConnectDialog } from '../../../components/assistant/AssistantConnectDialog';
 import { useAssistantApprove } from '../../../components/assistant/useAssistantApprove';
 import type { HostGrantState } from '../../../components/assistant/useHostGrantState';
-import type { ApprovableHostId } from '../../../ipc/operations';
+import { isApprovableHostId } from '../../../hooks/privacy/useAgentHostGrants';
 import { useOnboardingFrame } from '../frame/onboardingFrameContext';
 import type { OnboardingGuide } from '../frame/onboardingSteps';
 import type { AiRowView, RowText } from './aiRowStates';
@@ -36,23 +40,120 @@ export interface AiChoiceListProps {
   onOpenGuide: (guide: OnboardingGuide) => void;
 }
 
-/** Announces `text` once per change of `state` to `target`, never on the first read. */
+/**
+ * Announces `text` once per change of `state` to `target`, never on the
+ * first read of a host (a host change starts over).
+ */
 function useAnnounceOnChange(options: {
+  hostId: string | null;
   state: HostGrantState | null;
   target: HostGrantState;
   text: string;
 }) {
-  const { state, target, text } = options;
+  const { hostId, state, target, text } = options;
   const { announce } = useOnboardingFrame();
   const previousRef = useRef<HostGrantState | null>(null);
+  const hostRef = useRef(hostId);
   useEffect(() => {
+    if (hostRef.current !== hostId) {
+      hostRef.current = hostId;
+      previousRef.current = null;
+    }
     if (state === null) return;
     const previous = previousRef.current;
     previousRef.current = state;
     if (previous !== null && previous !== state && state === target) {
       announce(text);
     }
-  }, [state, target, text, announce]);
+  }, [hostId, state, target, text, announce]);
+}
+
+/** The words of an Approve that failed (shared with the copyable setup). */
+const APPROVE_FAILED_KEY = 'onboarding.assistant.copyable.status.approveFailed';
+
+/**
+ * Approve for a hand-set-up host waiting at `pending`: the approval call,
+ * the dialog's focus, the failure (announced once) and the dialog closing
+ * when the host leaves `pending` elsewhere.
+ */
+function useRowApproval(options: {
+  hostId: string | null;
+  grant: HostGrantState | null;
+  reloadGrant: () => void;
+  statusRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { hostId, grant, reloadGrant, statusRef } = options;
+  const { t } = useTranslation();
+  const { announce } = useOnboardingFrame();
+  const approveHostId = hostId && isApprovableHostId(hostId) ? hostId : null;
+  // Approve opens the dialog from the focused Approve button: remember it.
+  const approveOpenerRef = useRef<HTMLElement | null>(null);
+  // The last approval's result, until the next Approve: the dialog's close
+  // and the call can settle in either order.
+  const approvedRef = useRef<boolean | null>(null);
+  const focusAfterApproval = useCallback(() => {
+    const opener = approveOpenerRef.current;
+    if (!approvedRef.current && opener?.isConnected) opener.focus();
+    else statusRef.current?.focus();
+  }, [statusRef]);
+
+  // Success → the status line; failure → back to Approve.
+  const handleSettled = useCallback(
+    (approved: boolean) => {
+      approvedRef.current = approved;
+      reloadGrant();
+      focusAfterApproval();
+    },
+    [reloadGrant, focusAfterApproval]
+  );
+  const approve = useAssistantApprove({
+    hostId: approveHostId,
+    onSettled: handleSettled,
+  });
+  const failed = approve.phase.kind === 'failed';
+  const { reset } = approve;
+  // The host left `pending` (approved or Ignored elsewhere): an open
+  // confirmation or a stale failure no longer applies. A grant not read yet
+  // (`null`) changes nothing.
+  useEffect(() => {
+    if (grant !== null && grant !== 'pending') reset();
+  }, [grant, reset]);
+
+  // Once per failure: the text and `announce` are read through a ref, so a
+  // change of either does not announce it again.
+  const announceFailureRef = useRef<() => void>(() => undefined);
+  announceFailureRef.current = () => announce(t(APPROVE_FAILED_KEY));
+  useEffect(() => {
+    if (failed) announceFailureRef.current();
+  }, [failed]);
+
+  const start = useCallback(() => {
+    const active = document.activeElement;
+    approveOpenerRef.current = active instanceof HTMLElement ? active : null;
+    approvedRef.current = null;
+    approve.start();
+  }, [approve]);
+
+  // A close returns focus to Approve (the status line if it has gone); only a
+  // successful approval moves it to the status line, whichever settles first.
+  const onCloseAutoFocus = useCallback(
+    (event: Event) => {
+      event.preventDefault();
+      focusAfterApproval();
+    },
+    [focusAfterApproval]
+  );
+
+  return { approve, approveHostId, failed, start, onCloseAutoFocus };
+}
+
+/** The row with the failure words while an Approve failed. */
+function withApproveFailure(view: AiRowView, failed: boolean): AiRowView {
+  if (!failed || !view.approve || !view.status) return view;
+  return {
+    ...view,
+    status: { ...view.status, words: { key: APPROVE_FAILED_KEY } },
+  };
 }
 
 export const AiChoiceList: React.FC<AiChoiceListProps> = ({
@@ -64,51 +165,19 @@ export const AiChoiceList: React.FC<AiChoiceListProps> = ({
   const { session, rows, grant, reloadGrant } = choices;
   const outcome = session.assistant;
   const name = outcome?.name ?? '';
-  const approveHostId =
-    outcome?.kind === 'handSetup' ? (outcome.hostId as ApprovableHostId) : null;
+  const handSetupHostId = outcome?.kind === 'handSetup' ? outcome.hostId : null;
   const statusRef = useRef<HTMLDivElement>(null);
-  const confirmedRef = useRef(false);
-
-  const approve = useAssistantApprove({
-    hostId: approveHostId,
-    onSettled: reloadGrant,
-  });
-  const { reset } = approve;
-  // The host left `pending` (approved or Ignored elsewhere): an open
-  // confirmation or a stale failure no longer applies.
-  useEffect(() => {
-    if (grant !== 'pending') reset();
-  }, [grant, reset]);
+  const { approve, approveHostId, failed, start, onCloseAutoFocus } =
+    useRowApproval({ hostId: handSetupHostId, grant, reloadGrant, statusRef });
 
   useAnnounceOnChange({
-    state: outcome?.kind === 'handSetup' ? grant : null,
+    hostId: handSetupHostId,
+    state: handSetupHostId ? grant : null,
     target: 'pending',
     text: t('onboarding.ai.announce', { name }),
   });
 
-  const handleConfirm = useCallback(() => {
-    confirmedRef.current = true;
-    approve.confirm();
-  }, [approve]);
-
-  // Approve opens the dialog from the focused Approve button: remember it.
-  const approveOpenerRef = useRef<HTMLElement | null>(null);
-  const handleApprove = useCallback(() => {
-    const active = document.activeElement;
-    approveOpenerRef.current = active instanceof HTMLElement ? active : null;
-    approve.start();
-  }, [approve]);
-
-  // Approve → the status line; Cancel or `Esc` → back to Approve (the status
-  // line if Approve has gone, e.g. the host left `pending`).
-  const handleCloseAutoFocus = useCallback((event: Event) => {
-    event.preventDefault();
-    const confirmed = confirmedRef.current;
-    confirmedRef.current = false;
-    const opener = approveOpenerRef.current;
-    approveOpenerRef.current = null;
-    (!confirmed && opener?.isConnected ? opener : statusRef.current)?.focus();
-  }, []);
+  const assistantView = withApproveFailure(rows.assistant, failed);
 
   const say = (text: RowText) => t(text.key, text.values);
   const rowProps = (view: AiRowView) => ({
@@ -127,15 +196,15 @@ export const AiChoiceList: React.FC<AiChoiceListProps> = ({
           title={t('onboarding.ai.rows.assistant.title')}
           detail={t('onboarding.ai.rows.assistant.detail')}
           icon={<Bot aria-hidden="true" className={ICON_CLASS} />}
-          {...rowProps(rows.assistant)}
+          {...rowProps(assistantView)}
           notePlacement="start"
           statusRef={statusRef}
           action={
-            rows.assistant.approve
+            rows.assistant.approve && approveHostId
               ? {
                   label: t('onboarding.ai.approve'),
                   accessibleName: t('onboarding.ai.approveLabel', { name }),
-                  onClick: handleApprove,
+                  onClick: start,
                 }
               : undefined
           }
@@ -159,9 +228,9 @@ export const AiChoiceList: React.FC<AiChoiceListProps> = ({
         }
         sharesWithCodex={outcome?.sharesWithCodex === true}
         untested={outcome?.untested === true}
-        onConfirm={handleConfirm}
+        onConfirm={approve.confirm}
         onCancel={approve.cancel}
-        onCloseAutoFocus={handleCloseAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
       />
     </>
   );

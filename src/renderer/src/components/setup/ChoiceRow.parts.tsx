@@ -131,7 +131,8 @@ export const ChoiceStatusLine = ({
       ref={statusRef}
       tabIndex={statusRef ? -1 : undefined}
       className={setupCn(
-        'col-start-1 row-start-3 pb-[12px] pr-[8px] outline-none',
+        'col-start-1 row-start-3 pb-[12px] pr-[8px]',
+        statusRef && setupFocusRing,
         hasTile ? STATUS_INSET[variant] : STATUS_INSET.picker
       )}
     >

@@ -36,19 +36,30 @@ import {
 } from './assistantGuideOutcome';
 import { agentHostLabel } from '../settings/panels/agentHostMatrixLabels';
 
-export interface AssistantConnectGuideProps {
+interface AssistantConnectGuideBaseProps {
   onBack: () => void;
   onSettled: () => void;
   onSetUpLocalAi: () => void;
   /** What the guide reached: each connect result, or the copyable setup shown. */
   onOutcome?: (outcome: AssistantGuideOutcome) => void;
-  /** Hosted under another title (the onboarding frame): no h2, lede or Back. */
-  embedded?: boolean;
-  /** The id of the title naming the lists (required when `embedded`). */
-  titleId?: string;
   /** The host's polite live region (the onboarding frame); omit for the guide's own. */
   announce?: (message: string) => void;
 }
+
+export type AssistantConnectGuideProps = AssistantConnectGuideBaseProps &
+  (
+    | {
+        /** Hosted under another title (the onboarding frame): no h2, lede or Back. */
+        embedded: true;
+        /** The id of the host title naming the lists. */
+        titleId: string;
+      }
+    | {
+        embedded?: false;
+        /** The title's id (defaults to a generated one). */
+        titleId?: string;
+      }
+  );
 
 /** The ChatGPT desktop app shares its configuration (and grant) with Codex. */
 const sharesWithCodex = (entry: AssistantEntry): boolean =>

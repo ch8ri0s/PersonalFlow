@@ -35,7 +35,7 @@ describe('aiChoiceSession', () => {
     });
   });
 
-  it('keeps writes until reset; a later outcome replaces a non-connected one', () => {
+  it('keeps writes until reset; a hand setup or connection replaces an earlier outcome', () => {
     markLocalAiVisited();
     setAssistantOutcome({ ...connected, kind: 'failed' });
     setAssistantOutcome({
@@ -50,6 +50,23 @@ describe('aiChoiceSession', () => {
 
     resetAiChoiceSession();
     expect(getAiChoiceSession().assistant).toBeNull();
+  });
+
+  it('a failure is recorded only when nothing was reached before', () => {
+    setAssistantOutcome({ ...connected, kind: 'failed' });
+    expect(getAiChoiceSession().assistant?.kind).toBe('failed');
+  });
+
+  it('a failure never replaces a pending hand setup (Approve stays)', () => {
+    const handSetup = {
+      ...connected,
+      kind: 'handSetup' as const,
+      hostId: 'other-assistant',
+      name: 'Other assistant',
+    };
+    setAssistantOutcome(handSetup);
+    setAssistantOutcome({ ...connected, kind: 'failed' });
+    expect(getAiChoiceSession().assistant).toEqual(handSetup);
   });
 
   it('a connection is never undone by a later hand setup or failure; another connection replaces it', () => {

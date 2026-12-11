@@ -66,10 +66,10 @@ export const AssistantGuide = ({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { rows, grants, isLoading } = useAssistantPickerData(grantsReloadKey);
 
+  // Mount only: `embedded` does not change for a mounted guide.
+  const embeddedRef = useRef(embedded);
   useEffect(() => {
-    if (!embedded) titleRef.current?.focus();
-    // Mount only: `embedded` does not change for a mounted guide.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!embeddedRef.current) titleRef.current?.focus();
   }, []);
 
   return (

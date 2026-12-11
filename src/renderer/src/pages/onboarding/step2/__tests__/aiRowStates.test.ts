@@ -162,6 +162,43 @@ describe('deriveAiRows', () => {
     expect(rows.hasStatus).toBe(true);
   });
 
+  it.each(['revoked', 'none'] as const)(
+    'connected, then the grant reads %s: the row is idle again, no status',
+    (grant) => {
+      const rows = deriveAiRows({
+        session: session({ assistant: outcome() }),
+        localAiStatus: null,
+        grant,
+      });
+      expect(rows.assistant).toMatchObject({ state: 'idle', note: PRIVACY });
+      expect(rows.assistant.status).toBeUndefined();
+      expect(rows.hasStatus).toBe(false);
+    }
+  );
+
+  it.each([null, 'enabled'] as const)(
+    'connected with the grant %s keeps Connected',
+    (grant) => {
+      const rows = deriveAiRows({
+        session: session({ assistant: outcome() }),
+        localAiStatus: null,
+        grant,
+      });
+      expect(rows.assistant.state).toBe('done');
+      expect(rows.hasStatus).toBe(true);
+    }
+  );
+
+  it('connected with skills failed, then revoked: idle', () => {
+    const rows = deriveAiRows({
+      session: session({ assistant: outcome({ skillsFailed: true }) }),
+      localAiStatus: null,
+      grant: 'revoked',
+    });
+    expect(rows.assistant.state).toBe('idle');
+    expect(rows.hasStatus).toBe(false);
+  });
+
   it('skills failed: Needs attention "Connected; skills not added"', () => {
     const rows = deriveAiRows({
       session: session({ assistant: outcome({ skillsFailed: true }) }),

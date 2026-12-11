@@ -69,6 +69,7 @@ const { AskYourContacts } =
 type Callback = (...args: unknown[]) => void;
 let listeners: Map<string, Callback>;
 let grantState: string | null;
+let approveSucceeds: boolean;
 
 const makeStatus = (
   state: LocalAIStatus['state'],
@@ -121,6 +122,7 @@ function wire() {
       case 'kg:settings:get':
         return { success: true, data: true };
       case 'kg:settings:approveAssistant':
+        if (!approveSucceeds) return { success: false, error: 'boom' };
         grantState = 'enabled';
         return {
           success: true,
@@ -176,6 +178,7 @@ describe('AskYourContacts (Story 93.7)', () => {
       }
     );
     grantState = null;
+    approveSucceeds = true;
     wire();
   });
 
@@ -406,5 +409,61 @@ describe('AskYourContacts (Story 93.7)', () => {
     expect(statusLine).toHaveTextContent('Connected · Other assistant');
     await waitFor(() => expect(document.activeElement).toBe(statusLine));
     expect(statusLine).toHaveAttribute('tabindex', '-1');
+  });
+  const openApprove = async () => {
+    setAssistantOutcome(
+      outcome({
+        kind: 'handSetup',
+        hostId: 'other-assistant',
+        name: 'Other assistant',
+      })
+    );
+    grantState = 'pending';
+    renderStep();
+    const approve = await screen.findByRole('button', {
+      name: sentence(ai.approveLabel, { name: 'Other assistant' }),
+    });
+    approve.focus();
+    fireEvent.click(approve);
+    await screen.findByRole('alertdialog');
+    return approve;
+  };
+
+  it('Approve fails: stays Needs your approval, reads "Couldn\'t approve", announced once, focus on Approve', async () => {
+    approveSucceeds = false;
+    const approve = await openApprove();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: en.onboarding.assistant.approve.confirm,
+      })
+    );
+    await waitFor(() =>
+      expect(callsTo('kg:settings:approveAssistant')).toHaveLength(1)
+    );
+    const failedText = en.onboarding.assistant.copyable.status.approveFailed;
+    const statusLine = document.getElementById(
+      'ai-choice-assistant-status'
+    ) as HTMLElement;
+    await waitFor(() => expect(statusLine).toHaveTextContent(failedText));
+    expect(rowOf(assistantRow())).toHaveAttribute(
+      'data-state',
+      'needsYourApproval'
+    );
+    expect(approve).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(approve));
+    expect(
+      announce.mock.calls.filter(([text]) => text === failedText)
+    ).toHaveLength(1);
+  });
+
+  it('the host is approved elsewhere while the dialog is open: the dialog closes', async () => {
+    await openApprove();
+    grantState = 'enabled';
+    listeners.get(AGENT_HOST_GRANTS_CHANGED_EVENT)?.();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() =>
+      expect(rowOf(assistantRow())).toHaveAttribute('data-state', 'done')
+    );
+    expect(callsTo('kg:settings:approveAssistant')).toEqual([]);
   });
 });

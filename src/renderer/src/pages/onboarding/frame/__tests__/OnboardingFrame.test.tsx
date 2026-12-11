@@ -9,7 +9,7 @@
  * column (narrow), from the frame's one graph read (stubbed here).
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import '@testing-library/jest-dom';
@@ -98,6 +98,18 @@ const expectStep = async (step: number, title: string) => {
 };
 
 describe('OnboardingFrame', () => {
+  // The routes are lazy: load their modules once up front, so a cold import
+  // (slow on a busy machine) never eats into a test's own timeout.
+  beforeAll(async () => {
+    await Promise.all([
+      import('../../../Welcome'),
+      import('../../AskYourContacts'),
+      import('../../OnboardingComplete'),
+      import('../../OnboardingLocalAiGuide'),
+      import('../../OnboardingAssistantGuide'),
+    ]);
+  }, 60_000);
+
   beforeEach(async () => {
     vi.clearAllMocks();
     _resetOnboardingCache();

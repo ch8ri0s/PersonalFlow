@@ -7,7 +7,8 @@
  *
  * - Assistant (first): its note is always the privacy sentence. No outcome
  *   or a failed registration → idle. Connected → Done "Connected · {name}"
- *   (skills failed → Needs attention "Connected; skills not added"). Copyable
+ *   (skills failed → Needs attention "Connected; skills not added"), back to
+ *   idle once its grant reads `revoked` or `none` (not read yet keeps it). Copyable
  *   setup shown → the live grant: `enabled` → Done (Connected), `pending` →
  *   Needs your approval + Approve, anything else (`none`, `revoked`, not read
  *   yet) → Not connected yet.
@@ -57,7 +58,7 @@ export interface AiRowsView {
 export interface DeriveAiRowsInput {
   session: AiChoiceSession;
   localAiStatus: LocalAIStatus | null;
-  /** The watched assistant grant (copyable setup shown), or `null`. */
+  /** The grant of the outcome's host (connected or hand setup), or `null` (none, or not read yet). */
   grant: HostGrantState | null;
 }
 
@@ -97,6 +98,9 @@ export function deriveAssistantRow(
     values: { name: outcome.name },
   };
   if (outcome.kind === 'connected') {
+    // Revoked (or removed) elsewhere since: no longer an outcome. A grant
+    // not read yet keeps Connected.
+    if (grant === 'revoked' || grant === 'none') return idle(privacy);
     return outcome.skillsFailed
       ? withStatus(
           'failed',

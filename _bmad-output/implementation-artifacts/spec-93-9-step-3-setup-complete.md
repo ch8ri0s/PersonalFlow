@@ -2,7 +2,7 @@
 title: 'Story 93.9: Step 3, "Setup complete"'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'ca143eb6e9395e7d931235dcc31b157f58c5a395'
 route: 'dispatch'
 review_loop_iteration: 0

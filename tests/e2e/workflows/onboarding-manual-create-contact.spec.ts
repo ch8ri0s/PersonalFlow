@@ -121,20 +121,42 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
     await expect(
       mainWindow.getByRole('heading', { level: 1, name: /Setup complete/ })
     ).toBeVisible({ timeout: 15_000 });
+    // Story 93.9: the contacts tile reports the stored count.
+    const contactsTile = mainWindow.locator(
+      '[data-testid="summary-tile-contacts"]'
+    );
+    await expect(contactsTile).toContainText(/\d+ contacts?/, {
+      timeout: 15_000,
+    });
+    await expect(contactsTile).toContainText('Done');
     await expect(
       mainWindow.getByRole('button', { name: 'Open the graph' })
     ).toBeVisible();
     await mainWindow.getByRole('button', { name: 'Open contacts' }).click();
 
     // ── Main app shell ─────────────────────────────────────────────────
+    // DW-1205: the exit navigates first and completes once step 3 has
+    // unmounted, so the URL must settle on /contacts, never /dashboard.
     await expect(mainWindow).toHaveURL(/\/contacts/, { timeout: 15_000 });
     const sidebar = mainWindow.locator('[data-testid="sidebar"]');
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(
+        async () =>
+          (
+            await mainWindow.evaluate(async () =>
+              globalThis.kg.user.getOnboarding()
+            )
+          ).data?.state,
+        { timeout: 10_000 }
+      )
+      .toBe('completed');
     const status = await mainWindow.evaluate(async () =>
       globalThis.kg.user.getOnboarding()
     );
     expect(status.data?.completed).toBe(true);
-    expect(status.data?.state).toBe('completed');
+    await expect(mainWindow).toHaveURL(/\/contacts/);
+    await expect(mainWindow).not.toHaveURL(/\/dashboard/);
 
     // ── KG persistence check: list contacts and match the unique suffix ─
     // Confirms the streamlined create pipeline actually wrote the entity

@@ -4941,7 +4941,8 @@ location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx; src/renderer
 source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
 severity: low
 reason: 93.7 covers FR-L31's Settings half (both guides unchanged in Settings) and makes both guides openable with `{ openerStep: 3 }`. Step 3's tiles that open the option not chosen, reading `useAiChoiceSession()`, are Story 93.9's.
-status: open
+status: done 2026-12-11
+resolution: Story 93.9. Step 3's assistant tile offers "Connect an assistant" (Not set up, Needs attention) and the local AI tile "Set up local AI" (Not set up, In progress); each opens its guide with `{ openerStep: 3 }` (`src/renderer/src/pages/onboarding/OnboardingComplete.tsx`, `step3/SummaryTileList.tsx`), and the guides' Back and Continue return to `/onboarding/complete` (frame test "step 3's … tile button opens its guide as step 3").
 
 ### DW-1263: The frame's Back stays enabled while an embedded assistant connect runs
 
@@ -4979,6 +4980,27 @@ location: src/mcp/proxy/toolRelay.ts (`PROXY_REFUSAL_MESSAGES.LEDGER_NOT_RUNNING
 source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
 severity: low
 reason: 92.10 changed the `start-personalflow` description to "only when the user asks you to open PersonalFLOW" (FR-L30). Both not-running texts still say "Open PersonalFLOW (or call start-personalflow), then try again", which an assistant can read as leave to start the app itself. The skill already says "offer to open the app". 92.10 kept the proxy text byte-for-byte because the skill embeds it, and the skill files belong to PR #1196. Fix: reword both to "Open PersonalFLOW (or ask the user whether to start it with start-personalflow), then try again", regenerate the skill, and keep `relayableRefusals.test.ts` green.
+status: open
+
+## Deferred from: Story 93.9 Step 3, "Setup complete" (2026-12-11)
+
+### DW-1205: Step 3's exits complete onboarding before the router commits the exit route
+
+origin: Story 93.4 e2e (`onboarding-manual-create-contact.spec.ts`), recorded by Story 93.9, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`exitTo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: medium
+reason: "Open the graph" / "Open contacts" started `completeOnboarding()` and then called `navigateClassic(route)`. When the write landed before the router committed `/contacts`, the frame route (still mounted) saw `isCompleted` and its "completed → /dashboard" redirect won, so the user landed on the dashboard instead of the exit they pressed.
+status: done 2026-12-11
+resolution: Story 93.9. `useCompleteAfterExit` navigates first and writes the completion when step 3 unmounts (the exit route committed), only if an exit was pressed (Back and the tile buttons unmount it too and never complete); a 3 s fallback timer (cleared on unmount) writes it if the step never unmounts; one write per exit. Unit tests cover unmount, fallback and Back; the e2e polls for `completed` and asserts the URL stays on `/contacts`.
+
+### DW-1280: Step 3 tile rulings taken without the owner
+
+origin: Story 93.9 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step3/summaryTiles.ts; src/renderer/src/pages/onboarding/step3/SummaryTileList.tsx; src/renderer/src/i18n/locales/{en,fr}.json (`onboarding.summary.*`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: low
+reason: To confirm with the owner: (1) the local AI tile reads Ready whenever the AD-29 status is `ready`, even if the guide was not opened this session (it is the true state; step 2 shows a result only after a visit); (2) the contacts detail is one whole sentence: the single way used this session by name, "Added in more than one way." for several, or "Stored on this computer." when none was recorded this session (a relaunch) or the only way's source is hidden: no lists built from fragments; (3) a stored count not read yet shows the contacts tile with no mark; (4) step 3 announces the end of an Apple sync that carries on after step 1 (DW-1202's open point), once, with the final count, and every tile state change uses one template, "{title}: {status}"; (5) with no step-2 outcome, a failed connect or a connection revoked since, the assistant tile shows the first `enabled` grant only (a second enabled host is not listed), named by its stored display name or its label; while a hand setup waits for approval the tile shows that setup, and the privacy line still names an enabled assistant if there is one; (6) every tile title, detail and the step-3 lede are sample copy (OQ1/OQ17), en + fr.
 status: open
 
 ## Deferred from: Story 93.4 Sync Apple Contacts from step 1 (2026-12-11)

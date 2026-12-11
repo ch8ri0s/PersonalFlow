@@ -313,6 +313,28 @@ describe('OnboardingFrame', () => {
       }
     );
 
+    it.each([
+      ['Connect an assistant', 'Back'],
+      ['Set up local AI', 'Continue'],
+    ])(
+      'step 3\'s "%s" tile button opens its guide as step 3; %s returns to step 3',
+      async (button, exit) => {
+        // Story 93.9 (FR-L31): the option not chosen stays available.
+        renderAt('/onboarding/complete');
+        await expectStep(3, 'Setup complete');
+
+        fireEvent.click(await screen.findByRole('button', { name: button }));
+        await expectStep(3, button);
+
+        fireEvent.click(screen.getByRole('button', { name: exit }));
+        await expectStep(3, 'Setup complete');
+        expect(window.kg.user.updateOnboarding).not.toHaveBeenCalledWith(
+          3,
+          true
+        );
+      }
+    );
+
     it('defaults to step 2 without router state, Back returns to step 2', async () => {
       renderAt('/onboarding/assistant');
       await expectStep(2, 'Connect an assistant');
@@ -346,11 +368,16 @@ describe('OnboardingFrame', () => {
 
       fireEvent.click(screen.getByRole('button', { name: label }));
 
-      await waitFor(() =>
-        expect(window.kg.user.updateOnboarding).toHaveBeenCalledWith(3, true)
-      );
+      // Navigate first (DW-1205). The spied navigateClassic never leaves
+      // step 3, so the completion lands through the fallback timer.
       expect(mockNavigateClassic).toHaveBeenCalledWith(route);
-    });
+      expect(window.kg.user.updateOnboarding).not.toHaveBeenCalledWith(3, true);
+      await waitFor(
+        () =>
+          expect(window.kg.user.updateOnboarding).toHaveBeenCalledWith(3, true),
+        { timeout: 6000 }
+      );
+    }, 15_000);
 
     it('renders "Open the graph" primary and "Open contacts" outline', async () => {
       renderAt('/onboarding/complete');

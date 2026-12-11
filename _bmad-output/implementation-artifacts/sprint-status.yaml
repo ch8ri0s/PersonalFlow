@@ -886,7 +886,7 @@ development_status:
   93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
   93-5-import-a-file-from-step-1: backlog
   93-6-create-a-contact-in-step-1: backlog
-  93-7-step-2-ask-your-contacts: backlog
+  93-7-step-2-ask-your-contacts: done # Story 93.7 build (bmad-build 2026-12-11): spec done; review: 13 patched, 4 rejected; DW-1260..1263
   93-8-assistant-and-ollama-nodes-in-the-graph-pane: backlog
   93-9-step-3-setup-complete: backlog
   93-10-first-run-walkthrough-and-sm-l1-timing: backlog

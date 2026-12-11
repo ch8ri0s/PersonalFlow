@@ -6,7 +6,8 @@
  * committed grant change: a first call's pending row, an approval, an
  * Ignore) and on `reload()`. A host without a row is `none`. Latest read
  * wins; a failed read keeps the last known state (`null` until the first
- * read lands). Read-only.
+ * read lands, and again after a host change until that host's first read).
+ * Read-only.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appEvents, privacyClient } from '../../ipc/clients';
@@ -45,7 +46,12 @@ function stateOf(rows: unknown, hostId: string): HostGrantState | null {
 export function useHostGrantState(
   hostId: string | null
 ): UseHostGrantStateResult {
-  const [state, setState] = useState<HostGrantState | null>(null);
+  // Keyed by host: another host's state never shows for this one (a host
+  // change reads `null` until its own first read lands).
+  const [read, setRead] = useState<{
+    hostId: string;
+    state: HostGrantState;
+  } | null>(null);
   const [readCount, setReadCount] = useState(0);
   const sequenceRef = useRef(0);
 
@@ -60,7 +66,7 @@ export function useHostGrantState(
         const result = await privacyClient.listAgentHostGrants();
         if (sequence !== sequenceRef.current || !result?.success) return;
         const next = stateOf(result.data, hostId);
-        if (next) setState(next);
+        if (next) setRead({ hostId, state: next });
       } catch {
         // Keep the last known state; the next event or reload re-reads.
       }
@@ -75,5 +81,8 @@ export function useHostGrantState(
     [hostId]
   );
 
-  return { state: hostId ? state : null, reload };
+  return {
+    state: hostId && read?.hostId === hostId ? read.state : null,
+    reload,
+  };
 }

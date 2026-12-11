@@ -4914,6 +4914,44 @@ severity: medium (unverified)
 reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
 status: open
 
+## Deferred from: Story 93.7 Step 2, "Ask your contacts" (2026-12-11)
+
+### DW-1260: Story 93.7 took the guide mounting nobody owned (decision record)
+
+origin: Story 93.7 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingLocalAiGuide.tsx, src/renderer/src/pages/onboarding/OnboardingAssistantGuide.tsx, src/renderer/src/components/assistant/AssistantConnectGuide.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low (decision to confirm)
+reason: No story owned mounting the 91.9 / 92.4 guides in the onboarding frame, so 93.7 did it (OnboardingGuidePlaceholder deleted). Rulings taken without the owner, to confirm: (1) an Unavailable Ollama row is not a result status, so it never turns Skip into Continue; (2) a `revoked` grant after a hand setup reads "Not connected yet" on step 2 (the copyable setup itself still says "Ignored"); (3) the latest assistant outcome wins in the step-2 session, except that a `connected` outcome is only replaced by another `connected` (opening a copyable setup or a failed connect of another host afterwards keeps the row Done: Back never undoes work); (4) a named host with no rendered configuration (copyable setup with no watched host) records no outcome; (5) the hand-setup Connected reads "Connected · {name}" like a connect (one name per state).
+status: open
+
+### DW-1261: The copyable setup's status region and the guide's assertive region stay inside the onboarding assistant guide
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/components/assistant/CopyableSetupStatus.tsx (`assistant-copyable-status-announce`), src/renderer/src/components/assistant/AssistantConnectGuide.tsx (`assistant-announce-assertive`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: EXPERIENCE says onboarding has one polite region. Embedded in the frame, the connect outcome's polite message now goes through the frame's `announce`, but the copyable setup's own polite status region still renders while the copyable setup is open, and connect failures use the guide's assertive region (the frame has no assertive channel). Like DW-1170: once the frame (or shell) offers an assertive announce, thread `announce` into `CopyableSetupStatus` and drop both regions when hosted.
+status: open
+
+### DW-1262: The step-3 half of FR-L31 (the option not chosen stays available from step 3) is 93.9's
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx; src/renderer/src/pages/onboarding/step2/aiChoiceSession.ts (the seam)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: 93.7 covers FR-L31's Settings half (both guides unchanged in Settings) and makes both guides openable with `{ openerStep: 3 }`. Step 3's tiles that open the option not chosen, reading `useAiChoiceSession()`, are Story 93.9's.
+status: open
+
+### DW-1263: The frame's Back stays enabled while an embedded assistant connect runs
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingAssistantGuide.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: In Settings the guide disables its own Back while `connectAssistant` is in flight (`backDisabled`). Embedded, the guide's Back is hidden and the frame footer's Back (and Continue) stay enabled, so leaving mid-connect unmounts the flow; main still finishes the call, but the step-2 row records no outcome for it. Fix: expose the connecting state through `onOutcome` (or a `onBusyChange`) and pass a disabled flag to `OnboardingFooter`, or record the outcome from a module-level call.
+status: open
+
 ## Deferred from: Story 92.10 The assistant can tell me why it cannot reach PersonalFLOW (2026-12-11)
 
 ### DW-1190: `find-contacts` `limit` has no maximum, so one call can return every in-scope contact

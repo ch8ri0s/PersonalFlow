@@ -29,6 +29,7 @@ import {
 import {
   enforceGate,
   hostInfo,
+  inSequence,
   MAX_CONSECUTIVE_UNAVAILABLE,
   preflight,
   ProviderUnavailableError,
@@ -722,5 +723,22 @@ describe('rescoreTrials', () => {
     expect(() => rescoreTrials([{ ...base, case_id: 'gone' }], cases)).toThrow(
       'recorded case gone is not in cases.json'
     );
+  });
+});
+
+describe('inSequence', () => {
+  it('runs steps one after the other, in order, and stops at the first error', async () => {
+    const log: string[] = [];
+    let running = 0;
+    const step = async (item: number) => {
+      running += 1;
+      expect(running).toBe(1);
+      await Promise.resolve();
+      log.push(`done ${item}`);
+      running -= 1;
+      if (item === 2) throw new Error('stop');
+    };
+    await expect(inSequence([1, 2, 3], step)).rejects.toThrow('stop');
+    expect(log).toEqual(['done 1', 'done 2']);
   });
 });

@@ -98,8 +98,8 @@ export async function preflight(models: string[]) {
 
 export function portFor(model: string): GenerationPort {
   const provider = new OllamaProvider(undefined, {
-    resolveModel: async () => model,
-    isReady: async () => true,
+    resolveModel: () => Promise.resolve(model),
+    isReady: () => Promise.resolve(true),
   });
   return {
     generateText: (request) => provider.generateText(request),
@@ -110,12 +110,15 @@ export function portFor(model: string): GenerationPort {
   };
 }
 
+/** What the stub executor saw: a plan, the lookup pre-route, or nothing. */
+type RecordedPlan = KGQueryPlan | 'lookup' | null;
+
 /** Records the plan instead of reading a database. */
 export function recordingExecutor(): {
   executor: NLQueryExecutor;
-  take: () => KGQueryPlan | 'lookup' | null;
+  take: () => RecordedPlan;
 } {
-  let last: KGQueryPlan | 'lookup' | null = null;
+  let last: RecordedPlan = null;
   const empty = (plan: KGQueryPlan | null): NLQueryResult => ({
     results: [],
     query_plan: plan,
@@ -123,13 +126,13 @@ export function recordingExecutor(): {
     total: 0,
   });
   const executor = {
-    execute: async (plan: KGQueryPlan) => {
+    execute: (plan: KGQueryPlan) => {
       last = plan;
-      return empty(plan);
+      return Promise.resolve(empty(plan));
     },
-    executeLookup: async () => {
+    executeLookup: () => {
       last = 'lookup';
-      return empty(null);
+      return Promise.resolve(empty(null));
     },
   } as unknown as NLQueryExecutor;
   return {
@@ -155,7 +158,7 @@ function percentile(values: number[], p: number): number {
 export interface TrialContext {
   model: string;
   service: NLQueryService;
-  take: () => KGQueryPlan | 'lookup' | null;
+  take: () => RecordedPlan;
 }
 
 /** Thrown when Ollama stops answering; the runner stops after a few in a row. */
@@ -206,6 +209,17 @@ export async function runTrial(
 /** Consecutive unavailable trials after which the run stops. */
 export const MAX_CONSECUTIVE_UNAVAILABLE = 3;
 
+/** Run `step` on each item, one after the other (never concurrently). */
+export function inSequence<T>(
+  items: readonly T[],
+  step: (item: T) => Promise<void>
+): Promise<void> {
+  return items.reduce<Promise<void>>(
+    (previous, item) => previous.then(() => step(item)),
+    Promise.resolve()
+  );
+}
+
 async function runModel(
   model: string,
   cases: EvalCase[],
@@ -232,7 +246,7 @@ async function runModel(
   );
   let done = 0;
   let unavailable = 0;
-  for (const { evalCase, lang, trial } of runs) {
+  const step = async ({ evalCase, lang, trial }: (typeof runs)[number]) => {
     let result: Trial;
     try {
       result = await runTrial(ctx, evalCase, lang, trial);
@@ -258,7 +272,9 @@ async function runModel(
     process.stdout.write(
       `\r${model} ${done}/${runs.length} ${evalCase.id} ${lang} #${trial} ${result.pass ? 'pass' : 'FAIL'}    `
     );
-  }
+  };
+  // Strictly one request at a time: latency is measured per request.
+  await inSequence(runs, step);
   process.stdout.write('\n');
 }
 
@@ -414,9 +430,9 @@ async function collect(
   const trials: Trial[] = [];
   try {
     // One model at a time: two resident models would contend for memory.
-    for (const model of args.models) {
-      await runModel(model, cases, args, trials);
-    }
+    await inSequence(args.models, (model) =>
+      runModel(model, cases, args, trials)
+    );
   } catch (error) {
     // Keep what ran: a 20-minute run is not thrown away by one late error.
     writeOutput(path.join(evalRoot, 'out', 'partial.json'), {
@@ -460,10 +476,12 @@ if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main().catch((error: unknown) => {
+  try {
+    await main();
+  } catch (error) {
     process.stderr.write(
       `${error instanceof Error ? error.message : String(error)}\n`
     );
     process.exitCode = 1;
-  });
+  }
 }

@@ -8,6 +8,7 @@ route: 'dispatch'
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-92-context.md'
+final_revision: 'e0902c52665fba0328c96c463a9f1e5901d57649'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -65,23 +65,21 @@ let inFlight: Promise<void> | null = null;
 let generation = 0;
 const listeners = new Set<() => void>();
 
-/** The generation of the run being written; each write checks it is current. */
-type Gen = number;
-
-function update(gen: Gen, patch: Partial<AppleSyncSnapshot>): void {
+/** `gen` is the writing run's generation; a stale run writes nothing. */
+function update(gen: number, patch: Partial<AppleSyncSnapshot>): void {
   if (gen !== generation) return;
   snapshot = { ...snapshot, ...patch };
   listeners.forEach((listener) => listener());
 }
 
 function finish(
-  gen: Gen,
+  gen: number,
   outcome: Pick<AppleSyncSnapshot, 'phase' | 'added' | 'failure'>
 ): void {
   update(gen, { ...outcome, outcomeId: snapshot.outcomeId + 1 });
 }
 
-function fail(gen: Gen, kind: AppleSyncFailureKind, code?: string): void {
+function fail(gen: number, kind: AppleSyncFailureKind, code?: string): void {
   finish(gen, {
     phase: 'failed',
     added: null,
@@ -105,7 +103,7 @@ interface MacResult {
 }
 
 /** A consent refusal on any `macContacts:*` result fails with its code. */
-function failOnConsentRefusal(gen: Gen, result: MacResult): boolean {
+function failOnConsentRefusal(gen: number, result: MacResult): boolean {
   if (result.success || !isConsentRefusalCode(result.code)) return false;
   fail(gen, 'consent', result.code);
   return true;
@@ -114,7 +112,7 @@ function failOnConsentRefusal(gen: Gen, result: MacResult): boolean {
 type PermissionOutcome = 'authorized' | 'refused' | 'restricted' | 'stopped';
 
 async function readPermission(
-  gen: Gen
+  gen: number
 ): Promise<'notDetermined' | 'restricted' | 'denied' | 'authorized' | null> {
   const result = await appleSyncClient.getPermissionStatus();
   if (failOnConsentRefusal(gen, result)) return null;
@@ -135,7 +133,7 @@ function describeError(error: unknown): string {
  * recorded: a consent refusal keeps its code; any other failure or throw is
  * the generic failure (re-reading would misreport it as refused).
  */
-async function askPermission(gen: Gen): Promise<boolean> {
+async function askPermission(gen: number): Promise<boolean> {
   try {
     const asked = await appleSyncClient.requestPermission();
     if (failOnConsentRefusal(gen, asked)) return false;
@@ -162,7 +160,7 @@ async function askPermission(gen: Gen): Promise<boolean> {
  * Already `authorized`: asks anyway (no prompt appears) so the backend saves
  * its connection flag. Best-effort: only a consent refusal stops the sync.
  */
-async function confirmPermission(gen: Gen): Promise<boolean> {
+async function confirmPermission(gen: number): Promise<boolean> {
   try {
     const asked = await appleSyncClient.requestPermission();
     if (failOnConsentRefusal(gen, asked)) return false;
@@ -186,7 +184,7 @@ async function confirmPermission(gen: Gen): Promise<boolean> {
  * Access does. Either way the status is re-read. `stopped` means a failure
  * outcome was already recorded.
  */
-async function resolvePermission(gen: Gen): Promise<PermissionOutcome> {
+async function resolvePermission(gen: number): Promise<PermissionOutcome> {
   let permission = await readPermission(gen);
   if (permission === null) return 'stopped';
   if (permission === 'notDetermined') {
@@ -204,7 +202,7 @@ async function resolvePermission(gen: Gen): Promise<PermissionOutcome> {
   return 'refused';
 }
 
-async function runImport(gen: Gen): Promise<void> {
+async function runImport(gen: number): Promise<void> {
   const baseline = await readStoredContactCount();
   update(gen, { phase: 'syncing', baseline });
   const result = await appleSyncClient.import({
@@ -224,7 +222,7 @@ async function runImport(gen: Gen): Promise<void> {
   fail(gen, 'failed');
 }
 
-async function run(gen: Gen): Promise<void> {
+async function run(gen: number): Promise<void> {
   update(gen, {
     phase: 'checking',
     baseline: null,

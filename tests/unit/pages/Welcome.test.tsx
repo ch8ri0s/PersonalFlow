@@ -1,8 +1,9 @@
 /**
  * @vitest-environment happy-dom
  *
- * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3, 93.4): the
- * supported ways in, Apple Contacts syncing in place, the live contact count
+ * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3, 93.4, 93.5):
+ * the supported ways in, Apple Contacts syncing in place, the import dialog
+ * over the step, the live contact count
  * in the footer, and no hidden source.
  */
 import React, { useSyncExternalStore } from 'react';
@@ -223,14 +224,64 @@ describe('Welcome (step 1 of 3)', () => {
       }
     );
 
-    it.each([
-      ['Import a file', '/import-contacts'],
-      ['Create a contact', '/onboarding/manual'],
-    ])('activating "%s" opens %s (interim, no dead row)', (title, route) => {
+    it('activating "Create a contact" opens /onboarding/manual (interim, no dead row)', () => {
       renderWelcome();
-      fireEvent.click(screen.getByRole('button', { name: title }));
-      expect(mockNavigate).toHaveBeenCalledWith(route);
+      fireEvent.click(screen.getByRole('button', { name: 'Create a contact' }));
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/manual');
     });
+
+    it.each([
+      ['darwin', 'false'],
+      ['win32', undefined],
+    ] as const)(
+      '%s: "Import a file" opens the import dialog over the step, no navigation',
+      async (platform, hintsExpanded) => {
+        setPlatform(platform);
+        renderWelcome();
+        fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Import a file',
+        });
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(
+          within(dialog).getByTestId('csv-upload-zone')
+        ).toBeInTheDocument();
+        // The report never offers "View contacts" here (it would mount the shell).
+        expect(
+          within(dialog).queryByRole('button', { name: 'View contacts' })
+        ).not.toBeInTheDocument();
+        if (hintsExpanded) {
+          // macOS: the export steps sit behind a collapsed toggle.
+          expect(
+            within(dialog).getByRole('button', {
+              name: 'Exporting from another app',
+            })
+          ).toHaveAttribute('aria-expanded', hintsExpanded);
+        } else {
+          // Elsewhere they show first, expanded, at heading level 3.
+          expect(
+            within(dialog).getByRole('heading', {
+              level: 3,
+              name: 'Export your contacts from another app',
+            })
+          ).toBeInTheDocument();
+        }
+
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        await waitFor(() =>
+          expect(
+            screen.getByRole('button', { name: 'Import a file' })
+          ).toHaveFocus()
+        );
+        expect(
+          screen.getAllByRole('listitem').map((r) => r.dataset.state)
+        ).toEqual(
+          platform === 'darwin' ? ['idle', 'idle', 'idle'] : ['idle', 'idle']
+        );
+        expect(mockAnnounce).not.toHaveBeenCalled();
+      }
+    );
 
     it('no consent: activating Apple Contacts shows the consent dialog in the page, no sync IPC', async () => {
       hasConsent.mockResolvedValue({ success: true, data: false });

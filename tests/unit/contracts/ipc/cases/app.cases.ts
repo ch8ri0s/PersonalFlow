@@ -30,7 +30,6 @@ import { email, id, isoDate, text } from '../sentinels';
 
 const R = 'src/renderer/src/components/records';
 const BI = 'src/renderer/src/components/BulkImport/hooks';
-const IMPORT_PAGE = 'src/renderer/src/pages/ImportContacts.tsx';
 const ACT = 'src/renderer/src/hooks/activity/useActivityCenter.ts';
 const CONN = 'src/renderer/src/hooks/app/useConnectors.ts';
 
@@ -284,7 +283,7 @@ export function appCases(): ContractCase[] {
       g(
         'bulk-import:upload-csv',
         'bulkImportClient.upload-csv',
-        `${IMPORT_PAGE}:113`
+        `${BI}/useCsvImportWizard.ts:71`
       ),
       bulkImportClient['upload-csv'],
       { fileContent: text('csv'), fileName: text('file'), maxPreviewRows: 5 }
@@ -294,7 +293,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:configure-mapping',
           'bulkImportClient.configure-mapping',
-          `${IMPORT_PAGE}:162`
+          `${BI}/useCsvImportWizard.ts:100`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -307,7 +306,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:validate',
           'bulkImportClient.validate',
-          `${IMPORT_PAGE}:210`
+          `${BI}/useCsvImportWizard.ts:115`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -320,7 +319,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:execute',
           'bulkImportClient.execute',
-          `${BI}/useImportExecution.ts:51`
+          `${BI}/useImportExecution.ts:104`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -397,7 +396,7 @@ export function appCases(): ContractCase[] {
       g(
         'bulk-import:import-vcard',
         'bulkImportClient.import-vcard',
-        `${BI}/useVCardImport.ts:44`
+        `${BI}/useVCardImport.ts:62`
       ),
       bulkImportClient['import-vcard'],
       {

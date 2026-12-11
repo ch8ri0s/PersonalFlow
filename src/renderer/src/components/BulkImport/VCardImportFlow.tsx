@@ -4,6 +4,10 @@
  * removable) → duplicate options → importing (`aria-busy`) → report, or the
  * failure reason with "Try again" (announced assertively). Each view switch
  * moves focus to the new view's heading so it never falls to the body.
+ *
+ * Story 93.5: also mounted in the onboarding import dialog, which listens to
+ * `onStatusChange` and passes `onClose` instead of `onViewContacts` (the
+ * report then offers Close only: "View contacts" would mount the shell).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, X } from 'lucide-react';
@@ -15,6 +19,7 @@ import { VCardImportReportView } from './components/VCardImportReportView';
 import {
   useVCardImport,
   type VCardDuplicateHandling,
+  type VCardImportStatus,
 } from './hooks/useVCardImport';
 
 interface VCardImportFlowProps {
@@ -23,7 +28,12 @@ interface VCardImportFlowProps {
   onFilesChange: (files: File[]) => void;
   /** Back to the file chooser (Back, Import more files, last file removed). */
   onExit: () => void;
-  onViewContacts: () => void;
+  /** Page: the report offers "Import more files" and "View contacts". */
+  onViewContacts?: () => void;
+  /** Dialog: the report offers Close only. */
+  onClose?: () => void;
+  /** Each state the import moves to (importing, done, failed). */
+  onStatusChange?: (status: VCardImportStatus) => void;
 }
 
 /**
@@ -126,6 +136,8 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
   onFilesChange,
   onExit,
   onViewContacts,
+  onClose,
+  onStatusChange,
 }) => {
   const { t } = useTranslation();
   const onRemoveFile = (file: File) => {
@@ -135,7 +147,7 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
   };
   const [duplicateHandling, setDuplicateHandling] =
     useState<VCardDuplicateHandling>('skip');
-  const { state, startImport } = useVCardImport();
+  const { state, startImport } = useVCardImport(onStatusChange);
   const runImport = () => startImport(files, duplicateHandling);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -179,12 +191,26 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
       <div className="space-y-6">
         <VCardImportReportView report={state.report} headingRef={headingRef} />
         <div className="flex justify-between">
-          <Button type="button" variant="outline" onClick={onExit}>
-            {t('bulkImport.vcard.importMore')}
-          </Button>
-          <Button type="button" onClick={onViewContacts}>
-            {t('bulkImport.vcard.viewContacts')}
-          </Button>
+          {onViewContacts && (
+            <>
+              <Button type="button" variant="outline" onClick={onExit}>
+                {t('bulkImport.vcard.importMore')}
+              </Button>
+              <Button type="button" onClick={onViewContacts}>
+                {t('bulkImport.vcard.viewContacts')}
+              </Button>
+            </>
+          )}
+          {onClose && (
+            <Button
+              type="button"
+              className="ml-auto"
+              onClick={onClose}
+              data-testid="vcard-import-close"
+            >
+              {t('bulkImport.report.close')}
+            </Button>
+          )}
         </div>
       </div>
     );

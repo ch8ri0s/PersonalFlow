@@ -884,7 +884,7 @@ development_status:
   93-2-a-live-graph-pane-beside-the-steps: done
   93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
   93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
-  93-5-import-a-file-from-step-1: backlog
+  93-5-import-a-file-from-step-1: done # Story 93.5 build 2026-12-11: spec done; import-dialog over step 1 sharing ContactImportFlow with /import-contacts; review 1 pass: 7 patched, 1 deferred (DW-1224), 14 rejected; DW-1220..1224
   93-6-create-a-contact-in-step-1: backlog
   93-7-step-2-ask-your-contacts: backlog
   93-8-assistant-and-ollama-nodes-in-the-graph-pane: backlog

@@ -6,7 +6,7 @@
  * large file overflows the stack); the main process decodes each value's
  * CHARSET from those bytes.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { bulkImportClient } from '../../../ipc/clients';
 import type { VCardImportReport } from '../../../ipc/operations/miscOperations';
 
@@ -28,8 +28,26 @@ export async function fileToBase64(file: File): Promise<string> {
   return globalThis.btoa(binary);
 }
 
-export function useVCardImport() {
-  const [state, setState] = useState<VCardImportState>({ status: 'idle' });
+/** A state the import moved to (never `idle`). */
+export type VCardImportStatus = Exclude<VCardImportState, { status: 'idle' }>;
+
+/**
+ * @param onStatusChange - each state the import moves to (Story 93.5: the
+ * onboarding dialog locks its close while importing and reports the count).
+ */
+export function useVCardImport(
+  onStatusChange?: (status: VCardImportStatus) => void
+) {
+  const [state, setRawState] = useState<VCardImportState>({ status: 'idle' });
+  const latestOnStatusChange = useRef(onStatusChange);
+  useEffect(() => {
+    latestOnStatusChange.current = onStatusChange;
+  }, [onStatusChange]);
+
+  const setState = useCallback((next: VCardImportStatus) => {
+    setRawState(next);
+    latestOnStatusChange.current?.(next);
+  }, []);
 
   const startImport = useCallback(
     async (files: File[], duplicateHandling: VCardDuplicateHandling) => {
@@ -54,7 +72,7 @@ export function useVCardImport() {
         setState({ status: 'failed', reason: (error as Error).message });
       }
     },
-    []
+    [setState]
   );
 
   return { state, startImport };

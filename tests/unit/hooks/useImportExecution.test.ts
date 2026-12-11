@@ -13,7 +13,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useImportExecution } from '../../../src/renderer/src/components/BulkImport/hooks/useImportExecution';
+import {
+  normalizeCsvImportResult,
+  useImportExecution,
+} from '../../../src/renderer/src/components/BulkImport/hooks/useImportExecution';
 
 describe('useImportExecution', () => {
   const defaultParams = {
@@ -30,7 +33,7 @@ describe('useImportExecution', () => {
       duplicate_handling: 'skip' as const,
       create_companies: true,
     },
-    onImportComplete: vi.fn(),
+    onStatusChange: vi.fn(),
   };
 
   beforeEach(() => {
@@ -52,11 +55,10 @@ describe('useImportExecution', () => {
       data: {
         session_id: 'session-123',
         total_processed: 10,
-        successful: 8,
-        failed: 2,
-        skipped: 0,
+        created: [],
+        updated: [],
+        merged: [],
         errors: [],
-        completed_at: new Date().toISOString(),
       },
     };
     (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
@@ -83,22 +85,21 @@ describe('useImportExecution', () => {
     });
   });
 
-  it('calls onImportComplete callback on success', async () => {
-    const mockResult = {
+  it('normalizes the real wire shape and reports importing then done (Story 93.5)', async () => {
+    // The bulk-import service result: entity arrays, errors with `index`.
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       success: true,
       data: {
         session_id: 'session-123',
         total_processed: 10,
-        successful: 10,
-        failed: 0,
-        skipped: 0,
-        errors: [],
-        completed_at: new Date().toISOString(),
+        created: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+        updated: [{ id: 'd' }],
+        merged: [{ id: 'e' }],
+        errors: [{ index: 6, item: {}, error: 'Missing first name' }],
+        warnings: [],
+        processing_time_ms: 12,
       },
-    };
-    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      mockResult
-    );
+    });
 
     const { result } = renderHook(() => useImportExecution(defaultParams));
 
@@ -106,19 +107,20 @@ describe('useImportExecution', () => {
       await result.current.startImport();
     });
 
-    // bulkImportClient transforms response data keys to camelCase
-    expect(defaultParams.onImportComplete).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionId: 'session-123',
-        totalProcessed: 10,
-        successful: 10,
-        failed: 0,
-      })
-    );
-    expect(result.current.result).toMatchObject({
+    const report = {
       sessionId: 'session-123',
-      successful: 10,
-    });
+      totalProcessed: 10,
+      added: 3,
+      merged: 2,
+      skipped: 4,
+      failed: 1,
+      errors: [{ rowNumber: 7, error: 'Missing first name' }],
+    };
+    expect(defaultParams.onStatusChange.mock.calls).toEqual([
+      [{ status: 'importing' }],
+      [{ status: 'done', report }],
+    ]);
+    expect(result.current.result).toEqual(report);
     expect(result.current.isImporting).toBe(false);
   });
 
@@ -136,7 +138,10 @@ describe('useImportExecution', () => {
 
     expect(result.current.error).toBe('Import failed: database error');
     expect(result.current.isImporting).toBe(false);
-    expect(defaultParams.onImportComplete).not.toHaveBeenCalled();
+    expect(defaultParams.onStatusChange).toHaveBeenLastCalledWith({
+      status: 'failed',
+      reason: 'Import failed: database error',
+    });
   });
 
   it('handles rejected promise', async () => {
@@ -152,5 +157,43 @@ describe('useImportExecution', () => {
 
     expect(result.current.error).toBe('Network error');
     expect(result.current.isImporting).toBe(false);
+  });
+});
+
+describe('normalizeCsvImportResult (Story 93.5)', () => {
+  it('derives counts from the arrays; skipped never goes below 0', () => {
+    expect(
+      normalizeCsvImportResult({
+        totalProcessed: 2,
+        created: [{}, {}],
+        updated: [{}],
+        merged: [],
+        errors: [],
+      })
+    ).toMatchObject({ added: 2, merged: 1, skipped: 0, failed: 0 });
+  });
+
+  it('tolerates missing arrays and fields', () => {
+    expect(normalizeCsvImportResult(undefined)).toEqual({
+      sessionId: '',
+      totalProcessed: 0,
+      added: 0,
+      merged: 0,
+      skipped: 0,
+      failed: 0,
+      errors: [],
+    });
+  });
+
+  it('numbers failed rows from their 0-based index (1-based data rows)', () => {
+    expect(
+      normalizeCsvImportResult({
+        totalProcessed: 3,
+        errors: [{ index: 0, error: 'bad' }, { error: 'no index' }],
+      }).errors
+    ).toEqual([
+      { rowNumber: 1, error: 'bad' },
+      { rowNumber: 2, error: 'no index' },
+    ]);
   });
 });

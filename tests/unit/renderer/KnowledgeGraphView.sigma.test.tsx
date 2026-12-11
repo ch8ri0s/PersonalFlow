@@ -1087,7 +1087,7 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
     expect(mockCamera.animate).toHaveBeenCalledTimes(1);
   });
 
-  it('Classic /network host (no onEscapeOverlays): isolation and focus clear in one press', async () => {
+  it('Escape clears isolation and focus in one press', async () => {
     const graph = await mountIsolatedAndFocused();
 
     const evt = await pressEscape();
@@ -1099,29 +1099,6 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
     // Node detail was closed already, so it is left alone.
     expect(mockCloseNodeDetail).not.toHaveBeenCalled();
     expect(evt.defaultPrevented).toBe(true);
-  });
-
-  it('Graph mode: a search overlay the host closes takes the whole press', async () => {
-    const onEscapeOverlays = vi.fn(() => true);
-    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
-
-    const evt = await pressEscape();
-
-    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
-    expect(evt.defaultPrevented).toBe(true);
-    // Isolation and focus are kept.
-    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
-    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
-  });
-
-  it('Graph mode: with no search overlay open the press clears the graph', async () => {
-    const onEscapeOverlays = vi.fn(() => false);
-    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
-
-    await pressEscape();
-
-    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
-    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
   });
 
   it('palette open: the graph is untouched', async () => {
@@ -1237,18 +1214,6 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
     expect(container.getAttribute('aria-label')).toBe('Knowledge Graph Canvas');
   });
 
-  it('Escape closing the search overlay moves focus left on <body> to the graph container (DW-247)', async () => {
-    await mountIsolatedAndFocused({ onEscapeOverlays: () => true });
-    (document.activeElement as HTMLElement | null)?.blur();
-
-    await pressEscape();
-    await nextFrame();
-
-    expect(document.activeElement).toBe(
-      screen.getByTestId('sigma-canvas-container')
-    );
-  });
-
   it('Escape closing node detail moves focus left on <body> to the graph container (DW-247)', async () => {
     mockGraphMode.current = {
       centerEntityId: null,
@@ -1267,8 +1232,13 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
     );
   });
 
-  it('Escape closing an overlay leaves focus alone when it is not on <body>', async () => {
-    await mountIsolatedAndFocused({ onEscapeOverlays: () => true });
+  it('Escape closing node detail leaves focus alone when it is not on <body>', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    await mountIsolatedAndFocused();
     const elsewhere = document.createElement('button');
     document.body.appendChild(elsewhere);
     elsewhere.focus();

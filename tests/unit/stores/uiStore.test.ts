@@ -47,7 +47,6 @@ describe('uiStore', () => {
         centerEntityId: null,
         selectedNodeId: null,
         zoom: 1,
-        searchOverlayOpen: false,
         nodeDetailOpen: false,
         graphViewMode: 'workRelationships' as const,
         graphStats: {
@@ -863,25 +862,6 @@ describe('uiStore', () => {
         const { graphStats } = useUIStore.getState().graphMode;
         expect(graphStats.nodeCount).toBe(0);
         expect(graphStats.edgeCount).toBe(0);
-      });
-    });
-
-    describe('openGraphSearch / closeGraphSearch', () => {
-      it('opens the search overlay', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-        });
-        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(true);
-      });
-
-      it('closes the search overlay', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-        });
-        act(() => {
-          useUIStore.getState().closeGraphSearch();
-        });
-        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
       });
     });
 

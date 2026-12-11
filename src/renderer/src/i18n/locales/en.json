@@ -3689,12 +3689,6 @@
   },
   "graphMode": {
     "search": {
-      "title": "Search Graph",
-      "placeholder": "Search entities...",
-      "noResults": "No entities found",
-      "searching": "Searching...",
-      "close": "Close search",
-      "description": "Search for entities in the knowledge graph",
       "notInView": "Not in this view",
       "notInViewHint": "This match exists but is hidden in the current graph mode"
     },

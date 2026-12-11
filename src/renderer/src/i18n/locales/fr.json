@@ -3689,12 +3689,6 @@
   },
   "graphMode": {
     "search": {
-      "title": "Rechercher dans le graphe",
-      "placeholder": "Rechercher des entités...",
-      "noResults": "Aucune entité trouvée",
-      "searching": "Recherche en cours...",
-      "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances",
       "notInView": "Absent de cette vue",
       "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },

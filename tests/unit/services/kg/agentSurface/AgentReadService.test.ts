@@ -20,7 +20,10 @@ import {
   createRelationshipServiceFacade,
   createSearchServiceFacade,
 } from '../../../../helpers/facade-factory';
-import { AgentReadService } from '../../../../../src/services/kg/agentSurface/AgentReadService';
+import {
+  AgentReadService,
+  type AgentReadServiceDeps,
+} from '../../../../../src/services/kg/agentSurface/AgentReadService';
 import { CrmSummaryService } from '../../../../../src/services/kg/intelligence/CrmSummaryService';
 import { CrmSummaryRepository } from '../../../../../src/repositories/CrmSummaryRepository';
 import { AgentScopeRepository } from '../../../../../src/repositories/AgentScopeRepository';
@@ -49,7 +52,10 @@ describe('AgentReadService (Story 72.5)', () => {
   const runFullScan = vi.fn();
   const readNote = vi.fn();
 
-  async function build(withInsights = true) {
+  async function build(
+    withInsights = true,
+    searchOverride?: AgentReadServiceDeps['searchService']
+  ) {
     const wrapper = createDatabaseWrapper(raw);
     const entityService = createEntityServiceFacade(raw, wrapper);
     const relationshipService = createRelationshipServiceFacade(raw, {
@@ -75,7 +81,7 @@ describe('AgentReadService (Story 72.5)', () => {
       scopeRepository: new AgentScopeRepository(wrapper),
       entityService,
       relationshipService,
-      searchService,
+      searchService: searchOverride ?? searchService,
       duplicateDetectionService: { runFullScan },
       crmSummaryService: new CrmSummaryService(
         new CrmSummaryRepository(wrapper)
@@ -184,6 +190,57 @@ describe('AgentReadService (Story 72.5)', () => {
     });
     expect(vera.map((e) => e.id)).toEqual(['vera']);
     expect(vera[0].properties?.company).toBeUndefined();
+  });
+
+  it('searchContacts finds an address on an Email entity, never a private one (Story 90.6)', async () => {
+    const ada = await service.searchContacts(scope, {
+      query: 'ada@visible',
+      limit: 10,
+    });
+    expect(ada.map((e) => e.id)).toEqual(['ada']);
+    expect(
+      await service.searchContacts(scope, {
+        query: 'carl.private@secret',
+        limit: 10,
+      })
+    ).toEqual([]);
+  });
+
+  it('searchContacts keeps the scored listing for a blank query (Story 90.6)', async () => {
+    // Today's listing: in-scope contacts, minus those whose company keys
+    // carry a hidden employer (the D2 blind match drops vera and lea).
+    const listed = (
+      await service.searchContacts(scope, { query: '', limit: 50 })
+    ).map((e) => e.id);
+    expect(listed.sort()).toEqual(['ada', 'bob', 'dora', 'eve', 'walt']);
+    const whitespace = (
+      await service.searchContacts(scope, { query: '   ', limit: 50 })
+    ).map((e) => e.id);
+    expect(whitespace.sort()).toEqual(listed);
+
+    const searchContacts = vi.fn();
+    const spied = await build(false, {
+      hybridSearch: vi.fn(),
+      findByEmail: vi.fn(),
+      searchContacts,
+    });
+    for (const query of ['', '   ']) {
+      await spied.searchContacts(scope, { query, limit: 50 });
+    }
+    expect(searchContacts).not.toHaveBeenCalled();
+  });
+
+  it('searchContacts throws when the matcher fails (Story 90.6)', async () => {
+    const failing = await build(false, {
+      hybridSearch: vi.fn(),
+      findByEmail: vi.fn(),
+      searchContacts: vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'fts down' }),
+    });
+    await expect(
+      failing.searchContacts(scope, { query: 'Ada', limit: 10 })
+    ).rejects.toThrow('fts down');
   });
 
   it('hybridSearch scopes the full-text retriever (no semantic service here)', async () => {

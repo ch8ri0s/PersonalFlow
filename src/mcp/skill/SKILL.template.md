@@ -146,8 +146,9 @@ is closed.
 
 The two search tools are not interchangeable:
 
-- **`find-contacts`** — you have a name, email, company or tag. Structured,
-  Contact-only, exact-ish. This is the default.
+- **`find-contacts`** — you have a name, email, phone number (in any format),
+  company or tag. Structured, Contact-only, exact-ish: it finds the same
+  contacts as the app's search box. This is the default.
 - **`search-graph`** — you have a *topic* and not a name: "who do I know in
   fintech", "anyone who mentioned sailing". Hybrid full-text + semantic across
   every entity type including notes, returns ranked summaries with scores.

@@ -73,7 +73,10 @@ export interface AgentReadServiceDeps {
     | 'findCommonConnections'
     | 'queryRelations'
   >;
-  searchService: Pick<SearchService, 'hybridSearch' | 'findByEmail'>;
+  searchService: Pick<
+    SearchService,
+    'hybridSearch' | 'findByEmail' | 'searchContacts'
+  >;
   duplicateDetectionService: {
     runFullScan(
       options: DuplicateScanOptions,
@@ -183,18 +186,44 @@ export class AgentReadService {
     return (await this.getEntities(scope, [id]))[0] ?? null;
   }
 
-  /** `find-contacts`: scored keyword search over in-scope contacts (D2). */
+  /**
+   * `find-contacts` (Story 90.6): the in-app deterministic matcher
+   * (`SearchService.searchContacts` → `ContactLookupService`: FTS names,
+   * Email entities and `properties.email`, phones in any format), each leg
+   * scoped in SQL, then the D2 rule. A blank query is not a lookup: it keeps
+   * the scored listing, so `{query: '', tag}` still lists tagged contacts.
+   * Throws when the matcher fails.
+   */
   async searchContacts(
     scope: AgentReadScope,
     options: { query: string; limit: number }
   ): Promise<Entity[]> {
-    const rows = this.entityQueryRepo.searchScored(
-      { query: options.query, entity_types: ['Contact'], limit: options.limit },
-      scope
-    );
+    const query = options.query.trim();
+    if (query === '') {
+      const rows = this.entityQueryRepo.searchScored(
+        {
+          query,
+          entity_types: ['Contact'],
+          limit: options.limit,
+        },
+        scope
+      );
+      return this.applyCompanyRule(
+        scope,
+        rows.map((row) => row.entity)
+      );
+    }
+    const result = await this.deps.searchService.searchContacts(options.query, {
+      entity_types: ['Contact'],
+      limit: options.limit,
+      agent_scope: scope,
+    });
+    if (!result.success) {
+      throw new Error(result.error ?? 'Contact search failed');
+    }
     return this.applyCompanyRule(
       scope,
-      rows.map((row) => row.entity)
+      (result.data ?? []).map((hit) => hit.entity)
     );
   }
 

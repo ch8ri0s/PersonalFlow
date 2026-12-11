@@ -4844,3 +4844,21 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-
 severity: medium
 reason: `kg:settings:getAssistantRepairs` returns main's outcomes. The renderer keys on `status` (`repaired`, `repair_failed`, `removal_failed`) and reads `removal`, `code` and `path` from a type restated by hand, which is the same convention as 92.3's and 92.8's result types. Each side's tests use their own fixtures. If main renames a status or field, the persisted leftover (DW-1111) and the repair lines silently disappear. Add a `rendererReads` to the contract case with the store seeded, or a shared fixture both sides import.
 status: open
+
+### DW-1140: find-contacts caps results before its tag and company filters
+
+origin: Story 90.6 review (blind hunter, edge-case hunter), 2026-12-11
+location: src/mcp/plugins/contacts/tools/findContacts.ts (`tag` / `company` filters after `searchContacts(scope, { query, limit })`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: `limit` (default 20) reaches the search before the client-side `tag` and `company` filters, so a query with more than `limit` matches can return fewer tagged or company contacts than exist, even none, and `total` is the filtered count of that capped page, not the match count. Since 90.6 the deterministic matcher's order (text and phone, then text, then phone-only) decides which contacts are cut. Fix: fetch more than `limit` when a filter is set (or filter in SQL), then slice.
+status: open
+
+### DW-1141: A blank find-contacts query drops contacts whose employer is hidden
+
+origin: Story 90.6 review (blind hunter), 2026-12-11
+location: src/services/kg/agentSurface/AgentReadService.ts (`searchContacts`, blank-query branch → `EntityQueryRepository.searchScored` / `agentCompanyBlindMatchSql` with no token)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: with no token, `agentCompanyBlindMatchSql` drops every hidden-employer contact, so `{query: '', tag}` silently omits tagged contacts who work at a Sensitive company, while a name query returns the same contacts with the company stripped (D2). 90.6 kept the blank listing unchanged and pins today's result in `AgentReadService.test.ts`. Decide whether the listing should keep them with the company stripped.
+status: open

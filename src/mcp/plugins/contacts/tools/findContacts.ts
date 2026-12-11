@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * find-contacts tool — Search contacts by name, email, company, tag, or free text.
- * Story 32.2
+ * find-contacts tool — Search contacts by name, email, phone, company or tag.
+ * Story 32.2; Story 90.6: name, email and phone lookups go through the
+ * in-app deterministic matcher (`ContactLookupService`, via
+ * `AgentReadService.searchContacts`), so assistants find the same contacts
+ * as in-app search, minus those out of scope.
  */
 
 import { FIND_CONTACTS } from '../../../catalog/entries';

@@ -156,6 +156,30 @@ describe('ContactPhoneRepository', () => {
       expect(scoped.map((r) => r.contact_id)).toEqual(['c-alice']);
       expect(byContact()).toHaveLength(2);
     });
+
+    it('with an agent scope, drops a Sensitive Phone and a Phone shared with a Sensitive contact (Story 90.6)', () => {
+      const markSensitive = rawDb.prepare(
+        'INSERT INTO entity_sensitivity (entity_id) VALUES (?)'
+      );
+      // A Sensitive Phone on a visible contact.
+      phone('p-alice-secret', 'c-alice', { number: '+41790000010' });
+      markSensitive.run('p-alice-secret');
+      // A Phone shared by visible Bob and a Sensitive contact.
+      seed.entity('c-secret', 'Contact', { name: 'Secret' });
+      markSensitive.run('c-secret');
+      phone('p-shared', 'c-bob', { number: '+41790000011' });
+      seed.relation('r-p-shared-secret', 'c-secret', 'p-shared', 'has_phone');
+
+      const scoped = repo.listContactPhones(createAgentReadScope());
+      expect(scoped.map((r) => r.number).sort()).toEqual([
+        '+41791234567',
+        '12-34-5678',
+      ]);
+      // Unscoped (in-app) reads are unchanged.
+      expect(repo.listContactPhones().map((r) => r.number)).toEqual(
+        expect.arrayContaining(['+41790000010', '+41790000011'])
+      );
+    });
   });
 
   describe('findContactsByIds', () => {

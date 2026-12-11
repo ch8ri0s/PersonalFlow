@@ -209,26 +209,25 @@ describe('useGraphModel', () => {
 
   describe('declutter policy', () => {
     it('re-applies the declutter policy after resetToSeedView', async () => {
-      // Company mode, passed explicitly rather than left to
-      // `resolveGraphNodeMode`'s no-viewMode fallback: the assertions below
-      // encode Company-mode rules, so the mode must be stated, not inherited
-      // from a default that a later story could flip. Under those rules the
-      // Company hub is never pruned, a seed Contact survives on one `works_at`
-      // edge to a surviving hub, and an employer-less Contact does not.
+      // Tag mode, passed explicitly: since Story 90.8 Company mode prunes no
+      // contact, so only Tag mode still has a contact the policy hides (an
+      // untagged one) — the observable proof that the policy re-ran. Under
+      // Tag rules a tag with one tagged contact survives, its contact survives
+      // on the `tagged_with` edge, and an untagged contact does not.
       const seeds = [
         makeSeedNode('c1', 'Contact'),
         makeSeedNode('c3', 'Contact'),
-        makeSeedNode('co1', 'Company'),
+        makeSeedNode('t1', 'Tag'),
       ];
       mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+        data: [edgeRow(U('c1'), U('t1'), 'tagged_with')],
       });
 
       const { result } = renderHook(() =>
         useGraphModel({
           seedNodes: seeds,
-          viewMode: 'workRelationships',
+          viewMode: 'tagLinked',
         })
       );
 
@@ -239,7 +238,7 @@ describe('useGraphModel', () => {
       expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
         false
       );
-      expect(result.current.graph.getNodeAttribute(U('co1'), 'hidden')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(
         false
       );
       expect(result.current.graph.getNodeAttribute(U('c3'), 'hidden')).toBe(
@@ -251,11 +250,11 @@ describe('useGraphModel', () => {
       });
 
       // resetToSeedView un-hides every seed first, so the policy MUST run again
-      // — otherwise the employer-less contact reappears.
+      // — otherwise the untagged contact reappears.
       expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
         false
       );
-      expect(result.current.graph.getNodeAttribute(U('co1'), 'hidden')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(
         false
       );
       expect(result.current.graph.getNodeAttribute(U('c3'), 'hidden')).toBe(

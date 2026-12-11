@@ -30,6 +30,10 @@ i18n.use(initReactI18next).init({
         localAiStatus: enLocale.localAiStatus,
         // Story 90.3: the contacts search "more results" hint — the real catalog
         contactSearch: enLocale.contactSearch,
+        // Story 90.8: the empty contacts list / graph choices and the data
+        // table's translated defaults — the real catalogs
+        emptyChoices: enLocale.emptyChoices,
+        dataTable: enLocale.dataTable,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -1147,12 +1151,8 @@ i18n.use(initReactI18next).init({
               tipLabel: 'Tip:',
               tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
             },
-            workRelationships: {
-              title: 'No companies to show',
-              description:
-                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
-              cta: 'Import from LinkedIn',
-            },
+            // Story 90.8: no longer names LinkedIn — the real catalog
+            workRelationships: enLocale.graphMode.emptyState.workRelationships,
             tagLinked: {
               title: 'No tags to show',
               description:

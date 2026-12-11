@@ -852,7 +852,7 @@ development_status:
   90-5-search-results-first-ai-beside-them: done # lands with its PR (squash-merge to dev)
   90-6-assistants-find-the-same-contacts-as-search: done # lands with its PR (squash-merge to dev)
   90-7-shared-setup-building-blocks: done
-  90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
+  90-8-the-graph-and-contacts-list-with-nothing-set-up: done # lands with its PR (squash-merge to dev)
   epic-90-retrospective: optional
   epic-91: in-progress # Local AI through Ollama (11 stories)
   91-1-one-generation-port-with-a-pinned-model: done # Story 91.1 build (bmad-build), PR #1148 (merge authorized; flipped in the PR so the merge marks it done); spec-91-1-one-generation-port-with-a-pinned-model.md

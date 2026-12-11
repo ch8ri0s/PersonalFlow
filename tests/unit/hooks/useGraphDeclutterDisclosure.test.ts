@@ -300,7 +300,7 @@ describe('nextEmptyDecision', () => {
     };
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Tag')],
       seedNodesMode: 'tagLinked',
       seedError: null,
       isFocusedNetwork: false,
@@ -317,7 +317,7 @@ describe('nextEmptyDecision', () => {
     };
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Tag')],
       seedNodesMode: 'tagLinked',
       seedError: null,
       isFocusedNetwork: false,
@@ -327,12 +327,44 @@ describe('nextEmptyDecision', () => {
     expect(decision).toBe(held);
   });
 
+  it('computes "generic" from the seeds alone when no contact exists (Story 90.8)', () => {
+    // An empty seed set never gets a declutter summary (seed-edge population
+    // is skipped), so the decision must not wait for one.
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [makeSeedNode('Company')],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toEqual({ state: 'generic', mode: 'workRelationships' });
+  });
+
+  it('holds while the seed load is in flight, even with no contact yet', () => {
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      seedLoading: true,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toBe(CANVAS_COMPANY);
+  });
+
   it('computes "mode" when seeds exist but nothing survived pruning', () => {
     const held: GraphEmptyStateDecision = {
       state: 'canvas',
       mode: 'tagLinked',
     };
-    const seedNodes = Array.from({ length: 30 }, () => makeSeedNode('Tag'));
+    const seedNodes = [
+      ...Array.from({ length: 30 }, () => makeSeedNode('Tag')),
+      ...Array.from({ length: 30 }, () => makeSeedNode('Contact')),
+    ];
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
       seedNodes,
@@ -340,7 +372,8 @@ describe('nextEmptyDecision', () => {
       seedError: null,
       isFocusedNetwork: false,
       declutter: makeSummary('tagLinked', {
-        hubSurvivorCount: 0, // all 30 single-contact tags pruned
+        hubSurvivorCount: 0, // no tag carried by any contact
+        contactSurvivorCount: 0, // so every untagged contact is hidden too
       }),
       rearmed: false,
     });
@@ -455,7 +488,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
 
     h.rerender({
       mode: 'workRelationships',
-      seedNodes: [makeSeedNode('Company')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
       seedNodesMode: 'workRelationships',
       seedError: null,
       declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
@@ -466,7 +499,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
   it('mandatory: a mode switch does not flip the decision until the new mode’s seeds arrive', () => {
     const h = setup({
       mode: 'workRelationships',
-      seedNodes: [makeSeedNode('Company')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
       seedNodesMode: 'workRelationships',
       declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
     });
@@ -477,7 +510,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     // recompute against the wrong mode's data.
     h.rerender({
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Company')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
       seedNodesMode: 'workRelationships',
       declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
     });
@@ -487,7 +520,11 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     // Now the new mode's seeds and summary arrive.
     h.rerender({
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag'), makeSeedNode('Tag')],
+      seedNodes: [
+        makeSeedNode('Contact'),
+        makeSeedNode('Tag'),
+        makeSeedNode('Tag'),
+      ],
       seedNodesMode: 'tagLinked',
       declutter: makeSummary('tagLinked', { hubSurvivorCount: 2 }),
     });

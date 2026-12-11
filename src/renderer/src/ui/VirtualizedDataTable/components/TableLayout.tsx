@@ -13,12 +13,14 @@ interface TableLayoutProps<TData extends RowData> {
   table: DataTableInstance<TData>;
   rows: DataTableRow<TData>[];
   searchColumn?: string;
-  searchPlaceholder: string;
+  /** Defaults to the translated `dataTable.searchPlaceholder` (Story 90.8). */
+  searchPlaceholder?: string;
   currentPageSize: number;
   onPageSizeChange: (size: number) => void;
   columnsLength: number;
   hasSearchFilter: boolean;
-  emptyMessage: string;
+  /** Defaults to the translated `dataTable.noResults` (Story 90.8). */
+  emptyMessage?: string;
   onClearSearch: () => void;
   virtualized: boolean;
   estimatedRowHeight: number;
@@ -91,7 +93,9 @@ export const TableLayout = <TData extends RowData>({
         <DataTableToolbar
           table={table}
           searchColumn={searchColumn}
-          searchPlaceholder={searchPlaceholder}
+          searchPlaceholder={
+            searchPlaceholder ?? t('dataTable.searchPlaceholder')
+          }
         />
         {showPagination ? (
           <TopPaginationBar
@@ -123,7 +127,7 @@ export const TableLayout = <TData extends RowData>({
         overscan={overscan}
         columnsLength={columnsLength}
         hasSearchFilter={hasSearchFilter}
-        emptyMessage={emptyMessage}
+        emptyMessage={emptyMessage ?? t('dataTable.noResults')}
         onClearSearch={onClearSearch}
         searchTerm={searchTerm}
         onCreateFromSearch={onCreateFromSearch}

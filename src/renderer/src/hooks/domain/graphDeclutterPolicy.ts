@@ -3,9 +3,9 @@
  * graphDeclutterPolicy — the per-mode declutter rule, stated once (Story 61.5).
  *
  * Pure module: no React, no Sigma, graphology imported **type-only**. A single
- * user-tunable connection-count threshold could not express the three rules the
- * two modes need at once (companies "never prune", contacts "≥1 mode edge",
- * tags "≥1 tagged contact"), so it was replaced by a policy per mode.
+ * user-tunable connection-count threshold could not express the rules the two
+ * modes need at once (companies "never prune", tags "≥1 tagged contact",
+ * contacts pruned in Tag mode only), so it was replaced by a policy per mode.
  *
  * It also owns `decideGraphEmptyState`: keeping that in the component would
  * force the hook layer to import a component module, and hooks→components is
@@ -26,6 +26,13 @@ export interface DeclutterPolicy {
    * `null` means "never prune this mode's hubs, whatever their headcount".
    */
   hubMinContacts: number | null;
+  /**
+   * Hide seed contacts with no edge to a surviving hub. Company mode draws
+   * every contact, related or not (Story 90.8, FR-L16: a contact with no
+   * employer is still part of the user's network); Tag mode is a lens, so an
+   * untagged contact stays hidden there.
+   */
+  pruneContacts: boolean;
 }
 
 /**
@@ -43,6 +50,7 @@ export function getDeclutterPolicy(mode: GraphNodeMode): DeclutterPolicy {
         hubEntityType: 'Company',
         hubRelationType: 'works_at',
         hubMinContacts: null,
+        pruneContacts: false,
       };
     case 'tagLinked':
       return {
@@ -57,6 +65,7 @@ export function getDeclutterPolicy(mode: GraphNodeMode): DeclutterPolicy {
         // entity with zero tagged contacts stays hidden, as do untagged
         // contacts.
         hubMinContacts: 1,
+        pruneContacts: true,
       };
     default: {
       const exhaustive: never = mode;
@@ -161,8 +170,13 @@ export type GraphEmptyDecision = 'canvas' | 'mode' | 'generic' | 'error';
  * read as "plenty to draw", then the policy prunes all 30 and the user gets the
  * blank canvas this story exists to prevent.
  *
- * The generic card still keys on *seeds*, because "your database is empty" is a
- * different claim from "this mode has nothing to draw".
+ * `'generic'` keys on *contact seeds* and is mode-independent (Story 90.8): no
+ * contact at all is "your network is empty" — the host offers the ways in —
+ * which is a different claim from "this mode has nothing to draw". Companies
+ * or tags without a single contact still count as an empty network.
+ *
+ * The canvas shows as soon as any hub OR contact survives: Company mode never
+ * prunes contacts, so isolated contacts alone are a graph worth drawing.
  *
  * Every count is clamped at `>= 0`: survivor and seed counts are read from two
  * different objects and can transiently disagree during a re-seed, and a
@@ -170,13 +184,13 @@ export type GraphEmptyDecision = 'canvas' | 'mode' | 'generic' | 'error';
  */
 export function decideGraphEmptyState({
   contactSeedCount,
-  hubSeedCount,
   hubSurvivorCount,
-}: SeedRoleCounts & { hubSurvivorCount: number }): GraphEmptyDecision {
+  contactSurvivorCount,
+}: SeedRoleCounts & DeclutterSurvivors): GraphEmptyDecision {
   const contacts = Math.max(0, contactSeedCount);
-  const hubs = Math.max(0, hubSeedCount);
   const survivingHubs = Math.max(0, hubSurvivorCount);
-  if (contacts === 0 && hubs === 0) return 'generic';
-  if (survivingHubs === 0) return 'mode';
+  const survivingContacts = Math.max(0, contactSurvivorCount);
+  if (contacts === 0) return 'generic';
+  if (survivingHubs === 0 && survivingContacts === 0) return 'mode';
   return 'canvas';
 }

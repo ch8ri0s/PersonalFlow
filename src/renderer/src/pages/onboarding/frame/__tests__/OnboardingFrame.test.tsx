@@ -23,6 +23,11 @@ import { changeLanguage } from '../../../../i18n';
 import { OnboardingFrame } from '../OnboardingFrame';
 import { useOnboardingFrame } from '../onboardingFrameContext';
 import { HIDDEN_SOURCES } from '../../../../../../shared/hiddenSources';
+import {
+  markLocalAiVisited,
+  resetAiChoiceSession,
+  setAssistantOutcome,
+} from '../../step2/aiChoiceSession';
 
 const mockUseOnboardingGraph = vi.fn();
 vi.mock('../../../../components/onboarding/graph/useOnboardingGraph', () => ({
@@ -119,6 +124,7 @@ describe('OnboardingFrame', () => {
     await changeLanguage('en');
     mockNavigateClassic = spyOnNavigateClassic();
     mockUseOnboardingGraph.mockReturnValue(EMPTY_GRAPH);
+    resetAiChoiceSession();
     setViewportWide(false);
     window.kg.user.getOnboarding = vi.fn().mockResolvedValue({
       success: true,
@@ -226,6 +232,147 @@ describe('OnboardingFrame', () => {
       expect(column).toHaveTextContent('Your graph fills in as you go');
       expect(column).toHaveTextContent('0 contacts');
       expect(column).toHaveTextContent('Waiting for contacts');
+    });
+  });
+
+  describe('graph helpers (Story 93.8)', () => {
+    /** Step 2 set up both: Claude Desktop connected, Ollama ready after a visit. */
+    const setUpBoth = () => {
+      setAssistantOutcome({
+        kind: 'connected',
+        hostId: 'claude-desktop',
+        name: 'Claude Desktop',
+        skillsFailed: false,
+        sharesWithCodex: false,
+        untested: false,
+      });
+      markLocalAiVisited();
+      vi.mocked(window.kg.invoke).mockImplementation(
+        async (channel: string) => {
+          switch (channel) {
+            case 'ai:getLocalAIStatus':
+              return {
+                success: true,
+                data: {
+                  state: 'ready',
+                  model: 'qwen3.5:4b-q4_K_M',
+                  found_model: null,
+                  ollama_version: '0.12.0',
+                  min_version: '0.11.0',
+                  total_memory_gb: 16,
+                  memory_floor_gb: 8,
+                  base_url: 'http://127.0.0.1:11434',
+                  host_override_ignored: null,
+                  checked_at: '2026-12-11T10:00:00.000Z',
+                },
+              };
+            case 'kg:privacy:listAgentHostGrants':
+              return {
+                success: true,
+                data: [
+                  {
+                    host_id: 'claude-desktop',
+                    state: 'enabled',
+                    display_name: null,
+                    tool_modes: [],
+                    merge_mode: 'off',
+                    redacted_fields: [],
+                    summaries_only: false,
+                  },
+                ],
+              };
+            default:
+              return { success: true, data: null };
+          }
+        }
+      );
+    };
+
+    /** Every `window.kg` call whose name or channel looks like a write. */
+    const kgWrites = () => {
+      const writes: string[] = [];
+      const visit = (value: unknown, path: string, depth: number) => {
+        if (depth > 3 || value === null) return;
+        if (vi.isMockFunction(value)) {
+          const calls = value.mock.calls as unknown[][];
+          const names =
+            path === 'kg.invoke'
+              ? calls.map((call) => String(call[0]))
+              : calls.length > 0
+                ? [path]
+                : [];
+          writes.push(
+            ...names.filter((name) =>
+              /create|update|delete|remove|merge|upsert|write|approve|set(?!tings:get)/i.test(
+                name.replace(/^kg\.user\.updateOnboarding$/, '')
+              )
+            )
+          );
+          return;
+        }
+        if (typeof value === 'object') {
+          for (const [key, child] of Object.entries(value)) {
+            visit(child, `${path}.${key}`, depth + 1);
+          }
+        }
+      };
+      visit(window.kg, 'kg', 0);
+      return writes;
+    };
+
+    it('wide: both helpers drawn as pills joined to You, with their sentences; no KG write', async () => {
+      setViewportWide(true);
+      setUpBoth();
+      renderAt('/onboarding/ai');
+      await expectStep(2, 'Ask your contacts');
+
+      const region = screen.getByRole('region', { name: 'Your graph' });
+      const assistant = await screen.findByTestId(
+        'onboarding-graph-helper-assistant'
+      );
+      expect(assistant).toHaveTextContent('Claude Desktop');
+      expect(
+        await screen.findByTestId('onboarding-graph-helper-localAi')
+      ).toHaveTextContent('Ollama');
+      expect(region).toContainElement(assistant);
+      expect(
+        screen.getByTestId('onboarding-graph-helper-edge-assistant')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('onboarding-graph-helper-edge-localAi')
+      ).toBeInTheDocument();
+      const captions = screen.getByTestId('onboarding-graph-captions');
+      expect(captions).toHaveTextContent('Claude Desktop is connected.');
+      expect(captions).toHaveTextContent(
+        'Local AI is ready, using qwen3.5:4b-q4_K_M.'
+      );
+      expect(
+        region.querySelectorAll(
+          'a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      ).toHaveLength(0);
+      expect(
+        region.querySelectorAll('[aria-live], [role="status"]')
+      ).toHaveLength(0);
+      // Nothing is announced for nodes.
+      expect(screen.getByTestId('onboarding-live-region').textContent).toBe('');
+      expect(kgWrites()).toEqual([]);
+    });
+
+    it('narrow: the same sentences close the left column', async () => {
+      setUpBoth();
+      renderAt('/onboarding/ai');
+      await expectStep(2, 'Ask your contacts');
+      const column = screen.getByTestId('onboarding-graph-text-column');
+      await waitFor(() =>
+        expect(column).toHaveTextContent('Claude Desktop is connected.')
+      );
+      await waitFor(() =>
+        expect(column).toHaveTextContent(
+          'Local AI is ready, using qwen3.5:4b-q4_K_M.'
+        )
+      );
+      expect(screen.queryByTestId('onboarding-graph-helpers')).toBeNull();
     });
   });
 

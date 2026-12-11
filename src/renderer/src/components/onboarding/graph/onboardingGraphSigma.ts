@@ -16,7 +16,9 @@ import {
   LAYOUT_EXTENT,
   YOU_NODE_ID,
   YOU_SIZE,
+  helperPoint,
   type DrawnGraph,
+  type GraphHelper,
   type Point,
 } from './onboardingGraphModel';
 
@@ -24,7 +26,17 @@ import {
 export const YOU_RING_NODE_ID = '__onboarding-you-ring__';
 const RING_WIDTH = 2;
 
-export type OnboardingNodeKind = 'you' | 'ring' | 'organisation' | 'contact';
+export type OnboardingNodeKind =
+  'you' | 'ring' | 'organisation' | 'contact' | 'helper';
+
+/**
+ * A helper's anchor node (Story 93.8): the point its edge to "You" ends at
+ * and its HTML pill is centred on. No sigma label (the pill carries the
+ * name), never hidden.
+ */
+export const helperAnchorId = (id: string): string =>
+  `__onboarding-helper-${id}__`;
+const HELPER_ANCHOR_SIZE = 2;
 
 export interface OnboardingGraphPalette {
   contact: string;
@@ -116,12 +128,13 @@ interface NodeSpec {
   point: Point;
 }
 
-function nodeSpecs(
-  drawn: DrawnGraph,
-  positions: ReadonlyMap<string, Point>,
-  palette: OnboardingGraphPalette,
-  youLabel: string
-): NodeSpec[] {
+function nodeSpecs({
+  drawn,
+  positions,
+  palette,
+  youLabel,
+  helpers = [],
+}: SyncOptions): NodeSpec[] {
   const at = (id: string) => positions.get(id) ?? { x: 0, y: 0 };
   const specs: NodeSpec[] = [];
   for (const id of drawn.contacts) {
@@ -143,6 +156,16 @@ function nodeSpecs(
       label: org.name,
       zIndex: 1,
       point: at(org.id),
+    });
+  }
+  for (const helper of helpers) {
+    specs.push({
+      id: helperAnchorId(helper.id),
+      kind: 'helper',
+      size: HELPER_ANCHOR_SIZE,
+      color: palette.edge,
+      zIndex: 1,
+      point: helperPoint(helper.id),
     });
   }
   if (palette.ring) {
@@ -167,7 +190,10 @@ function nodeSpecs(
   return specs;
 }
 
-function edgeKeys(drawn: DrawnGraph): Array<[string, string, string]> {
+function edgeKeys(
+  drawn: DrawnGraph,
+  helpers: readonly GraphHelper[]
+): Array<[string, string, string]> {
   const edges: Array<[string, string, string]> = drawn.links.map((link) => [
     `${link.contactId}->${link.organisationId}`,
     link.contactId,
@@ -175,6 +201,10 @@ function edgeKeys(drawn: DrawnGraph): Array<[string, string, string]> {
   ]);
   for (const id of drawn.youLinks) {
     edges.push([`${YOU_NODE_ID}->${id}`, YOU_NODE_ID, id]);
+  }
+  for (const helper of helpers) {
+    const anchor = helperAnchorId(helper.id);
+    edges.push([`${YOU_NODE_ID}->${anchor}`, YOU_NODE_ID, anchor]);
   }
   return edges;
 }
@@ -186,6 +216,13 @@ export interface SyncOptions {
   youLabel: string;
   /** New nodes start at size 0 so the caller can grow them. */
   grow: boolean;
+  /** Helpers joined to "You" (Story 93.8); they never grow. */
+  helpers?: readonly GraphHelper[];
+}
+
+/** A new node grows from 0, except a helper anchor. */
+function growsOnAdd(spec: NodeSpec, grow: boolean): boolean {
+  return grow && spec.kind !== 'helper';
 }
 
 function syncNodes(
@@ -212,15 +249,20 @@ function syncNodes(
       // A merge never deletes: drop a label the spec no longer has.
       if (!spec.label) graph.removeNodeAttribute(spec.id, 'label');
     } else {
-      graph.addNode(spec.id, { ...attributes, size: grow ? 0 : spec.size });
-      if (grow) targets[spec.id] = { size: spec.size };
+      // A helper appears without transition (UX-DR19).
+      const grows = growsOnAdd(spec, grow);
+      graph.addNode(spec.id, { ...attributes, size: grows ? 0 : spec.size });
+      if (grows) targets[spec.id] = { size: spec.size };
     }
   }
   return targets;
 }
 
-function syncEdges(graph: Graph, drawn: DrawnGraph, colour: string): void {
-  const edges = edgeKeys(drawn);
+function syncEdges(
+  graph: Graph,
+  edges: Array<[string, string, string]>,
+  colour: string
+): void {
   const wanted = new Set(edges.map(([key]) => key));
   graph.forEachEdge((key) => {
     if (!wanted.has(key)) graph.dropEdge(key);
@@ -239,10 +281,14 @@ function syncEdges(graph: Graph, drawn: DrawnGraph, colour: string): void {
  */
 export function syncGraph(
   graph: Graph,
-  { drawn, positions, palette, youLabel, grow }: SyncOptions
+  options: SyncOptions
 ): Record<string, { size: number }> {
-  const specs = nodeSpecs(drawn, positions, palette, youLabel);
-  const targets = syncNodes(graph, specs, grow);
-  syncEdges(graph, drawn, palette.edge);
+  const specs = nodeSpecs(options);
+  const targets = syncNodes(graph, specs, options.grow);
+  syncEdges(
+    graph,
+    edgeKeys(options.drawn, options.helpers ?? []),
+    options.palette.edge
+  );
   return targets;
 }

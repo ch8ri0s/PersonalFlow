@@ -4952,6 +4952,62 @@ severity: low
 reason: In Settings the guide disables its own Back while `connectAssistant` is in flight (`backDisabled`). Embedded, the guide's Back is hidden and the frame footer's Back (and Continue) stay enabled, so leaving mid-connect unmounts the flow; main still finishes the call, but the step-2 row records no outcome for it. Fix: expose the connecting state through `onOutcome` (or a `onBusyChange`) and pass a disabled flag to `OnboardingFooter`, or record the outcome from a module-level call.
 status: open
 
+## Deferred from: Story 93.8 Assistant and Ollama nodes in the graph pane (2026-12-11)
+
+### DW-1270: Helper-node triggers were decided from the step-2 outcome, without the owner (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/graphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The AC names "Worked", "approved after a hand setup" and "Ollama `ready`". Rulings taken: (1) a connected assistant whose skills step failed still gets its node (registration worked), although its step-2 row reads Needs attention; (2) a connected assistant loses its node once its grant reads `revoked` or `none`, a grant not read yet keeps it (same rule as the 93.7 row, DW-1260); (3) Ollama gets its node only after the local AI guide was opened this session, like the row ("path chosen", EXPERIENCE graph-pane table), so an Ollama that was already ready before onboarding draws nothing until visited; (4) an unavailable Ollama (`os_unsupported`/`below_memory_floor`) adds neither node nor caption sentence.
+status: open
+
+### DW-1271: A set-up helper also gets a caption sentence (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphText.tsx; locales `onboarding.graph.helper*`
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The pill is `aria-hidden`, and EXPERIENCE makes the pane's DOM text carry "the state of the assistant or of local AI", so a drawn helper adds one sentence ("{name} is connected." / the shared `localAiStatus.modelInUse`) beside the setting-up sentences ("{name} needs your approval.", "{name} is not connected yet.", the shared AD-29 sentence). The mock's caption prefixes the source ("From Apple Contacts.") — the source sentence belongs to 93.4/93.5 and is not added here. The caption is not a live region.
+status: open
+
+### DW-1272: The placeholder draws the helper edge solid while its own edges stay dashed (UX OQ6 open)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphPlaceholder.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: With no contacts the pane is the dashed placeholder, but a set-up helper is real, so its edge to "You" is drawn solid like the real graph's edges (DESIGN: "the helper's edge is drawn like every other edge"). What the helper joins with no contacts is UX Open Question 6 / DESIGN open visual item 3; the owner may prefer a dashed edge or no edge there.
+status: open
+
+### DW-1273: Helper slots are fixed points in graph coordinates, top right (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS`, `helperPoint`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: UX-DR19 says the helper has "no fixed position". Read as: placed by the layout in graph coordinates (it moves with the pane's size and the pinned camera, like every node), not pinned to a pane corner. Two slots outside the organisation band, top right like the mock (assistant above, local AI below), each pill clamped inside the pane so its name is never cut. If the owner meant a force-placed or free-floating node, the slots become a layout pass.
+status: open
+
+### DW-1274: Pills can sit over contacts of outer organisations in a very large first graph
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS` vs `ORGANISATION_OUTER` + `CLUSTER_RADIUS`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: Organisations take a spiral slot whose radius grows with the slot count (30 to 82); contacts cluster up to 11 units around theirs. A pill (about 45 by 15 graph units at 544px) at the top-right slots reaches down to r≈75, so it can hide some contact dots only once a few hundred organisations are drawn (38 organisations stay under r≈45). Fix if measured on a real address book: reserve the pills' rectangles in `organisationPoint`, or shrink the organisation band.
+status: open
+
+### DW-1275: The frame reads the local AI status and the assistant grant a second time
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/useOnboardingGraphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: The frame's helper read mounts its own `useLocalAIStatus` and `useHostGrantState`, beside step 2's `useAiChoices`. Cost: one cached `ai:getLocalAIStatus` read on mount (main serves the cache unless `recheck`) and one grant read per watched host; both then follow events, no polling. If it matters, lift `useAiChoices` into the frame context and let step 2 read it from there.
+status: open
+
 ## Deferred from: Story 92.10 The assistant can tell me why it cannot reach PersonalFLOW (2026-12-11)
 
 ### DW-1190: `find-contacts` `limit` has no maximum, so one call can return every in-scope contact

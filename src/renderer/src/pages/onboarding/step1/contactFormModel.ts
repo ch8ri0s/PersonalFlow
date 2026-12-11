@@ -34,8 +34,20 @@ export const REQUIRED_CONTACT_FIELDS: ReadonlySet<ContactFormField> = new Set([
   'lastName',
 ]);
 
-/** The backend's name cap (`CONTACT_FORM_NAME_MAX_LENGTH`). */
-export const CONTACT_NAME_MAX_LENGTH = 100;
+/**
+ * The backend's caps (`createContactFormSchema`): names 100 characters
+ * (`CONTACT_FORM_NAME_MAX_LENGTH`), company and job title 200
+ * (`CONTACT_FORM_MAX_PROFESSIONAL_LENGTH`). Inputs stop there, so a long
+ * value never fails the save.
+ */
+export const CONTACT_FIELD_MAX_LENGTH: Readonly<
+  Partial<Record<ContactFormField, number>>
+> = {
+  firstName: 100,
+  lastName: 100,
+  company: 200,
+  jobTitle: 200,
+};
 
 export const EMPTY_CONTACT_FORM: ContactFormValues = {
   firstName: '',

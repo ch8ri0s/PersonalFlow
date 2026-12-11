@@ -32,13 +32,16 @@ export function contactFormButtonClass(
 /** "Back to choices": a ghost button with a left chevron. */
 export const BackToChoicesButton: React.FC<{
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
+  /** `aria-disabled` (never `disabled`): it stays focusable. */
+  disabled?: boolean;
   testId: string;
   className?: string;
-}> = ({ label, onClick, testId, className }) => (
+}> = ({ label, onClick, disabled, testId, className }) => (
   <button
     type="button"
     data-testid={testId}
+    aria-disabled={disabled ? true : undefined}
     onClick={onClick}
     className={setupCn(contactFormButtonClass('ghost'), 'gap-[4px]', className)}
   >

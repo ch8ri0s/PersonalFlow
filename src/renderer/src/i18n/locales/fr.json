@@ -4036,10 +4036,10 @@
         },
         "save": "Enregistrer",
         "saving": "Enregistrement…",
-        "saveFailed": "Le contact n’a pas été enregistré. Ce que vous avez saisi est conservé ; réessayez Enregistrer.",
+        "saveFailed": "Le contact n’a pas été enregistré. Ce que vous avez saisi est conservé ; cliquez de nouveau sur Enregistrer.",
         "saved": {
-          "added": "{{name}} a été ajouté à vos contacts.",
-          "merged": "{{name}} figurait déjà dans vos contacts. Les nouvelles informations ont été ajoutées à ce contact.",
+          "added": "Contact ajouté : {{name}}.",
+          "merged": "{{name}} figurait déjà dans vos contacts. Les informations y ont été ajoutées.",
           "continueAvailable": "Le bouton Continuer est disponible."
         },
         "addAnother": "Ajouter un autre"

@@ -87,7 +87,7 @@ test.describe('Onboarding create-a-contact path @regression @workflows @onboardi
     const savedLine = mainWindow.getByTestId('create-contact-saved-line');
     await expect(savedLine).toBeFocused({ timeout: 15_000 });
     await expect(savedLine).toContainText(
-      `${firstName} ${lastName} was added to your contacts.`
+      `${firstName} ${lastName} was added.`
     );
     await expect(
       mainWindow.getByRole('button', { name: 'Add another' })

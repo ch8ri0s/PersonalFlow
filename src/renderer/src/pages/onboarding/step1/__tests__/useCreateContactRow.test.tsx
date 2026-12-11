@@ -74,6 +74,8 @@ describe('useCreateContactRow + ContactForm (Story 93.6)', () => {
     expect(field(/^First name/)).toHaveAttribute('aria-required', 'true');
     expect(field(/^Email/)).not.toHaveAttribute('aria-required');
     expect(field(/^First name/)).toHaveAttribute('maxlength', '100');
+    expect(field(/^Company/)).toHaveAttribute('maxlength', '200');
+    expect(field(/^Email/)).not.toHaveAttribute('maxlength');
     expect(screen.getByTestId('create-contact-save')).toHaveTextContent('Save');
   });
 
@@ -153,7 +155,7 @@ describe('useCreateContactRow + ContactForm (Story 93.6)', () => {
     const line = await screen.findByTestId('create-contact-saved-line');
     await waitFor(() => expect(line).toHaveFocus());
     expect(line).toHaveTextContent(
-      'Ada Lovelace was added to your contacts. Continue is available.'
+      'Ada Lovelace was added. Continue is available.'
     );
     expect(createContact).toHaveBeenCalledTimes(1);
     expect(createContact).toHaveBeenCalledWith({
@@ -194,9 +196,17 @@ describe('useCreateContactRow + ContactForm (Story 93.6)', () => {
     expect(
       await screen.findByTestId('create-contact-saved-line')
     ).toHaveTextContent(
-      'Ada Lovelace was already in your contacts. The new details were added to that contact.'
+      'Ada Lovelace was already in your contacts. The details were added to it.'
     );
     expect(getWayInState('createContact')).toMatchObject({ count: 0 });
+
+    // Only merges this session: the row says no new contacts.
+    click('Back to choices');
+    await screen.findByRole('button', { name: 'Create a contact' });
+    expect(screen.getByRole('listitem')).toHaveAttribute('data-state', 'done');
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+      'Done: no new contacts'
+    );
   });
 
   it('a second press while saving is ignored', async () => {
@@ -210,6 +220,11 @@ describe('useCreateContactRow + ContactForm (Story 93.6)', () => {
     expect(saving).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(saving);
     expect(createContact).toHaveBeenCalledTimes(1);
+    // Back is refused while the save runs (no lost outcome, no duplicate).
+    const back = screen.getByRole('button', { name: 'Back to choices' });
+    expect(back).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(back);
+    expect(screen.getByTestId('create-contact-form')).toBeInTheDocument();
     resolve({ success: true, data: { wasMerged: false } });
     await screen.findByTestId('create-contact-saved-line');
   });

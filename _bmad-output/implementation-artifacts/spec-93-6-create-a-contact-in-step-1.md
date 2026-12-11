@@ -2,7 +2,7 @@
 title: 'Story 93.6: Create a contact in step 1'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '85ddb1a987c4648013348e93d26b16876368b056'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -84,11 +84,37 @@ context:
 
 ## Implementation Notes
 
-- Non-interactive run (as 93.5): decisions taken without the owner are logged as DW-1240+.
+- Non-interactive run (as 93.5): decisions taken without the owner are logged as DW-1240..1243 (last name required; generic save-failure sentence; focused saved line instead of a frame announcement and Save's weight following the count; the dead Gmail page's link to the removed page). DW-1244 (review) tracks planning artifacts that still name the deleted page.
+- Implemented directly in the build session (no implementation subagent): the spec, investigation and tests were already in context.
+- Verified the premises the graph AC rests on: a bare `company` string goes through `CompanyRelationManager.findOrCreateCompany` + `createWorksAtRelation` (the bulk-import path), and the onboarding pane refetches on `contact`/`company`/`entity` `kg:change`. The create workflow returns only `was_merged: false` (stored; a review-band duplicate is queued after commit) or `true` (merged).
+- The old page sent a first-name-only contact the workflow rejects (`createContactFormSchema` requires both names; the handler schema strips `allow_partial_name`): fixed by requiring both (DW-1240).
+- Removed: `ManualOnboarding.tsx` (+ story, unit test, `onboarding.manual.*` keys in en/fr and the i18n test mock, its eslint suppression), `useWayInActions.ts`, and the Skip-path e2e `onboarding-manual-path.spec.ts` (its journey now points at the rewritten create-contact spec). `/onboarding/manual` redirects to step 1. This is what keeps one form and one writer.
+- Copy: the saved lines follow the frozen wording; French is gender-neutral ("Contact ajouté : {{name}}.").
 
 ## Spec Change Log
 
 ## Review Triage Log
+
+| #   | Finding                                                                                                                 | Layer            | Verdict | Action                                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Back to choices during a save unmounts the form: the outcome is lost and a reopened form can save the same person twice | blind, edge-case | medium  | patch: Back is `aria-disabled` and refused while saving; test                                                                               |
+| 2   | Spec says the reason is logged; only `result.code` (unset for these failures) was                                       | blind, edge-case | low     | patch: log `code` and `reason`                                                                                                              |
+| 3   | The deleted page's test proved the payload passes the handler schema; nothing replaces it                               | blind            | medium  | patch: `onboardingContactFormContract.test.ts` (client snake-casing → handler schema → workflow form schema)                                |
+| 4   | Nothing pins that the Apple/import hooks stay mounted while the form is open                                            | blind            | low     | patch: Welcome test, Apple sync finishing with the form open still announces and lands Done                                                 |
+| 5   | Merged line names the typed person, not the stored contact                                                              | blind            | low     | reject: from the user's side the person they typed is the one already there; reading the merged entity's name adds a branch for a rare case |
+| 6   | Row words stored in the session store as well as derived, stale after a language change                                 | blind            | low     | patch: store `{state, count}` only                                                                                                          |
+| 7   | French saved line assumes a masculine name; "réessayez Enregistrer" unidiomatic                                         | blind            | low     | patch: neutral and idiomatic copy                                                                                                           |
+| 8   | Spec/code drift (names, saved-line copy)                                                                                | blind            | low     | patch for the copy (shipped strings now match the frozen wording); the rest would edit this spec: reject                                    |
+| 9   | Sprint-status row in-progress without a note while the spec is in review                                                | blind            | false   | the row is set to done with its note when the spec closes (step 5), in the same PR                                                          |
+| 10  | Planning artifacts still name the deleted page                                                                          | blind            | low     | defer: DW-1244 (owner-held planning docs)                                                                                                   |
+| 11  | Inline ref callbacks churn per keystroke                                                                                | blind            | low     | reject: harmless (delete then set the same element); no user effect                                                                         |
+| 12  | "manual" naming survives in the e2e file, journey id and tag; `afterContactSave` tested beside the model                | blind            | low     | reject: renaming moves CI shard/journey ids for no user gain; the journey title and spec header say what it covers                          |
+| 13  | Company / job title over 200 characters fail the save with only the generic alert                                       | edge-case        | low     | patch: inputs stop at the workflow caps (`CONTACT_FIELD_MAX_LENGTH`); contract test proves the cap                                          |
+| 14  | A name made only of HTML tags is emptied by `sanitizeStrings` and fails generically                                     | edge-case        | low     | reject: unlikely input; the alert still says it was not saved and keeps the values                                                          |
+| 15  | `/onboarding/manual?dev-welcome` redirect drops the query                                                               | edge-case        | low     | reject: DEV-only bypass on a path nothing in the app links to                                                                               |
+| 16  | Merges-only row wording ("Done: no new contacts") never asserted                                                        | verification-gap | medium  | patch: merged test returns to the choices and asserts it                                                                                    |
+| 17  | Merged branch only tested with an already camel-cased fixture                                                           | verification-gap | medium  | patch: contract test feeds `was_merged` through `deepTransformKeysToCamel`                                                                  |
+| 18  | Gmail page still links to `/onboarding/manual`                                                                          | verification-gap | low     | already DW-1243                                                                                                                             |
 
 ## Verification
 

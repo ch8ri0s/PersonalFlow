@@ -5091,7 +5091,7 @@ origin: Story 93.6 build, 2026-12-11 (decided without the owner)
 location: src/renderer/src/pages/onboarding/step1/ContactForm.tsx (`createContact`, `saveFailed`)
 source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
 severity: low
-reason: EXPERIENCE › Create a contact asks for "an alert above Save with the reason in plain words". The create workflow returns `error` as a technical string (joined Zod messages, `DatabaseError` text, or the IPC factory's rate-limit refusal: the handler allows 10 creates a minute, so a fast run of "Add another" can hit it) and no stable `code` for these cases; the string may also echo typed values. The form therefore shows one generic sentence (not saved, what you typed is kept, try Save again) and logs only `result.code`. Client-side validation already covers the name, length and email rules, so the remaining failures are rare. Fix when the workflow returns a code per cause (validation, rate limit, storage): map each to its own plain sentence.
+reason: EXPERIENCE › Create a contact asks for "an alert above Save with the reason in plain words". The create workflow returns `error` as a technical string (joined Zod messages, `DatabaseError` text, or the IPC factory's rate-limit refusal: the handler allows 10 creates a minute, so a fast run of "Add another" can hit it) and no stable `code` for these cases. The form therefore shows one generic sentence (not saved, what you typed is kept, try Save again) and logs the `code` and the reason for diagnosis. Client-side validation already covers the name, length and email rules, so the remaining failures are rare. Fix when the workflow returns a code per cause (validation, rate limit, storage): map each to its own plain sentence.
 status: open
 
 ### DW-1242: The saved line carries the outcome instead of a live-region announcement, and Save's weight follows the count (decision record)
@@ -5110,4 +5110,13 @@ location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx (`handleTryManua
 source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
 severity: low
 reason: Story 93.6 removed `ManualOnboarding` and made `/onboarding/manual` a redirect to step 1. `GmailOnboarding` (hidden source, unreachable since Story 93.3, AD-31) still navigates to `/onboarding/manual` from its "Try manual instead" button, which now lands on step 1 through the redirect; its test pins that path. Left untouched (out of scope, dead page). Settle it when the hidden Gmail/LinkedIn onboarding pages are deleted: drop the link with the page, then drop the redirect once nothing links to it.
+status: open
+
+### DW-1244: Planning artifacts still name the deleted manual onboarding page as a screen to walk
+
+origin: Story 93.6 review, 2026-12-11
+location: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md:9, _bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md:154, _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md:217 (UX-DR124)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Story 93.6 moved the manual form into step 1 and deleted `pages/onboarding/ManualOnboarding.tsx`; `/onboarding/manual` now only redirects. The PRD addendum's FR-L9 release-time inventory says it "must walk" that file, Epic 89 names `ManualOnboarding` among the three reused screens, and UX-DR124 lists `/onboarding/manual` as a shell-less route. A release walkthrough (Story 93.10, Epic 89's inventory) built from these would look for a screen that no longer exists. Planning artifacts belong to their owners, so they are not edited from a build. Fix: point the addendum and Epic 89 at step 1's `contact-form` (`pages/onboarding/step1/ContactForm.tsx`) and mark the route a redirect in UX-DR124.
 status: open

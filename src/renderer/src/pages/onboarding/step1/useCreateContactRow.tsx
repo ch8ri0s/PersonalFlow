@@ -104,17 +104,13 @@ export function useCreateContactRow({
     setFormOpen(false);
   }, []);
 
-  const onSaved = useCallback(
-    (outcome: ContactSaveOutcome) => {
-      const next = afterContactSave(getWayInState('createContact'), outcome);
-      const words = createContactRowWords(next, t);
-      setWayInState('createContact', {
-        ...next,
-        status: words === undefined ? undefined : { words },
-      });
-    },
-    [t]
-  );
+  // Only `{state, count}` is stored: the words are derived at render.
+  const onSaved = useCallback((outcome: ContactSaveOutcome) => {
+    setWayInState(
+      'createContact',
+      afterContactSave(getWayInState('createContact'), outcome)
+    );
+  }, []);
 
   const words = createContactRowWords(session, t);
   return {

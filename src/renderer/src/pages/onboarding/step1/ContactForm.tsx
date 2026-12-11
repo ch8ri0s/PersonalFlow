@@ -21,7 +21,7 @@ import { workflowContactClient } from '../../../ipc/clients';
 import { logger } from '../../../utils/logger';
 import {
   CONTACT_FORM_FIELDS,
-  CONTACT_NAME_MAX_LENGTH,
+  CONTACT_FIELD_MAX_LENGTH,
   EMPTY_CONTACT_FORM,
   REQUIRED_CONTACT_FIELDS,
   contactDisplayName,
@@ -165,8 +165,13 @@ async function createContact(
     });
     const outcome = contactSaveOutcome(result);
     if (!outcome) {
-      // The reason may echo typed values: log its code only.
-      logger.warn('Onboarding: contact save failed', { code: result.code });
+      // Shown to the user as one plain sentence (DW-1241); the workflow's
+      // reason (validation messages, storage or rate-limit refusals) is
+      // logged for diagnosis.
+      logger.warn('Onboarding: contact save failed', {
+        code: result.code,
+        reason: result.error,
+      });
     }
     return outcome;
   } catch (error) {
@@ -213,9 +218,12 @@ export const ContactForm: React.FC<ContactFormProps> = ({
         void form.save();
       }}
     >
+      {/* Refused while a save runs: leaving would drop its outcome, and a
+          fresh form could save the same person twice. */}
       <BackToChoicesButton
         label={backLabel}
-        onClick={onBack}
+        onClick={form.saving ? undefined : onBack}
+        disabled={form.saving}
         testId="create-contact-back"
         className="self-start"
       />
@@ -232,7 +240,8 @@ export const ContactForm: React.FC<ContactFormProps> = ({
             // eslint-disable-next-line security/detect-object-injection -- field is the closed ContactFormField union
             value={form.values[field]}
             error={error && t(`${KEY}.errors.${field}.${error}`)}
-            maxLength={required ? CONTACT_NAME_MAX_LENGTH : undefined}
+            // eslint-disable-next-line security/detect-object-injection -- field is the closed ContactFormField union
+            maxLength={CONTACT_FIELD_MAX_LENGTH[field]}
             onChange={(value) => form.setField(field, value)}
             inputRef={(element) => {
               // eslint-disable-next-line security/detect-object-injection -- field is the closed ContactFormField union

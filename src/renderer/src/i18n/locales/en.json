@@ -4038,8 +4038,8 @@
         "saving": "Saving…",
         "saveFailed": "The contact was not saved. What you typed is still here; try Save again.",
         "saved": {
-          "added": "{{name}} was added to your contacts.",
-          "merged": "{{name}} was already in your contacts. The new details were added to that contact.",
+          "added": "{{name}} was added.",
+          "merged": "{{name}} was already in your contacts. The details were added to it.",
           "continueAvailable": "Continue is available."
         },
         "addAnother": "Add another"

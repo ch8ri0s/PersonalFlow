@@ -19,6 +19,7 @@ import {
   GRAPH_PANE_QUERY,
   useMediaQuery,
 } from '../../../components/onboarding/graph/useMediaQuery';
+import { useOnboardingGraphHelpers } from '../step2/useOnboardingGraphHelpers';
 import {
   OnboardingFrameContext,
   type OnboardingFrameContextValue,
@@ -38,6 +39,9 @@ export const OnboardingFrame: React.FC = () => {
   const graph = useOnboardingGraph();
   const paneDrawn = useMediaQuery(GRAPH_PANE_QUERY);
   const { snapshot, drawn } = graph;
+  // Story 93.8: what step 2 set up, drawn joined to "You" and told in the
+  // caption. Read once here for both the pane and the inline text.
+  const helpers = useOnboardingGraphHelpers();
   const graphText = useMemo(
     () =>
       paneDrawn ? undefined : (
@@ -45,9 +49,10 @@ export const OnboardingFrame: React.FC = () => {
           snapshot={snapshot}
           drawn={drawn}
           variant="inline"
+          helpers={helpers}
         />
       ),
-    [paneDrawn, snapshot, drawn]
+    [paneDrawn, snapshot, drawn, helpers]
   );
 
   const context = useMemo<OnboardingFrameContextValue>(
@@ -72,7 +77,9 @@ export const OnboardingFrame: React.FC = () => {
             <Outlet />
           </Suspense>
         </RouteErrorBoundary>
-        {paneDrawn ? <OnboardingGraphPane graph={graph} /> : null}
+        {paneDrawn ? (
+          <OnboardingGraphPane graph={graph} helpers={helpers} />
+        ) : null}
       </div>
       <div
         role="status"

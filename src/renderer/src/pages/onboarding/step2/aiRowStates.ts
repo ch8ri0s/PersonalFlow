@@ -60,7 +60,8 @@ export interface DeriveAiRowsInput {
   grant: HostGrantState | null;
 }
 
-const UNAVAILABLE_STATES: ReadonlySet<LocalAIStatus['state']> = new Set([
+/** AD-29 states where local AI cannot run here (UX-DR48). */
+export const UNAVAILABLE_STATES: ReadonlySet<LocalAIStatus['state']> = new Set([
   'os_unsupported',
   'below_memory_floor',
 ]);

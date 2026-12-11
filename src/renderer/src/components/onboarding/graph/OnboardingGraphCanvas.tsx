@@ -9,16 +9,30 @@
  * Sigma is created only once the container has a width, and killed on
  * unmount — which is also the switch back to the placeholder. If sigma
  * cannot start (no WebGL), the placeholder stays instead of an empty canvas.
+ *
+ * Story 93.8: each helper is an anchor node (`kind: 'helper'`, no label)
+ * joined to "You", with an HTML pill over it, moved from `graphToViewport`
+ * inside sigma's `afterRender` so it tracks every redraw and resize.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Graph from 'graphology';
 import Sigma from 'sigma';
 import { animateNodes } from 'sigma/utils';
 import { useContainerWidthReady } from '../../RelationshipGraph/hooks/useContainerWidthReady';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { logger } from '../../../utils/logger';
-import type { DrawnGraph, Point } from './onboardingGraphModel';
+import {
+  helperPoint,
+  type DrawnGraph,
+  type GraphHelper,
+  type Point,
+} from './onboardingGraphModel';
 import { OnboardingGraphPlaceholder } from './OnboardingGraphPlaceholder';
+import {
+  HELPER_PILL_ATTRIBUTE,
+  OnboardingHelperPills,
+  placePill,
+} from './OnboardingHelperPills';
 import {
   pinCamera,
   readPalette,
@@ -34,7 +48,11 @@ export interface OnboardingGraphCanvasProps {
   transition: number;
   /** Increments per applied batch. */
   batch: number;
+  /** Helpers joined to "You" (Story 93.8). */
+  helpers?: readonly GraphHelper[];
 }
+
+const NO_HELPERS: readonly GraphHelper[] = [];
 
 interface Renderer {
   sigma: Sigma;
@@ -61,9 +79,11 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
   positions,
   transition,
   batch,
+  helpers = NO_HELPERS,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
+  const pillsRef = useRef<HTMLDivElement>(null);
   const widthReady = useContainerWidthReady(containerRef);
   const [renderer, setRenderer] = useState<Renderer | null>(null);
   const [failed, setFailed] = useState(false);
@@ -85,8 +105,20 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
       return undefined;
     }
     pinCamera(sigma);
+    // Pills follow every render: batches, resizes, the pinned camera.
+    const placePills = () => {
+      const pills = pillsRef.current?.querySelectorAll<HTMLElement>(
+        `[${HELPER_PILL_ATTRIBUTE}]`
+      );
+      pills?.forEach((pill) => {
+        const id = pill.getAttribute(HELPER_PILL_ATTRIBUTE) ?? '';
+        placePill(pill, sigma.graphToViewport(helperPoint(id)));
+      });
+    };
+    sigma.on('afterRender', placePills);
     setRenderer({ sigma, graph, palette });
     return () => {
+      sigma.off('afterRender', placePills);
       growRef.current?.cancel();
       growRef.current = null;
       setRenderer(null);
@@ -107,6 +139,7 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
       palette,
       youLabel,
       grow,
+      helpers,
     });
     if (grow && Object.keys(targets).length > 0) {
       const cancel = animateNodes(graph, targets, {
@@ -115,16 +148,31 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
       });
       growRef.current = { cancel, targets };
     }
-  }, [renderer, batch, drawn, positions, transition, youLabel]);
+  }, [renderer, batch, drawn, positions, transition, youLabel, helpers]);
 
-  if (failed) return <OnboardingGraphPlaceholder />;
+  const sigma = renderer?.sigma ?? null;
+  const place = useCallback(
+    (id: string) => (sigma ? sigma.graphToViewport(helperPoint(id)) : null),
+    [sigma]
+  );
+
+  if (failed) return <OnboardingGraphPlaceholder helpers={helpers} />;
 
   return (
-    <div
-      ref={containerRef}
-      data-testid="onboarding-graph-canvas"
-      aria-hidden="true"
-      className="pointer-events-none h-full w-full"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={containerRef}
+        data-testid="onboarding-graph-canvas"
+        aria-hidden="true"
+        className="pointer-events-none h-full w-full"
+      />
+      {sigma ? (
+        <OnboardingHelperPills
+          helpers={helpers}
+          place={place}
+          overlayRef={pillsRef}
+        />
+      ) : null}
+    </div>
   );
 };

@@ -4266,7 +4266,12 @@
       "legendOrganisations_other": "<count>{{count, number}}</count> organisations",
       "captionWaiting": "Waiting for contacts",
       "captionSampled_one": "Showing {{count, number}} of {{total, number}} contacts",
-      "captionSampled_other": "Showing {{count, number}} of {{total, number}} contacts"
+      "captionSampled_other": "Showing {{count, number}} of {{total, number}} contacts",
+      "helperAssistantName": "{{name}}",
+      "helperOllama": "Ollama",
+      "helperConnected": "{{name}} is connected.",
+      "helperNeedsApproval": "{{name}} needs your approval.",
+      "helperNotConnectedYet": "{{name}} is not connected yet."
     }
   },
   "emptyChoices": {

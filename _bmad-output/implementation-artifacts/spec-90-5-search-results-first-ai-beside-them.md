@@ -10,6 +10,7 @@ story_key: '90-5-search-results-first-ai-beside-them'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-90-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md'
+final_revision: '797afaab8b8d567ce9be7ab15e2f392e99878c97'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

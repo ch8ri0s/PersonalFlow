@@ -10,6 +10,7 @@ story_key: '90-3-find-a-contact-by-name-or-email-with-no-model'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-90-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md'
+final_revision: '7370406050f114194da33856a5697bd598667d66'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -844,7 +844,7 @@ development_status:
   89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: done
   89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
   epic-89-retrospective: optional
-  epic-90: in-progress # Contacts in and found without any AI (8 stories)
+  epic-90: done # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
   90-2-windows-export-steps-on-the-import-page: done # lands with its PR (squash-merge to dev)
   90-3-find-a-contact-by-name-or-email-with-no-model: done # lands with its PR (squash-merge to dev)

@@ -3960,7 +3960,30 @@
       "privacy": "Vos contacts restent sur cet ordinateur.",
       "appleContacts": {
         "title": "Contacts Apple",
-        "detail": "Synchronisez les contacts de ce Mac."
+        "detail": "Synchronisez les contacts de ce Mac.",
+        "checking": "En cours : vérification de l'accès à vos contacts",
+        "syncing": "En cours : synchronisation de vos contacts",
+        "soFar_one": "En cours : {{count}} contact pour l'instant",
+        "soFar_other": "En cours : {{count}} contacts pour l'instant",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "refused": "Échec : PersonalFLOW n'est pas autorisé à lire vos contacts. Autorisez-le dans Réglages du système, puis réessayez.",
+        "restricted": "Échec : l'accès aux Contacts est restreint sur ce Mac, par exemple par un profil. Réglages du système ne vous permettra peut-être pas de le modifier.",
+        "syncFailed": "Échec : la synchronisation ne s'est pas terminée. Les contacts déjà ajoutés sont conservés.",
+        "openSettings": "Ouvrir les Réglages du système",
+        "tryAgain": "Réessayer",
+        "announce": {
+          "added_one": "{{count}} contact ajouté depuis Contacts Apple.",
+          "added_other": "{{count}} contacts ajoutés depuis Contacts Apple.",
+          "addedContinue_one": "{{count}} contact ajouté depuis Contacts Apple. Le bouton Continuer est disponible.",
+          "addedContinue_other": "{{count}} contacts ajoutés depuis Contacts Apple. Le bouton Continuer est disponible.",
+          "noneAdded": "Aucun nouveau contact depuis Contacts Apple.",
+          "refused": "PersonalFLOW n'a pas accès à Contacts Apple. Vous pouvez l'autoriser dans Réglages du système.",
+          "restricted": "L'accès à Contacts Apple est restreint sur ce Mac.",
+          "syncFailed": "La synchronisation de Contacts Apple ne s'est pas terminée. Les contacts déjà ajoutés sont conservés."
+        },
+        "failedWithReason": "Échec : {{reason}}"
       },
       "importFile": {
         "title": "Importer un fichier",

@@ -4432,7 +4432,7 @@ origin: Story 93.3 build, 2026-12-08 (decided without the owner)
 location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
-reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed.
+reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim.
 status: open
 
 ### DW-761: Step 1's footer count and the graph legend count come from two reads
@@ -4882,7 +4882,8 @@ location: src/renderer/src/pages/contacts/NoContactsChoices.tsx (`NO_CONTACTS_RO
 source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
 severity: low
 reason: EXPERIENCE › Empty screens says the compact Apple Contacts row shows the same consent, permission and sync states as step 1, in place. That flow is Story 93.4's, so the row navigates to `/settings` (the existing Mac Contacts connect), the same interim as step 1 (DW-760), and never shows a row state. When 93.4 lands, feed the row its `{state, status}` and the in-row activation (`EmptyChoices` already accepts both) and close this entry.
-status: open
+status: done 2026-12-11
+resolution: Story 93.4. `NoContactsChoices` feeds the compact Apple row from `useAppleContactsRow` (the same consent, permission and sync states as step 1, in place, plus its action and focus ref through `EmptyChoices`) and announces outcomes through `statusSlice.announce`. `NO_CONTACTS_ROUTES.appleContacts` is removed.
 
 ### DW-1161: Company-mode layout with thousands of unrelated contacts is unverified
 
@@ -4911,4 +4912,51 @@ location: src/services/kg/workflows/ColumnMappingService.ts (`mappingRules`)
 source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
 severity: medium (unverified)
 reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
+status: open
+
+## Deferred from: Story 93.4 Sync Apple Contacts from step 1 (2026-12-11)
+
+### DW-1200: Apple sync failures are announced politely, never assertively
+
+origin: Story 93.4 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/useAppleContactsRow.ts (`appleOutcomeAnnouncement`); src/renderer/src/pages/onboarding/frame/onboardingFrameContext.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
+severity: low
+reason: The epic's live-region rule says assertive only for failures the user did not cause (a sync that broke, a consent record that went missing). The onboarding frame exposes one polite `announce(text)` and no assertive region, and the story's constraint was polite, so every Apple outcome (refused, restricted, failed, consent) is polite. If the owner wants the "did not cause" failures assertive, add an `announceAssertive` (or a politeness argument) to the frame context and the shell status slice, and route `failed`/`consent` through it.
+status: open
+
+### DW-1201: No 25% progress announcements during an Apple sync
+
+origin: Story 93.4 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/appleSync.ts; src/plugins/apple-contacts (`setActivityRegistryService` has no production caller)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
+severity: low
+reason: The epic allows progress announcements at most every 25%, which needs a total. The plugin reports none to the renderer (its activity registry is never wired in production), so the row shows an indeterminate `progress` with "n so far" (stored count minus the count at sync start) and announces only the outcome. When the plugin exposes the address-book size before the import (or the activity registry is wired), give the row a determinate `progress` and announce at 25/50/75%.
+status: open
+
+### DW-1202: Step 3's Apple Contacts tile does not read the sync runner yet
+
+origin: Story 93.4 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/step1/appleSync.ts (`useAppleSync`, `getAppleSyncSnapshot`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
+severity: low
+reason: Story 93.9's "Setup complete" reports what was imported. The Apple count lives in the module-level runner (`phase`, `added`) for this renderer session only; a relaunch resets it. 93.9 should read `useAppleSync()` for the session's count and decide what a relaunched step 3 shows (the persisted import stats `useAppleSync.settings` writes in Settings are not written by the step-1 path). Story 93.4's AC "step 3's contacts tile updates live" while a sync carries on after Continue therefore cannot be met until 93.9 builds the tile: the runner keeps writing its store and the stored count refetches on `kg:change`, so the tile only has to read both. An outcome that lands while no Apple row is mounted (e.g. on step 2) is not announced; 93.9 decides whether step 3 announces it.
+status: open
+
+### DW-1203: The empty contacts list's Apple Done state and announcements are rarely seen or heard
+
+origin: Story 93.4 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/contacts/NoContactsChoices.tsx; src/renderer/src/stores/ui/statusSlice.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
+severity: low
+reason: The empty list / graph unmounts when the first contact is stored, so the Apple row's In progress and Done states there last only until the first `kg:change` lands; the failure states (refused, restricted, failed, consent) are the useful part. Outcomes go to `statusSlice.announce`, which nothing renders until Story 88.1 mounts the status region, so they are stored, not spoken, today. Decide whether the populated list should acknowledge a finished sync (for example a toast) once 88.1 lands.
+status: open
+
+### DW-1204: The step-1 Apple flow depends on backend wire details no backend test pins
+
+origin: Story 93.4 review (verification-gap, blind hunter), 2026-12-11
+location: src/plugins/apple-contacts/services/appleContactsSync/StatusOperations.ts (`getPermissionStatus`); src/plugins/apple-contacts/services/AppleContactsImportSync.ts (`syncFromApple`, unauthorized branch); src/renderer/src/pages/onboarding/step1/appleSync.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
+severity: medium
+reason: `appleSyncClient` applies no key transform, so the renderer reads `getPermissionStatus` as `data.status` through a hand-written type (93.4 found and fixed the type, which claimed `permission`; every renderer test mocks the client). The runner also maps an import refusal to "refused" by matching the backend's English `/not authorized/i` error. A backend rename of `status`, or a rewording of that message, would silently send every user to "refused" or drop a mid-sync revocation to the generic "Try again", with every test green. Fix: a `StatusOperations.getPermissionStatus` test pinning `{status, canRequest}`, and a machine-readable `code` (e.g. `PERMISSION_DENIED`) on the unauthorized import result that the runner branches on instead of the message.
 status: open

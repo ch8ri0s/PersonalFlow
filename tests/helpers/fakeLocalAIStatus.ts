@@ -42,6 +42,9 @@ export function createMachineIndependentStatus(): LocalAIStatusService {
 export interface FakeLocalAIStatus extends LocalAIStatusReader {
   getStatus: ReturnType<typeof vi.fn<LocalAIStatusReader['getStatus']>>;
   invalidate: ReturnType<typeof vi.fn<() => void>>;
+  listUsableModels: ReturnType<
+    typeof vi.fn<LocalAIStatusReader['listUsableModels']>
+  >;
   setState(state: LocalAIState): void;
 }
 
@@ -77,6 +80,7 @@ export function createFakeLocalAIStatus(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    listUsableModels: vi.fn(async () => []),
     start: vi.fn(),
     stop: vi.fn(),
     setState(state) {

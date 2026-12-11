@@ -259,8 +259,8 @@ export function registerAiProviderHandlers(
     error: 'Database not available',
   };
 
-  // Local AI status (Story 91.2): `ai:getLocalAIStatus` + the legacy
-  // `ai:getOllamaStatus` adapter.
+  // Local AI status (Stories 91.2/91.9/91.10): the status read, "Use this
+  // model" and the Settings model picker.
   registerLocalAIStatusHandlers(factory, services);
 
   // AI Provider: Save API Key

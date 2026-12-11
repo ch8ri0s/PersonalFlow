@@ -3974,7 +3974,25 @@
     },
     "ai": {
       "title": "Interrogez vos contacts",
-      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape."
+      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape.",
+      "privacy": "Vos contacts restent sur cet ordinateur, sauf si un assistant les lit. Ce qu'un assistant lit est transmis à son fournisseur.",
+      "rows": {
+        "assistant": {
+          "title": "Un assistant que vous avez déjà",
+          "detail": "Un assistant que vous utilisez déjà interroge vos contacts pour vous."
+        },
+        "localAi": {
+          "title": "Entièrement local avec Ollama",
+          "detail": "Ollama exécute un modèle sur cet ordinateur pour répondre sur vos contacts."
+        }
+      },
+      "connected": "Connecté · {{name}}",
+      "skillsNotAdded": "Connecté ; compétences non ajoutées",
+      "notConnectedYet": "Pas encore connecté",
+      "needsApproval": "Votre approbation est requise",
+      "approve": "Approuver",
+      "approveLabel": "Approuver {{name}}",
+      "announce": "{{name}} attend votre approbation. Le bouton Approuver est disponible."
     },
     "summary": {
       "title": "Configuration terminée",

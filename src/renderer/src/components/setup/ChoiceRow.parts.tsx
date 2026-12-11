@@ -112,6 +112,8 @@ interface ChoiceStatusLineProps {
   words?: string;
   variant: ChoiceRowVariant;
   hasTile: boolean;
+  /** Makes the line a programmatic focus target (`tabIndex=-1`), e.g. after an approval. */
+  statusRef?: Ref<HTMLDivElement>;
 }
 
 /** Status slot: a 20px mark and its words, aligned with the title. */
@@ -121,12 +123,15 @@ export const ChoiceStatusLine = ({
   words,
   variant,
   hasTile,
+  statusRef,
 }: ChoiceStatusLineProps) => {
   return (
     <div
       id={id}
+      ref={statusRef}
+      tabIndex={statusRef ? -1 : undefined}
       className={setupCn(
-        'col-start-1 row-start-3 pb-[12px] pr-[8px]',
+        'col-start-1 row-start-3 pb-[12px] pr-[8px] outline-none',
         hasTile ? STATUS_INSET[variant] : STATUS_INSET.picker
       )}
     >

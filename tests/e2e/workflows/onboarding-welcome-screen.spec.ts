@@ -154,4 +154,52 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
     await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, { timeout: 15_000 });
   });
+  test('step 2 shows the two rows, opens each guide in the frame and Back returns (Story 93.7)', async ({
+    mainWindow,
+  }) => {
+    await openStep1(mainWindow);
+    await mainWindow.getByRole('button', { name: 'Skip' }).click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, { timeout: 5_000 });
+
+    const heading = mainWindow.getByRole('heading', { level: 1 });
+    const list = mainWindow.getByRole('list', { name: /Ask your contacts/ });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    const assistant = list.getByRole('button', {
+      name: 'An assistant you already have',
+    });
+    await expect(assistant).toBeVisible();
+    await expect(
+      list.getByRole('button', { name: 'Fully local with Ollama' })
+    ).toBeVisible();
+    // Nothing visited yet: Skip renders straight away.
+    await expect(
+      mainWindow.locator('[data-testid="onboarding-skip"]')
+    ).toBeVisible();
+
+    await assistant.click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/assistant/);
+    await expect(heading).toHaveText(/^Step 2 of 3:.*Connect an assistant/);
+    await expect(heading).toBeFocused();
+    await mainWindow.getByRole('button', { name: 'Back' }).click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/);
+
+    // A runner below the memory floor (or an unsupported OS) shows the row
+    // unavailable with its reason instead: it does not open the guide.
+    const localAi = list.getByRole('button', {
+      name: 'Fully local with Ollama',
+    });
+    if ((await localAi.getAttribute('aria-disabled')) === 'true') {
+      await expect(
+        list.getByText(
+          /Local AI (is not available on this operating system|needs more memory than this computer has)\./
+        )
+      ).toBeVisible();
+      return;
+    }
+    await localAi.click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/local-ai/);
+    await expect(heading).toHaveText(/^Step 2 of 3:.*Set up local AI/);
+    await mainWindow.getByRole('button', { name: 'Back' }).click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/);
+  });
 });

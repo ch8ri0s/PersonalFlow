@@ -78,8 +78,10 @@ const politeRegions = () =>
   document.querySelectorAll('[aria-live="polite"], [role="status"]');
 
 const expectStep = async (step: number, title: string) => {
-  await waitFor(() =>
-    expect(heading()).toHaveTextContent(`Step ${step} of 3: ${title}`)
+  // Routes are lazy: a page's first (cold) import can take over a second.
+  await waitFor(
+    () => expect(heading()).toHaveTextContent(`Step ${step} of 3: ${title}`),
+    { timeout: 5000 }
   );
   await waitFor(() => expect(heading()).toHaveFocus());
   expect(heading()).toHaveAttribute('tabindex', '-1');
@@ -240,7 +242,9 @@ describe('OnboardingFrame', () => {
     // Open the local AI guide from step 2: it shows step 2
     const writesBeforeGuide = vi.mocked(window.kg.user.updateOnboarding).mock
       .calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Set up local AI' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Fully local with Ollama' })
+    );
     await expectStep(2, 'Set up local AI');
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/onboarding/local-ai'
@@ -307,8 +311,9 @@ describe('OnboardingFrame', () => {
       renderAt('/onboarding/ai');
       await expectStep(2, 'Ask your contacts');
 
+      // Story 93.7: the assistant row opens the guide.
       fireEvent.click(
-        screen.getByRole('button', { name: 'Connect an assistant' })
+        screen.getByRole('button', { name: 'An assistant you already have' })
       );
       await expectStep(2, 'Connect an assistant');
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }));

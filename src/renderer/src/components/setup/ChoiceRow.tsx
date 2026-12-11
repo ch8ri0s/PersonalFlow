@@ -68,6 +68,8 @@ export interface ChoiceRowProps {
   variant?: ChoiceRowVariant;
   onActivate: () => void;
   primaryRef?: Ref<HTMLButtonElement>;
+  /** Makes the status line focusable by script (`tabIndex=-1`) and hands it out. */
+  statusRef?: Ref<HTMLDivElement>;
 }
 
 export const ChoiceRow = ({
@@ -80,6 +82,7 @@ export const ChoiceRow = ({
   notePlacement = 'end',
   noteVisibility = 'visible',
   variant = 'default',
+  statusRef,
   ...primary
 }: ChoiceRowProps) => {
   const ids = choiceRowIds(id);
@@ -118,6 +121,7 @@ export const ChoiceRow = ({
           words={status?.words}
           variant={variant}
           hasTile={choiceHasTile(primary.icon, variant)}
+          statusRef={statusRef}
         />
       )}
       {action && <ChoiceActionButton action={action} />}

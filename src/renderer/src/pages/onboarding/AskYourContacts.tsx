@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Step 2 of 3, "Ask your contacts" (Story 93.1 frame). The assistant and
- * local AI rows are Story 93.7's; until then the content is a placeholder
- * whose links open the two guide mount points. Entering the step records it.
+ * Step 2 of 3, "Ask your contacts" (Stories 93.1, 93.7): two equal rows, an
+ * assistant the user already has, then local AI through Ollama. Each row
+ * opens its guide inside the frame (opener step 2) and shows what the guide
+ * reached this session. The footer reads Skip until a row shows a result
+ * status, then Continue (the same button, DW-583); an unavailable row is not
+ * an outcome. Entering the step records it.
  */
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
-import { SetupTextLink } from '../../components/setup';
-import { OnboardingPane } from './frame/OnboardingPane';
+import { OnboardingPane, ONBOARDING_HEADING_ID } from './frame/OnboardingPane';
 import { OnboardingFooter } from './frame/OnboardingFooter';
 import {
   ONBOARDING_GUIDE_ROUTES,
   ONBOARDING_STEP_ROUTES,
+  type OnboardingGuide,
   type OnboardingGuideLocationState,
 } from './frame/onboardingSteps';
+import { AiChoiceList } from './step2/AiChoiceList';
+import { useAiChoices } from './step2/useAiChoices';
 
 const OPENED_FROM_STEP_2: OnboardingGuideLocationState = { openerStep: 2 };
 
@@ -23,12 +28,20 @@ export const AskYourContacts: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { recordStep } = useOnboarding();
+  const choices = useAiChoices();
 
   useEffect(() => {
     void recordStep(2);
   }, [recordStep]);
 
   const toStep3 = () => navigate(ONBOARDING_STEP_ROUTES[3]);
+  const openGuide = (guide: OnboardingGuide) =>
+    navigate(
+      guide === 'assistant'
+        ? ONBOARDING_GUIDE_ROUTES.assistant
+        : ONBOARDING_GUIDE_ROUTES.localAi,
+      { state: OPENED_FROM_STEP_2 }
+    );
 
   return (
     <OnboardingPane
@@ -38,38 +51,18 @@ export const AskYourContacts: React.FC = () => {
       footer={
         <OnboardingFooter
           kind="step2"
-          hasStatus={false}
+          hasStatus={choices.rows.hasStatus}
           onBack={() => navigate(ONBOARDING_STEP_ROUTES[1])}
           onSkip={toStep3}
           onContinue={toStep3}
         />
       }
     >
-      {/* Placeholder until Story 93.7 (step-2 rows). */}
-      <div
-        data-testid="onboarding-ai-placeholder"
-        data-story="93.7"
-        className="flex flex-col items-start gap-[8px]"
-      >
-        <SetupTextLink
-          onClick={() =>
-            navigate(ONBOARDING_GUIDE_ROUTES.assistant, {
-              state: OPENED_FROM_STEP_2,
-            })
-          }
-        >
-          {t('onboarding.assistant.title')}
-        </SetupTextLink>
-        <SetupTextLink
-          onClick={() =>
-            navigate(ONBOARDING_GUIDE_ROUTES.localAi, {
-              state: OPENED_FROM_STEP_2,
-            })
-          }
-        >
-          {t('onboarding.localAi.title')}
-        </SetupTextLink>
-      </div>
+      <AiChoiceList
+        labelledBy={ONBOARDING_HEADING_ID}
+        choices={choices}
+        onOpenGuide={openGuide}
+      />
     </OnboardingPane>
   );
 };

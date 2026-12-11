@@ -4,27 +4,26 @@
  *
  * One CSV file runs the CSV wizard; vCard files run `VCardImportFlow`.
  * Feature: 001-csv-bulk-import (T033-T036)
- * Story: 10.1 - Import Contacts from CSV; 90.1 - Import vCard files
+ * Story: 10.1 - Import Contacts from CSV; 90.1 - Import vCard files;
+ * 90.2 - export steps at the top until a file is chosen (expanded off macOS)
  */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../hooks';
 import { useToast } from '../hooks/app/useToast';
-import {
-  ArrowLeft,
-  FileText,
-  Settings,
-  CheckCircle,
-  Upload,
-  Sliders,
-  History,
-} from 'lucide-react';
+import { ArrowLeft, History } from 'lucide-react';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { Button } from '../ui';
 import { logger } from '../utils/logger';
 import { ContactFileChooser } from '../components/BulkImport/ContactFileChooser';
 import { VCardImportFlow } from '../components/BulkImport/VCardImportFlow';
+import { ExportHints } from '../components/BulkImport/ExportHints';
+import {
+  ImportStepsProgress,
+  type ImportStep,
+} from '../components/BulkImport/components/ImportStepsProgress';
+import { isMac } from '../utils/platform';
 import { ColumnMappingInterface } from '../components/BulkImport/ColumnMappingInterface';
 import { ValidationResults } from '../components/BulkImport/ValidationResults';
 import {
@@ -35,9 +34,6 @@ import { ImportExecution } from '../components/BulkImport/ImportExecution';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
 import { bulkImportClient } from '../ipc/clients';
 import { requestErrorReport } from '../components/BulkImport/hooks/requestErrorReport';
-
-type ImportStep =
-  'upload' | 'mapping' | 'validation' | 'options' | 'execution' | 'complete';
 
 interface ImportSession {
   sessionId: string;
@@ -271,20 +267,6 @@ const ImportContacts: React.FC = () => {
     setCurrentStep('options');
   };
 
-  const steps = [
-    { key: 'upload', label: t('bulkImport.stepUpload'), icon: Upload },
-    { key: 'mapping', label: t('bulkImport.stepMapping'), icon: Settings },
-    {
-      key: 'validation',
-      label: t('bulkImport.stepValidation'),
-      icon: CheckCircle,
-    },
-    { key: 'options', label: t('bulkImport.stepConfigure'), icon: Sliders },
-    { key: 'execution', label: t('bulkImport.stepImport'), icon: FileText },
-  ];
-
-  const currentStepIndex = steps.findIndex((s) => s.key === currentStep);
-
   // Show history view
   if (showHistory) {
     return <ImportHistory onClose={() => setShowHistory(false)} />;
@@ -339,61 +321,14 @@ const ImportContacts: React.FC = () => {
             />
           </div>
         )}
-        <div
-          hidden={vcardFiles !== null}
-          className="rounded-lg border bg-card p-6"
-          data-testid="page-import-contacts-steps-container"
-        >
-          <div className="flex items-center justify-between">
-            {steps.map((step, index) => {
-              const Icon = step.icon;
-              const isActive = index === currentStepIndex;
-              const isComplete = index < currentStepIndex;
-
-              return (
-                <React.Fragment key={step.key}>
-                  <div className="flex items-center space-x-3">
-                    <div
-                      className={`
-                        flex items-center justify-center w-10 h-10 rounded-full
-                        ${
-                          isComplete
-                            ? 'bg-success-600 text-white'
-                            : isActive
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted text-muted-foreground'
-                        }
-                      `}
-                    >
-                      {isComplete ? (
-                        <CheckCircle className="w-6 h-6" />
-                      ) : (
-                        <Icon className="w-6 h-6" />
-                      )}
-                    </div>
-                    <div>
-                      <p
-                        className={`text-sm font-medium ${
-                          isActive ? 'text-foreground' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {step.label}
-                      </p>
-                    </div>
-                  </div>
-
-                  {index < steps.length - 1 && (
-                    <div
-                      className={`flex-1 h-0.5 mx-4 ${
-                        index < currentStepIndex
-                          ? 'bg-success-600'
-                          : 'bg-border'
-                      }`}
-                    />
-                  )}
-                </React.Fragment>
-              );
-            })}
+        <div hidden={vcardFiles !== null} className="space-y-6">
+          {/* Story 90.2: export steps first while a file is being chosen */}
+          {currentStep === 'upload' && <ExportHints collapsible={isMac()} />}
+          <div
+            className="rounded-lg border bg-card p-6"
+            data-testid="page-import-contacts-steps-container"
+          >
+            <ImportStepsProgress currentStep={currentStep} />
           </div>
         </div>
 

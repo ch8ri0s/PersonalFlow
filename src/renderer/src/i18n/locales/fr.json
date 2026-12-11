@@ -3038,6 +3038,40 @@
       "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
     }
   },
+  "import": {
+    "exportHints": {
+      "title": "Exporter vos contacts depuis une autre application",
+      "toggle": "Exporter depuis une autre application",
+      "intro": "Enregistrez vos contacts en fichier CSV ou vCard dans l'application qui les contient aujourd'hui, puis choisissez ce fichier ci-dessous.",
+      "sources": {
+        "outlook": {
+          "name": "Outlook",
+          "step1": "Dans Outlook, sélectionnez Fichier, puis Ouvrir et exporter, puis Importer/Exporter.",
+          "step2": "Choisissez Exporter des données vers un fichier, puis Valeurs séparées par une virgule.",
+          "step3": "Sélectionnez votre dossier Contacts et enregistrez le fichier.",
+          "newOutlook": "Vous utilisez le nouvel Outlook ? Ouvrez Contacts, sélectionnez Gérer les contacts, puis Exporter des contacts."
+        },
+        "outlookCom": {
+          "name": "Outlook.com",
+          "step1": "Ouvrez Outlook.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez Gérer les contacts, puis Exporter des contacts.",
+          "step3": "Choisissez Tous les contacts et sélectionnez Exporter. Un fichier CSV est téléchargé."
+        },
+        "google": {
+          "name": "Google Contacts",
+          "step1": "Ouvrez contacts.google.com dans votre navigateur.",
+          "step2": "Sélectionnez les contacts à exporter, ou aucun pour tous les exporter, puis sélectionnez Exporter.",
+          "step3": "Choisissez vCard ou CSV Google et sélectionnez Exporter. Le fichier est téléchargé."
+        },
+        "icloud": {
+          "name": "iCloud",
+          "step1": "Ouvrez iCloud.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez les contacts à exporter, ou sélectionnez-les tous.",
+          "step3": "Ouvrez le menu des autres options, choisissez Exporter une vCard et enregistrez le fichier."
+        }
+      }
+    }
+  },
   "analytics": {
     "totalSyncs": "Total des synchronisations",
     "successRate": "Taux de réussite",

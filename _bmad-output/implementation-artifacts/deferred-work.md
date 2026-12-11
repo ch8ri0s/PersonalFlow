@@ -4916,3 +4916,23 @@ source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entr
 severity: low
 reason: Any PR whose changed source reaches the intelligence layer pulls this perf test into the related set, where it runs after about 110 files in one shared worker while E2E shards, Tests and the mutation gate load the same runner VM. PR #1194 measured p95 5.32, 7.10, 5.58 and 5.15 ms there; other branches' runs range 2.8 to 6.75 ms. Locally the same related set gives 0.9 to 1.1 ms with and without the 89.6 source (A/B), so it is not a regression. Options: run perf files in their own lane, or give CI a separate budget.
 status: open
+
+## Deferred from: Story 90.2 Windows export steps on the import page (2026-12-11)
+
+### DW-1040: The hidden-source inventory has no row for the export hints (UX-DR69 exception)
+
+origin: Story 90.2 build, 2026-12-11
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md (Story 89.6, PR #1194); src/renderer/src/components/BulkImport/ExportHints.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
+severity: low
+reason: `/import-contacts` now shows the Windows export steps, which name Outlook and Outlook.com (the UX-DR69 / FR-L5 exception: apps to export a file from, never sources to connect). The exception is pinned in `tests/unit/components/BulkImport/ExportHints.strings.test.ts` (only `outlook`, only in the Outlook blocks of `import.exportHints.*`, en and fr), but 89.6's inventory is not this story's to edit. 89.6's fresh-install walk does not visit `/import-contacts` today, so it flags nothing. When 89.6 lands (or Story 94.6 extends the walk): add a "kept" inventory row for the export hints citing UX-DR69, and if the walk ever visits `/import-contacts` (or the Epic 93 import dialog that reuses the block), pass `allowed` for the Outlook lines or skip the `[data-testid="import-export-hints"]` root — never add an exemption to the shared matcher `tests/helpers/hiddenSourceText.ts`.
+status: open
+
+### DW-1041: Outlook and Google CSV headers may not auto-map in the CSV wizard
+
+origin: Story 90.2 review, 2026-12-11
+location: src/services/kg/workflows/ColumnMappingService.ts (`mappingRules`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
+severity: medium (unverified)
+reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
+status: open

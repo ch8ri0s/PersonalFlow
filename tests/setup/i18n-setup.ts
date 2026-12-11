@@ -34,6 +34,8 @@ i18n.use(initReactI18next).init({
         // table's translated defaults — the real catalogs
         emptyChoices: enLocale.emptyChoices,
         dataTable: enLocale.dataTable,
+        // Story 90.2: the import page's export steps — the real catalog
+        import: enLocale.import,
         // Import essential translations for tests
         common: {
           save: 'Save',

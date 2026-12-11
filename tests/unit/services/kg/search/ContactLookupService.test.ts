@@ -370,7 +370,18 @@ describe('ContactLookupService', () => {
   });
 
   describe('kinds the caller may not match (Story 90.6)', () => {
-    it('match_phones false: no phone leg; a text hit resting only on a stored phone is dropped', async () => {
+    it('match_phones false: a phone-only query never reaches FTS or the phone leg', async () => {
+      expect(
+        await service.searchContacts('+41 79 123 45 67', {
+          limit: 50,
+          match_phones: false,
+        })
+      ).toEqual([]);
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+    });
+
+    it('match_phones false: a text hit resting only on a stored phone is dropped', async () => {
       textSearch.fullTextSearch.mockResolvedValue({
         success: true,
         data: [
@@ -387,24 +398,17 @@ describe('ContactLookupService', () => {
               id: 'c-carol',
               type: 'Contact',
               name: 'Carol',
-              properties: { postcode: '79 123' },
+              properties: { notes: 'bob +41 79 123 45 67' },
             },
           },
         ],
       });
-      const results = await service.searchContacts('79 123', {
+      const results = await service.searchContacts('bob', {
         limit: 50,
         match_phones: false,
       });
-      expect(ids(results)).toEqual(['c-carol']);
+      expect(ids(results)).toEqual(['c-bob']);
       expect(phones.listContactPhones).not.toHaveBeenCalled();
-      // The query is not cleaned: the post-filter does the hiding.
-      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
-        '79 123',
-        undefined,
-        50,
-        undefined
-      );
     });
 
     it('match_phones false on a mixed query: the text part only', async () => {

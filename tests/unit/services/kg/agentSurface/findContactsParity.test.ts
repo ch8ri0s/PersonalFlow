@@ -81,6 +81,18 @@ const CONTACTS: Array<[string, string, Props, 'csv' | 'vcard']> = [
     { first_name: 'Pia', last_name: 'Number', phone: '+41 78 765 43 21' },
     'vcard',
   ],
+  // Contact details under keys that do not look like one, one nested.
+  [
+    'quinn',
+    'Quinn Freeform',
+    {
+      first_name: 'Quinn',
+      last_name: 'Freeform',
+      notes: 'call 079 555 12 34 after six',
+      contact_info: { primary: 'quinn@hidden-mail.example' },
+    },
+    'csv',
+  ],
   [
     'vera',
     'Vera Employed',
@@ -416,6 +428,37 @@ describe('find-contacts parity with in-app search (Story 90.6)', () => {
       expect(await toolIds({ query: 'pia' }, strict)).toEqual(['pia']);
       expect(await toolIds({ query: 'zack prop' }, strict)).toEqual(['zack']);
       expect(await toolIds({ query: 'zoé lefèvre' }, strict)).toEqual(['zoe']);
+    });
+
+    it.each([
+      ['a phone in notes', '079 555 12', PHONES_HIDDEN],
+      ['a nested email', 'hidden-mail', EMAILS_HIDDEN],
+    ] as const)(
+      '%s, with the kind hidden, is never matched',
+      async (_label, query, hidden) => {
+        expect(await toolIds({ query })).toEqual(['quinn']);
+        expect(await toolIds({ query }, hidden)).toEqual([]);
+      }
+    );
+
+    it.each([
+      ['email', EMAILS_HIDDEN],
+      ['phone', PHONES_HIDDEN],
+      ['contact_info', EMAILS_HIDDEN],
+    ] as const)(
+      'a query matching only a field name (%s) finds nobody with the kind hidden',
+      async (query, hidden) => {
+        expect(await toolIds({ query }, hidden)).toEqual([]);
+      }
+    );
+
+    it('a visible field still matches with the other kind hidden', async () => {
+      expect(await toolIds({ query: 'hidden-mail' }, PHONES_HIDDEN)).toEqual([
+        'quinn',
+      ]);
+      expect(await toolIds({ query: 'quinn' }, PHONES_HIDDEN)).toEqual([
+        'quinn',
+      ]);
     });
 
     // Last: drops the FTS table, so the text leg runs its LIKE fallback.

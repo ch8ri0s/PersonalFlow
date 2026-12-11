@@ -88,24 +88,28 @@ function idsByName(matched: Map<string, string | null>): string[] {
 }
 
 /**
- * What the text leg searches. It drops the phone run only when text remains
- * (`Al 1234`) and the phone run is matched elsewhere or not at all: when a
- * phone leg runs, or when the caller may not match phones (Story 90.6). A
- * digits-only query ("8001", "2024") or a type list without Contact still
- * reaches FTS whole, so postcodes, years and company numbers keep matching.
- * Dropping text only narrows the search; hiding a kind is enforced by the
- * post-filter in `searchText`, never by cleaning the query.
+ * What the text leg searches. It drops the phone run when text remains and
+ * a phone leg runs (`Al 1234`); a digits-only query ("8001", "2024") or a
+ * type list without Contact still reaches FTS whole, so postcodes, years
+ * and company numbers keep matching. Story 90.6, a second layer for a
+ * caller that may not see a kind (the main check is the post-filter in
+ * `searchText`): with phones hidden the phone run never reaches FTS, even
+ * alone; with emails hidden no token containing `@` does.
  */
 function textLegQuery(
   query: string,
   parsed: ReturnType<typeof parseContactQuery>,
-  legs: { runPhoneLeg: boolean; matchPhones: boolean }
+  legs: { runPhoneLeg: boolean; matchPhones: boolean; matchEmails: boolean }
 ): string {
   const dropPhoneRun =
     parsed.phone !== null &&
-    parsed.text !== '' &&
-    (legs.runPhoneLeg || !legs.matchPhones);
-  return dropPhoneRun ? parsed.text : query.trim();
+    (!legs.matchPhones || (legs.runPhoneLeg && parsed.text !== ''));
+  const text = dropPhoneRun ? parsed.text : query.trim();
+  if (legs.matchEmails) return text;
+  return text
+    .split(/\s+/)
+    .filter((token) => token !== '' && !token.includes('@'))
+    .join(' ');
 }
 
 export class ContactLookupService {
@@ -157,7 +161,11 @@ export class ContactLookupService {
     const phoneIds = runPhoneLeg
       ? this.matchPhoneIds(query, { agent_scope })
       : [];
-    const textQuery = textLegQuery(query, parsed, { runPhoneLeg, matchPhones });
+    const textQuery = textLegQuery(query, parsed, {
+      runPhoneLeg,
+      matchPhones,
+      matchEmails,
+    });
     const textHits = textQuery ? await this.searchText(textQuery, options) : [];
     const emailIds =
       matchEmails && textQuery && contactsSearched

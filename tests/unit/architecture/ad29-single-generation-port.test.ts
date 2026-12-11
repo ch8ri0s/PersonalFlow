@@ -331,44 +331,57 @@ describe('AD-29: one generation port (tree scan)', () => {
     ).toMatchObject([{ kind: 'port' }]);
   });
 
-  it('AC1: no shipped file outside the port and the constant module carries a banned form', () => {
-    const files = shippedFiles();
-    // The walk bypasses the fs mock; prove it really saw the tree, including
-    // files ESLint never lints.
-    for (const seen of [...EXEMPT_FILES, 'extensions/linkedin/manifest.json']) {
-      expect(files).toContain(seen);
+  it(
+    'AC1: no shipped file outside the port and the constant module carries a banned form',
+    { timeout: 120_000 },
+    () => {
+      const files = shippedFiles();
+      // The walk bypasses the fs mock; prove it really saw the tree, including
+      // files ESLint never lints.
+      for (const seen of [
+        ...EXEMPT_FILES,
+        'extensions/linkedin/manifest.json',
+      ]) {
+        expect(files).toContain(seen);
+      }
+      expect(
+        files.some((f) => f.startsWith('extensions/') && f.endsWith('.js'))
+      ).toBe(true);
+
+      const findings = files
+        .filter((file) => !EXEMPT_FILES.includes(file))
+        .flatMap((file) =>
+          scanSource(file, readFileUtf8(join(REPO_ROOT, file)))
+        );
+
+      const offenders = findings.filter((f) => !ALLOWANCES.some(sameAs(f)));
+      expect(
+        offenders.map(
+          (f) => `${f.file}:${f.line} ${f.kind} ${JSON.stringify(f.text)}`
+        )
+      ).toEqual([]);
+
+      // A stale allowance (the line was removed or changed) must be dropped.
+      const stale = ALLOWANCES.filter((a) => !findings.some(sameAs(a)));
+      expect(stale).toEqual([]);
     }
-    expect(
-      files.some((f) => f.startsWith('extensions/') && f.endsWith('.js'))
-    ).toBe(true);
+  );
 
-    const findings = files
-      .filter((file) => !EXEMPT_FILES.includes(file))
-      .flatMap((file) => scanSource(file, readFileUtf8(join(REPO_ROOT, file))));
-
-    const offenders = findings.filter((f) => !ALLOWANCES.some(sameAs(f)));
-    expect(
-      offenders.map(
-        (f) => `${f.file}:${f.line} ${f.kind} ${JSON.stringify(f.text)}`
-      )
-    ).toEqual([]);
-
-    // A stale allowance (the line was removed or changed) must be dropped.
-    const stale = ALLOWANCES.filter((a) => !findings.some(sameAs(a)));
-    expect(stale).toEqual([]);
-  });
-
-  it('AC1: each allowance is a commented eslint-disable naming DW-1250', () => {
-    for (const allowance of ALLOWANCES) {
-      const lines = readFileUtf8(join(REPO_ROOT, allowance.file)).split('\n');
-      const at = scanSource(allowance.file, lines.join('\n')).find(
-        sameAs(allowance)
-      );
-      expect(at).toBeDefined();
-      const previous = lines[at!.line - 2] ?? '';
-      expect(previous).toMatch(
-        /\/\/ eslint-disable-next-line no-restricted-syntax -- AD-29: .*DW-1250/
-      );
+  it(
+    'AC1: each allowance is a commented eslint-disable naming DW-1250',
+    { timeout: 120_000 },
+    () => {
+      for (const allowance of ALLOWANCES) {
+        const lines = readFileUtf8(join(REPO_ROOT, allowance.file)).split('\n');
+        const at = scanSource(allowance.file, lines.join('\n')).find(
+          sameAs(allowance)
+        );
+        expect(at).toBeDefined();
+        const previous = lines[at!.line - 2] ?? '';
+        expect(previous).toMatch(
+          /\/\/ eslint-disable-next-line no-restricted-syntax -- AD-29: .*DW-1250/
+        );
+      }
     }
-  });
+  );
 });

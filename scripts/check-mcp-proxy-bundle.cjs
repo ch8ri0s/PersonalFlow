@@ -9,6 +9,7 @@
  * `ipcSocket/frameReader.ts`) or of the headless tool implementations
  * (catalog handlers, plugins, `headlessInit`). The check reads esbuild's metafile, so it sees
  * every module the bundler actually pulled in, type-only imports excluded.
+ * It also refuses network modules in the output (Story 92.10, NFR-CF6).
  *
  * Library only: it takes the metafile and outputs in memory and reads no
  * path from the command line.
@@ -59,6 +60,41 @@ const FORBIDDEN_REQUIRES =
   /require\(\s*["'](better-sqlite3[^"']*|sqlite3|sqlite-vec[^"']*|electron|[^"']*\.node)["']\s*\)/g;
 
 /**
+ * Network modules (NFR-CF6, Story 92.10): the proxy talks to the ledger over
+ * a local socket (`node:net`) and stdio only. An HTTP, TLS or UDP module, a
+ * listener, a global `fetch` or a `WebSocket` in the output would expose it
+ * to the network.
+ */
+const NETWORK_REQUIRES =
+  /(?:require|import)\(\s*["'`]((?:node:)?(?:http|https|http2|dgram|tls))["'`]\s*\)/g;
+const NETWORK_CALLS = [
+  { pattern: /\.listen\(/, label: '.listen(' },
+  { pattern: /\bcreateServer\(/, label: 'createServer(' },
+  // A global `fetch(` (bare or on `globalThis`, `window`, `self`, optional
+  // whitespace before the parenthesis), not a method on another object
+  // (`x.fetch(`) or `prefetch(`. One violation per file, however reached.
+  {
+    pattern: /(?:(?<![\w$.])|\b(?:globalThis|window|self)\.)fetch\s*\(/,
+    label: 'fetch(',
+  },
+  { pattern: /\bnew\s+WebSocket\s*\(/, label: 'new WebSocket(' },
+];
+
+/** Network-module violations found in one emitted file. */
+function networkViolations(output) {
+  const violations = [];
+  for (const match of output.text.matchAll(NETWORK_REQUIRES)) {
+    violations.push(`network module: ${match[1]} in ${output.path}`);
+  }
+  for (const { pattern, label } of NETWORK_CALLS) {
+    if (pattern.test(output.text)) {
+      violations.push(`network module: ${label} in ${output.path}`);
+    }
+  }
+  return violations;
+}
+
+/**
  * Violations of one build: `metafile` is esbuild's metafile, `outputs` the
  * emitted files as `{ path, text }`. Returns human-readable strings; empty
  * when the bundle is clean.
@@ -83,6 +119,7 @@ function checkProxyBundle({ metafile, outputs }) {
     for (const match of output.text.matchAll(FORBIDDEN_REQUIRES)) {
       violations.push(`forbidden require in ${output.path}: ${match[1]}`);
     }
+    violations.push(...networkViolations(output));
   }
   return violations;
 }

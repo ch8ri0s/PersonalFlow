@@ -15,6 +15,9 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import { spyOnNavigateClassic } from '../../../../../../../tests/unit/renderer/components/helpers/shellStore';
 import { onboardingRoutes } from '../../../../layout/onboardingRoutes';
+// Loaded up front: step 1's lazy route chunk (now with the Apple consent
+// dialog, Story 93.4) otherwise outlasts the first `waitFor` in a cold run.
+import '../../../Welcome';
 import { _resetOnboardingCache } from '../../../../hooks/app/useOnboarding';
 import { changeLanguage } from '../../../../i18n';
 import { OnboardingFrame } from '../OnboardingFrame';

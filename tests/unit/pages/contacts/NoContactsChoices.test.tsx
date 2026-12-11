@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * NoContactsChoices (Story 90.8): step 1's ways in as compact rows — Apple
- * Contacts on macOS only (absent, not disabled, elsewhere), Import a file,
- * Create a contact — with in-app actions, and `emptyChoices.*` copy worded as
+ * NoContactsChoices (Stories 90.8, 93.4): step 1's ways in as compact rows —
+ * Apple Contacts on macOS only (absent, not disabled, elsewhere), Import a
+ * file, Create a contact — with in-app actions (Apple syncs in place, with
+ * step 1's states), and `emptyChoices.*` copy worded as
  * `onboarding.contacts.*`.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '../../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../../src/renderer/src/i18n/locales/fr.json';
@@ -23,6 +24,35 @@ vi.mock(
   () => ({ useGraphShellNavigation: () => navigateClassic })
 );
 
+const mac = vi.hoisted(() => ({
+  getPermissionStatus: vi.fn(),
+  requestPermission: vi.fn(),
+  import: vi.fn(),
+}));
+const hasConsent = vi.hoisted(() => vi.fn());
+const openExternal = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/renderer/src/ipc/clients', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../../../../src/renderer/src/ipc/clients')
+    >();
+  return {
+    ...actual,
+    appleSyncClient: mac,
+    privacyClient: { ...actual.privacyClient, hasConsent },
+    systemClient: { ...actual.systemClient, openExternal },
+  };
+});
+vi.mock(
+  '../../../../src/renderer/src/pages/onboarding/step1/useStoredContactCount',
+  () => ({
+    readStoredContactCount: () => Promise.resolve(0),
+    useStoredContactCount: () => 0,
+  })
+);
+
+import { resetAppleSync } from '../../../../src/renderer/src/pages/onboarding/step1/appleSync';
+import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import { NoContactsChoices } from '../../../../src/renderer/src/pages/contacts/NoContactsChoices';
 
 function renderChoices(onCreateContact = vi.fn()) {
@@ -39,6 +69,15 @@ describe('NoContactsChoices', () => {
   beforeEach(() => {
     platform.mac = true;
     navigateClassic.mockClear();
+    resetAppleSync();
+    useUIStore.setState({ announcement: null });
+    hasConsent.mockResolvedValue({ success: true, data: true });
+    openExternal.mockReset().mockResolvedValue({ success: true });
+    mac.getPermissionStatus.mockReset().mockResolvedValue({
+      success: true,
+      data: { status: 'denied', canRequest: false },
+    });
+    mac.import.mockReset();
   });
 
   it('macOS: three compact rows in step 1 order, named by the heading', () => {
@@ -83,14 +122,59 @@ describe('NoContactsChoices', () => {
     expect(navigateClassic).toHaveBeenCalledWith('/import-contacts');
   });
 
-  it('Apple Contacts navigates to /settings (the step-1 interim, DW-760)', async () => {
+  it("Apple Contacts syncs in place with step 1's states and announces through the status slice", async () => {
     renderChoices();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Apple Contacts' })
     );
 
-    expect(navigateClassic).toHaveBeenCalledWith('/settings');
+    const apple = screen.getAllByRole('listitem')[0];
+    await waitFor(() => expect(apple).toHaveAttribute('data-state', 'failed'));
+    const copy = en.onboarding.contacts.appleContacts;
+    expect(apple).toHaveTextContent(copy.refused);
+    expect(
+      screen.getByRole('button', { name: copy.openSettings })
+    ).toBeInTheDocument();
+    expect(navigateClassic).not.toHaveBeenCalled();
+    expect(mac.import).not.toHaveBeenCalled();
+    expect(useUIStore.getState().announcement).toMatchObject({
+      key: 'onboarding.contacts.appleContacts.announce.refused',
+    });
+  });
+
+  it('no consent: activating Apple Contacts shows the consent dialog in the page, no sync IPC', async () => {
+    hasConsent.mockResolvedValue({ success: true, data: false });
+    renderChoices();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Apple Contacts' })
+    );
+
+    expect(
+      await screen.findByTestId('integration-consent-cancel')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mac.getPermissionStatus).not.toHaveBeenCalled();
+  });
+
+  it('returning from System Settings focuses the Apple row (primaryRef through EmptyChoices)', async () => {
+    renderChoices();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Apple Contacts' })
+    );
+    const copy = en.onboarding.contacts.appleContacts;
+    const open = await screen.findByRole('button', { name: copy.openSettings });
+    await userEvent.click(open);
+    expect(open).toHaveFocus();
+    expect(openExternal).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(
+      screen.getByRole('button', { name: 'Apple Contacts' })
+    ).toHaveFocus();
   });
 
   it('Create a contact calls the host entry and stays on the page', async () => {

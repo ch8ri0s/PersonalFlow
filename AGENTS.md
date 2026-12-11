@@ -6,29 +6,14 @@ Follow-up work is tracked in `_bmad-output/implementation-artifacts/deferred-wor
 
 ## Landing the Plane (Session Completion)
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+At the end of a work session, leave the work where the next session can find it:
 
-**MANDATORY WORKFLOW:**
-
-1. **Record remaining work** - Add a `deferred-work.md` entry for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update tracker status** - Mark finished `deferred-work.md` entries and `sprint-status.yaml` items
-4. **PUSH TO REMOTE** - This is MANDATORY:
-   ```bash
-   git pull --rebase
-   git push
-   git status  # MUST show "up to date with origin"
-   ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
-
-**CRITICAL RULES:**
-
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
+1. Record follow-up work as a `deferred-work.md` entry.
+2. If code changed, run the quality gates (tests, linters, builds).
+3. Update tracker status in `deferred-work.md` and `sprint-status.yaml`.
+4. Push the current feature branch (`git pull --rebase`, then `git push`) so the work isn't stranded locally. `main` and `dev` are protected: never push to them directly, and if a push is blocked, stop and report why.
+5. Drop only the stash entries this session created (the stash stack is shared across worktrees) and prune merged remote branches.
+6. Hand off: summarize state and next steps for the next session.
 
 ## Code Intelligence
 

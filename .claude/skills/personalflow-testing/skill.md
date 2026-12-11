@@ -79,7 +79,7 @@ describe('MyService', () => {
     const result = await service.create({ invalid: 'data' });
 
     expect(result.success).toBe(false);
-    expect(result.error?.code).toBeDefined();
+    expect(result.error).toEqual(expect.any(String));
   });
 });
 ```
@@ -211,18 +211,8 @@ npm run test:coverage           # Coverage report
 
 ## Gotchas
 
-> **MUST READ before writing tests.** See [gotchas.md](gotchas.md) for critical pitfalls that cause silent test failures.
+> Read [gotchas.md](gotchas.md) before writing tests: it lists pitfalls that cause silent test failures.
 > Mock patterns and templates: [references/mock-patterns.md](references/mock-patterns.md)
-
-## Escalation
-
-For comprehensive test suites (20+ tests), coverage goals, or E2E planning:
-
-→ Use **test-automator** agent
-
-```
-@test-automator create comprehensive test suite for ContactService
-```
 
 ## Full Reference
 

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code when working with PersonalFLOW.
 
 PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure whose core is **entities, relations, observations** (plus satellite tables — enumerate `src/database/migrations/` for the full schema).
 
-**Stack**: enumerate `package.json` — it is the version truth. Never trust hardcoded versions in prose (they drift; e.g. current majors are Electron 42 / TS 6, not older numbers a doc may cite).
+**Stack**: enumerate `package.json` — it is the version truth. Never trust hardcoded versions in prose; they drift.
 
 **Architecture**: service facades + factory-pattern IPC handlers + repository pattern — enumerate `src/electron/handlers/migrated/` for the handler set rather than trusting a file count.
 
@@ -49,13 +49,13 @@ import { EntityService } from '../services/kg/EntityServiceFacade'; // Tests: im
 
 ### Options Object Pattern
 
-Functions with >4 parameters must use an options object (ESLint `max-params` rule, max 5).
+More than 5 positional parameters fail ESLint `max-params`; pass an options object instead.
 
 ## Source-of-Truth Map (trust in this order)
 
 When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
 
-- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, amended since; AD-1..AD-28). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
+- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, amended since; the AD-* entries). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
 - **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
 - **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system, and `src/electron/ai-worker/` no longer exists.
 - **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (public entry; values live in `config/defaults.ts` — auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
@@ -76,7 +76,7 @@ Layer layouts are not listed here — enumerate the directories, and read the ne
 
 **Specs**: `specs/NNN-feature/` dirs (spec-kit layout: `spec.md`, `plan.md`, `tasks.md`, `contracts/`) hold per-feature contracts and design — check there before inventing types. `/src/electron/contracts/` does NOT exist.
 
-**Plugin boundary**: `src/plugins/**` receives host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`) — ADR-011 removed the old `IPluginContext` name. ESLint `no-restricted-imports` blocks only **absolute-path** imports of `src/services/**` / `src/repositories/**`, with `allowTypeImports: true`; **relative** imports are deliberately exempt (rationale inline in `eslint.config.js`), and ~100 exist today, so a relative import is not a violation. `src/plugins/core/` is exempt entirely. The real smell is a plugin **constructing** a core service (`new ConsentService(...)` in `AppleContactsSyncService`) instead of receiving it injected — see `appleConsentGate` for the preferred shape.
+**Plugin boundary**: `src/plugins/**` receives host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`) — ADR-011 removed the old `IPluginContext` name. ESLint `no-restricted-imports` blocks only **absolute-path** imports of `src/services/**` / `src/repositories/**`, with `allowTypeImports: true`; **relative** imports are deliberately exempt (rationale inline in `eslint.config.js`), and ~100 exist today, so a relative import is not a violation. `src/plugins/core/` is exempt entirely. The real smell is a plugin **constructing** a core service instead of receiving it injected — `AppleContactsSyncService` (constructor-injected `consentService`) and `appleConsentGate` show the preferred shape.
 
 ## Key Patterns
 

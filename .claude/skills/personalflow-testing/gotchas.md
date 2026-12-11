@@ -1,10 +1,10 @@
 # PersonalFlow Testing Gotchas
 
-Hard-won lessons from debugging test failures. Claude MUST check this before writing tests.
+Lessons from debugging test failures. Check this before writing tests.
 
-## CRITICAL: Global SQLite Mock
+## Global SQLite Mock
 
-`vitest.setup.ts` globally mocks `better-sqlite3` and `better-sqlite3-multiple-ciphers` with a fake in-memory mock. Tests using real SQLite (integration tests, repository tests) MUST add at the top:
+`vitest.setup.ts` globally mocks `better-sqlite3` and `better-sqlite3-multiple-ciphers` with a fake in-memory mock. Tests using real SQLite (integration tests, repository tests) need this at the top:
 
 ```typescript
 vi.unmock('better-sqlite3');
@@ -13,7 +13,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 Without this, your test silently uses a fake DB and passes with wrong behavior.
 
-## CRITICAL: vi.mock() Constructor Pattern
+## vi.mock() Constructor Pattern
 
 When using `vi.mock()` with `vi.fn().mockImplementation()` and `vi.resetModules()`, the mock is NOT usable as a constructor (`new`). Use a class inside the factory:
 
@@ -44,12 +44,6 @@ vi.unmock('../../src/renderer/src/hooks/app/useToast');
 ## Vitest Projects Don't Inherit resolve.alias
 
 Vitest `projects` configuration does NOT inherit top-level `resolve.alias`. You must add aliases within each project's own `resolve` config. If a test can't find a module, check this first.
-
-## sonner Mock via Resolve Alias
-
-`sonner` is not directly installed but imported transitively via hooks barrel. It's mocked via resolve alias in `vitest.config.ts` happy-dom project. Don't try to install it — the alias handles it.
-
-Note: `useMergeNotifications.tsx` uses `react-hot-toast` (not `sonner`). Its tests are stale and incorrectly mock `sonner`.
 
 ## Logger Mock Must Include ALL Methods
 
@@ -83,14 +77,10 @@ Mock objects declared outside `vi.mock()` factory persist across `vi.resetModule
 screen.getByRole('tab', { name: 'Tab Name' });
 ```
 
-## BaseRepository DB Access Pattern
-
-BaseRepository accesses DB via `(this.db as any).db.prepare()`. Tests wrapping real DB must pass `{ db: realSqliteDb }` as dbService.
-
 ## Native Modules
 
 No ABI switch exists or is needed: better-sqlite3 and better-sqlite3-multiple-ciphers v13+ ship Node-API prebuilds that load under Node (tests) and Electron (app, e2e) alike, even after `npm ci --ignore-scripts`. A load failure means a broken install — reinstall with `npm ci`.
 
 ## NetworkSearchService Return Shape
 
-After CTE consolidation, degree2/3 queries return `{ total: N }` not `{ count: N }`.
+`NetworkSearchService` degree2/3 queries return `{ total: N }`.

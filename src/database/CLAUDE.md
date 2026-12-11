@@ -10,11 +10,11 @@
 - Sync `up`/`down` functions over a better-sqlite3 `Database`:
 
 ```typescript
-import type { Database } from 'better-sqlite3';
-export function up(db: Database): void {
+import type Database from 'better-sqlite3-multiple-ciphers';
+export function up(db: Database.Database): void {
   db.exec(`ALTER TABLE entities ADD COLUMN new_field TEXT;`);
 }
-export function down(db: Database): void {
+export function down(db: Database.Database): void {
   /* revert */
 }
 ```

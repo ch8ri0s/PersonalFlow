@@ -370,14 +370,41 @@ describe('ContactLookupService', () => {
   });
 
   describe('kinds the caller may not match (Story 90.6)', () => {
-    it('match_phones false: no phone leg, and the phone run never reaches FTS', async () => {
-      const results = await service.searchContacts('+41 79 123 45 67', {
+    it('match_phones false: no phone leg; a text hit resting only on a stored phone is dropped', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-bob',
+              type: 'Contact',
+              name: 'bob',
+              properties: { mobile: '+41 79 123 45 67' },
+            },
+          },
+          {
+            entity: {
+              id: 'c-carol',
+              type: 'Contact',
+              name: 'Carol',
+              properties: { postcode: '79 123' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('79 123', {
         limit: 50,
         match_phones: false,
       });
-      expect(results).toEqual([]);
+      expect(ids(results)).toEqual(['c-carol']);
       expect(phones.listContactPhones).not.toHaveBeenCalled();
-      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+      // The query is not cleaned: the post-filter does the hiding.
+      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
+        '79 123',
+        undefined,
+        50,
+        undefined
+      );
     });
 
     it('match_phones false on a mixed query: the text part only', async () => {
@@ -394,26 +421,56 @@ describe('ContactLookupService', () => {
       );
     });
 
-    it('match_emails false: no email leg, and no token with an @ reaches FTS', async () => {
-      expect(
-        await service.searchContacts('bob@gmail.com', {
-          limit: 50,
-          match_emails: false,
-        })
-      ).toEqual([]);
-      expect(emails.listContactEmails).not.toHaveBeenCalled();
-      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
-
-      await service.searchContacts('carol carol@example.org', {
+    it('match_emails false: no email leg; a text hit resting only on a stored email is dropped', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-alice',
+              type: 'Contact',
+              name: 'Alice',
+              properties: { work_email: 'alice@example.com' },
+            },
+          },
+          {
+            entity: {
+              id: 'c-carol',
+              type: 'Contact',
+              name: 'Carol Example',
+              properties: { website: 'example.com' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('example.com', {
         limit: 50,
         match_emails: false,
       });
-      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
-        'carol',
-        undefined,
-        50,
-        undefined
-      );
+      expect(ids(results)).toEqual(['c-carol']);
+      expect(emails.listContactEmails).not.toHaveBeenCalled();
+    });
+
+    it('keeps every text hit when the caller sees every kind', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-alice',
+              type: 'Contact',
+              name: 'Alice',
+              properties: { email: 'alice@example.com' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('example.com', {
+        limit: 50,
+        match_emails: true,
+        match_phones: true,
+      });
+      expect(ids(results)).toEqual(['c-alice']);
     });
 
     it('match_emails false still runs names and phones', async () => {

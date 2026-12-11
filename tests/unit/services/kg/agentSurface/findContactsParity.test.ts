@@ -73,6 +73,14 @@ const CONTACTS: Array<[string, string, Props, 'csv' | 'vcard']> = [
   ['sam', 'Sam Rivers', { first_name: 'Sam', last_name: 'Rivers' }, 'vcard'],
   ['bob', 'Bob Visible', { first_name: 'Bob', last_name: 'Visible' }, 'csv'],
   ['dora', 'Dora Shared', { first_name: 'Dora', last_name: 'Shared' }, 'csv'],
+  // A number only in `properties` (no Phone entity): only the text leg
+  // can find it.
+  [
+    'pia',
+    'Pia Number',
+    { first_name: 'Pia', last_name: 'Number', phone: '+41 78 765 43 21' },
+    'vcard',
+  ],
   [
     'vera',
     'Vera Employed',
@@ -378,6 +386,48 @@ describe('find-contacts parity with in-app search (Story 90.6)', () => {
         expect(await toolIds({ query: 'lefevre@exa' }, settings)).toEqual([]);
         expect(await toolIds({ query: 'zoe' }, settings)).toEqual(['zoe']);
       }
+    });
+
+    it.each(['prop.only', 'only legacy-mail.com', 'legacy-mail'])(
+      'emails hidden: %s finds nobody whose only match is a stored email (text leg)',
+      async (query) => {
+        expect(await toolIds({ query })).toEqual(['zack']);
+        expect(await toolIds({ query }, EMAILS_HIDDEN)).toEqual([]);
+      }
+    );
+
+    it.each([
+      ['in digit groups', '78 765 43 21'],
+      ['with its country code', '+41 78 765 43 21'],
+      ['after 64 characters of padding', `${' '.repeat(70)}78 765 43 21`],
+    ])(
+      'phones hidden: a number %s finds nobody whose only match is a stored phone (text leg)',
+      async (_label, query) => {
+        expect(await toolIds({ query })).toEqual(['pia']);
+        expect(await toolIds({ query }, PHONES_HIDDEN)).toEqual([]);
+      }
+    );
+
+    it('names still match with every kind hidden', async () => {
+      const strict: ResponseFilterSettings = {
+        redacted_fields: ['email', 'phone'],
+        summaries_only: false,
+      };
+      expect(await toolIds({ query: 'pia' }, strict)).toEqual(['pia']);
+      expect(await toolIds({ query: 'zack prop' }, strict)).toEqual(['zack']);
+      expect(await toolIds({ query: 'zoé lefèvre' }, strict)).toEqual(['zoe']);
+    });
+
+    // Last: drops the FTS table, so the text leg runs its LIKE fallback.
+    it('the LIKE fallback is filtered the same way', async () => {
+      raw.exec('DROP TABLE entities_fts');
+      expect(await toolIds({ query: 'Legacy-Mail' })).toEqual(['zack']);
+      expect(await toolIds({ query: 'Legacy-Mail' }, EMAILS_HIDDEN)).toEqual(
+        []
+      );
+      expect(await toolIds({ query: '765 43' })).toEqual(['pia']);
+      expect(await toolIds({ query: '765 43' }, PHONES_HIDDEN)).toEqual([]);
+      expect(await toolIds({ query: 'Pia' }, PHONES_HIDDEN)).toEqual(['pia']);
     });
   });
 });

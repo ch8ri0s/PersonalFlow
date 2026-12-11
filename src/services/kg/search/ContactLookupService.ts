@@ -27,6 +27,10 @@ import type {
 import type { ContactEmailRow } from '../../../repositories/ContactEmailRepository';
 import { emailMatches, emailQueryToken } from '../contacts/emailQuery';
 import {
+  matchesWithoutHiddenDetails,
+  seesAllContactDetails,
+} from '../contacts/contactDetailBlind';
+import {
   buildPhoneNeedles,
   parseContactQuery,
   phoneMatches,
@@ -84,27 +88,24 @@ function idsByName(matched: Map<string, string | null>): string[] {
 }
 
 /**
- * What the text leg searches. It drops the phone run only when a phone leg
- * runs AND text remains (`Al 1234`): a digits-only query ("8001", "2024") or
- * a type list without Contact still reaches FTS whole, so postcodes, years
- * and company numbers keep matching. Story 90.6: when the caller may not
- * match phones (or emails), the phone run (or every token with an `@`) never
- * reaches FTS either, since FTS also reads the contact's `properties`.
+ * What the text leg searches. It drops the phone run only when text remains
+ * (`Al 1234`) and the phone run is matched elsewhere or not at all: when a
+ * phone leg runs, or when the caller may not match phones (Story 90.6). A
+ * digits-only query ("8001", "2024") or a type list without Contact still
+ * reaches FTS whole, so postcodes, years and company numbers keep matching.
+ * Dropping text only narrows the search; hiding a kind is enforced by the
+ * post-filter in `searchText`, never by cleaning the query.
  */
 function textLegQuery(
   query: string,
   parsed: ReturnType<typeof parseContactQuery>,
-  legs: { runPhoneLeg: boolean; matchPhones: boolean; matchEmails: boolean }
+  legs: { runPhoneLeg: boolean; matchPhones: boolean }
 ): string {
   const dropPhoneRun =
     parsed.phone !== null &&
-    (!legs.matchPhones || (legs.runPhoneLeg && parsed.text !== ''));
-  const text = dropPhoneRun ? parsed.text : query.trim();
-  if (legs.matchEmails) return text;
-  return text
-    .split(/\s+/)
-    .filter((token) => token !== '' && !token.includes('@'))
-    .join(' ');
+    parsed.text !== '' &&
+    (legs.runPhoneLeg || !legs.matchPhones);
+  return dropPhoneRun ? parsed.text : query.trim();
 }
 
 export class ContactLookupService {
@@ -156,11 +157,7 @@ export class ContactLookupService {
     const phoneIds = runPhoneLeg
       ? this.matchPhoneIds(query, { agent_scope })
       : [];
-    const textQuery = textLegQuery(query, parsed, {
-      runPhoneLeg,
-      matchPhones,
-      matchEmails,
-    });
+    const textQuery = textLegQuery(query, parsed, { runPhoneLeg, matchPhones });
     const textHits = textQuery ? await this.searchText(textQuery, options) : [];
     const emailIds =
       matchEmails && textQuery && contactsSearched
@@ -253,7 +250,18 @@ export class ContactLookupService {
     if (!result.success) {
       throw new Error(result.error ?? 'Contact text search failed');
     }
-    return result.data ?? [];
+    const hits = result.data ?? [];
+    // Story 90.6: FTS (and its LIKE fallback) read the whole `properties`.
+    // For a caller that may not see a kind, keep only the hits that still
+    // match with those values removed, so no hit rests on a hidden value.
+    const visibility = {
+      match_phones: options.match_phones !== false,
+      match_emails: options.match_emails !== false,
+    };
+    if (seesAllContactDetails(visibility)) return hits;
+    return hits.filter((hit) =>
+      matchesWithoutHiddenDetails(hit.entity, text, visibility)
+    );
   }
 
   private loadInOrder(ids: string[]): SearchResult[] {

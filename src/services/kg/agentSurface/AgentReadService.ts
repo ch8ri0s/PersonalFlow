@@ -192,11 +192,19 @@ export class AgentReadService {
    * Email entities and `properties.email`, phones in any format), each leg
    * scoped in SQL, then the D2 rule. A blank query is not a lookup: it keeps
    * the scored listing, so `{query: '', tag}` still lists tagged contacts.
+   * A kind the assistant may not see (`match_phones` / `match_emails`
+   * false, from its redaction settings) is never matched, so a hit cannot
+   * reveal a number or an address it would not receive (FR-L23).
    * Throws when the matcher fails.
    */
   async searchContacts(
     scope: AgentReadScope,
-    options: { query: string; limit: number }
+    options: {
+      query: string;
+      limit: number;
+      match_phones: boolean;
+      match_emails: boolean;
+    }
   ): Promise<Entity[]> {
     const query = options.query.trim();
     if (query === '') {
@@ -217,6 +225,8 @@ export class AgentReadService {
       entity_types: ['Contact'],
       limit: options.limit,
       agent_scope: scope,
+      match_phones: options.match_phones,
+      match_emails: options.match_emails,
     });
     if (!result.success) {
       throw new Error(result.error ?? 'Contact search failed');

@@ -25,14 +25,14 @@ context:
 **Always:**
 
 - One matcher: the tool's name, phone and email lookups go through `ContactLookupService.searchContacts` only. No semantic or NL fallback.
-- Scope (sensitive contacts, attachments of sensitive entities, hidden types, D2 hidden-employer matching) is applied in SQL by the matcher's legs; the D2 output rule (`applyCompanyRule`) still runs on the result. Redaction is unchanged: the response filter omits emails, phones and notes per the assistant's settings. Matching on a value the assistant supplies is allowed even when that kind is omitted from responses (today's `searchScored` already matched it).
+- Scope (sensitive contacts, attachments of sensitive entities, hidden types, D2 hidden-employer matching) is applied in SQL by the matcher's legs; the D2 output rule (`applyCompanyRule`) still runs on the result. Redaction is unchanged: the response filter omits emails, phones and notes per the assistant's settings. A kind the assistant does not receive (in its redacted fields, or every kind under Summaries Only, or no settings on the call) is never matched: no phone leg when phones are hidden, no email leg when emails are hidden, and the phone run / `@` tokens never reach FTS either, so a hit cannot reveal a value the response omits. The handler reads the same settings the response filter applies to that call. (Amended 2026-12-11 on the coordinator's security finding; it replaces "matching on an omitted kind is allowed".)
 - A matcher failure throws, so the tool answers its existing error response.
 - A blank query (empty or whitespace) is not a lookup: it keeps today's `searchScored` listing, so `{query: '', tag}` still lists tagged contacts.
 - The `find-contacts` description and its `query` parameter say phone numbers in any format are searched; the skill's "Choosing the right lookup" names phone numbers too. Generated artefacts (skill, proxy catalog snapshot, catalog snapshot) are regenerated, and no text names a hidden source (89.4 test).
 
 **Never:**
 
-- Change `ContactLookupService`, the phone/email matchers, `kg:search:contacts` or any IPC channel. The one repository change: with an `agent_scope`, `ContactPhoneRepository.listContactPhones` also requires the Phone entity in scope (as the email leg does for Email); the unscoped in-app path is unchanged.
+- Change the phone/email matchers, `kg:search:contacts` or any IPC channel. `ContactLookupService.searchContacts` gains only the opt-out options `match_phones` / `match_emails` (default `true`, so in-app search is unchanged). The one repository change: with an `agent_scope`, `ContactPhoneRepository.listContactPhones` also requires the Phone entity in scope (as the email leg does for Email); the unscoped in-app path is unchanged.
 - Change the tool's input schema, its `tag`/`company` filters or its response shape.
 - Touch `search-graph`, the graph or contacts-list empty states (90.8), or the hidden-source inventory (89.6).
 
@@ -48,6 +48,8 @@ context:
 | Sensitive Phone       | visible contact's number on a Sensitive Phone entity, or a Phone shared with a Sensitive contact | absent from the tool (today's phone leg scopes only the contact) |
 | Hidden employer       | `Acme` (Sensitive company)                                                                       | no contact matched through the company keys                      |
 | Only imported, no AI  | contacts from CSV/vCard, no semantic service, no model                                           | every lookup works                                               |
+| Phones hidden         | assistant redacts `phone`; `0791234567`, `4567`                                                  | no contact                                                       |
+| Emails hidden         | assistant redacts `email`; `lefevre@exa`                                                         | no contact; names and phones still match                         |
 | Blank query + tag     | `{query: '', tag: 'vip'}`                                                                        | tagged in-scope contacts, as today                               |
 
 </frozen-after-approval>
@@ -88,6 +90,8 @@ context:
 - Imported contacts (CSV via `ContactRelationsOrchestrator`) land as `Email {address}` / `Phone {number, country}` entities through `has_email` / `has_phone`, the shape both legs read; the fixture uses it.
 
 ## Spec Change Log
+
+- 2026-12-11, after PR #1196 opened: coordinator security finding. With phones or emails omitted from an assistant's responses, `find-contacts` still matched on them, so a hit revealed that a contact has the supplied value (a search oracle). Amended: the frozen redaction bullet, the `ContactLookupService` "Never" line and two matrix rows. Built: `AgentToolCallContext.filter_settings` (headless `registerCatalog` and the ledger dispatcher pass the settings their response filter applies; `AgentResponseFilter.settingsFor`), `lookupMatchingFor(settings)`, `match_phones` / `match_emails` on `ContactSearchOptions`. Known-bad state avoided: a redacted kind used as a lookup oracle. KEEP: the parity cases run for an assistant that sees every kind and stay equal to in-app search. Consequence: under the default settings (every kind redacted), assistants find contacts by name only; email and phone lookups need the user to let that assistant receive emails / phones.
 
 ## Review Triage Log
 

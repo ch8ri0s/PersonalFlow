@@ -8,6 +8,7 @@ export { AGENT_SURFACE_VIA, withAgentMarker, type EntityRef } from './envelope';
 export {
   STRICTEST_FILTER_SETTINGS,
   createGrantSettingsResolver,
+  lookupMatchingFor,
   type GrantRedactionSource,
   type GrantSettingsResolver,
   type ResponseFilterSettings,

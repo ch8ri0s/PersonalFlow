@@ -83,6 +83,30 @@ function idsByName(matched: Map<string, string | null>): string[] {
     .map(([id]) => id);
 }
 
+/**
+ * What the text leg searches. It drops the phone run only when a phone leg
+ * runs AND text remains (`Al 1234`): a digits-only query ("8001", "2024") or
+ * a type list without Contact still reaches FTS whole, so postcodes, years
+ * and company numbers keep matching. Story 90.6: when the caller may not
+ * match phones (or emails), the phone run (or every token with an `@`) never
+ * reaches FTS either, since FTS also reads the contact's `properties`.
+ */
+function textLegQuery(
+  query: string,
+  parsed: ReturnType<typeof parseContactQuery>,
+  legs: { runPhoneLeg: boolean; matchPhones: boolean; matchEmails: boolean }
+): string {
+  const dropPhoneRun =
+    parsed.phone !== null &&
+    (!legs.matchPhones || (legs.runPhoneLeg && parsed.text !== ''));
+  const text = dropPhoneRun ? parsed.text : query.trim();
+  if (legs.matchEmails) return text;
+  return text
+    .split(/\s+/)
+    .filter((token) => token !== '' && !token.includes('@'))
+    .join(' ');
+}
+
 export class ContactLookupService {
   private readonly phones: ContactPhoneReads;
   private readonly emails: ContactEmailReads;
@@ -121,22 +145,25 @@ export class ContactLookupService {
   ): Promise<SearchResult[]> {
     const { limit, entity_types, agent_scope } = options;
     if (limit <= 0) return [];
+    const matchPhones = options.match_phones !== false;
+    const matchEmails = options.match_emails !== false;
     const parsed = parseContactQuery(query);
     const contactsSearched =
       !entity_types?.length || entity_types.includes('Contact');
-    const runPhoneLeg = parsed.phone !== null && contactsSearched;
+    const runPhoneLeg =
+      matchPhones && parsed.phone !== null && contactsSearched;
 
     const phoneIds = runPhoneLeg
       ? this.matchPhoneIds(query, { agent_scope })
       : [];
-    // The text leg drops the phone run only when a phone leg runs AND text
-    // remains (`Al 1234`). A digits-only query ("8001", "2024") or a type
-    // list without Contact still reaches FTS whole, so postcodes, years and
-    // company numbers keep matching as before.
-    const textQuery = runPhoneLeg && parsed.text ? parsed.text : query.trim();
+    const textQuery = textLegQuery(query, parsed, {
+      runPhoneLeg,
+      matchPhones,
+      matchEmails,
+    });
     const textHits = textQuery ? await this.searchText(textQuery, options) : [];
     const emailIds =
-      textQuery && contactsSearched
+      matchEmails && textQuery && contactsSearched
         ? this.matchEmailIds(textQuery, agent_scope)
         : [];
 

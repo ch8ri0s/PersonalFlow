@@ -368,4 +368,61 @@ describe('ContactLookupService', () => {
       });
     });
   });
+
+  describe('kinds the caller may not match (Story 90.6)', () => {
+    it('match_phones false: no phone leg, and the phone run never reaches FTS', async () => {
+      const results = await service.searchContacts('+41 79 123 45 67', {
+        limit: 50,
+        match_phones: false,
+      });
+      expect(results).toEqual([]);
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+    });
+
+    it('match_phones false on a mixed query: the text part only', async () => {
+      await service.searchContacts('Al 1234', {
+        limit: 50,
+        match_phones: false,
+      });
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
+        'Al',
+        undefined,
+        50,
+        undefined
+      );
+    });
+
+    it('match_emails false: no email leg, and no token with an @ reaches FTS', async () => {
+      expect(
+        await service.searchContacts('bob@gmail.com', {
+          limit: 50,
+          match_emails: false,
+        })
+      ).toEqual([]);
+      expect(emails.listContactEmails).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+
+      await service.searchContacts('carol carol@example.org', {
+        limit: 50,
+        match_emails: false,
+      });
+      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
+        'carol',
+        undefined,
+        50,
+        undefined
+      );
+    });
+
+    it('match_emails false still runs names and phones', async () => {
+      const results = await service.searchContacts('1234', {
+        limit: 50,
+        match_emails: false,
+      });
+      expect(ids(results)).toEqual(['c-alice', 'c-bob', 'c-carol']);
+      expect(emails.listContactEmails).not.toHaveBeenCalled();
+    });
+  });
 });

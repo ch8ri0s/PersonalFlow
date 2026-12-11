@@ -32,6 +32,9 @@ import type { AgentReadScope } from '../../../../../src/types/kg/agentReadScope'
 import type { DuplicateSuggestion } from '../../../../../src/types/duplicate';
 import { createAgentScopeDb, HIDDEN_IDS } from './agentScopeFixture';
 
+/** An assistant that receives emails and phones (Story 90.6). */
+const SEES_ALL = { match_phones: true, match_emails: true };
+
 function pair(a: string, b: string, fields: string[]): DuplicateSuggestion {
   return {
     id: `${a}-${b}`,
@@ -174,17 +177,27 @@ describe('AgentReadService (Story 72.5)', () => {
 
   it('searchContacts never returns a private contact nor matches a hidden company', async () => {
     const carl = await service.searchContacts(scope, {
+      ...SEES_ALL,
       query: 'Carl',
       limit: 10,
     });
     expect(carl.map((e) => e.id)).toEqual(['walt']);
     expect(
-      await service.searchContacts(scope, { query: 'Acme', limit: 10 })
+      await service.searchContacts(scope, {
+        ...SEES_ALL,
+        query: 'Acme',
+        limit: 10,
+      })
     ).toEqual([]);
     expect(
-      await service.searchContacts(scope, { query: 'generale', limit: 10 })
+      await service.searchContacts(scope, {
+        ...SEES_ALL,
+        query: 'generale',
+        limit: 10,
+      })
     ).toEqual([]);
     const vera = await service.searchContacts(scope, {
+      ...SEES_ALL,
       query: 'Vera',
       limit: 10,
     });
@@ -194,12 +207,14 @@ describe('AgentReadService (Story 72.5)', () => {
 
   it('searchContacts finds an address on an Email entity, never a private one (Story 90.6)', async () => {
     const ada = await service.searchContacts(scope, {
+      ...SEES_ALL,
       query: 'ada@visible',
       limit: 10,
     });
     expect(ada.map((e) => e.id)).toEqual(['ada']);
     expect(
       await service.searchContacts(scope, {
+        ...SEES_ALL,
         query: 'carl.private@secret',
         limit: 10,
       })
@@ -210,11 +225,19 @@ describe('AgentReadService (Story 72.5)', () => {
     // Today's listing: in-scope contacts, minus those whose company keys
     // carry a hidden employer (the D2 blind match drops vera and lea).
     const listed = (
-      await service.searchContacts(scope, { query: '', limit: 50 })
+      await service.searchContacts(scope, {
+        ...SEES_ALL,
+        query: '',
+        limit: 50,
+      })
     ).map((e) => e.id);
     expect(listed.sort()).toEqual(['ada', 'bob', 'dora', 'eve', 'walt']);
     const whitespace = (
-      await service.searchContacts(scope, { query: '   ', limit: 50 })
+      await service.searchContacts(scope, {
+        ...SEES_ALL,
+        query: '   ',
+        limit: 50,
+      })
     ).map((e) => e.id);
     expect(whitespace.sort()).toEqual(listed);
 
@@ -225,7 +248,11 @@ describe('AgentReadService (Story 72.5)', () => {
       searchContacts,
     });
     for (const query of ['', '   ']) {
-      await spied.searchContacts(scope, { query, limit: 50 });
+      await spied.searchContacts(scope, {
+        ...SEES_ALL,
+        query,
+        limit: 50,
+      });
     }
     expect(searchContacts).not.toHaveBeenCalled();
   });
@@ -239,8 +266,23 @@ describe('AgentReadService (Story 72.5)', () => {
         .mockResolvedValue({ success: false, error: 'fts down' }),
     });
     await expect(
-      failing.searchContacts(scope, { query: 'Ada', limit: 10 })
+      failing.searchContacts(scope, {
+        ...SEES_ALL,
+        query: 'Ada',
+        limit: 10,
+      })
     ).rejects.toThrow('fts down');
+  });
+
+  it('searchContacts never matches a kind the assistant does not receive (Story 90.6)', async () => {
+    expect(
+      await service.searchContacts(scope, {
+        query: 'ada@visible',
+        limit: 10,
+        match_phones: true,
+        match_emails: false,
+      })
+    ).toEqual([]);
   });
 
   it('hybridSearch scopes the full-text retriever (no semantic service here)', async () => {

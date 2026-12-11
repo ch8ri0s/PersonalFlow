@@ -12,6 +12,7 @@ import type { AgentToolArgs } from './entries';
 import type { AgentSurfaceServices, AgentToolEntry } from './types';
 import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { AgentToolMode } from '../../shared/agentSurface/agentHostGrant';
+import type { ResponseFilterSettings } from './responseFilter/settings';
 
 /**
  * Interim reaches past the service layer, each with its exit story. No `db`
@@ -60,6 +61,12 @@ export interface AgentToolCallContext {
    * until Story 79.2, and an absent mode as `propose` too.
    */
   mode?: AgentToolMode;
+  /**
+   * Story 90.6: the redaction settings the response filter applies to this
+   * call (the same grant), so a lookup never matches on a kind of data the
+   * assistant does not receive. Absent: a handler reads the strictest.
+   */
+  filter_settings?: ResponseFilterSettings;
 }
 
 /** The ledger session a dispatcher-routed call belongs to (Story 77.1). */

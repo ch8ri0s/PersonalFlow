@@ -124,6 +124,14 @@ export interface ContactSearchOptions {
   entity_types?: EntityType[];
   limit: number;
   agent_scope?: AgentReadScope;
+  /**
+   * Story 90.6: `false` when the caller may not see phone numbers (an
+   * assistant whose settings omit them): no phone leg, and the phone run
+   * never reaches FTS, so a hit cannot reveal a number. Default `true`.
+   */
+  match_phones?: boolean;
+  /** As `match_phones`, for email addresses (no email leg, no `@` tokens). */
+  match_emails?: boolean;
 }
 
 export interface DuplicateSearchOptions {

@@ -8,6 +8,10 @@
  */
 
 import { FIND_CONTACTS } from '../../../catalog/entries';
+import {
+  STRICTEST_FILTER_SETTINGS,
+  lookupMatchingFor,
+} from '../../../catalog/responseFilter/settings';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
@@ -21,14 +25,19 @@ import {
 export function createFindContactsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_CONTACTS> {
-  return async (args, { scope }) => {
+  return async (args, { scope, filter_settings }) => {
     try {
       const { query, tag, company, limit = 20 } = args;
 
       // Story 72.5: scoped in SQL; a contact whose company is hidden comes
       // back without it (D2), so the company filter below cannot match it.
       let contacts = (
-        await services.agentReadService.searchContacts(scope, { query, limit })
+        await services.agentReadService.searchContacts(scope, {
+          query,
+          limit,
+          // FR-L23: never match a kind the assistant does not receive.
+          ...lookupMatchingFor(filter_settings ?? STRICTEST_FILTER_SETTINGS),
+        })
       ).map((entity) => mapEntityToContact(entity));
 
       // Client-side filter by company name if provided

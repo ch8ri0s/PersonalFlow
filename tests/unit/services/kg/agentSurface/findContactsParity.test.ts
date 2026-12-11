@@ -10,6 +10,11 @@
  * matrix says a match must be hidden, that set is non-empty, so the test
  * cannot pass by both sides returning nothing.
  *
+ * The parity cases run for an assistant that receives emails and phones. An
+ * assistant whose settings omit a kind (or Summaries Only, or no settings
+ * at all) never matches on it, so a hit cannot reveal a value it would not
+ * receive (FR-L23 redaction).
+ *
  * Every contact comes from a CSV or vCard import (`source`), with emails and
  * phones as `Email {address}` / `Phone {number, country}` entities linked by
  * `has_email` / `has_phone`, the shape the importer writes.
@@ -39,6 +44,7 @@ import type { SearchServiceFacade } from '../../../../../src/services/kg/SearchS
 import type { AgentReadScope } from '../../../../../src/types/kg/agentReadScope';
 import type { AgentHandlerServices } from '../../../../../src/mcp/catalog/handlerTypes';
 import { createFindContactsHandler } from '../../../../../src/mcp/plugins/contacts/tools/findContacts';
+import type { ResponseFilterSettings } from '../../../../../src/mcp/catalog/responseFilter';
 import {
   _resetSystemDefaultCountryForTest,
   setSystemDefaultCountry,
@@ -200,12 +206,20 @@ describe('find-contacts parity with in-app search (Story 90.6)', () => {
       .map((hit) => hit.entity.id);
   }
 
-  async function toolIds(args: {
-    query: string;
-    tag?: string;
-  }): Promise<string[]> {
+  /** Receives every kind: the parity baseline. */
+  const ALL_VISIBLE: ResponseFilterSettings = {
+    redacted_fields: [],
+    summaries_only: false,
+  };
+
+  async function toolIds(
+    args: { query: string; tag?: string },
+    /** `null`: the call carries no settings. */
+    filter_settings: ResponseFilterSettings | null = ALL_VISIBLE
+  ): Promise<string[]> {
     const response = await findContacts({ ...args, limit: 50 }, {
       scope,
+      ...(filter_settings ? { filter_settings } : {}),
     } as never);
     expect(response.isError).toBeFalsy();
     const body = JSON.parse((response.content[0] as { text: string }).text) as {
@@ -310,5 +324,60 @@ describe('find-contacts parity with in-app search (Story 90.6)', () => {
 
   it('blank query with a tag lists the tagged in-scope contacts', async () => {
     expect(await toolIds({ query: '', tag: 'vip' })).toEqual(['zoe']);
+  });
+
+  describe('redaction: a kind the assistant does not receive is never matched', () => {
+    const PHONES_HIDDEN: ResponseFilterSettings = {
+      redacted_fields: ['phone'],
+      summaries_only: false,
+    };
+    const EMAILS_HIDDEN: ResponseFilterSettings = {
+      redacted_fields: ['email'],
+      summaries_only: false,
+    };
+
+    it.each(['+41 (79) 123-45-67', '0791234567', '4567', '+41791234567'])(
+      'phones hidden: phone query %s returns nothing',
+      async (query) => {
+        expect(await toolIds({ query })).not.toEqual([]);
+        expect(await toolIds({ query }, PHONES_HIDDEN)).toEqual([]);
+      }
+    );
+
+    it.each(['lefevre@exa', 'prop.only@legacy-mail.com', '@example.org'])(
+      'emails hidden: email query %s returns nothing',
+      async (query) => {
+        expect(await toolIds({ query })).not.toEqual([]);
+        expect(await toolIds({ query }, EMAILS_HIDDEN)).toEqual([]);
+      }
+    );
+
+    it('a hidden kind leaves the other lookups intact', async () => {
+      expect(await toolIds({ query: 'zoe' }, PHONES_HIDDEN)).toEqual(
+        await toolIds({ query: 'zoe' })
+      );
+      expect(await toolIds({ query: 'lefevre@exa' }, PHONES_HIDDEN)).toEqual([
+        'zoe',
+      ]);
+      expect(await toolIds({ query: '0791234567' }, EMAILS_HIDDEN)).toEqual([
+        'zoe',
+      ]);
+      // Mixed: the name still matches, the phone run is dropped.
+      expect(await toolIds({ query: 'zoe 4567' }, PHONES_HIDDEN)).toEqual([
+        'zoe',
+      ]);
+    });
+
+    it('Summaries Only, or no settings on the call, matches no phone or email', async () => {
+      const summaries: ResponseFilterSettings = {
+        redacted_fields: [],
+        summaries_only: true,
+      };
+      for (const settings of [summaries, null]) {
+        expect(await toolIds({ query: '0791234567' }, settings)).toEqual([]);
+        expect(await toolIds({ query: 'lefevre@exa' }, settings)).toEqual([]);
+        expect(await toolIds({ query: 'zoe' }, settings)).toEqual(['zoe']);
+      }
+    });
   });
 });

@@ -3036,6 +3036,38 @@
       "viewContacts": "Voir les contacts",
       "importMore": "Importer d'autres fichiers",
       "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
+    },
+    "report": {
+      "title": "Importation terminée",
+      "processed_one": "{{count}} ligne traitée",
+      "processed_other": "{{count}} lignes traitées",
+      "counts": {
+        "added": "Ajoutés",
+        "merged": "Fusionnés",
+        "skipped": "Ignorés",
+        "failed": "En échec"
+      },
+      "added_one": "{{count}} contact ajouté.",
+      "added_other": "{{count}} contacts ajoutés.",
+      "noneAdded": "Aucun nouveau contact n'a été ajouté.",
+      "partialTitle_one": "{{count}} ligne n'a pas pu être importée",
+      "partialTitle_other": "{{count}} lignes n'ont pas pu être importées",
+      "partialDetail": "Elles sont listées ci-dessous avec la raison. Les autres lignes ont été importées.",
+      "errorsHeading_one": "{{count}} erreur",
+      "errorsHeading_other": "{{count}} erreurs",
+      "rowColumn": "Ligne",
+      "reasonColumn": "Raison",
+      "unknownReason": "Aucune raison indiquée.",
+      "errorsTruncated": "Affichage des {{shown}} premières sur {{total}}.",
+      "viewContacts": "Voir les contacts",
+      "importAnother": "Importer un autre fichier",
+      "close": "Fermer",
+      "noneImported": "Elles sont listées ci-dessous avec la raison. Aucune ligne n'a été importée."
+    },
+    "csvFailed": {
+      "title": "L'importation n'a pas abouti",
+      "unknown": "Une erreur inconnue a interrompu l'importation.",
+      "tryAgain": "Réessayer"
     }
   },
   "import": {
@@ -3645,7 +3677,8 @@
     "processed": "Traités",
     "successful": "Réussis",
     "failed": "Échoués",
-    "timeLeft": "Temps restant"
+    "timeLeft": "Temps restant",
+    "percentImported": "{{percent}} % des lignes importées"
   },
   "viewMode": {
     "classic": "Classique",
@@ -3988,7 +4021,28 @@
       "importFile": {
         "title": "Importer un fichier",
         "detail": "Un fichier CSV ou vCard.",
-        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard.",
+        "inProgress": "En cours : importation de votre fichier",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "failed": "Échec : l'importation n'a pas abouti. Les contacts déjà ajoutés sont conservés.",
+        "tryAgain": "Réessayer",
+        "announce": {
+          "addedContinue_one": "{{count}} contact ajouté depuis un fichier. Le bouton Continuer est disponible.",
+          "addedContinue_other": "{{count}} contacts ajoutés depuis un fichier. Le bouton Continuer est disponible.",
+          "noneAdded": "Aucun nouveau contact depuis le fichier.",
+          "failed": "L'importation du fichier n'a pas abouti. Les contacts déjà ajoutés sont conservés."
+        },
+        "dialog": {
+          "title": "Importer un fichier",
+          "description": "Choisissez un fichier CSV ou un ou plusieurs fichiers vCard.",
+          "lockNotice": "L'importation est en cours. Vous pourrez fermer cette fenêtre une fois qu'elle sera terminée.",
+          "importingFiles_one": "Importation de {{count}} fichier",
+          "importingFiles_other": "Importation de {{count}} fichiers",
+          "progress": "{{percent}} % des lignes importées",
+          "close": "Fermer"
+        }
       },
       "createContact": {
         "title": "Créer un contact",

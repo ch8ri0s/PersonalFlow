@@ -4,8 +4,10 @@
  * visible way (macOS: Apple Contacts, Import a file, Create a contact;
  * Windows/Linux: Import a file, Create a contact). The Apple Contacts row
  * takes its props from `useAppleContactsRow` (Story 93.4: consent, permission
- * and sync states in place); the others read their `{state, status}` from the
- * session store and activate through the activation map (93.5–93.6).
+ * and sync states in place); the Import a file row from `useImportFileRow`
+ * (Story 93.5: the import dialog over the step); Create a contact reads its
+ * `{state, status}` from the session store and activates through the
+ * activation map (93.6).
  */
 import React, { useCallback, useMemo } from 'react';
 import { BookUser, FileUp, UserPlus } from 'lucide-react';
@@ -16,6 +18,7 @@ import { visibleWaysIn, type WayInId } from './waysIn';
 import { useWayInStates } from './waysInSession';
 import { useWayInActions } from './useWayInActions';
 import { useAppleContactsRow } from './useAppleContactsRow';
+import { useImportFileRow } from './useImportFileRow';
 import { useOnboardingFrame } from '../frame/onboardingFrameContext';
 
 const ICON_CLASS = 'size-[22px]';
@@ -29,7 +32,7 @@ const WAY_IN_ICONS: Readonly<Record<WayInId, React.ReactNode>> = {
 export interface WaysInListProps {
   /** Id of the step `h1` that names the list. */
   labelledBy: string;
-  /** The live stored contact count (Apple's running count, the Continue hint). */
+  /** The live stored contact count (Apple's running count, the import dialog's CSV progress, the Continue hint). */
   storedCount: number | null;
 }
 
@@ -53,6 +56,10 @@ export const WaysInList: React.FC<WaysInListProps> = ({
     announce,
     continueHint: true,
   });
+  const { importDialog, ...importFile } = useImportFileRow({
+    storedCount,
+    announce,
+  });
 
   // The import row's note points non-mac users at exporting first; it names
   // no app (the per-app export steps are Story 93.5's).
@@ -61,11 +68,14 @@ export const WaysInList: React.FC<WaysInListProps> = ({
       ? t('onboarding.contacts.importFile.exportNote')
       : undefined;
 
-  const rowProps = (id: WayInId) =>
-    id === 'appleContacts'
-      ? apple
-      : // eslint-disable-next-line security/detect-object-injection -- id is the closed WayInId union
-        { ...states[id], onActivate: actions[id] };
+  const rowProps = (id: WayInId) => {
+    if (id === 'appleContacts') return apple;
+    if (id === 'importFile') return importFile;
+    // eslint-disable-next-line security/detect-object-injection -- id is the closed WayInId union
+    const { state, status } = states[id];
+    // eslint-disable-next-line security/detect-object-injection -- id is the closed WayInId union
+    return { state, status, onActivate: actions[id] };
+  };
 
   return (
     <>
@@ -83,6 +93,7 @@ export const WaysInList: React.FC<WaysInListProps> = ({
         ))}
       </ChoiceList>
       {consentDialog}
+      {importDialog}
     </>
   );
 };

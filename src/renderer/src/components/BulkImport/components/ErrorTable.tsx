@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Error Table Component
- * Displays import errors in a scrollable table
+ * Row errors with their reason (first 50 shown): the rows a CSV import
+ * could not save, and the validation step's errors.
  */
 
 import React from 'react';
+import { useTranslation } from '../../../hooks';
 
 interface ImportError {
   rowNumber: number;
@@ -16,18 +18,23 @@ interface ErrorTableProps {
   'data-testid'?: string;
 }
 
+const MAX_ROWS = 50;
+const HEADER_CELL =
+  'px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider';
+
 export const ErrorTable: React.FC<ErrorTableProps> = ({
   errors,
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
   return (
     <div
       data-testid={dataTestId || 'import-execution-complete-errors'}
-      className="bg-card border border rounded-lg overflow-hidden"
+      className="bg-card border rounded-lg overflow-hidden"
     >
-      <div className="p-4 border-b border">
+      <div className="p-4 border-b">
         <h4 className="text-sm font-medium text-foreground">
-          Import Errors ({errors.length})
+          {t('bulkImport.report.errorsHeading', { count: errors.length })}
         </h4>
       </div>
       <div className="max-h-64 overflow-y-auto">
@@ -37,18 +44,19 @@ export const ErrorTable: React.FC<ErrorTableProps> = ({
         >
           <thead className="bg-muted sticky top-0">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Row
+              <th scope="col" className={HEADER_CELL}>
+                {t('bulkImport.report.rowColumn')}
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Error
+              <th scope="col" className={HEADER_CELL}>
+                {t('bulkImport.report.reasonColumn')}
               </th>
             </tr>
           </thead>
           <tbody className="bg-background divide-y divide-border">
-            {errors.slice(0, 50).map((err) => (
+            {errors.slice(0, MAX_ROWS).map((err) => (
               <tr
-                key={err.rowNumber}
+                // A row can carry several validation errors: row + reason is the id.
+                key={`${err.rowNumber}:${err.error}`}
                 data-testid={`import-execution-complete-error-row-${err.rowNumber}`}
                 className="bg-background hover:bg-muted/50"
               >
@@ -56,15 +64,18 @@ export const ErrorTable: React.FC<ErrorTableProps> = ({
                   #{err.rowNumber}
                 </td>
                 <td className="px-6 py-4 text-sm text-muted-foreground">
-                  {err.error}
+                  {err.error || t('bulkImport.report.unknownReason')}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {errors.length > 50 && (
+        {errors.length > MAX_ROWS && (
           <div className="p-4 text-center text-sm text-muted-foreground bg-background">
-            Showing first 50 of {errors.length} errors
+            {t('bulkImport.report.errorsTruncated', {
+              shown: MAX_ROWS,
+              total: errors.length,
+            })}
           </div>
         )}
       </div>

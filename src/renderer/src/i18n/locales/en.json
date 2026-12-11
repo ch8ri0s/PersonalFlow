@@ -3041,6 +3041,38 @@
       "viewContacts": "View contacts",
       "importMore": "Import more files",
       "fileRejected": "{{name}}: the file could not be read (too long or malformed), nothing was imported from it"
+    },
+    "report": {
+      "title": "Import finished",
+      "processed_one": "{{count}} row processed",
+      "processed_other": "{{count}} rows processed",
+      "counts": {
+        "added": "Added",
+        "merged": "Merged",
+        "skipped": "Skipped",
+        "failed": "Failed"
+      },
+      "added_one": "{{count}} contact added.",
+      "added_other": "{{count}} contacts added.",
+      "noneAdded": "No new contacts were added.",
+      "partialTitle_one": "{{count}} row could not be imported",
+      "partialTitle_other": "{{count}} rows could not be imported",
+      "partialDetail": "They are listed below with the reason. The other rows were imported.",
+      "errorsHeading_one": "{{count}} error",
+      "errorsHeading_other": "{{count}} errors",
+      "rowColumn": "Row",
+      "reasonColumn": "Reason",
+      "unknownReason": "No reason given.",
+      "errorsTruncated": "Showing the first {{shown}} of {{total}}.",
+      "viewContacts": "View contacts",
+      "importAnother": "Import another file",
+      "close": "Close",
+      "noneImported": "They are listed below with the reason. No row was imported."
+    },
+    "csvFailed": {
+      "title": "The import did not finish",
+      "unknown": "An unknown error stopped the import.",
+      "tryAgain": "Try again"
     }
   },
   "import": {
@@ -3645,7 +3677,8 @@
     "processed": "Processed",
     "successful": "Successful",
     "failed": "Failed",
-    "timeLeft": "Time Left"
+    "timeLeft": "Time Left",
+    "percentImported": "{{percent}}% of the rows imported"
   },
   "viewMode": {
     "classic": "Classic",
@@ -3988,7 +4021,28 @@
       "importFile": {
         "title": "Import a file",
         "detail": "A CSV or vCard file.",
-        "exportNote": "From another app? Export your contacts as a CSV or vCard file first."
+        "exportNote": "From another app? Export your contacts as a CSV or vCard file first.",
+        "inProgress": "In progress: importing your file",
+        "added_one": "Done: {{count}} contact added",
+        "added_other": "Done: {{count}} contacts added",
+        "noneAdded": "Done: no new contacts",
+        "failed": "Failed: the import did not finish. Contacts already added are kept.",
+        "tryAgain": "Try again",
+        "announce": {
+          "addedContinue_one": "{{count}} contact added from a file. Continue is available.",
+          "addedContinue_other": "{{count}} contacts added from a file. Continue is available.",
+          "noneAdded": "No new contacts from the file.",
+          "failed": "The file import did not finish. Contacts already added are kept."
+        },
+        "dialog": {
+          "title": "Import a file",
+          "description": "Choose one CSV file or one or more vCard files.",
+          "lockNotice": "The import is running. You can close this dialog when it finishes.",
+          "importingFiles_one": "Importing {{count}} file",
+          "importingFiles_other": "Importing {{count}} files",
+          "progress": "{{percent}}% of the rows imported",
+          "close": "Close"
+        }
       },
       "createContact": {
         "title": "Create a contact",

@@ -648,6 +648,20 @@ export function appCases(): ContractCase[] {
       }
     ),
     viaClient(
+      {
+        ...g(
+          'system:openExternal',
+          'systemClient.openExternal',
+          'src/renderer/src/components/UpdateNotification.tsx:59'
+        ),
+        label: 'update download fallback',
+      },
+      systemClient.openExternal,
+      // The download page UpdateNotification falls back to when
+      // version:openReleases fails: www.personalflow.ai is on the allowlist.
+      { url: 'https://www.personalflow.ai/download/mac' }
+    ),
+    viaClient(
       g(
         'app:getNetworkStatus',
         'appClient.getNetworkStatus',

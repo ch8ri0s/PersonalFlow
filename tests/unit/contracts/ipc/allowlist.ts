@@ -126,6 +126,8 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'DECISION — listed as a sensitive op in securityConfig.ts with a typed settings op, but no UI and no doc — build the export or delete',
   'kg:system:execTestSql':
     'e2e-only (suggestions-inbox.spec.ts): test-harness channel, no product caller',
+  'kg:system:operation':
+    "KEEP — live: FrontendLogger (src/renderer/services, outside the src/renderer/src site scan; imported by utils/logger.ts) forwards renderer logs through window.kg.system('log', …). The update-download fallback that also used it (action openExternal, never implemented) now calls systemClient.openExternal",
   'kg:system:resetTestState':
     'e2e-only (electron-app.fixture.ts): test-harness channel, no product caller',
   'kg:system:storageStats':
@@ -236,6 +238,8 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
     'duplicate bridge: the renderer reaches kg:settings:update through a typed kg.invoke client (covered by its case); window.kg.settings.update has no renderer caller — propose delete',
   storageStats:
     'KEEP — DevTools diagnostic by design (story 40-4 AC2); no UI caller is intended',
+  system:
+    "KEEP — live: FrontendLogger (src/renderer/services, outside the src/renderer/src site scan; imported by utils/logger.ts) forwards renderer logs through window.kg.system('log', …). The update-download fallback that also used it (action openExternal, never implemented) now calls systemClient.openExternal",
   'workflow.createContact':
     'duplicate bridge: the renderer reaches kg:workflow:createContact through a typed kg.invoke client (covered by its case); window.kg.workflow.createContact has no renderer caller — propose delete (e2e employment-edit.spec.ts still calls it: migrate first)',
   'workflow.mergeEntities':

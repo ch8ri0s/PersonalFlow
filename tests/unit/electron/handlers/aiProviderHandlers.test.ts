@@ -54,6 +54,8 @@ const mockGetSetting = vi.fn().mockResolvedValue({ success: false });
 const mockGetLocalAIStatus = vi.fn();
 const mockCanChat = vi.fn();
 const mockAdoptFoundLocalModel = vi.fn();
+const mockGetLocalModelChoices = vi.fn();
+const mockSetLocalModel = vi.fn();
 const mockServices = {
   db: {},
   kgSettingsService: {
@@ -64,6 +66,8 @@ const mockServices = {
     getLocalAIStatus: mockGetLocalAIStatus,
     canChat: mockCanChat,
     adoptFoundLocalModel: mockAdoptFoundLocalModel,
+    getLocalModelChoices: mockGetLocalModelChoices,
+    setLocalModel: mockSetLocalModel,
   },
 } as any;
 
@@ -71,7 +75,6 @@ const mockServices = {
 import { registerAiProviderHandlers } from '../../../../src/electron/handlers/migrated/aiProviderHandlers';
 import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 import { makeLocalAIStatus } from '../../../helpers/fakeLocalAIStatus';
-import type { LocalAIState } from '../../../../src/services/ai/LocalAIStatusService';
 
 describe('aiProviderHandlers', () => {
   let handlers: Record<string, any>;
@@ -107,9 +110,88 @@ describe('aiProviderHandlers', () => {
     expect(channels).toContain('ai:redownloadLocalModel');
     expect(channels).toContain('ai:resetUsage');
     expect(channels).toContain('ai:getLocalAIStatus');
-    expect(channels).toContain('ai:getOllamaStatus');
     expect(channels).toContain('ai:adoptFoundLocalModel');
+    expect(channels).toContain('ai:getLocalModelChoices');
+    expect(channels).toContain('ai:setLocalModel');
+    // Story 91.10: the legacy adapter is gone with the old Settings card.
+    expect(channels).not.toContain('ai:getOllamaStatus');
   });
+
+  // ── Settings model picker (Story 91.10) ──
+
+  it('ai:getLocalModelChoices returns the manager choices', async () => {
+    const choices = {
+      current: 'qwen3.5:4b-q4_K_M',
+      choices: [{ model: 'qwen3.5:4b-q4_K_M', kind: 'default' }],
+    };
+    mockGetLocalModelChoices.mockResolvedValue(choices);
+
+    const result = await handlers['ai:getLocalModelChoices'](
+      {},
+      {} as any,
+      {} as any
+    );
+
+    expect(mockGetLocalModelChoices).toHaveBeenCalledWith();
+    expect(result).toEqual({ success: true, data: choices });
+  });
+
+  it('ai:setLocalModel passes the model to the manager and returns its status', async () => {
+    const status = makeLocalAIStatus('model_missing', {
+      model: 'qwen3.5:9b-q4_K_M',
+    });
+    mockSetLocalModel.mockResolvedValue(status);
+
+    const result = await handlers['ai:setLocalModel'](
+      { model: 'qwen3.5:9b-q4_K_M' },
+      {} as any,
+      {} as any
+    );
+
+    expect(mockSetLocalModel).toHaveBeenCalledWith('qwen3.5:9b-q4_K_M');
+    expect(result).toEqual({ success: true, data: status });
+  });
+
+  it('the picker channels are rate limited and validated', () => {
+    const configs = mockRegister.mock.calls.map((call: any[]) => call[0]);
+    const choices = configs.find(
+      (c: any) => c.channel === 'ai:getLocalModelChoices'
+    );
+    const set = configs.find((c: any) => c.channel === 'ai:setLocalModel');
+    expect(choices.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+    expect(choices.schema.safeParse({}).success).toBe(true);
+    expect(set.rateLimit).toEqual({ maxRequests: 30, windowMs: 60000 });
+    expect(set.schema.safeParse({ model: 'qwen3.5:9b-q4_K_M' }).success).toBe(
+      true
+    );
+    expect(set.schema.safeParse({ model: '' }).success).toBe(false);
+    expect(set.schema.safeParse({ model: 'x'.repeat(257) }).success).toBe(
+      false
+    );
+    expect(set.schema.safeParse({}).success).toBe(false);
+  });
+
+  it.each(['ai:getLocalModelChoices', 'ai:setLocalModel'])(
+    '%s without a manager is SERVICE_UNAVAILABLE',
+    async (channel) => {
+      mockRegister.mockReset();
+      registerAiProviderHandlers(mockFactory, {
+        ...mockServices,
+        aiProviderManager: null,
+      });
+      const config = mockRegister.mock.calls
+        .map((call: any[]) => call[0])
+        .find((c: any) => c.channel === channel);
+      const result = await bindServiceRequirement(config)(
+        { model: 'qwen3.5:9b-q4_K_M' },
+        {} as any,
+        {} as any
+      );
+      expect(result.success).toBe(false);
+      expect(mockGetLocalModelChoices).not.toHaveBeenCalled();
+      expect(mockSetLocalModel).not.toHaveBeenCalled();
+    }
+  );
 
   // ── Use this model (Story 91.9) ──
 
@@ -205,32 +287,6 @@ describe('aiProviderHandlers', () => {
     );
     expect(result.success).toBe(false);
   });
-
-  it.each<[LocalAIState, { installed: boolean; running: boolean }]>([
-    ['os_unsupported', { installed: false, running: false }],
-    ['below_memory_floor', { installed: false, running: false }],
-    ['not_installed', { installed: false, running: false }],
-    ['not_running', { installed: true, running: false }],
-    ['ollama_outdated', { installed: true, running: true }],
-    ['model_missing', { installed: true, running: true }],
-    ['other_model_available', { installed: true, running: true }],
-    ['ready', { installed: true, running: true }],
-  ])(
-    'legacy ai:getOllamaStatus adapts %s without probing',
-    async (state, expected) => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
-      mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus(state));
-      const result = await handlers['ai:getOllamaStatus'](
-        {},
-        {} as any,
-        {} as any
-      );
-      expect(result).toEqual({ success: true, data: expected });
-      expect(mockGetLocalAIStatus).toHaveBeenCalledWith();
-      expect(fetchSpy).not.toHaveBeenCalled();
-      fetchSpy.mockRestore();
-    }
-  );
 
   // ── saveApiKey ──
 

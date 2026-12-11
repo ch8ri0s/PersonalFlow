@@ -159,6 +159,12 @@ export const OLLAMA_DEFAULT_MODEL = 'qwen3.5:4b-q4_K_M';
 export const OLLAMA_ALTERNATIVE_MODEL = 'qwen3.5:9b-q4_K_M';
 
 /**
+ * Nominal installed memory (GB, compared against `total_memory_gb`) from
+ * which {@link OLLAMA_ALTERNATIVE_MODEL} is offered (Story 91.10).
+ */
+export const OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB = 16;
+
+/**
  * Context window sent on EVERY request. Ollama's default is 4096 on target
  * machines and overflow truncates silently, so it is never left implicit.
  */

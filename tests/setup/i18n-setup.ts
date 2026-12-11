@@ -30,6 +30,12 @@ i18n.use(initReactI18next).init({
         localAiStatus: enLocale.localAiStatus,
         // Story 90.3: the contacts search "more results" hint — the real catalog
         contactSearch: enLocale.contactSearch,
+        // Story 90.8: the empty contacts list / graph choices and the data
+        // table's translated defaults — the real catalogs
+        emptyChoices: enLocale.emptyChoices,
+        dataTable: enLocale.dataTable,
+        // Story 90.2: the import page's export steps — the real catalog
+        import: enLocale.import,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -782,7 +788,7 @@ i18n.use(initReactI18next).init({
             privacy: 'Privacy',
             integrations: 'Integrations',
             ai: 'AI & Automation',
-            aiProviders: 'AI Providers',
+            aiProviders: enLocale.settings.tabs.aiProviders,
             diagnostics: 'Diagnostics',
             sync: 'Synchronization',
             analytics: 'Analytics',
@@ -859,17 +865,8 @@ i18n.use(initReactI18next).init({
               calendar: 'Calendar',
             },
           },
-          aiProviders: {
-            ollama: {
-              title: 'Ollama',
-              description: 'Local AI inference via Ollama',
-              running: 'Running',
-              notRunning: 'Not running',
-              availableModels: 'Available models',
-              helpLink: 'Install Ollama',
-              checking: 'Checking...',
-            },
-          },
+          // Story 91.10: Settings → Local AI — the real catalog
+          aiProviders: enLocale.settings.aiProviders,
         },
         aiSettings: {
           gmailSyncPreview: 'Gmail & Calendar Preview',
@@ -1156,12 +1153,8 @@ i18n.use(initReactI18next).init({
               tipLabel: 'Tip:',
               tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
             },
-            workRelationships: {
-              title: 'No companies to show',
-              description:
-                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
-              cta: 'Import from LinkedIn',
-            },
+            // Story 90.8: no longer names LinkedIn — the real catalog
+            workRelationships: enLocale.graphMode.emptyState.workRelationships,
             tagLinked: {
               title: 'No tags to show',
               description:

@@ -168,12 +168,20 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
       tabId: 'ai',
     },
-    // AI Providers tab
+    // Local AI tab (id `aiProviders`, Story 91.10)
     {
       id: 'ai-providers',
       title: tSettings('tabs.aiProviders'),
       description: tSettings('items.aiProviders.description'),
-      keywords: ['ollama', 'local ai', 'model', 'llm'],
+      keywords: [
+        'local ai',
+        'ollama',
+        'model',
+        'llm',
+        'qwen',
+        'setup',
+        'status',
+      ],
       tabId: 'aiProviders',
     },
     // Diagnostics tab (Story 57.2) — settings search indexes THESE items,

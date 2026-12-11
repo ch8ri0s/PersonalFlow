@@ -846,13 +846,13 @@ development_status:
   epic-89-retrospective: optional
   epic-90: in-progress # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
-  90-2-windows-export-steps-on-the-import-page: backlog
+  90-2-windows-export-steps-on-the-import-page: done # lands with its PR (squash-merge to dev)
   90-3-find-a-contact-by-name-or-email-with-no-model: done # lands with its PR (squash-merge to dev)
   90-4-find-a-contact-by-phone-whatever-the-formatting: done # lands with its PR (squash-merge to dev)
   90-5-search-results-first-ai-beside-them: done # lands with its PR (squash-merge to dev)
   90-6-assistants-find-the-same-contacts-as-search: backlog
   90-7-shared-setup-building-blocks: done
-  90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
+  90-8-the-graph-and-contacts-list-with-nothing-set-up: done # lands with its PR (squash-merge to dev)
   epic-90-retrospective: optional
   epic-91: in-progress # Local AI through Ollama (11 stories)
   91-1-one-generation-port-with-a-pinned-model: done # Story 91.1 build (bmad-build), PR #1148 (merge authorized; flipped in the PR so the merge marks it done); spec-91-1-one-generation-port-with-a-pinned-model.md
@@ -864,7 +864,7 @@ development_status:
   91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
   91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
-  91-10-local-ai-in-settings: backlog
+  91-10-local-ai-in-settings: done # Story 91.10 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-10-local-ai-in-settings.md
   91-11-the-ad-29-gate-in-ci: backlog
   epic-91-retrospective: optional
   epic-92: in-progress # Connect an assistant in one confirmation (10 stories)

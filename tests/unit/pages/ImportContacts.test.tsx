@@ -9,11 +9,17 @@
  * - IPC call verification
  * - Error handling
  *
- * Story: 10.1 - Import Contacts from CSV
+ * Story: 10.1 - Import Contacts from CSV; 90.2 - export steps at the top
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 
@@ -293,12 +299,19 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+// Story 90.2: the export steps' placement follows the platform.
+const platform = vi.hoisted(() => ({ mac: false }));
+vi.mock('../../../src/renderer/src/utils/platform', () => ({
+  isMac: () => platform.mac,
+}));
+
 // Import the component after mocks
 import ImportContacts from '../../../src/renderer/src/pages/ImportContacts';
 
 describe('ImportContacts Page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    platform.mac = false;
   });
 
   const renderImportContacts = () => {
@@ -353,6 +366,55 @@ describe('ImportContacts Page', () => {
       expect(
         screen.getByTestId('page-import-contacts-history-button')
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('Export steps (Story 90.2)', () => {
+    it('shows the steps first off macOS, before the progress steps and the chooser', () => {
+      renderImportContacts();
+
+      const hints = screen.getByTestId('import-export-hints');
+      expect(
+        within(hints).getByRole('heading', {
+          name: 'Export your contacts from another app',
+        })
+      ).toBeInTheDocument();
+      expect(within(hints).getByText('Outlook.com')).toBeInTheDocument();
+      // Before the progress steps and the file chooser.
+      for (const later of [
+        'page-import-contacts-steps-container',
+        'csv-upload-zone',
+      ]) {
+        expect(
+          hints.compareDocumentPosition(screen.getByTestId(later)) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
+      expect(hints).toBeVisible();
+    });
+
+    it('keeps the steps behind a collapsed link on macOS', () => {
+      platform.mac = true;
+      renderImportContacts();
+
+      const toggle = screen.getByRole('button', {
+        name: 'Exporting from another app',
+      });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Outlook.com')).not.toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      expect(screen.getByText('Outlook.com')).toBeInTheDocument();
+    });
+
+    it('hides the steps once vCard files are chosen and brings them back on exit', () => {
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('choose-vcards-button'));
+      expect(screen.getByTestId('import-export-hints')).not.toBeVisible();
+
+      fireEvent.click(screen.getByTestId('vcard-back'));
+      expect(screen.getByTestId('import-export-hints')).toBeVisible();
     });
   });
 
@@ -440,6 +502,10 @@ describe('ImportContacts Page', () => {
           screen.getByTestId('column-mapping-interface')
         ).toBeInTheDocument();
       });
+      // Story 90.2: the export steps belong to choosing a file only.
+      expect(
+        screen.queryByTestId('import-export-hints')
+      ).not.toBeInTheDocument();
 
       expect(window.kg.invoke).toHaveBeenCalledWith(
         'bulk-import:upload-csv',
@@ -820,6 +886,8 @@ describe('ImportContacts Page', () => {
 
       fireEvent.click(screen.getByTestId('mapping-back'));
       expect(screen.getByTestId('csv-upload-zone')).toBeInTheDocument();
+      // Story 90.2: back on the chooser, the export steps are back too.
+      expect(screen.getByTestId('import-export-hints')).toBeVisible();
     });
   });
 });

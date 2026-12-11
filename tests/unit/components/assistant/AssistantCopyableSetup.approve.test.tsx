@@ -182,7 +182,8 @@ describe('AssistantCopyableSetup — live approval status (Story 92.7)', () => {
     grantState = 'pending';
     changed();
     await expectState('pending');
-    expect(announced()).toBe(status.needsApproval);
+    // The announcement is set in an effect one render after the state: wait for it.
+    await waitFor(() => expect(announced()).toBe(status.needsApproval));
     const reads = callsTo('kg:privacy:listAgentHostGrants').length;
 
     // A re-read with the same state announces nothing new.

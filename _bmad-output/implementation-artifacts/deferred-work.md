@@ -4451,7 +4451,8 @@ location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx 
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
 reason: The empty-state remedy navigates to `/onboarding/linkedin`. Since 93.3 that route redirects (to step 1 before completion, to the dashboard after), so the card's action is a dead end and implies a hidden source. Point it at the FR-L1 choices (Story 90.8's `empty-choices`) or `/contacts` when 90.8 lands.
-status: open
+status: done 2026-12-10
+resolution: Story 90.8. The mode card's remedy now carries its `source` (`linkedin`) and renders only when `useHiddenSources` does not hide it, so the LinkedIn route stays in code but is unreachable; the copy no longer names LinkedIn. With no contact at all, `/network` shows the `empty-choices` ways in instead of any card.
 
 ### DW-900: The renderer's copy of the `registerAssistant` result types can drift from main
 
@@ -4761,6 +4762,15 @@ severity: medium
 reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
 status: open
 
+### DW-1210: The Settings model picker lists at most eight installed models
+
+origin: Story 91.10 review (edge-case hunter), 2026-12-10
+location: src/services/ai/LocalAIStatusService.ts (`usableModels`, `OLLAMA_MAX_SHOW_PROBES`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-10-local-ai-in-settings.md`
+severity: low
+reason: The picker reuses the status read's eligibility rule, which sorts fitting models (alternative first, then by name) and probes `/api/show` for at most eight of them before checking `tools`. A user with more than eight fitting models never sees the eligible ones past the cap, even if earlier ones lack tool calls. The cap protects the status read's 3 s recheck; the on-demand picker listing could probe more (in batches) or probe only models not yet known to lack tools.
+status: open
+
 ## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
 
 ### DW-1080: The hidden-source check exempts the LinkedIn URL contact field
@@ -4779,6 +4789,7 @@ location: src/services/kg/intelligence/InsightsService.ts (`gapAnalysis` / `gapR
 source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
 severity: low
 reason: Story 89.4 drops gap types tied to a hidden source (`HIDDEN_GAP_TYPES`, today `missing_linkedin`) on the agent read path only (`AgentReadService`). The in-app What to Fix list, its count badge and the profile panel still report and count a missing LinkedIn profile while the LinkedIn source is hidden. Apply the same exclusion there (`computeGapReview` already takes `exclude_gap_types`; the rollup and per-contact reads need the filter and the renderer its copy) if the hidden source should vanish from the app too.
+status: open
 
 ### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
 
@@ -4833,4 +4844,42 @@ location: src/electron/mcp/hostConfig/assistantRepairStore.ts (`AssistantRepairO
 source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
 severity: medium
 reason: `kg:settings:getAssistantRepairs` returns main's outcomes. The renderer keys on `status` (`repaired`, `repair_failed`, `removal_failed`) and reads `removal`, `code` and `path` from a type restated by hand, which is the same convention as 92.3's and 92.8's result types. Each side's tests use their own fixtures. If main renames a status or field, the persisted leftover (DW-1111) and the repair lines silently disappear. Add a `rendererReads` to the contract case with the store seeded, or a shared fixture both sides import.
+status: open
+
+### DW-1160: The empty contacts list and graph send Apple Contacts to Settings
+
+origin: Story 90.8 build, 2026-12-10 (decided without the owner)
+location: src/renderer/src/pages/contacts/NoContactsChoices.tsx (`NO_CONTACTS_ROUTES.appleContacts`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
+severity: low
+reason: EXPERIENCE › Empty screens says the compact Apple Contacts row shows the same consent, permission and sync states as step 1, in place. That flow is Story 93.4's, so the row navigates to `/settings` (the existing Mac Contacts connect), the same interim as step 1 (DW-760), and never shows a row state. When 93.4 lands, feed the row its `{state, status}` and the in-row activation (`EmptyChoices` already accepts both) and close this entry.
+status: open
+
+### DW-1161: Company-mode layout with thousands of unrelated contacts is unverified
+
+origin: Story 90.8 review, 2026-12-10
+location: src/renderer/src/hooks/domain/useGraphModel.helpers.ts (`applyDeclutterPolicy`, `pruneContacts: false`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
+severity: medium (unverified)
+reason: Company mode now draws every contact (FR-L16), so an imported address book with no employers becomes thousands of unconnected nodes under ForceAtlas2 (LinLog, gravity 0.05). Unit tests use a handful of nodes; nobody has looked at layout convergence, camera framing or frame time at 5k unrelated contacts. Settle it with a live run on a 5k-contact vCard import with no organisations; tune gravity or the iteration budget for edge-less seeds if the layout scatters.
+status: open
+
+## Deferred from: Story 90.2 Windows export steps on the import page (2026-12-11)
+
+### DW-1040: The hidden-source inventory has no row for the export hints (UX-DR69 exception)
+
+origin: Story 90.2 build, 2026-12-11
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md (Story 89.6, PR #1194); src/renderer/src/components/BulkImport/ExportHints.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
+severity: low
+reason: `/import-contacts` now shows the Windows export steps, which name Outlook and Outlook.com (the UX-DR69 / FR-L5 exception: apps to export a file from, never sources to connect). The exception is pinned in `tests/unit/components/BulkImport/ExportHints.strings.test.ts` (only `outlook`, only in the Outlook blocks of `import.exportHints.*`, en and fr), but 89.6's inventory is not this story's to edit. 89.6's fresh-install walk does not visit `/import-contacts` today, so it flags nothing. When 89.6 lands (or Story 94.6 extends the walk): add a "kept" inventory row for the export hints citing UX-DR69, and if the walk ever visits `/import-contacts` (or the Epic 93 import dialog that reuses the block), pass `allowed` for the Outlook lines or skip the `[data-testid="import-export-hints"]` root — never add an exemption to the shared matcher `tests/helpers/hiddenSourceText.ts`.
+status: open
+
+### DW-1041: Outlook and Google CSV headers may not auto-map in the CSV wizard
+
+origin: Story 90.2 review, 2026-12-11
+location: src/services/kg/workflows/ColumnMappingService.ts (`mappingRules`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
+severity: medium (unverified)
+reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
 status: open

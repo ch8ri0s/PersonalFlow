@@ -6,10 +6,13 @@
  * Three shells:
  * - `'error'`: the first seed load failed (DW-79) — a translated message and a
  *   Retry that re-runs the load. The raw error text is never shown.
- * - `'mode'`: the mode has no surviving hubs, but the database is not empty —
- *   a mode-specific card with a working remedy CTA.
- * - `'generic'`: no contacts and no hubs at all — the pre-existing
- *   `GraphEmptyState` card, i18n'd by this story.
+ * - `'mode'`: contacts exist but the mode has nothing to draw — a
+ *   mode-specific card. Its remedy CTA shows only when the source it leads to
+ *   is not on the AD-31 hidden list (Story 90.8).
+ * - `'generic'`: no contact at all — the host's `noContactsContent` (the
+ *   `/network` page and the graph-mode canvas pass the `empty-choices` ways
+ *   in, Story 90.8), or the old `GraphEmptyState` card for a host that
+ *   passes none.
  *
  * The decision itself lives in `graphDeclutterPolicy` (a pure module) so the
  * hook layer never has to import a component; it is re-exported here for
@@ -24,18 +27,28 @@ import { EmptyState } from '../ui/EmptyState';
 import { Button } from '../../ui/shadcn/button';
 import { GraphEmptyState } from './GraphEmptyState';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
 import type { GraphEmptyDecision } from '../../hooks/domain/graphDeclutterPolicy';
 
 export { decideGraphEmptyState } from '../../hooks/domain/graphDeclutterPolicy';
 
 /** Per-mode card content. Routes confirmed in `AppRoutes.tsx` — there is no
- * `/tags` route, so Tag mode's remedy is the contacts list. */
+ * `/tags` route, so Tag mode's remedy is the contacts list. `source` is the
+ * plugin name the route serves, checked against the AD-31 hidden list: the
+ * LinkedIn route stays in code but is unreachable while LinkedIn is hidden
+ * (Story 90.8). A remedy with no `source` serves no optional source. Company
+ * mode never prunes contacts, so its card is effectively unreachable: any
+ * contact puts the canvas on screen, and no contact is the `'generic'` shell. */
 const MODE_EMPTY_STATES: Record<
   GraphNodeMode,
-  { icon: LucideIcon; route: string }
+  { icon: LucideIcon; route: string; source?: string }
 > = {
-  workRelationships: { icon: Building2, route: '/onboarding/linkedin' },
+  workRelationships: {
+    icon: Building2,
+    route: '/onboarding/linkedin',
+    source: 'linkedin',
+  },
   tagLinked: { icon: Tags, route: '/contacts' },
 };
 
@@ -52,6 +65,9 @@ export interface GraphModeEmptyStateProps {
   /** DW-322 — leaves a focused (ego) view whose load keeps failing, e.g. the
    * centred entity was deleted. Shown on the `'error'` shell when given. */
   onExitFocus?: () => void;
+  /** Shown for `'generic'` (no contact at all) instead of the old card —
+   * both graph hosts pass the `empty-choices` ways in (Story 90.8). */
+  noContactsContent?: React.ReactNode;
 }
 
 export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
@@ -60,12 +76,24 @@ export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
   onRetry,
   retrying = false,
   onExitFocus,
+  noContactsContent,
 }) => {
   const { tGraphMode } = useTranslation();
   const goToClassicRoute = useGraphShellNavigation();
+  const { isHidden } = useHiddenSources();
 
   if (decision === 'generic') {
-    return <GraphEmptyState />;
+    if (noContactsContent === undefined || noContactsContent === null) {
+      return <GraphEmptyState />;
+    }
+    return (
+      <div
+        className="flex h-full w-full items-center justify-center overflow-y-auto p-6"
+        data-testid="graph-mode-empty-state-no-contacts"
+      >
+        {noContactsContent}
+      </div>
+    );
   }
 
   if (decision === 'error') {
@@ -116,7 +144,8 @@ export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
     );
   }
 
-  const { icon, route } = MODE_EMPTY_STATES[mode];
+  const { icon, route, source } = MODE_EMPTY_STATES[mode];
+  const remedyVisible = source === undefined || !isHidden(source);
 
   return (
     <div
@@ -128,10 +157,14 @@ export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
         size="lg"
         title={tGraphMode(`emptyState.${mode}.title`)}
         description={tGraphMode(`emptyState.${mode}.description`)}
-        action={{
-          label: tGraphMode(`emptyState.${mode}.cta`),
-          onClick: () => goToClassicRoute(route),
-        }}
+        action={
+          remedyVisible
+            ? {
+                label: tGraphMode(`emptyState.${mode}.cta`),
+                onClick: () => goToClassicRoute(route),
+              }
+            : undefined
+        }
         data-testid={`graph-mode-empty-state-${mode}`}
       />
     </div>

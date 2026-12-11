@@ -85,6 +85,8 @@ interface KnowledgeGraphViewProps {
    * Classic `/network` host passes none.
    */
   onEscapeOverlays?: () => boolean;
+  /** Shown instead of the canvas when there is no contact at all (Story 90.8). */
+  noContactsContent?: React.ReactNode;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -97,6 +99,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   onGraphRevisionChange,
   canvasErrorFallback,
   onEscapeOverlays,
+  noContactsContent,
 }) => {
   const [sigmaMirrorState, setSigmaMirrorState] =
     useState<GraphMirrorState | null>(null);
@@ -510,6 +513,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             onRetry={() => void refetchSeed()}
             retrying={seedLoading}
             onExitFocus={centerEntityId ? handleExitFocusedView : undefined}
+            noContactsContent={noContactsContent}
           />
         </>
       )}

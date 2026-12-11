@@ -32,6 +32,7 @@ export interface VirtualizedDataTableProps<TData extends RowData> {
   columns: DataTableColumnDef<TData>[];
   data: TData[];
   searchColumn?: string;
+  /** Defaults to the translated `dataTable.searchPlaceholder`. */
   searchPlaceholder?: string;
   /**
    * Server-side search: called with the search box's term whenever it
@@ -41,6 +42,7 @@ export interface VirtualizedDataTableProps<TData extends RowData> {
   onSearchTermChange?: (term: string) => void;
   pagination?: boolean;
   pageSize?: number;
+  /** Defaults to the translated `dataTable.noResults` (Story 90.8). */
   emptyMessage?: string;
   virtualized?: boolean;
   estimatedRowHeight?: number;
@@ -92,11 +94,11 @@ export const VirtualizedDataTable = <TData extends RowData>({
   columns,
   data,
   searchColumn,
-  searchPlaceholder = 'Search...',
+  searchPlaceholder,
   onSearchTermChange,
   pagination = true,
   pageSize: defaultPageSize = 50,
-  emptyMessage = 'No results found.',
+  emptyMessage,
   virtualized = true,
   estimatedRowHeight = 52,
   overscan = 10,

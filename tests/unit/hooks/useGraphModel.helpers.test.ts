@@ -38,6 +38,7 @@ import {
   TAG_HUB_MAX_SIZE,
   COMPANY_MASS,
 } from '../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
+import { summarizeDeclutterSurvivors } from '../../../src/renderer/src/hooks/domain/graphDeclutterPolicy';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -261,12 +262,29 @@ describe('applyDeclutterPolicy — company mode (workRelationships)', () => {
     expect(g.getNodeAttribute('co2', 'hidden')).toBe(false);
   });
 
-  it('shows contacts with a works_at edge to a visible company, hides the rest', () => {
+  it('shows every contact, with or without a works_at edge (Story 90.8)', () => {
     applyDeclutterPolicy(g, seedIdSet, 'workRelationships');
 
     expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
     expect(g.getNodeAttribute('c2', 'hidden')).toBe(false);
-    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true); // no works_at edge
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(false); // no works_at edge
+  });
+
+  it('draws isolated contacts when no company exists (Story 90.8)', () => {
+    const iso = makeGraph();
+    addNode(iso, 'a', 'Contact');
+    addNode(iso, 'b', 'Contact');
+    // A previous pass may have hidden them; the policy must un-hide.
+    iso.setNodeAttribute('b', 'hidden', true);
+
+    applyDeclutterPolicy(iso, new Set(['a', 'b']), 'workRelationships');
+
+    expect(iso.getNodeAttribute('a', 'hidden')).toBe(false);
+    expect(iso.getNodeAttribute('b', 'hidden')).toBe(false);
+    expect(summarizeDeclutterSurvivors(iso, 'workRelationships')).toEqual({
+      hubSurvivorCount: 0,
+      contactSurvivorCount: 2,
+    });
   });
 
   it('tags are always hidden in Company mode — off-topology', () => {

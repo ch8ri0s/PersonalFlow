@@ -86,5 +86,6 @@ k = 10; rationale in `spec-91-6-evaluate-the-default-model.md`).
 - `cases.json`: the fixed set (one intent per case, the same question in en/fr/de).
 - `score.mjs`: pure scoring, aggregation and gate.
 - `run.ts`: the runner (tsx, with the eval electron stub from `eval/prompts/scripts`).
+- `args.ts`: its types, flags and selection rules (pure).
 - `gate.json`: the SM-L4 threshold (metric, value, per-language).
 - `results.json`: the last recorded run.

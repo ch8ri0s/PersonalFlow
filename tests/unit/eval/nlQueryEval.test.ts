@@ -20,19 +20,21 @@ import {
 } from '../../../eval/nl-query/score.mjs';
 import {
   compareVersions,
-  enforceGate,
-  hostInfo,
-  MAX_CONSECUTIVE_UNAVAILABLE,
   parseArgs,
-  preflight,
-  ProviderUnavailableError,
-  recordingExecutor,
   recordRefusal,
-  rescoreTrials,
-  runTrial,
   selectCases,
   type EvalCase,
   type Trial,
+} from '../../../eval/nl-query/args';
+import {
+  enforceGate,
+  hostInfo,
+  MAX_CONSECUTIVE_UNAVAILABLE,
+  preflight,
+  ProviderUnavailableError,
+  recordingExecutor,
+  rescoreTrials,
+  runTrial,
 } from '../../../eval/nl-query/run';
 import type { GenerationPort } from '../../../src/services/ai/GenerationPort';
 import { NLQueryService } from '../../../src/services/kg/intelligence/NLQueryService';

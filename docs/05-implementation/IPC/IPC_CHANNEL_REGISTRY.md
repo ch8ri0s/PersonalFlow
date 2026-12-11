@@ -73,8 +73,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 |---------|---------|----------------|---------------|------------|
 | `kg:workflow:createContact` | Create contact with relations | `ContactCreationWorkflowOptions` | `ServiceResult<ContactCreationResult>` | None |
 | `kg:workflow:mergeEntities` | Merge duplicate entities | `EntityMergeOptions` | `ServiceResult<EntityMergeResult>` | None |
-| `kg:workflow:previewMerge` | Preview merge operation | `EntityMergeOptions` | `ServiceResult<MergePreview>` | None |
-| `kg:workflow:findMergeCandidates` | Find merge candidates | `{ entityId: string, threshold?: number }` | `ServiceResult<Entity[]>` | None |
 
 ### 5. Settings Operations (Knowledge Graph)
 
@@ -141,9 +139,7 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | `contact:getNotes` | Get contact notes | `{ contactId: string }` | `ServiceResult<Note[]>` | None |
 | `contact:addNote` | Add note to contact | `{ contactId: string, content: string, title?: string, userId?: string }` | `ServiceResult<Note>` | None |
 | `contact:deleteNote` | Delete note | `{ noteId: string }` | `ServiceResult<boolean>` | None |
-| `contact:getRelationships` | Get contact relationships | `{ contactId: string }` | `ServiceResult<Relation[]>` | None |
 | `contact:checkDuplicates` | Check for duplicates | `ContactDuplicateCheckParams` | `ServiceResult<DuplicateCheckResult>` | None |
-| `contact:getDeduplicationConfig` | Get dedup config | None | `ServiceResult<DeduplicationConfig>` | None |
 
 **Security:** `contact:streamlined:create` has rate limiting (10/min) and payload size limit (100KB).
 

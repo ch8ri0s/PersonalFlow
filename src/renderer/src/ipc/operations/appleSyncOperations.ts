@@ -154,8 +154,9 @@ export interface AppleSetSyncIntervalParams {
  */
 export interface AppleSyncOperations {
   getStatus: () => Promise<ServiceResult<AppleSyncStatus>>;
+  /** `AppleContactsSyncService.getPermissionStatus` returns `status`, not `permission` (no key transform on this client). */
   getPermissionStatus: () => Promise<
-    ServiceResult<{ permission: ApplePermission }>
+    ServiceResult<{ status: ApplePermission; canRequest: boolean }>
   >;
   requestPermission: () => Promise<ServiceResult<{ granted: boolean }>>;
   disconnect: () => Promise<ServiceResult<void>>;

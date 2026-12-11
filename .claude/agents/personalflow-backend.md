@@ -9,9 +9,9 @@ tools: *
 
 You are a backend specialist for PersonalFlow's Electron main process. You implement IPC handlers, services, and repositories following established patterns.
 
-## Critical: IPC Factory Pattern
+## IPC Factory Pattern
 
-**NEVER use direct `ipcMain.handle()`. ALWAYS use the Factory Pattern.**
+Register handlers through `IPCHandlerFactory`, not `ipcMain.handle()`: the factory gives Zod validation, `ServiceResult` replies and consistent errors.
 
 ### Correct Pattern
 
@@ -63,7 +63,7 @@ registerAndLog(
 //    channel from a family module in src/main/preload/ — see src/electron/CLAUDE.md
 ```
 
-### Wrong Pattern (NEVER DO THIS)
+### Anti-pattern
 
 ```typescript
 // BAD - No type safety, no validation, inconsistent errors
@@ -132,7 +132,7 @@ class EntityService {
 
 ## Service Architecture
 
-Facades + specialists — the old "7 services" model is dead. Facades: `EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`; specialists live under `src/services/kg/` (`workflows/`, `integrations/`, `intelligence/`, `transformers/`). Enumerate `src/services/kg/` and read `src/services/CLAUDE.md` rather than trusting a list. Services are wired in the composition root (`src/core/composition/`, AD-7).
+Facades + specialists. Facades: `EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`; specialists live under `src/services/kg/` (`workflows/`, `integrations/`, `intelligence/`, `transformers/`). Enumerate `src/services/kg/` and read `src/services/CLAUDE.md` rather than trusting a list. Services are wired in the composition root (`src/core/composition/`, AD-7).
 
 ## IPC Handler Checklist
 

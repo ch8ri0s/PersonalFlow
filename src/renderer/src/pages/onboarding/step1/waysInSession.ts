@@ -5,8 +5,9 @@
  * its state (e.g. Done with a count) across Back and route changes; a relaunch
  * starts a fresh renderer and every row is idle again.
  *
- * This is the seam Stories 93.4–93.6 write to (`setWayInState`); step 1 only
- * reads it (`useWayInStates`).
+ * This is the seam Stories 93.5–93.6 write to (`setWayInState`); step 1 only
+ * reads it (`useWayInStates`). The Apple Contacts row reads its own runner
+ * instead (`appleSync.ts`, Story 93.4), which also owns the in-flight import.
  */
 import { useSyncExternalStore } from 'react';
 import type {

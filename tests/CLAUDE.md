@@ -12,7 +12,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 
 ## ⚠️ CI split — the trap
 
-- PR gate = `test:ci:unit`, which **excludes `tests/integration/**`** from the unit job. Pure dedup scoring / `DeduplicationConfig`/`GoldenRecordBuilder`unit tests under`tests/unit/services/kg/workflows/deduplication/**` **do\*\* run on PRs.
+- PR gate = `test:ci:unit`, which **excludes `tests/integration/**`** from the unit job. Pure dedup scoring, `DeduplicationConfig` and `GoldenRecordBuilder` unit tests under `tests/unit/services/kg/workflows/deduplication/**` **do** run on PRs.
 - Full SQLite dedup/merge pipelines live under `tests/integration/**`. PRs run a related subset via **Integration (related)** — **blocking** (QA-01). It is still not the full suite (static module graph only). Nightly (`test:ci:full`) remains the complete sweep. Run `npm run test:integration` locally when related coverage might miss a path.
 - `@visual` e2e tests are excluded from CI (baselines are local-macOS only); `test:e2e:ci` skips them.
 

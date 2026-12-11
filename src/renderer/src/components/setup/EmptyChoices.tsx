@@ -10,10 +10,11 @@
  * rows (see `pages/contacts/NoContactsChoices`), so Epic 93 can feed it rows
  * with live states.
  */
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import {
   ChoiceList,
   ChoiceRow,
+  type ChoiceRowAction,
   type ChoiceRowState,
   type ChoiceRowStatus,
 } from './ChoiceRow';
@@ -29,8 +30,12 @@ export interface EmptyChoice {
   /** Defaults to `idle`. */
   state?: ChoiceRowState;
   status?: ChoiceRowStatus;
+  /** At most one action (e.g. "Try again"), the next tab stop after the row. */
+  action?: ChoiceRowAction;
   note?: ReactNode;
   onActivate: () => void;
+  /** The primary control, for a host that moves focus back to it. */
+  primaryRef?: Ref<HTMLButtonElement>;
 }
 
 export interface EmptyChoicesProps {
@@ -75,9 +80,11 @@ export const EmptyChoices = ({
             icon={choice.icon}
             state={choice.state ?? 'idle'}
             status={choice.status}
+            action={choice.action}
             note={choice.note}
             variant="compact"
             onActivate={choice.onActivate}
+            primaryRef={choice.primaryRef}
           />
         ))}
       </ChoiceList>

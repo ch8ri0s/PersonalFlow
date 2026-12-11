@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-92-context.md'
   - '{project-root}/src/renderer/CLAUDE.md'
   - '{project-root}/src/electron/CLAUDE.md'
+final_revision: '3efacb258d6f6add94b9e2989e1cebe2278d5d56'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -203,11 +203,6 @@
       "count": 1
     }
   },
-  "src/electron/handlers/migrated/contact/contactBatchHandlers.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
-    }
-  },
   "src/electron/handlers/migrated/contact/contactBulkOperationsHandlers.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -242,7 +237,7 @@
   },
   "src/electron/handlers/migrated/contact/contactQueryHandlers.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 18
+      "count": 1
     }
   },
   "src/electron/handlers/migrated/contactIntelligenceHandlers.ts": {
@@ -305,7 +300,7 @@
   },
   "src/electron/handlers/migrated/mergeWorkflowHandlers.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "src/electron/handlers/migrated/relationHandlers.ts": {
@@ -315,7 +310,7 @@
   },
   "src/electron/handlers/migrated/settingsHandlers.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 1
     }
   },
   "src/electron/handlers/migrated/suggestion-services.types.ts": {
@@ -2080,7 +2075,7 @@
   },
   "src/renderer/src/ipc/operations/contactOperations.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 20
+      "count": 18
     }
   },
   "src/renderer/src/ipc/operations/graphOperations.ts": {

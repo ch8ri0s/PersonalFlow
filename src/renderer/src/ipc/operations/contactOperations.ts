@@ -161,12 +161,6 @@ export interface ContactOperations {
   >;
 
   /**
-   * Get deduplication configuration
-   * Channel: contact:getDeduplicationConfig
-   */
-  getDeduplicationConfig: () => Promise<ServiceResult<Record<string, unknown>>>;
-
-  /**
    * Change company for a contact — closes previous employment
    * Channel: contact:changeCompany
    */
@@ -294,14 +288,6 @@ export interface ContactOperations {
     endDate?: string;
     isCurrent?: boolean;
   }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get contact relationships
-   * Channel: contact:getRelationships
-   */
-  getRelationships: (params: {
-    contactId: string;
-  }) => Promise<ServiceResult<unknown[]>>;
 
   /**
    * Check for duplicate contacts before creation

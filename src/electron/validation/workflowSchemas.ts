@@ -101,22 +101,6 @@ export const workflowMergeEntitiesSchema = z.object({
   user_id: z.string().optional(),
 });
 
-export const workflowPreviewMergeSchema = z.object({
-  primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
-  duplicate_entity_ids: z
-    .array(z.string())
-    .min(1, 'At least one duplicate ID required'),
-  merge_strategy: z
-    .enum(['properties', 'confidence', 'manual'])
-    .optional()
-    .default('properties'),
-});
-
-export const workflowFindMergeCandidatesSchema = z.object({
-  entity_id: z.string().min(1, 'Entity ID is required'),
-  threshold: z.number().min(0).max(1).optional().default(0.8),
-});
-
 export const workflowCheckDuplicatesSchema = z.object({
   first_name: z.string().optional().default(''),
   last_name: z.string().optional().default(''),
@@ -311,11 +295,6 @@ export const workflowPropagateRenameSchema = z.object({
   new_name: z.string().min(1, 'New name is required'),
 });
 
-// Contact relationships
-export const workflowGetRelationshipsSchema = z.object({
-  contact_id: z.string().min(1, 'Contact ID is required'),
-});
-
 // Bulk operations schemas
 export const workflowBulkDeleteSchema = z.object({
   contact_ids: z.array(uuidSchema).min(1).max(500),
@@ -347,11 +326,6 @@ export const workflowBulkRestoreSchema = z.object({
     .max(500),
 });
 
-export const workflowBatchCreateSchema = z.object({
-  contacts: z.array(z.any()).min(1, 'At least one contact required'),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
 // Contact validation
 export const workflowValidateContactSchema = z.object({
   contact_data: z
@@ -376,11 +350,7 @@ export const workflowSchemas = {
   deleteNote: workflowDeleteNoteSchema,
   updateNote: workflowUpdateNoteSchema,
   propagateRename: workflowPropagateRenameSchema,
-  getRelationships: workflowGetRelationshipsSchema,
   mergeEntities: workflowMergeEntitiesSchema,
-  previewMerge: workflowPreviewMergeSchema,
-  findMergeCandidates: workflowFindMergeCandidatesSchema,
-  batchCreate: workflowBatchCreateSchema,
   bulkDelete: workflowBulkDeleteSchema,
   bulkUpdateTags: workflowBulkUpdateTagsSchema,
   bulkExport: workflowBulkExportSchema,

@@ -13,16 +13,6 @@ import {
 } from './helpers/handlerTestKit';
 import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
-// Mock DeduplicationConfigLoader
-vi.mock('../../../src/config/deduplication.config', () => ({
-  DeduplicationConfigLoader: {
-    getConfig: vi.fn().mockReturnValue({
-      threshold: 0.8,
-      strategy: 'fuzzy',
-    }),
-  },
-}));
-
 describe('Merge Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
@@ -35,8 +25,6 @@ describe('Merge Workflow IPC Handlers', () => {
       duplicatesFacade: {
         merge: {
           mergeEntities: vi.fn(),
-          previewMerge: vi.fn(),
-          findMergeCandidates: vi.fn(),
         },
       },
       kgSearchService: {
@@ -51,10 +39,7 @@ describe('Merge Workflow IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:workflow:mergeEntities',
-        'kg:workflow:previewMerge',
-        'kg:workflow:findMergeCandidates',
         'contact:checkDuplicates',
-        'contact:getDeduplicationConfig',
       ]);
     });
   });
@@ -110,62 +95,6 @@ describe('Merge Workflow IPC Handlers', () => {
         error: 'Entity merge service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('kg:workflow:previewMerge Handler', () => {
-    it('should preview merge via service', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          merged_properties: { first_name: 'John' },
-          relation_count: 2,
-        },
-      };
-      mockServices.duplicatesFacade!.merge.previewMerge = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:workflow:previewMerge');
-      const result = await handler.handler({
-        primary_entity_id: 'e-1',
-        duplicate_entity_ids: ['e-2'],
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-  });
-
-  describe('kg:workflow:findMergeCandidates Handler', () => {
-    it('should find merge candidates with default threshold', async () => {
-      const mockResult = {
-        success: true,
-        data: [{ entity: { id: 'e-2' }, similarity: 0.9 }],
-      };
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
-      const result = await handler.handler({ entity_id: 'e-1' });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('e-1', 0.8);
-    });
-
-    it('should find merge candidates with custom threshold', async () => {
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [] });
-
-      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
-      await handler.handler({ entity_id: 'e-1', threshold: 0.5 });
-
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('e-1', 0.5);
     });
   });
 
@@ -284,19 +213,4 @@ describe('Merge Workflow IPC Handlers', () => {
       );
     });
   });
-
-  describe('contact:getDeduplicationConfig Handler', () => {
-    it('should return deduplication config', async () => {
-      const handler = registeredHandlers.get('contact:getDeduplicationConfig');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(true);
-      expect(result.data.config).toEqual({
-        threshold: 0.8,
-        strategy: 'fuzzy',
-      });
-      expect(result.data.prompt).toBe('');
-    });
-  });
-
 });

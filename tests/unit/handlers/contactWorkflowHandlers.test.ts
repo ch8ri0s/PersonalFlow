@@ -7,8 +7,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerContactWorkflowHandlers } from '../../../src/electron/handlers/migrated/contactWorkflowHandlers';
 import { registerContactCRUDHandlers } from '../../../src/electron/handlers/migrated/contact/contactCRUDHandlers';
 import { registerContactNotesHandlers } from '../../../src/electron/handlers/migrated/contact/contactNotesHandlers';
-import { registerContactQueryHandlers } from '../../../src/electron/handlers/migrated/contact/contactQueryHandlers';
-import { registerContactBatchHandlers } from '../../../src/electron/handlers/migrated/contact/contactBatchHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
@@ -81,8 +79,7 @@ describe('Contact Workflow IPC Handlers', () => {
 
   describe('Handler Registration (Orchestrator)', () => {
     it('registers its channels', () => {
-      // The orchestrator delegates to 4 sub-modules:
-      // CRUD (3), Notes (5), Query (4), Batch (4) = 16 handlers.
+      // The orchestrator delegates to 3 sub-modules: CRUD, Notes, Query.
       expectRegisteredChannels(factory, [
         // CRUD
         'kg:workflow:createContact',
@@ -95,10 +92,7 @@ describe('Contact Workflow IPC Handlers', () => {
         'entity:updateNote',
         'entity:propagateRename',
         // Query
-        'contact:getRelationships',
         'contact:streamlined:validate',
-        // Batch
-        'contact:batch:create',
       ]);
     });
   });
@@ -495,40 +489,6 @@ describe('Contact Workflow IPC Handlers', () => {
   });
 
   describe('Query Handlers', () => {
-    describe('contact:getRelationships Handler', () => {
-      it('should get contact relationships', async () => {
-        const mockRelations = {
-          success: true,
-          data: [
-            {
-              from_entity_id: 'contact-123',
-              to_entity_id: 'email-1',
-              relation_type: 'has_email',
-            },
-          ],
-        };
-
-        const mockEntities = {
-          success: true,
-          data: [{ id: 'email-1', type: 'Email' }],
-        };
-
-        mockServices.kgRelationshipService!.queryRelations = vi
-          .fn()
-          .mockResolvedValue(mockRelations);
-        mockServices.kgEntityService!.getEntitiesByIds = vi
-          .fn()
-          .mockResolvedValue(mockEntities);
-
-        const handler = registeredHandlers.get('contact:getRelationships');
-        const result = await handler.handler({ contact_id: 'contact-123' });
-
-        expect(result.success).toBe(true);
-        expect(result.data).toHaveLength(1);
-        expect(result.data[0].entity.type).toBe('Email');
-      });
-    });
-
     describe('contact:streamlined:validate Handler', () => {
       it('should validate valid contact data', async () => {
         const handler = registeredHandlers.get('contact:streamlined:validate');
@@ -584,48 +544,5 @@ describe('Contact Workflow IPC Handlers', () => {
         expect(result.data.errors).toContain('Invalid phone format');
       });
     });
-
-  });
-
-  describe('Batch Handlers', () => {
-    describe('contact:batch:create Handler', () => {
-      it('should batch create contacts', async () => {
-        mockServices.kgContactWorkflowService!.createContact = vi
-          .fn()
-          .mockResolvedValue({
-            success: true,
-            data: { contact: { id: 'c1' } },
-          });
-
-        const handler = registeredHandlers.get('contact:batch:create');
-        const result = await handler.handler({
-          contacts: [{ first_name: 'John' }, { first_name: 'Jane' }],
-        });
-
-        expect(result.success).toBe(true);
-        expect(result.data.total).toBe(2);
-        expect(result.data.successful).toBe(2);
-      });
-
-      it('should track failed creations', async () => {
-        mockServices.kgContactWorkflowService!.createContact = vi
-          .fn()
-          .mockResolvedValueOnce({
-            success: true,
-            data: { contact: { id: 'c1' } },
-          })
-          .mockResolvedValueOnce({ success: false, error: 'Failed' });
-
-        const handler = registeredHandlers.get('contact:batch:create');
-        const result = await handler.handler({
-          contacts: [{ first_name: 'John' }, { first_name: 'Jane' }],
-        });
-
-        expect(result.data.total).toBe(2);
-        expect(result.data.successful).toBe(1);
-        expect(result.data.failed).toBe(1);
-      });
-    });
-
   });
 });

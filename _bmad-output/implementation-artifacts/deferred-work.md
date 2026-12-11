@@ -4771,6 +4771,35 @@ severity: low
 reason: The picker reuses the status read's eligibility rule, which sorts fitting models (alternative first, then by name) and probes `/api/show` for at most eight of them before checking `tools`. A user with more than eight fitting models never sees the eligible ones past the cap, even if earlier ones lack tool calls. The cap protects the status read's 3 s recheck; the on-demand picker listing could probe more (in batches) or probe only models not yet known to lack tools.
 status: open
 
+## Deferred from: Story 91.11 The AD-29 gate in CI (2026-12-11)
+
+### DW-1250: The bundled generation path is an allowed AD-29 exception until it is deleted
+
+origin: Story 91.11 spec, 2026-12-11
+location: src/services/kg/transformers/TransformersFacade.ts (`TextGenerationService` import), src/services/kg/transformers/pipeline/TransformersPipelineManager.ts (`'text-generation'` pipeline), tests/unit/architecture/ad29-single-generation-port.test.ts (`ALLOWANCES`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
+severity: low
+reason: The AD-29 gate bans `TextGenerationService` imports and `'text-generation'` pipelines outside the port. Story 91.3 made the bundled path unreachable but kept it on purpose: the prompt-eval harness still drives `TextGenerationService` until Story 91.6 moves it to the port, and Epic 94 deletes the bundled model files. The two lines carry a commented `eslint-disable-next-line` and are mirrored in the test's `ALLOWANCES`, which fails once a line no longer matches. When the bundled generation code is deleted, drop both disables and both allowances (and the ADR-008 compatibility-layer row). The gate bans imports and the pipeline task, not calls: new code could still reach the bundled generator through an existing `TransformersFacade.generateText` / `generateChat` or `TransformersProvider.chat` without importing it, so delete those delegates in the same change. The dev scripts `scripts/download-gemma-model.cjs` (`npm run download-gemma`, used for the nightly prompt eval) and `scripts/setup-enhanced-models.cjs` (`setup-enhanced`, `test-lamini`) still build bundled generation pipelines outside the gate's scope (`scripts/` is excluded); retire them with the eval move in Story 91.6.
+status: open
+
+### DW-1251: The Gmail scan's LLM sender fallback is never wired
+
+origin: Story 91.11 investigation, 2026-12-11
+location: src/plugins/gmail/services/GmailScanService.ts (`setLlmFallback`), src/plugins/gmail/services/GmailScanLlmFallback.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
+severity: low
+reason: `GmailScanService.setLlmFallback(classifier)` has no production caller (grep over `src/`), so the stage-2 LLM sender classification never runs and `ContactClassifier` always keeps its stage-1 verdict. 91.11 added the not-ready test over the real port, but the path itself is dead. Gmail is a hidden source in the Contact-Focused Release (Epic 89), so either wire it to `AIProviderManager` when Gmail returns, or delete `buildLlmFallback` and `setLlmFallback`. If it is wired, note that `buildLlmFallback` counts a call (and uses a `GMAIL_LLM_CALL_CAP` slot) even when the port answers its not-ready fallback without generating; skip the count when local AI is not ready.
+status: open
+
+### DW-1252: The `kg:intelligence:generateText` channel calls a method that does not exist
+
+origin: Story 91.11 investigation, 2026-12-11
+location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligence:generateText`), src/main/preload/intelligence.ts, src/renderer/src/ipc/operations/intelligenceOperations.ts, src/electron/validation/intelligenceSchemas.ts, src/renderer/src/types/kg-api-domains.d.ts, tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap, tests/unit/handlers/intelligenceHandlers.test.ts, tests/integration/PreloadAPI.test.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
+severity: low
+reason: The handler calls `kgIntelligenceService.generateText(...)`, but `IntelligenceServiceFacade` has no `generateText` (the service bag types it `any`, so typecheck does not see it). Any call throws a TypeError. It cannot become a second generation path, but it is a dead channel advertising one. Retire it with all its mirrors (preload, allowlists, schemas, operation types, contract snapshot) in one change, or route it through the port's `generateText` behind the status read.
+status: open
+
 ## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
 
 ### DW-1080: The hidden-source check exempts the LinkedIn URL contact field

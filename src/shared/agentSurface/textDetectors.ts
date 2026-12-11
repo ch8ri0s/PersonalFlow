@@ -60,7 +60,7 @@ function normalizedHasEmail(text: string): boolean {
       continue;
     }
     const at = token.indexOf('@');
-    if (at > 0 && token.indexOf('.', at + 1) !== -1) return true;
+    if (at > 0 && token.includes('.', at + 1)) return true;
     token = '';
   }
   return false;
@@ -69,9 +69,10 @@ function normalizedHasEmail(text: string): boolean {
 /** Exactly one date: `2026-11-23`, `2026.11.23`, `23.11.2026`, `11/23/2026`. */
 function isLoneDate(run: string): boolean {
   const parts = run.split(/[-./]/);
-  if (parts.length !== 3 || !/^[0-9-./]+$/.test(run)) return false;
-  const separators = run.replaceAll(/[0-9]/g, '');
-  if (separators[0] !== separators[1]) return false;
+  if (parts.length !== 3 || !/^[\d./-]+$/.test(run)) return false;
+  const separators = run.replaceAll(/\d/g, '');
+  // Two separators (three parts): both the same character.
+  if (separators !== separators.charAt(0).repeat(2)) return false;
   const lengths = parts.map((part) => part.length).join('-');
   return lengths === '4-2-2' || lengths === '2-2-4';
 }
@@ -83,11 +84,11 @@ function isLoneDate(run: string): boolean {
 function isLoneTime(run: string): boolean {
   const [clock, fraction, ...rest] = run.split('.');
   if (rest.length > 0) return false;
-  if (fraction !== undefined && !/^[0-9]{1,3}$/.test(fraction)) return false;
+  if (fraction !== undefined && !/^\d{1,3}$/.test(fraction)) return false;
   const parts = clock.split(':');
   if (parts.length !== 2 && parts.length !== 3) return false;
   if (fraction !== undefined && parts.length !== 3) return false;
-  if (!parts.every((part) => /^[0-9]{2}$/.test(part))) return false;
+  if (!parts.every((part) => /^\d{2}$/.test(part))) return false;
   const [hours, ...rest60] = parts.map(Number);
   return hours < 24 && rest60.every((value) => value < 60);
 }

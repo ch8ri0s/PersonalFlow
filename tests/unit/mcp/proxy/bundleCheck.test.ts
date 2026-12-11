@@ -2,7 +2,11 @@
 /**
  * The proxy bundle (Story 70.5): one pure-JS file, and the bundle check fails
  * when a forbidden module is injected (a service-layer import, a native
- * module, a SQLite package).
+ * module, a SQLite package). Story 92.10: it also refuses network modules
+ * (an HTTP, TLS or UDP module, a listener, a global `fetch`) (NFR-CF6).
+ * The ledger side of NFR-CF6 (it binds a path, never a port) is pinned in
+ * `tests/unit/electron/main/agentLedger/agentLedgerServer.test.ts`
+ * ("binds a path, never a port").
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 
@@ -138,5 +142,46 @@ describe('MCP proxy bundle', () => {
     });
     expect(violations).toHaveLength(2);
     expect(violations[1]).toContain('better-sqlite3');
+  });
+
+  describe('network modules (Story 92.10, NFR-CF6)', () => {
+    const check = (text: string) =>
+      checkProxyBundle({
+        metafile: { inputs: {}, outputs: { 'server.js': {} } },
+        outputs: [{ path: 'server.js', text }],
+      });
+
+    it.each([
+      ['require("http")', 'http'],
+      ['require("node:https")', 'node:https'],
+      ["require('http2')", 'http2'],
+      ['require("node:dgram")', 'node:dgram'],
+      ['require( "tls" )', 'tls'],
+      ['import("node:http")', 'node:http'],
+      ['require(`https`)', 'https'],
+    ])('flags %s', (text, name) => {
+      expect(check(text)).toEqual([`network module: ${name} in server.js`]);
+    });
+
+    it.each([
+      ['server.listen(0)', '.listen('],
+      ['net.createServer()', 'createServer('],
+      ['await fetch("https://example.com")', 'fetch('],
+      [';fetch(url)', 'fetch('],
+      ['globalThis.fetch(u)', 'fetch('],
+      ['window.fetch(u)', 'fetch('],
+    ])('flags a listener or a global fetch: %s', (text, label) => {
+      expect(check(text)).toEqual([`network module: ${label} in server.js`]);
+    });
+
+    it.each([
+      'require("node:net")',
+      'require("node:child_process")',
+      'client.fetch(x)',
+      'prefetch(x); refetch(y); $fetch(z)',
+      'require("httpx-like")',
+    ])('allows %s', (text) => {
+      expect(check(text)).toEqual([]);
+    });
   });
 });

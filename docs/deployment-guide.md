@@ -464,6 +464,29 @@ The application version is managed in `package.json` and must match the Git tag 
    npm run build:draft   # or trigger manually in GitHub Actions
    ```
 
+### Release smoke test: assistants (manual, macOS)
+
+Run this once per release on the packaged macOS build, after installing it from the DMG. It repeats the ChatGPT desktop part of the PRD Q3 check (B1–B4, first run 2026-12-07) against the real app instead of the Q3 test server. It is not a release gate. Record the result in the release notes. CI cannot run it.
+
+1. Install the packaged app and seed one contact you can recognise (for example "Ada Lovelace").
+2. In PersonalFLOW, open Settings → Integrations → AI Agent Access, pick **ChatGPT desktop** and confirm. Check the result rows: "Connected" and "Skills added". If PersonalFLOW later asks "Approve ChatGPT desktop?" (first connection, Story 92.7), approve it.
+3. Fully quit the ChatGPT desktop app (⌘Q), then reopen it.
+4. In a new ChatGPT chat, ask: *"Use PersonalFLOW to find Ada Lovelace."*
+   - [ ] **B1.** ChatGPT uses the PersonalFLOW skill copied to `~/.agents/skills/`.
+   - [ ] **B2.** ChatGPT calls `find-contacts` and answers with the seeded contact.
+5. Change any ChatGPT setting, quit and reopen ChatGPT, then relaunch PersonalFLOW.
+   - [ ] **B3.** The `personalflow` entry in `~/.codex/config.toml` and the copied skills are still present, and Settings still shows ChatGPT desktop as Connected.
+   - [ ] **B4.** Write down the ChatGPT plan you tested with (ChatGPT Settings → Account). The Free plan worked on 2026-12-07. If a plan or region now gates local tools, update the picker's "what it needs" line.
+6. Quit PersonalFLOW and ask again.
+   - [ ] **B5 (FR-L30).** ChatGPT relays that PersonalFLOW is not running and says how to open it, with no contact data. Ask it to open PersonalFLOW: `start-personalflow` starts the app in the background, and the same question then answers with the seeded contact.
+
+**Fallbacks (FR-L25):**
+
+- **Tool calls fail (B2 fails):** ChatGPT desktop is **listed as not supported** in that release's release notes. Taking it out of the picker (unsupported assistants are not listed there, only named in the line under the list) needs its own code change. Claude Desktop and "Other assistant" are unaffected.
+- **Only self-registration fails:** the entry or skills are not written or not picked up (step 2 or B3 fails), but a hand-added entry from "Other assistant" makes B2 pass. ChatGPT desktop then starts as **Manual setup** and opens the copyable setup. It is not listed as unsupported.
+
+Windows stays unverified until the same checklist runs there (NFR-CF11).
+
 ### Build Artifacts
 
 | Platform | Artifact                                           | Purpose          |

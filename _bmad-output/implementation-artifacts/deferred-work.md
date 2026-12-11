@@ -4883,3 +4883,32 @@ source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-ste
 severity: medium (unverified)
 reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
 status: open
+
+## Deferred from: Story 92.10 The assistant can tell me why it cannot reach PersonalFLOW (2026-12-11)
+
+### DW-1190: `find-contacts` `limit` has no maximum, so one call can return every in-scope contact
+
+origin: Story 92.10 build, 2026-12-11 (decided without the owner, D3)
+location: src/mcp/catalog/entries.ts (`FIND_CONTACTS.input.limit`); src/mcp/plugins/contacts/tools/findContacts.ts (`limit = 20`, no clamp)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: medium
+reason: Every other list-shaped read tool declares and clamps a bound (`search-graph` max 25, `query-entities` max 50, `gap-analysis` `page_size` max 50, `find-duplicates` 50 pairs). `find-contacts` takes any `limit`, so a blank query with a large `limit` returns every in-scope contact, capped only by the 1 MiB ledger frame. That is close to the bulk export FR-L22 rules out. 92.10 could not fix it because these files belong to PR #1196 (and changing the schema regenerates the proxy snapshot and the skill). Fix: add `.max(N)` (or a "max N" plus a handler clamp, like `search-graph`), regenerate the snapshot and skill, then remove the `find-contacts` exemption from `tests/unit/mcp/noBulkExport.test.ts` (`UNBOUNDED_EXEMPTIONS`). That test fails if the exemption outlives the fix.
+status: open
+
+### DW-1191: The skill still says "there is no approval prompt", which is stale since Story 92.7
+
+origin: Story 92.10 build, 2026-12-11 (decided without the owner, D4)
+location: src/mcp/skill/SKILL.template.md:51 (rendered into `SKILL.md` and `skillContent.ts`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: low
+reason: Since 92.7 an assistant's first connection writes a pending grant that the user approves in PersonalFLOW ("Approve {name}?"), so a `HOST_NOT_ENABLED` can clear without the assistant being reconfigured. The skill's sentence tells the assistant there is no approval prompt, which can lead it to tell the user nothing can be done. 92.10 could not edit it because the skill files belong to PR #1196. Fix: reword the sentence to "ask the user to approve or enable this assistant in Settings → Integrations → AI Agent Access", regenerate the skill and its snapshot.
+status: open
+
+### DW-1192: The not-running refusals still invite `start-personalflow` without the user's request
+
+origin: Story 92.10 review, 2026-12-11
+location: src/mcp/proxy/toolRelay.ts (`PROXY_REFUSAL_MESSAGES.LEDGER_NOT_RUNNING`); src/electron/main/agentLedger/ledgerConnection.ts (`LEDGER_QUITTING_MESSAGE`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: low
+reason: 92.10 changed the `start-personalflow` description to "only when the user asks you to open PersonalFLOW" (FR-L30). Both not-running texts still say "Open PersonalFLOW (or call start-personalflow), then try again", which an assistant can read as leave to start the app itself. The skill already says "offer to open the app". 92.10 kept the proxy text byte-for-byte because the skill embeds it, and the skill files belong to PR #1196. Fix: reword both to "Open PersonalFLOW (or ask the user whether to start it with start-personalflow), then try again", regenerate the skill, and keep `relayableRefusals.test.ts` green.
+status: open

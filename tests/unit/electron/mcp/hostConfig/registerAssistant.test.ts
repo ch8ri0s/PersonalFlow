@@ -71,7 +71,11 @@ afterEach(async () => {
   mockApp.getAppPath.mockReturnValue('/repo');
 });
 
-describe('registerAssistant', () => {
+// Real tmpdir file I/O plus first-use dynamic imports: under load on the shared
+// self-hosted runners these exceeded the 5 s default (seen on PRs #1194, #1201).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('registerAssistant', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('ChatGPT desktop / Codex: config.toml entry plus skills copied, restart required', async () => {
     const result = await registerAssistant('codex-cli', env());
     const configPath = join(root, 'home', '.codex', 'config.toml');

@@ -10,6 +10,7 @@ story_key: '90-6-assistants-find-the-same-contacts-as-search'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-90-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md'
+final_revision: '41a02540354888db9f467725bd64a59eb896c1f4'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

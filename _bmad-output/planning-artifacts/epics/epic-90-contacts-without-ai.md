@@ -1,7 +1,7 @@
 ---
 epicNumber: 90
 title: 'Contacts in and found without any AI'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: []

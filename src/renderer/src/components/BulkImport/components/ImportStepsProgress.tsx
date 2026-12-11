@@ -12,6 +12,13 @@ import { useTranslation } from '../../../hooks/app/useTranslation';
 export type ImportStep =
   'upload' | 'mapping' | 'validation' | 'options' | 'execution' | 'complete';
 
+/** Colours of a step's round mark: done, current, or still to come. */
+function markClass(isComplete: boolean, isActive: boolean): string {
+  if (isComplete) return 'bg-success-600 text-white';
+  if (isActive) return 'bg-primary text-primary-foreground';
+  return 'bg-muted text-muted-foreground';
+}
+
 export interface ImportStepsProgressProps {
   currentStep: ImportStep;
 }
@@ -44,16 +51,7 @@ export const ImportStepsProgress: React.FC<ImportStepsProgressProps> = ({
           <React.Fragment key={step.key}>
             <div className="flex items-center space-x-3">
               <div
-                className={`
-                  flex items-center justify-center w-10 h-10 rounded-full
-                  ${
-                    isComplete
-                      ? 'bg-success-600 text-white'
-                      : isActive
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground'
-                  }
-                `}
+                className={`flex items-center justify-center w-10 h-10 rounded-full ${markClass(isComplete, isActive)}`}
               >
                 {isComplete ? (
                   <CheckCircle className="w-6 h-6" />

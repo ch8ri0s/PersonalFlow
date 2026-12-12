@@ -836,7 +836,7 @@ development_status:
   # (sharded into epic-89..94 files). Inputs: prds/prd-PersonalFlow-2026-11-25,
   # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
   # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
-  epic-89: in-progress # Only the sources this release supports (6 stories)
+  epic-89: done # Only the sources this release supports (6 stories)
   89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
   89-2-no-screen-offers-a-hidden-source: done
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
@@ -854,7 +854,7 @@ development_status:
   90-7-shared-setup-building-blocks: done
   90-8-the-graph-and-contacts-list-with-nothing-set-up: done # lands with its PR (squash-merge to dev)
   epic-90-retrospective: optional
-  epic-91: in-progress # Local AI through Ollama (11 stories)
+  epic-91: done # Local AI through Ollama (11 stories)
   91-1-one-generation-port-with-a-pinned-model: done # Story 91.1 build (bmad-build), PR #1148 (merge authorized; flipped in the PR so the merge marks it done); spec-91-1-one-generation-port-with-a-pinned-model.md
   91-2-one-status-read-with-eight-states: done
   91-3-no-bundled-model-and-no-cloud-ai: done

@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/tests/CLAUDE.md'
+final_revision: 'd129855f31c40c2483f5740ca053ba20b86bd347'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -38,15 +39,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| New Ollama client | `import { Ollama } from 'ollama'` / `await import('ai-sdk-ollama')` / `require('@ai-sdk/openai')` in any src file | lint error AD-29 | N/A |
-| Bundled generator | `import { TextGenerationService } from '…/TextGenerationService'` | lint error | N/A |
-| Pipeline task | `pipeline('text-generation', …)` | lint error | N/A |
-| Port literal | `11434`, `'http://127.0.0.1:11434'`, template with 11434 | lint error | N/A |
-| Port / constants | same code in `OllamaProvider.ts` / `ollamaConfig.ts` | no AD-29 error; other rules still fire | N/A |
-| Not linted file | `.js`/`.cjs`/`.mjs`, preload, `extensions/**` | architecture scan fails | N/A |
-| Comment mention | `TextGenerationService` in a doc comment | allowed | N/A |
+| Scenario          | Input / State                                                                                                     | Expected Output / Behavior             | Error Handling |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------- |
+| New Ollama client | `import { Ollama } from 'ollama'` / `await import('ai-sdk-ollama')` / `require('@ai-sdk/openai')` in any src file | lint error AD-29                       | N/A            |
+| Bundled generator | `import { TextGenerationService } from '…/TextGenerationService'`                                                 | lint error                             | N/A            |
+| Pipeline task     | `pipeline('text-generation', …)`                                                                                  | lint error                             | N/A            |
+| Port literal      | `11434`, `'http://127.0.0.1:11434'`, template with 11434                                                          | lint error                             | N/A            |
+| Port / constants  | same code in `OllamaProvider.ts` / `ollamaConfig.ts`                                                              | no AD-29 error; other rules still fire | N/A            |
+| Not linted file   | `.js`/`.cjs`/`.mjs`, preload, `extensions/**`                                                                     | architecture scan fails                | N/A            |
+| Comment mention   | `TextGenerationService` in a doc comment                                                                          | allowed                                | N/A            |
 
 </frozen-after-approval>
 
@@ -58,16 +59,16 @@ context:
 - `docs/architecture-decisions/ADR-008-architecture-governance.md` -- gate table, compatibility-layer table.
 - AC2 coverage (real callers of the port, from grep of `generateText|generateObject|classifySender|extractEntities|analyzeForDuplication|chat` and the readiness helpers):
 
-| Service | Test | State | |
-| --- | --- | --- | --- |
-| Chat runtime (`ChatHandlerRuntime`) | `tests/unit/electron/handlers/chatHandlers.test.ts:179,633` | `not_running` | existing |
-| `ChatExtractionService` / `ChatEnhancedExtraction` | `tests/unit/services/kg/chat/ChatExtractionService.test.ts:481`, `ChatEnhancedExtraction.test.ts:188` | readiness false | existing |
-| `NLQueryService` | `tests/unit/handlers/intelligenceNLQueryHandler.test.ts:265`, `NLQueryService.test.ts:554` | not ready, read throws | existing |
-| `EntityExtractionService` + `LLMExtractionHelpers` (both paths) | `tests/unit/services/kg/intelligence/EntityExtractionService.llm.test.ts:395` | `not_running`, read throws | existing |
-| `DuplicationIntelligenceService` (incl. `ai.useRegistryForDedup`) | `DuplicationIntelligenceService.llm.test.ts:203` | 5 states + throw | existing |
-| `OllamaPromptServices` (extraction, sender, dedup prompt services) | `tests/unit/services/ai/AIProviderManager.port.test.ts:147` | `not_running`, `model_missing`, throw | existing |
-| LinkedIn enrichment | `enrichLinkedInProfile.localMode.test.ts:168` | real status read, Ollama down | existing |
-| `GmailScanLlmFallback` | `tests/unit/plugins/gmail/services/GmailScanLlmFallback.test.ts` | — | **add** |
+| Service                                                            | Test                                                                                                  | State                                 |          |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------- | -------- |
+| Chat runtime (`ChatHandlerRuntime`)                                | `tests/unit/electron/handlers/chatHandlers.test.ts:179,633`                                           | `not_running`                         | existing |
+| `ChatExtractionService` / `ChatEnhancedExtraction`                 | `tests/unit/services/kg/chat/ChatExtractionService.test.ts:481`, `ChatEnhancedExtraction.test.ts:188` | readiness false                       | existing |
+| `NLQueryService`                                                   | `tests/unit/handlers/intelligenceNLQueryHandler.test.ts:265`, `NLQueryService.test.ts:554`            | not ready, read throws                | existing |
+| `EntityExtractionService` + `LLMExtractionHelpers` (both paths)    | `tests/unit/services/kg/intelligence/EntityExtractionService.llm.test.ts:395`                         | `not_running`, read throws            | existing |
+| `DuplicationIntelligenceService` (incl. `ai.useRegistryForDedup`)  | `DuplicationIntelligenceService.llm.test.ts:203`                                                      | 5 states + throw                      | existing |
+| `OllamaPromptServices` (extraction, sender, dedup prompt services) | `tests/unit/services/ai/AIProviderManager.port.test.ts:147`                                           | `not_running`, `model_missing`, throw | existing |
+| LinkedIn enrichment                                                | `enrichLinkedInProfile.localMode.test.ts:168`                                                         | real status read, Ollama down         | existing |
+| `GmailScanLlmFallback`                                             | `tests/unit/plugins/gmail/services/GmailScanLlmFallback.test.ts`                                      | —                                     | **add**  |
 
 ## Tasks & Acceptance
 
@@ -95,25 +96,25 @@ context:
 
 ## Review Triage Log
 
-| # | Layer | Finding | Verdict | Route / evidence |
-| --- | --- | --- | --- | --- |
-| 1 | blind | `scripts/download-gemma-model.cjs` and `setup-enhanced-models.cjs` still build bundled generation pipelines, outside the scan | low | defer: D1 excludes `scripts/`; the `.cjs` feeds the nightly prompt eval until 91.6. Recorded in DW-1250 |
-| 2 | blind | Only `'text-generation'` is banned; `'text2text-generation'` passes | low | patch: both task names banned in ESLint and the scan, with a probe |
-| 3 | blind | The two exemptions skip every AD-29 check, not only the one each file needs | low | rejected: the AC exempts "the port and the constant module" as files; per-check exemptions add a block per file |
-| 4 | blind | `11434` substring matching flags look-alikes (`114345`) | low | patch: digit-boundary match in both places, look-alikes in the allowed probe lines |
-| 5 | blind, edge-case | Lint probes sample block regions; a future block that forgets the spread drops the lint error; no probe in `hooks/` or `handlers/migrated/` | low | patch: probes added for both; `calculateConfigForFile` over every file rejected, since the tree scan still fails closed |
-| 6 | blind | ESLint misses `` import(`ollama`) ``; the scan catches it | low | rejected: exotic, and the tree scan (CI-blocking) catches it |
-| 7 | blind | The Gmail fallback counts a call when the port refuses without generating | low | defer: existing behaviour on a path with no production caller; noted in DW-1251 |
-| 8 | blind | `statusReader as never` in the Gmail test | low | rejected: same pattern as `AIProviderManager.port.test.ts` |
-| 9 | blind | DW-1252 location list incomplete | low | patch: snapshot, types, tests added to the entry |
-| 10 | edge-case | The Vercel `ai` SDK is not banned | medium | patch: `ai` and `ai/*` added to both module sets with a probe |
-| 11 | edge-case | Code can reach the bundled generator through `TransformersFacade.generateText` / `TransformersProvider.chat` without importing it | low | defer: the AC bans imports, not calls; deleting the delegates is part of DW-1250 (noted there) |
-| 12 | edge-case | `.swift` / `.html` / `.sh` under `src/` are not scanned | low | rejected: none mentions 11434 (grep); the Swift helpers never talk to Ollama |
-| 13 | edge-case | Scanner misses `` `text-generation${x}` `` heads and `/11434/` regex literals | low | rejected: unlikely forms in non-linted files only |
-| 14 | edge-case | Gmail test's `getStatus` assertion is vacuous (`initialize()` reads the status) | medium | patch: `mockClear()` after `initialize()` |
-| 15 | edge-case | Gmail test covers only three non-ready states | low | patch: all seven non-ready states |
-| 16 | edge-case | Spec claims probes "in every block region" | low | patch: covered by #5 |
-| 17 | verification-gap | No gaps found | — | — |
+| #   | Layer            | Finding                                                                                                                                     | Verdict | Route / evidence                                                                                                        |
+| --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1   | blind            | `scripts/download-gemma-model.cjs` and `setup-enhanced-models.cjs` still build bundled generation pipelines, outside the scan               | low     | defer: D1 excludes `scripts/`; the `.cjs` feeds the nightly prompt eval until 91.6. Recorded in DW-1250                 |
+| 2   | blind            | Only `'text-generation'` is banned; `'text2text-generation'` passes                                                                         | low     | patch: both task names banned in ESLint and the scan, with a probe                                                      |
+| 3   | blind            | The two exemptions skip every AD-29 check, not only the one each file needs                                                                 | low     | rejected: the AC exempts "the port and the constant module" as files; per-check exemptions add a block per file         |
+| 4   | blind            | `11434` substring matching flags look-alikes (`114345`)                                                                                     | low     | patch: digit-boundary match in both places, look-alikes in the allowed probe lines                                      |
+| 5   | blind, edge-case | Lint probes sample block regions; a future block that forgets the spread drops the lint error; no probe in `hooks/` or `handlers/migrated/` | low     | patch: probes added for both; `calculateConfigForFile` over every file rejected, since the tree scan still fails closed |
+| 6   | blind            | ESLint misses ``import(`ollama`)``; the scan catches it                                                                                     | low     | rejected: exotic, and the tree scan (CI-blocking) catches it                                                            |
+| 7   | blind            | The Gmail fallback counts a call when the port refuses without generating                                                                   | low     | defer: existing behaviour on a path with no production caller; noted in DW-1251                                         |
+| 8   | blind            | `statusReader as never` in the Gmail test                                                                                                   | low     | rejected: same pattern as `AIProviderManager.port.test.ts`                                                              |
+| 9   | blind            | DW-1252 location list incomplete                                                                                                            | low     | patch: snapshot, types, tests added to the entry                                                                        |
+| 10  | edge-case        | The Vercel `ai` SDK is not banned                                                                                                           | medium  | patch: `ai` and `ai/*` added to both module sets with a probe                                                           |
+| 11  | edge-case        | Code can reach the bundled generator through `TransformersFacade.generateText` / `TransformersProvider.chat` without importing it           | low     | defer: the AC bans imports, not calls; deleting the delegates is part of DW-1250 (noted there)                          |
+| 12  | edge-case        | `.swift` / `.html` / `.sh` under `src/` are not scanned                                                                                     | low     | rejected: none mentions 11434 (grep); the Swift helpers never talk to Ollama                                            |
+| 13  | edge-case        | Scanner misses `` `text-generation${x}` `` heads and `/11434/` regex literals                                                               | low     | rejected: unlikely forms in non-linted files only                                                                       |
+| 14  | edge-case        | Gmail test's `getStatus` assertion is vacuous (`initialize()` reads the status)                                                             | medium  | patch: `mockClear()` after `initialize()`                                                                               |
+| 15  | edge-case        | Gmail test covers only three non-ready states                                                                                               | low     | patch: all seven non-ready states                                                                                       |
+| 16  | edge-case        | Spec claims probes "in every block region"                                                                                                  | low     | patch: covered by #5                                                                                                    |
+| 17  | verification-gap | No gaps found                                                                                                                               | —       | —                                                                                                                       |
 
 ## Verification
 

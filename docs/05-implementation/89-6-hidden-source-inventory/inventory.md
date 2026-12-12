@@ -57,12 +57,12 @@ FR-L9 is a release gate: no visible screen, command or background job calls a hi
 
 ## Reused screens
 
-The new onboarding reuses three existing screens (addendum §A, UX review F22). Each is walked at release.
+The new onboarding reuses two existing screens; the third listed, `ManualOnboarding`, was removed by Story 93.6 (addendum §A, UX review F22). Each is walked at release.
 
 | Screen | Code path | Status | How it is walked |
 | --- | --- | --- | --- |
 | `OnboardingComplete` | `src/renderer/src/pages/onboarding/OnboardingComplete.tsx` | closed: rewritten (Epic 93); no longer imports `LinkedInIcon` or shows LinkedIn capture stats | its strings (`onboarding.summary.*`) are checked by the inventory unit test; no e2e spec reaches it yet (step 3 of the new onboarding, Epic 93), so it is walked by hand at release |
-| `ManualOnboarding` | `src/renderer/src/pages/onboarding/ManualOnboarding.tsx` | kept (interim way in for "Create a contact", DW-760) | its strings (`onboarding.manual.*`) are checked by the inventory unit test; `tests/e2e/workflows/onboarding-manual-path.spec.ts` walks it |
+| `ManualOnboarding` | removed by Story 93.6 (#1213); "Create a contact" is now the in-step form at `src/renderer/src/pages/onboarding/step1/ContactForm.tsx` | dead (the page, its `onboarding.manual.*` keys and its e2e spec are deleted; `/onboarding/manual` redirects to step 1) | the step-1 form's strings (`onboarding.contacts.createContact.*`) are checked by the inventory unit test; `tests/e2e/workflows/onboarding-manual-create-contact.spec.ts` walks the form |
 | `AppleContactsWelcomeModal` | `src/renderer/src/components/settings/panels/AppleContactsWelcomeModal.tsx` | kept (darwin only, opened from `IntegrationsPanel.tsx` after Apple Contacts consent) | its strings (`settings.integrations.macContacts.*`) are checked by the inventory unit test; the modal itself needs a granted macOS Contacts permission, so it is walked by hand on macOS at release |
 
 ## Refreshing at release

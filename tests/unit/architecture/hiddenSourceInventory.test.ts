@@ -124,7 +124,8 @@ describe('the reused screens name no hidden source', () => {
   /** The locale subtrees those screens read (their `t()` keys). */
   const SUBTREES = [
     'onboarding.summary',
-    'onboarding.manual',
+    // Story 93.6 replaced ManualOnboarding with the step-1 form.
+    'onboarding.contacts.createContact',
     'settings.integrations.macContacts',
   ];
 

@@ -1,7 +1,7 @@
 ---
 epicNumber: 89
 title: 'Only the sources this release supports'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: []

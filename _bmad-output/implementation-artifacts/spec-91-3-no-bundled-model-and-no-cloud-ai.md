@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md'
+final_revision: '7e58b6a45a35842d416ce79bb65d7aefcb2b5619'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

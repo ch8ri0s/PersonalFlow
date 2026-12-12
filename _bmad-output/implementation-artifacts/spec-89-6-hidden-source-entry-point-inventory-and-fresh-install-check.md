@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-89-context.md'
   - '{project-root}/_bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md'
+final_revision: 'c93478bead5c24a64935a0e5ed8f74b86fb950b3'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

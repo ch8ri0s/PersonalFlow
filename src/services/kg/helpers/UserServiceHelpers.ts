@@ -46,13 +46,14 @@ export async function initializeUserDefaults(
 }
 
 /**
- * Initialize default admin user if not exists
+ * Create the default admin user unless a User already exists (any user: the
+ * app is single-user, so an existing user of any name counts).
  */
 export async function initializeDefaultAdminUser(
   createUserFn: (options: any) => Promise<any>,
-  findUserByUsernameFn: (username: string) => Promise<any>
+  findExistingUserFn: () => Promise<{ data?: unknown }>
 ): Promise<void> {
-  const defaultUserResult = await findUserByUsernameFn('admin');
+  const defaultUserResult = await findExistingUserFn();
 
   if (!defaultUserResult.data) {
     const hashedPassword = await bcrypt.hash('admin', 12);

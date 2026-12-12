@@ -20,30 +20,6 @@
         "lines": 311
       }
     ],
-    "src/renderer/src/components/ContactIntelligence/hooks/useContactModalState.ts": [
-      {
-        "name": "useContactModalState",
-        "lines": 117
-      }
-    ],
-    "src/renderer/src/components/ContactIntelligence/hooks/useContactNameParsing.ts": [
-      {
-        "name": "useContactNameParsing",
-        "lines": 215
-      }
-    ],
-    "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": [
-      {
-        "name": "useDuplicateDetection",
-        "lines": 245
-      }
-    ],
-    "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": [
-      {
-        "name": "useGmailSuggestions",
-        "lines": 334
-      }
-    ],
     "src/renderer/src/components/DuplicateManagement/hooks/useMergeFieldSelection.ts": [
       {
         "name": "useMergeFieldSelection",

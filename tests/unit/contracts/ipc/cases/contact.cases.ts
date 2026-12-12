@@ -214,15 +214,6 @@ export function contactCases(): ContractCase[] {
     ),
     viaClient(
       {
-        channel: 'kg:workflow:mergeEntities',
-        site: 'workflowContactClient.mergeEntities',
-        source: 'src/renderer/src/components/Company/SmartMergeDialog.tsx:99',
-      },
-      workflowContactClient.mergeEntities,
-      { primaryEntityId: id(), duplicateEntityIds: [id()] }
-    ),
-    viaClient(
-      {
         channel: 'kg:workflow:runEmailTagExtraction',
         site: 'workflowContactClient.runEmailTagExtraction',
         source: 'src/renderer/src/components/suggestions/useTagScan.ts:23',

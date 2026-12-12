@@ -37,7 +37,7 @@ FR-L9 is a release gate: no visible screen, command or background job calls a hi
 | Contact form: LinkedIn URL field | `src/renderer/src/components/contact/StreamlinedContactAdvanced.tsx` | kept (FR-L10: contact data, not the extension; matcher exemption DW-1080) | — | `tests/unit/mcp/hiddenSourceText.test.ts` | walk | pending — Epic 94 (Story 94.6) |
 | Command palette | `src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts` | kept (never had a hidden-source command) | — | the fresh-install walk | walk | pending — Epic 94 (Story 94.6) |
 | Graph: company-mode empty state "import them from LinkedIn" / "Import from LinkedIn" | `src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx` | closed | 90.8 (#1193, DW-1180) | the fresh-install walk | walk | pending — Epic 94 (Story 94.6) |
-| Unmounted AI assistant panel, Gmail sync panel | `src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx`, `src/renderer/src/components/AIAssistant/GmailSyncPanel.tsx` | dead | before Epic 89 | — | — | pending — Epic 94 (Story 94.6) |
+| Unmounted AI assistant panel, Gmail sync panel | deleted by DW-151 (was `AIAssistant/AIAssistantPanel.tsx`, `AIAssistant/GmailSyncPanel.tsx`) | dead | before Epic 89 (deleted by DW-151) | — | — | pending — Epic 94 (Story 94.6) |
 | Apple Contacts card and consent | `src/renderer/src/components/settings/panels/IntegrationsPanel.tsx` | kept (darwin only) | — | `tests/unit/components/settings/IntegrationsPanel.test.tsx` | walk (darwin) | pending — Epic 94 (Story 94.6) |
 | CSV import | `src/renderer/src/pages/ImportContacts.tsx` | kept | — | — | — | pending — Epic 94 (Story 94.6) |
 

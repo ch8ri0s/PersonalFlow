@@ -10,11 +10,10 @@
  * REALITY CHECK vs the gap item's wording (verified by reading src/):
  *
  *  - The gap item names GmailSuggestionsPanel / "settings Gmail card" as the
- *    scan trigger. Neither is reachable:
- *      * GmailSuggestionsPanel (gmail-scan-now-button + GmailScanProgress UI
- *        + renderer-driven gmail:scan:createSuggestions) mounts only via
- *        ContactIntelligencePanel → AIAssistantPanel, and AIAssistantPanel
- *        has NO mount site (see the fixme'd test below — PRODUCT BUG).
+ *    scan trigger. Neither exists as a trigger:
+ *      * GmailSuggestionsPanel (and the AIAssistantPanel tree that was its
+ *        only mount) was never reachable and was deleted (DW-151), keeping
+ *        the Suggestions inbox as the single scan entry point.
  *      * The settings Gmail card's Refresh maps to
  *        gmail:forceReloadCredentials (useIntegrationStatus.ts
  *        invokeRefreshChannel) — it never starts a scan.
@@ -23,8 +22,7 @@
  *      * empty inbox auto-triggers `gmail:refresh { force: true }`
  *        (kg.invoke — raw channel, NO key transform),
  *      * the renderer then POLLS `gmail:scan:progress` every 2 s (this surface
- *        has no push-event listener and no progress UI — that UI lives only in
- *        the unreachable panel),
+ *        has no push-event listener and no progress UI),
  *      * on observing status 'completed' it re-queries `suggestion:list` /
  *        `suggestion:counts` (typed client, snake_case↔camelCase transform)
  *        and renders the created suggestions.
@@ -310,70 +308,3 @@ if (!isHiddenSource('gmail')) {
     });
   });
 }
-
-// The pin below is true whether Gmail is hidden or not, so it stays registered.
-test.describe('Gmail scan panel entry point @regression @settings @integrations @gmail', () => {
-  /**
-   * PRODUCT BUG (pipeline-built-no-entry-trigger class) — the dedicated Gmail
-   * scan surface is DEAD CODE: built, tested, exported, never mounted.
-   *
-   * Evidence (static reachability, verified 2026-08-09 on this branch):
-   *   - `grep -rn "AIAssistantPanel" src/renderer` → the ONLY consumer outside
-   *     components/AIAssistant/ is its own unit test. No route in
-   *     src/renderer/src/layout/AppRoutes.tsx, no layout mount.
-   *     AiChatSidebar.tsx imports only the AIContextualChat sub-component.
-   *   - GmailSuggestionsPanel (with `gmail-scan-now-button`,
-   *     `gmail-suggestions-panel-refresh-button`, GmailScanProgress UI, and the
-   *     renderer-driven gmail:scan:createSuggestions call via
-   *     useGmailScan/GmailPanelContent) mounts ONLY via
-   *     ContactIntelligencePanel → AIAssistantPanel
-   *     (src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx) —
-   *     therefore unreachable by any user.
-   *   - The settings Gmail card offers no scan either: its Refresh action maps
-   *     to gmail:forceReloadCredentials
-   *     (src/renderer/src/hooks/app/useIntegrationStatus.ts), and
-   *     IntegrationDetailDialog wires onTriggerImport only for macContacts
-   *     (src/renderer/src/components/settings/panels/IntegrationsPanel.tsx).
-   *
-   * Root cause (confirmed 2026-08-10, decision memo: bug-train team
-   * D-gmail-dead-surface, deferred-work.md 2026-08-09 MED item): story 38-5
-   * ("Mount AI Chat Panel in Right Sidebar", status done) deliberately kept
-   * AiChatSidebar as the thin shell rendering ONLY AIContextualChat, which
-   * stranded AIAssistantPanel and its non-chat modes (contact-intelligence →
-   * GmailSuggestionsPanel, company-intelligence, report-insights, gmail-sync,
-   * processing, insights). No spec re-homes them: specs/001–011 and
-   * docs/02-epics never mention these components; only _bmad-output stories
-   * reference them, and none names a new mount site.
-   *
-   * DECISION — leave the surface unmounted AND undeleted, pin stays:
-   *   - Do NOT delete: story 24-4 ("Gate Existing Premium Features",
-   *     status ready-for-dev, AC3 + tasks 3.1/6.3) explicitly wraps the
-   *     full-scan trigger inside GmailSuggestionsPanel (useGmailScan →
-   *     GmailScanProgress) in <PremiumGate feature="gmail_full"> — deletion
-   *     would invalidate a queued story.
-   *   - Do NOT mount opportunistically: AIAssistantPanel is a page-aware
-   *     fixed-right overlay (isOpen/currentPage/selectedData props, own
-   *     width persistence via the aiAssistantPanelWidth setting) that would
-   *     collide with AiChatSidebar (fixed right,
-   *     personalflow:aiChatSidebarWidth); and mounting GmailSuggestionsPanel
-   *     alone needs a product decision on WHERE (candidates, cheapest first:
-   *     (a) a manual "Scan now" + GmailScanProgress affordance on the
-   *     /suggestions inbox, which already owns the only live trigger;
-   *     (b) the Settings Gmail integration card — IntegrationsPanel wires
-   *     onTriggerImport only for macContacts today; (c) a ContactIntelligence
-   *     tab on the contact detail page). 38-5's "do not refactor
-   *     AIAssistantPanel" note plus 24-4's pending gate make any of these a
-   *     story, not a drive-by fix.
-   *
-   * Un-fixme once a story mounts the panel (route/layout/settings surface) —
-   * then port the onboarding happy-path mock set here and drive
-   * gmail-scan-now-button → GmailScanProgress → createSuggestions payload
-   * capture.
-   */
-  test.fixme('GmailSuggestionsPanel scan surface (scan-now button + progress UI + createSuggestions) has no reachable entry point', async () => {
-    // Intentionally empty: there is no route, nav link, or settings action
-    // that mounts GmailSuggestionsPanel, so no honest UI drive exists.
-    // This fixme is the pin — it must stay failing-by-design until the
-    // product regains an entry point for the panel.
-  });
-});

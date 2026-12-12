@@ -8,6 +8,9 @@
  * removal; a failed revoke touches no file; a retry runs only while revoked.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -20,6 +23,12 @@ const mockRestoreHost = vi.hoisted(() => vi.fn());
 const mockRegisterAssistant = vi.hoisted(() => vi.fn());
 const mockUnregisterAssistant = vi.hoisted(() => vi.fn());
 const mockLedgerRevokeHost = vi.hoisted(() => vi.fn());
+const mockShowItemInFolder = vi.hoisted(() => vi.fn());
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn(() => '/tmp') },
+  shell: { showItemInFolder: mockShowItemInFolder },
+}));
 
 vi.mock('../../../src/electron/main/agentLedger', () => ({
   notifyMcpEnabledChanged: () => mockNotifyMcpEnabledChanged(),
@@ -57,6 +66,7 @@ const CHANNEL = 'kg:settings:connectAssistant';
 const APPROVE_CHANNEL = 'kg:settings:approveAssistant';
 const REVOKE_CHANNEL = 'kg:settings:revokeAssistant';
 const REPAIRS_CHANNEL = 'kg:settings:getAssistantRepairs';
+const REVEAL_CHANNEL = 'kg:settings:revealSkillPack';
 
 const ENV = {
   platform: 'darwin' as const,
@@ -179,14 +189,54 @@ beforeEach(() => {
 });
 
 describe('registerAssistantConnectHandlers', () => {
-  it('registers exactly connectAssistant, approveAssistant, revokeAssistant and getAssistantRepairs', () => {
+  it('registers exactly connectAssistant, approveAssistant, revokeAssistant, revealSkillPack and getAssistantRepairs', () => {
     const { factory } = setup();
     expectRegisteredChannels(factory, [
       CHANNEL,
       APPROVE_CHANNEL,
       REVOKE_CHANNEL,
+      REVEAL_CHANNEL,
       REPAIRS_CHANNEL,
     ]);
+  });
+
+  describe('revealSkillPack', () => {
+    async function revealIn(downloadsDir: string) {
+      const { factory, registeredHandlers } = makeMockFactory();
+      registerAssistantConnectHandlers(factory, {} as never, () => ({
+        ...ENV,
+        downloadsDir,
+      }));
+      return registeredHandlers.get(REVEAL_CHANNEL)!.handler({});
+    }
+
+    beforeEach(() => mockShowItemInFolder.mockReset());
+
+    it("shows main's own Skill Pack ZIP in the Downloads folder", async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'pf-reveal-'));
+      try {
+        await writeFile(join(dir, 'use-personalflow.zip'), 'zip');
+        expect(await revealIn(dir)).toEqual({ success: true, data: true });
+        expect(mockShowItemInFolder).toHaveBeenCalledWith(
+          join(dir, 'use-personalflow.zip')
+        );
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('answers NOT_FOUND and opens nothing when the ZIP was moved', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'pf-reveal-'));
+      try {
+        expect(await revealIn(dir)).toMatchObject({
+          success: false,
+          code: 'NOT_FOUND',
+        });
+        expect(mockShowItemInFolder).not.toHaveBeenCalled();
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
   });
 
   it('first connect with the switch off: grant, then the audited switch, then the writer', async () => {

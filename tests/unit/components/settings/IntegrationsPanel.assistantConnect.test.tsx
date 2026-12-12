@@ -96,6 +96,7 @@ interface IpcOptions {
   register?: () => Promise<unknown>;
   mcpEnabled?: boolean;
   rows?: unknown[];
+  reveal?: () => Promise<unknown>;
 }
 
 function mockIpc({
@@ -104,6 +105,7 @@ function mockIpc({
   register = async () => ({ success: true, data: REGISTRATION }),
   mcpEnabled = false,
   rows = darwinRows,
+  reveal = async () => ({ success: true, data: true }),
 }: IpcOptions = {}) {
   mockInvoke.mockImplementation(async (channel: string, params: unknown) => {
     switch (channel) {
@@ -121,6 +123,8 @@ function mockIpc({
         return connect();
       case 'kg:settings:registerAssistant':
         return register();
+      case 'kg:settings:revealSkillPack':
+        return reveal();
       default:
         return { success: true, data: null };
     }
@@ -231,6 +235,46 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
       )
     );
   });
+
+  it.each([
+    ['shown', { success: true, data: true }, false],
+    ['moved away', { success: false, code: 'NOT_FOUND', error: 'gone' }, true],
+  ])(
+    'Add the skills → Show the ZIP file asks main to reveal the pack (%s)',
+    async (_label, answer, missing) => {
+      mockIpc({ reveal: async () => answer });
+      await openGuide();
+      fireEvent.click(entryButton('Claude Desktop'));
+      const dialog = await screen.findByRole('alertdialog');
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: copy.confirm.connect })
+      );
+      const results = await screen.findByTestId('assistant-results');
+
+      fireEvent.click(
+        within(results).getByRole('button', {
+          name: copy.result.revealSkillPack,
+        })
+      );
+
+      await waitFor(() =>
+        expect(callsTo('kg:settings:revealSkillPack')).toHaveLength(1)
+      );
+      const missingText = copy.result.skillPackMissing.replace(
+        '{{name}}',
+        'Claude Desktop'
+      );
+      if (missing) {
+        expect(
+          await within(results).findByText(missingText, { exact: false })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(results).queryByText(missingText, { exact: false })
+        ).toBeNull();
+      }
+    }
+  );
 
   it('ChatGPT: the Codex sentence is listed, no switch sentence while access is on, and the grant is codex-cli', async () => {
     mockIpc({ mcpEnabled: true });

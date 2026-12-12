@@ -8,7 +8,9 @@
  * - Server registered / up to date / already present → "Connected", with the
  *   restart line only when `restart_required` (D4).
  * - Skills installed / up to date → "Skills added" with the skills link;
- *   Claude Desktop's `one_step_left` → its guided step with the ZIP's path;
+ *   Claude Desktop's `one_step_left` → its guided step, with "Show the ZIP
+ *   file" revealing the saved Skill Pack (Claude Desktop has no way to add
+ *   a chat skill for the user, so the upload stays theirs);
  *   a skills failure → Failed with "Try again" when retryable.
  * - A failed consent, switch or server step (or an IPC failure) → one Failed
  *   row with the reason and "Try again" when retryable, plus the local-AI
@@ -49,7 +51,7 @@ export interface ConnectResultRow {
   details: { key: string; values?: Record<string, string> }[];
   /** Words of the Needs attention chip. */
   chipKey?: string;
-  action: 'skillsLink' | 'retry' | null;
+  action: 'skillsLink' | 'revealSkillPack' | 'retry' | null;
 }
 
 export interface ConnectResultView {
@@ -116,6 +118,11 @@ function serverRow(
   };
 }
 
+/** The last segment of a main-built path, on either separator. */
+function fileNameOf(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
+
 function skillsRow(
   skills: AssistantRegistrationResult['skills']
 ): ConnectResultRow | null {
@@ -138,10 +145,10 @@ function skillsRow(
         details: [
           {
             key: `${RESULT_KEY}.skillsOneStepLeftDetail`,
-            values: { path: skills.path },
+            values: { file: fileNameOf(skills.path) },
           },
         ],
-        action: 'skillsLink',
+        action: 'revealSkillPack',
       };
     case 'failed':
       return {

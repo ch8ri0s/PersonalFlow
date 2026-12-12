@@ -8,8 +8,9 @@
  * guide's live region.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, FolderOpen } from 'lucide-react';
 import { useTranslation } from '../../hooks';
+import { settingsClient } from '../../ipc/clients';
 import { RowActionButton, SetupList, SetupRow, SetupTextLink } from '../setup';
 import { AgentSkillDialog } from '../settings/panels/AgentSkillView';
 import type {
@@ -41,6 +42,12 @@ export const AssistantConnectResults = ({
   const { t, tSettings } = useTranslation();
   const firstTitleRef = useRef<HTMLParagraphElement>(null);
   const [skillOpen, setSkillOpen] = useState(false);
+  const [zipMissing, setZipMissing] = useState(false);
+
+  const revealSkillPack = async () => {
+    const result = await settingsClient.revealSkillPack();
+    setZipMissing(!result.success);
+  };
 
   useEffect(() => {
     firstTitleRef.current?.focus();
@@ -55,6 +62,17 @@ export const AssistantConnectResults = ({
           data-testid={`assistant-result-retry-${row.id}`}
         >
           {t('onboarding.assistant.result.tryAgain')}
+        </RowActionButton>
+      );
+    }
+    if (row.action === 'revealSkillPack') {
+      return (
+        <RowActionButton
+          onClick={() => void revealSkillPack()}
+          data-testid="assistant-result-reveal-skill-pack"
+        >
+          <FolderOpen aria-hidden="true" className="h-[16px] w-[16px]" />
+          {t('onboarding.assistant.result.revealSkillPack')}
         </RowActionButton>
       );
     }
@@ -82,9 +100,14 @@ export const AssistantConnectResults = ({
             stepNumber={index + 1}
             title={t(row.titleKey, { name })}
             chipLabel={row.chipKey ? t(row.chipKey) : undefined}
-            detail={row.details
-              .map((detail) => t(detail.key, { name, ...detail.values }))
-              .join(' ')}
+            detail={[
+              ...row.details.map((detail) =>
+                t(detail.key, { name, ...detail.values })
+              ),
+              ...(row.action === 'revealSkillPack' && zipMissing
+                ? [t('onboarding.assistant.result.skillPackMissing', { name })]
+                : []),
+            ].join(' ')}
             action={actionOf(row)}
             titleRef={index === 0 ? firstTitleRef : undefined}
           />

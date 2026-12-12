@@ -239,8 +239,9 @@ export class GmailService {
   ): Promise<ServiceResult<any[]>> {
     try {
       // Story 62.3 AC7 — the GATED public method, not `this.oauth` directly:
-      // `connector:sync` -> GmailConnector.fetchData -> getMessages was an
-      // ungated path to the Gmail API reachable from a registered IPC channel.
+      // GmailConnector.fetchData -> getMessages was an ungated path to the
+      // Gmail API, then reachable from the `connector:sync` IPC channel
+      // (removed 2026-12-11); fetchData itself stays gated.
       const accessToken = resolveGmailAccessTokenOrThrow(
         await this.getValidAccessToken(integration_id),
         'Failed to get access token'

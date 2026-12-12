@@ -16,16 +16,9 @@ import {
 vi.mock('../../../src/services/kg/integrations/connectors', () => ({
   connectorRegistry: {
     listConnectors: vi.fn(),
-    listConnectorsByType: vi.fn(),
     getConnector: vi.fn(),
-    validateConfig: vi.fn(),
     getStats: vi.fn(),
   },
-}));
-
-// Mock the type guards
-vi.mock('../../../src/services/kg/integrations/connectors/typeGuards', () => ({
-  toConnectorConfig: vi.fn((config) => config),
 }));
 
 import { connectorRegistry } from '../../../src/services/kg/integrations/connectors';
@@ -50,27 +43,20 @@ describe('Connector IPC Handlers', () => {
       authenticate: vi.fn(),
       isAuthenticated: vi.fn(),
       testConnection: vi.fn(),
-      fetchData: vi.fn(),
       disconnect: vi.fn(),
-      getRateLimitInfo: vi.fn(),
     };
 
     // Create mock services
     mockServices = {
       connectorAnalytics: {
         getAnalytics: vi.fn(),
-        getAllAnalytics: vi.fn(),
-        getHealth: vi.fn(),
         getRecentSyncs: vi.fn(),
-        getPerformanceTrends: vi.fn(),
       },
     } as any;
 
     // Reset mocks
     vi.mocked(connectorRegistry.listConnectors).mockReset();
-    vi.mocked(connectorRegistry.listConnectorsByType).mockReset();
     vi.mocked(connectorRegistry.getConnector).mockReset();
-    vi.mocked(connectorRegistry.validateConfig).mockReset();
     vi.mocked(connectorRegistry.getStats).mockReset();
 
     // Register handlers
@@ -81,22 +67,13 @@ describe('Connector IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'connector:list',
-        'connector:list-by-type',
-        'connector:get-metadata',
-        'connector:validate',
         'connector:authenticate',
         'connector:is-authenticated',
         'connector:test-connection',
-        'connector:sync',
-        'connector:get-rate-limit',
         'connector:disconnect',
         'connector:stats',
         'connector:get-analytics',
-        'connector:get-all-analytics',
-        'connector:get-health',
-        'connector:get-all-health',
         'connector:get-recent-syncs',
-        'connector:get-performance-trends',
       ]);
     });
   });
@@ -119,70 +96,6 @@ describe('Connector IPC Handlers', () => {
         success: true,
         data: mockConnectors,
       });
-    });
-  });
-
-  describe('connector:list-by-type Handler', () => {
-    it('should list connectors by source type', async () => {
-      const mockConnectors = [{ name: 'linkedin', displayName: 'LinkedIn' }];
-
-      vi.mocked(connectorRegistry.listConnectorsByType).mockReturnValue(
-        mockConnectors as any
-      );
-
-      const handler = registeredHandlers.get('connector:list-by-type');
-      const result = await handler.handler({ sourceType: 'social' });
-
-      expect(result).toEqual({
-        success: true,
-        data: mockConnectors,
-      });
-      expect(connectorRegistry.listConnectorsByType).toHaveBeenCalledWith(
-        'social'
-      );
-    });
-  });
-
-  describe('connector:get-metadata Handler', () => {
-    it('should get connector metadata', async () => {
-      vi.mocked(connectorRegistry.getConnector).mockReturnValue(mockConnector);
-
-      const handler = registeredHandlers.get('connector:get-metadata');
-      const result = await handler.handler({ name: 'test-connector' });
-
-      expect(result).toEqual({
-        success: true,
-        data: mockConnector.metadata,
-      });
-    });
-
-    it('should return error for non-existent connector', async () => {
-      vi.mocked(connectorRegistry.getConnector).mockReturnValue(null);
-
-      const handler = registeredHandlers.get('connector:get-metadata');
-      const result = await handler.handler({ name: 'non-existent' });
-
-      expect(result).toEqual({
-        success: false,
-        error: "Connector 'non-existent' not found",
-      });
-    });
-  });
-
-  describe('connector:validate Handler', () => {
-    it('should validate connector configuration', async () => {
-      const mockValidationResult = { success: true, data: { valid: true } };
-      vi.mocked(connectorRegistry.validateConfig).mockResolvedValue(
-        mockValidationResult as any
-      );
-
-      const handler = registeredHandlers.get('connector:validate');
-      const result = await handler.handler({
-        connectorName: 'test-connector',
-        credentials: { apiKey: 'test-key' },
-      });
-
-      expect(result).toEqual(mockValidationResult);
     });
   });
 
@@ -257,70 +170,6 @@ describe('Connector IPC Handlers', () => {
     });
   });
 
-  describe('connector:sync Handler', () => {
-    it('should sync data', async () => {
-      const mockSyncResult = {
-        success: true,
-        data: { synced: 50, cursor: 'next-page' },
-      };
-      vi.mocked(connectorRegistry.getConnector).mockReturnValue(mockConnector);
-      mockConnector.fetchData.mockResolvedValue(mockSyncResult);
-
-      const handler = registeredHandlers.get('connector:sync');
-      const result = await handler.handler({
-        name: 'test-connector',
-        options: { integrationId: 'int-123', limit: 100 },
-      });
-
-      expect(result).toEqual(mockSyncResult);
-      expect(mockConnector.fetchData).toHaveBeenCalledWith({
-        integrationId: 'int-123',
-        limit: 100,
-      });
-    });
-  });
-
-  describe('connector:get-rate-limit Handler', () => {
-    it('should get rate limit info', async () => {
-      const mockRateLimitInfo = {
-        success: true,
-        data: {
-          remaining: 100,
-          limit: 1000,
-          resetAt: new Date(),
-        },
-      };
-      vi.mocked(connectorRegistry.getConnector).mockReturnValue(mockConnector);
-      mockConnector.getRateLimitInfo.mockResolvedValue(mockRateLimitInfo);
-
-      const handler = registeredHandlers.get('connector:get-rate-limit');
-      const result = await handler.handler({
-        name: 'test-connector',
-        integrationId: 'int-123',
-      });
-
-      expect(result).toEqual(mockRateLimitInfo);
-    });
-
-    it('should return default rate limit when not available', async () => {
-      const connectorWithoutRateLimit = { ...mockConnector };
-      delete connectorWithoutRateLimit.getRateLimitInfo;
-      vi.mocked(connectorRegistry.getConnector).mockReturnValue(
-        connectorWithoutRateLimit
-      );
-
-      const handler = registeredHandlers.get('connector:get-rate-limit');
-      const result = await handler.handler({
-        name: 'test-connector',
-        integrationId: 'int-123',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.remaining).toBe(Infinity);
-      expect(result.data.limit).toBe(Infinity);
-    });
-  });
-
   describe('connector:disconnect Handler', () => {
     it('should disconnect connector', async () => {
       const mockDisconnectResult = { success: true };
@@ -389,63 +238,6 @@ describe('Connector IPC Handlers', () => {
       });
     });
 
-    describe('connector:get-all-analytics Handler', () => {
-      it('should get all analytics', async () => {
-        const mockAnalyticsMap = new Map([
-          ['linkedin', { totalSyncs: 50 }],
-          ['gmail', { totalSyncs: 100 }],
-        ]);
-        mockServices.connectorAnalytics!.getAllAnalytics = vi
-          .fn()
-          .mockResolvedValue(mockAnalyticsMap);
-
-        const handler = registeredHandlers.get('connector:get-all-analytics');
-        const result = await handler.handler({});
-
-        expect(result.success).toBe(true);
-        expect(result.data).toEqual({
-          linkedin: { totalSyncs: 50 },
-          gmail: { totalSyncs: 100 },
-        });
-      });
-    });
-
-    describe('connector:get-health Handler', () => {
-      it('should get connector health status', async () => {
-        const mockHealth = { status: 'healthy', lastCheck: new Date() };
-        mockServices.connectorAnalytics!.getHealth = vi
-          .fn()
-          .mockResolvedValue(mockHealth);
-
-        const handler = registeredHandlers.get('connector:get-health');
-        const result = await handler.handler({ name: 'test-connector' });
-
-        expect(result).toEqual({
-          success: true,
-          data: mockHealth,
-        });
-      });
-    });
-
-    describe('connector:get-all-health Handler', () => {
-      it('should get all connector health statuses', async () => {
-        const mockConnectors = [{ name: 'linkedin' }, { name: 'gmail' }];
-        vi.mocked(connectorRegistry.listConnectors).mockReturnValue(
-          mockConnectors as any
-        );
-        mockServices.connectorAnalytics!.getHealth = vi
-          .fn()
-          .mockResolvedValue({ status: 'healthy' });
-
-        const handler = registeredHandlers.get('connector:get-all-health');
-        const result = await handler.handler({});
-
-        expect(result.success).toBe(true);
-        expect(Object.keys(result.data)).toContain('linkedin');
-        expect(Object.keys(result.data)).toContain('gmail');
-      });
-    });
-
     describe('connector:get-recent-syncs Handler', () => {
       it('should get recent syncs', async () => {
         const mockSyncs = [
@@ -465,31 +257,6 @@ describe('Connector IPC Handlers', () => {
         expect(result).toEqual({
           success: true,
           data: mockSyncs,
-        });
-      });
-    });
-
-    describe('connector:get-performance-trends Handler', () => {
-      it('should get performance trends', async () => {
-        const mockTrends = {
-          syncDuration: [100, 110, 95],
-          errorRate: [0.01, 0.02, 0.01],
-        };
-        mockServices.connectorAnalytics!.getPerformanceTrends = vi
-          .fn()
-          .mockResolvedValue(mockTrends);
-
-        const handler = registeredHandlers.get(
-          'connector:get-performance-trends'
-        );
-        const result = await handler.handler({
-          name: 'test-connector',
-          days: 7,
-        });
-
-        expect(result).toEqual({
-          success: true,
-          data: mockTrends,
         });
       });
     });

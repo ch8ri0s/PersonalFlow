@@ -61,7 +61,6 @@ describe('Settings IPC Handlers', () => {
       expectRegisteredChannels(factory, [
         'kg:settings:get',
         'kg:settings:update',
-        'kg:settings:batchUpdate',
         'kg:settings:delete',
         'kg:settings:getAll',
         'kg:settings:getDatabaseInfo',
@@ -69,7 +68,6 @@ describe('Settings IPC Handlers', () => {
         'kg:settings:listAssistants',
         'kg:settings:getHiddenSources',
         'kg:settings:getEncryptionStatus',
-        'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
         'kg:settings:changeNotesPath',
         'kg:settings:showNotesFolder',
@@ -627,28 +625,6 @@ describe('Settings IPC Handlers', () => {
       expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
     });
 
-    it('kg:settings:batchUpdate, only for a successful mcp_enabled write', async () => {
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValueOnce({ success: true, data: {} })
-        .mockResolvedValueOnce({ success: true, data: {} });
-      await registeredHandlers.get('kg:settings:batchUpdate').handler({
-        settings: [
-          { key: 'theme', value: 'dark' },
-          { key: 'mcp_enabled', value: true },
-        ],
-      });
-      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
-
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValue({ success: false, error: 'locked' });
-      await registeredHandlers.get('kg:settings:batchUpdate').handler({
-        settings: [{ key: 'mcp_enabled', value: true }],
-      });
-      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
-    });
-
     it('kg:settings:delete', async () => {
       mockServices.kgSettingsService!.deleteSetting = vi
         .fn()
@@ -770,51 +746,6 @@ describe('Settings IPC Handlers', () => {
   });
 
   describe('consent audit on the other writers (Story 69.9)', () => {
-    it('batchUpdate audits an mcp_* key it persisted', async () => {
-      mockServices.kgSettingsService!.getSetting = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: false });
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: {} });
-
-      const result = await registeredHandlers
-        .get('kg:settings:batchUpdate')
-        .handler({
-          settings: [
-            { key: 'theme', value: 'dark' },
-            { key: 'mcp_enabled', value: true },
-          ],
-        });
-
-      expect(result.success).toBe(true);
-      expect(mockLogEvent).toHaveBeenCalledTimes(1);
-      expect(mockLogEvent).toHaveBeenCalledWith(
-        'consent_change',
-        expect.stringContaining('"mcp_enabled" enabled'),
-        expect.objectContaining({ integration: 'mcp' })
-      );
-    });
-
-    it('batchUpdate skips the audit for a consent key whose write failed, and never audits mcp_allow_*', async () => {
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValueOnce({ success: true, data: {} })
-        .mockResolvedValueOnce({ success: false, error: 'bad' });
-
-      const result = await registeredHandlers
-        .get('kg:settings:batchUpdate')
-        .handler({
-          settings: [
-            { key: 'mcp_allow_read', value: false },
-            { key: 'mcp_enabled', value: true },
-          ],
-        });
-
-      expect(result.success).toBe(false);
-      expect(mockLogEvent).not.toHaveBeenCalled();
-    });
-
     it('set audits mcp_enabled and returns the same shape as update', async () => {
       mockServices.kgSettingsService!.getSetting = vi
         .fn()
@@ -952,14 +883,11 @@ describe('Settings IPC Handlers', () => {
       expect(enableLegacy).toHaveBeenCalledTimes(1);
     });
 
-    it('also on bulk and batch writes, and with a { value: true } record', async () => {
+    it('also on bulk writes, and with a { value: true } record', async () => {
       await registeredHandlers
         .get('kg:settings:update')
         .handler({ mcp_enabled: { value: true } });
-      await registeredHandlers.get('kg:settings:batchUpdate').handler({
-        settings: [{ key: 'mcp_enabled', value: true }],
-      });
-      expect(enableLegacy).toHaveBeenCalledTimes(2);
+      expect(enableLegacy).toHaveBeenCalledTimes(1);
     });
 
     it('not for an off-write, a failed write, a delete or another key', async () => {
@@ -1006,93 +934,6 @@ describe('Settings IPC Handlers', () => {
         .get('kg:settings:set')
         .handler({ key: 'mcp_enabled', value: true });
       expect(result.success).toBe(true);
-    });
-  });
-
-  describe('kg:settings:batchUpdate Handler', () => {
-    it('should batch update multiple settings', async () => {
-      const mockResults = [
-        { success: true, data: { key: 'theme', value: 'dark' } },
-        { success: true, data: { key: 'language', value: 'en' } },
-        { success: true, data: { key: 'notifications', value: true } },
-      ];
-
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValueOnce(mockResults[0])
-        .mockResolvedValueOnce(mockResults[1])
-        .mockResolvedValueOnce(mockResults[2]);
-
-      const handler = registeredHandlers.get('kg:settings:batchUpdate');
-      const result = await handler.handler({
-        user_id: 'user-123',
-        settings: [
-          { key: 'theme', value: 'dark' },
-          { key: 'language', value: 'en' },
-          { key: 'notifications', value: true },
-        ],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual(mockResults);
-      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
-        3
-      );
-      // user_id (SettingOptions field) must propagate to every setSetting
-      // call, not `userId` (which the service would silently ignore).
-      expect(
-        mockServices.kgSettingsService!.setSetting
-      ).toHaveBeenNthCalledWith(1, {
-        key: 'theme',
-        value: 'dark',
-        user_id: 'user-123',
-      });
-      expect(
-        mockServices.kgSettingsService!.setSetting
-      ).toHaveBeenNthCalledWith(3, {
-        key: 'notifications',
-        value: true,
-        user_id: 'user-123',
-      });
-    });
-
-    it('should handle partial batch update failure', async () => {
-      const mockResults = [
-        { success: true, data: { key: 'theme', value: 'dark' } },
-        { success: false, error: 'Invalid value' },
-        { success: true, data: { key: 'notifications', value: true } },
-      ];
-
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockResolvedValueOnce(mockResults[0])
-        .mockResolvedValueOnce(mockResults[1])
-        .mockResolvedValueOnce(mockResults[2]);
-
-      const handler = registeredHandlers.get('kg:settings:batchUpdate');
-      const result = await handler.handler({
-        user_id: 'user-123',
-        settings: [
-          { key: 'theme', value: 'dark' },
-          { key: 'language', value: 'invalid' },
-          { key: 'notifications', value: true },
-        ],
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.data).toEqual(mockResults);
-    });
-
-    it('should handle empty settings array', async () => {
-      const handler = registeredHandlers.get('kg:settings:batchUpdate');
-      const result = await handler.handler({
-        user_id: 'user-123',
-        settings: [],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual([]);
-      expect(mockServices.kgSettingsService!.setSetting).not.toHaveBeenCalled();
     });
   });
 
@@ -1305,21 +1146,6 @@ describe('Settings IPC Handlers', () => {
       await expect(
         handler.handler({ key: 'theme', value: 'dark', user_id: 'user-123' })
       ).rejects.toThrow('Update failed');
-    });
-
-    it('should handle service errors in batch update', async () => {
-      mockServices.kgSettingsService!.setSetting = vi
-        .fn()
-        .mockRejectedValue(new Error('Batch update failed'));
-
-      const handler = registeredHandlers.get('kg:settings:batchUpdate');
-
-      await expect(
-        handler.handler({
-          user_id: 'user-123',
-          settings: [{ key: 'theme', value: 'dark' }],
-        })
-      ).rejects.toThrow('Batch update failed');
     });
 
     it('should handle service errors in delete setting', async () => {

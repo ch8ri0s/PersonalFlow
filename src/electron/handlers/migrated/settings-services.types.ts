@@ -17,18 +17,13 @@
  * call site in src/electron/handlers/registerHandlers.ts needs no change.
  */
 
-import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 
 export interface SettingsHandlerServices {
-  /** Raw database access — used by `kg:settings:exportDatabase` to issue
-   *  a `wal_checkpoint(TRUNCATE)` PRAGMA before copying the DB file so the
-   *  exported backup is consistent. */
-  db: IDatabaseAccess | null;
   /** Settings service — backs every `kg:settings:*` channel (get/update/
-   *  batchUpdate/delete/getAll/getDatabaseInfo/getEncryptionStatus,
+   *  delete/getAll/getDatabaseInfo/getEncryptionStatus,
    *  plus persisting `storage.notesPath` for changeNotesPath).
    *  Typed as the real `SettingsService` (== `SettingsServiceFacade`) so
    *  call-site signature drift (e.g. `setSetting` takes a single

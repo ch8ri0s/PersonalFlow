@@ -226,23 +226,6 @@ export const ContactService = {
       return { success: false, error: message };
     }
   },
-
-  /**
-   * Get deduplication configuration
-   */
-  async getDeduplicationConfig(): Promise<
-    ServiceResult<Record<string, unknown>>
-  > {
-    try {
-      return await contactClient.getDeduplicationConfig();
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('ContactService.getDeduplicationConfig failed', {
-        error: message,
-      });
-      return { success: false, error: message };
-    }
-  },
 };
 
 export default ContactService;

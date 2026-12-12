@@ -47,8 +47,6 @@ describe('Workflow IPC Handlers', () => {
       duplicatesFacade: {
         merge: {
           mergeEntities: vi.fn(),
-          previewMerge: vi.fn(),
-          findMergeCandidates: vi.fn(),
         },
       },
       kgSearchService: {
@@ -93,16 +91,11 @@ describe('Workflow IPC Handlers', () => {
         'entity:updateNote',
         'entity:propagateRename',
         // Contact query
-        'contact:getRelationships',
         'contact:streamlined:validate',
         // Contact batch
-        'contact:batch:create',
         // Merge
         'kg:workflow:mergeEntities',
-        'kg:workflow:previewMerge',
-        'kg:workflow:findMergeCandidates',
         'contact:checkDuplicates',
-        'contact:getDeduplicationConfig',
       ]);
     });
   });
@@ -291,105 +284,6 @@ describe('Workflow IPC Handlers', () => {
     it('should have moderate rate limits for merge operations', () => {
       const handlerConfig = registeredHandlers.get('kg:workflow:mergeEntities');
       expect(handlerConfig.rateLimit.maxRequests).toBe(20);
-    });
-  });
-
-  describe('kg:workflow:previewMerge Handler', () => {
-    it('should preview merge without executing', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          merged_properties: { first_name: 'John', last_name: 'Doe' },
-          conflicts: [],
-          relation_count: 5,
-        },
-      };
-
-      mockServices.duplicatesFacade!.merge.previewMerge = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:workflow:previewMerge');
-      const result = await handlerConfig.handler({
-        primary_entity_id: 'primary-123',
-        duplicate_entity_ids: ['dup-1'],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.conflicts).toHaveLength(0);
-      expect(
-        mockServices.duplicatesFacade!.merge.previewMerge
-      ).toHaveBeenCalled();
-    });
-
-    it('should have higher rate limits than actual merge', () => {
-      const previewConfig = registeredHandlers.get('kg:workflow:previewMerge');
-      const mergeConfig = registeredHandlers.get('kg:workflow:mergeEntities');
-
-      expect(previewConfig.rateLimit.maxRequests).toBeGreaterThan(
-        mergeConfig.rateLimit.maxRequests
-      );
-    });
-  });
-
-  describe('kg:workflow:findMergeCandidates Handler', () => {
-    it('should find merge candidates', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          { id: 'candidate-1', similarity: 0.92 },
-          { id: 'candidate-2', similarity: 0.85 },
-        ],
-      };
-
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:findMergeCandidates'
-      );
-      const result = await handlerConfig.handler({
-        entity_id: 'entity-123',
-        threshold: 0.8,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(2);
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('entity-123', 0.8);
-    });
-
-    it('should use default threshold of 0.8', async () => {
-      const mockResult = { success: true, data: [] };
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:findMergeCandidates'
-      );
-      await handlerConfig.handler({ entity_id: 'entity-123' });
-
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('entity-123', 0.8);
-    });
-
-    it('should throw error when service is not available', async () => {
-      mockServices.duplicatesFacade = undefined;
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:findMergeCandidates'
-      );
-
-      const result = await handlerConfig.handler({ entity_id: 'entity-123' });
-      expect(result).toMatchObject({
-        success: false,
-        error: 'Entity merge service not available',
-        code: 'SERVICE_UNAVAILABLE',
-      });
     });
   });
 
@@ -681,72 +575,6 @@ describe('Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
-    });
-  });
-
-  describe('contact:getRelationships Handler', () => {
-    it('should get all relationships for contact', async () => {
-      const mockRelations = {
-        success: true,
-        data: [
-          {
-            from_entity_id: 'contact-123',
-            to_entity_id: 'email-1',
-            relation_type: 'has_email',
-          },
-          {
-            from_entity_id: 'contact-123',
-            to_entity_id: 'company-1',
-            relation_type: 'works_at',
-          },
-        ],
-      };
-
-      const mockEntities = {
-        success: true,
-        data: [
-          {
-            id: 'email-1',
-            type: 'Email',
-            properties: { address: 'test@example.com' },
-          },
-          {
-            id: 'company-1',
-            type: 'Company',
-            properties: { name: 'Acme Corp' },
-          },
-        ],
-      };
-
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockResolvedValue(mockRelations);
-      mockServices.kgEntityService!.getEntitiesByIds = vi
-        .fn()
-        .mockResolvedValue(mockEntities);
-
-      const handlerConfig = registeredHandlers.get('contact:getRelationships');
-      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(2);
-      expect(result.data[0].entity.type).toBe('Email');
-      expect(result.data[1].entity.type).toBe('Company');
-    });
-
-    it('should handle contact with no relationships', async () => {
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [],
-        });
-
-      const handlerConfig = registeredHandlers.get('contact:getRelationships');
-      const result = await handlerConfig.handler({ contact_id: 'contact-123' });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(0);
     });
   });
 

@@ -501,18 +501,6 @@ export function registerSuggestionHandlers(
     },
   });
 
-  // Suggestion: Check if email is blocked
-  factory.register({
-    channel: 'suggestion:isEmailBlocked',
-    schema: schemas.suggestion.isEmailBlocked,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSuggestionService,
-    handler: async (params, _event, _context, service) => {
-      const blocked = await service.isEmailBlocked(params.email);
-      return { success: true, data: blocked };
-    },
-  });
-
   // Suggestion: Get blocked emails list
   factory.register({
     channel: 'suggestion:blockedEmails',

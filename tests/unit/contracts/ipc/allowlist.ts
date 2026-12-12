@@ -41,41 +41,17 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
   'ai:testConnection':
     'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
   'bulk-import:cancel-import':
-    'DECISION — Story 10-1 CSV import step built but not reached by the current import page (it uses upload/execute/history); wire into the import flow or delete',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
   'bulk-import:detect-duplicates':
-    'DECISION — Story 10-1 CSV import step built but not reached by the current import page (it uses upload/execute/history); wire into the import flow or delete',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
   'bulk-import:get-preview':
-    'DECISION — Story 10-1 CSV import step built but not reached by the current import page (it uses upload/execute/history); wire into the import flow or delete',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
   'bulk-import:get-session':
-    'DECISION — Story 10-1 CSV import step built but not reached by the current import page (it uses upload/execute/history); wire into the import flow or delete',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
   'calendar:listCalendars':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
   'calendar:syncNow':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
-  'connector:get-all-analytics':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:get-all-health':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:get-health':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:get-metadata':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:get-performance-trends':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:get-rate-limit':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:list-by-type':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:sync':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'connector:validate':
-    'DECISION — connector framework admin/diagnostic surface (src/services/kg/integrations/connectors/README.md); no UI and no main-side caller — build a diagnostics view or delete',
-  'contact:batch:create':
-    'DECISION — described in docs/04-specification/patterns/streamlined-contact-workflow-architecture.md; its renderer caller was migrated away (ecc70a9c5) and none remains — delete or wire',
-  'contact:getDeduplicationConfig':
-    'DECISION — listed in docs/05-implementation/IPC/IPC_CHANNEL_REGISTRY.md, but its renderer caller was removed; current flows use other channels — delete or wire',
-  'contact:getRelationships':
-    'DECISION — listed in docs/05-implementation/IPC/IPC_CHANNEL_REGISTRY.md, but its renderer caller was removed; current flows use other channels — delete or wire',
   'contact:streamlined:validate':
     'KEEP — e2e tests/e2e/workflows/onboarding-manual-create-contact.spec.ts invokes it; no product renderer caller',
   'datasource:gmail:disconnect':
@@ -120,20 +96,14 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'KEEP (planned) — consent/privacy specs (6-11 no third-party data transmission) define this read; no UI caller yet',
   'kg:provenance:getByEntity':
     'WIRE-UP NEEDED — only data path for done Story 39.2/39.3 (merge source badge: field provenance); MergeModalContent.tsx:173 never passes provenance, so no UI calls it yet (DW-1132)',
-  'kg:settings:batchUpdate':
-    'DECISION — typed settings op exists, no caller and no doc; settings save goes through kg:settings:update — delete or wire',
-  'kg:settings:exportDatabase':
-    'DECISION — listed as a sensitive op in securityConfig.ts with a typed settings op, but no UI and no doc — build the export or delete',
   'kg:system:execTestSql':
     'e2e-only (suggestions-inbox.spec.ts): test-harness channel, no product caller',
+  'kg:system:operation':
+    "KEEP — live: FrontendLogger (src/renderer/services, outside the src/renderer/src site scan; imported by utils/logger.ts) forwards renderer logs through window.kg.system('log', …). The update-download fallback that also used it (action openExternal, never implemented) now calls systemClient.openExternal",
   'kg:system:resetTestState':
     'e2e-only (electron-app.fixture.ts): test-harness channel, no product caller',
   'kg:system:storageStats':
     'KEEP — DevTools diagnostic by design (story 40-4 AC2: window.kg.storageStats() from the console); no UI caller is intended',
-  'kg:workflow:findMergeCandidates':
-    'DECISION — listed in docs/05-implementation/IPC/IPC_CHANNEL_REGISTRY.md, but its renderer caller was removed; current flows use other channels — delete or wire',
-  'kg:workflow:previewMerge':
-    'DECISION — listed in docs/05-implementation/IPC/IPC_CHANNEL_REGISTRY.md, but its renderer caller was removed; current flows use other channels — delete or wire',
   'linkedin:completeOAuth':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'linkedin:dmaPullConnections':
@@ -156,8 +126,6 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'KEEP (planned) — sender screening rules (ADR-0055); no UI to list blocked senders yet',
   'suggestion:get':
     'e2e-only (suggestions-inbox.spec.ts): registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
-  'suggestion:isEmailBlocked':
-    'DECISION — sibling of the ADR-0055 screening reads but not named there; no caller — keep with the screening UI or delete',
   'suggestion:unblockEmail':
     'KEEP (planned) — sender screening rules (ADR-0055); no UI to unblock yet',
   'system:getAppInfo':
@@ -236,6 +204,8 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
     'duplicate bridge: the renderer reaches kg:settings:update through a typed kg.invoke client (covered by its case); window.kg.settings.update has no renderer caller — propose delete',
   storageStats:
     'KEEP — DevTools diagnostic by design (story 40-4 AC2); no UI caller is intended',
+  system:
+    "KEEP — live: FrontendLogger (src/renderer/services, outside the src/renderer/src site scan; imported by utils/logger.ts) forwards renderer logs through window.kg.system('log', …). The update-download fallback that also used it (action openExternal, never implemented) now calls systemClient.openExternal",
   'workflow.createContact':
     'duplicate bridge: the renderer reaches kg:workflow:createContact through a typed kg.invoke client (covered by its case); window.kg.workflow.createContact has no renderer caller — propose delete (e2e employment-edit.spec.ts still calls it: migrate first)',
   'workflow.mergeEntities':
@@ -278,8 +248,6 @@ export const SITE_ALLOWLIST: Record<string, string> = {
     '#743 dead domain-service layer: called only from services/domain/ContactService.ts, which nothing imports (the services/domain barrel has no importer); contact:getByCompany is unserved (ipc-mirror-baseline.json) \u2014 propose delete with ContactService',
   'contactClient.getById':
     '#743 dead domain-service layer: called only from services/domain/ContactService.ts, which nothing imports (the services/domain barrel has no importer); contact:getById is unserved (ipc-mirror-baseline.json) \u2014 propose delete with ContactService',
-  'contactClient.getDeduplicationConfig':
-    '#743 dead domain-service layer: called only from services/domain/ContactService.ts, which nothing imports (the services/domain barrel has no importer); the channel is registered but this caller is unreachable \u2014 propose delete with ContactService',
   'contactClient.getNavigation':
     '#743 dead domain-service layer: called only from services/domain/ContactService.ts, which nothing imports (the services/domain barrel has no importer); contact:getNavigation is unserved (ipc-mirror-baseline.json) \u2014 propose delete with ContactService',
   'contactClient.search':

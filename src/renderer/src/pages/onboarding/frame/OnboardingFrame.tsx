@@ -64,12 +64,12 @@ export const OnboardingFrame: React.FC = () => {
     <OnboardingFrameContext.Provider value={context}>
       <div
         data-testid="onboarding-frame"
-        className="flex h-screen w-screen overflow-hidden bg-setup-content-bg"
+        className="flex h-screen w-full overflow-hidden bg-setup-content-bg"
       >
         <RouteErrorBoundary routeName="Onboarding" fill="screen">
           <Suspense
             fallback={
-              <div className="flex w-[min(480px,100vw)] shrink-0 items-center justify-center">
+              <div className="flex w-[min(480px,100%)] shrink-0 items-center justify-center">
                 <LoadingSpinner size="md" centered={false} />
               </div>
             }

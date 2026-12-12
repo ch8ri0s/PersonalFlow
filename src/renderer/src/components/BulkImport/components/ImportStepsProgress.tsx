@@ -41,7 +41,9 @@ export const ImportStepsProgress: React.FC<ImportStepsProgressProps> = ({
   const currentStepIndex = steps.findIndex((s) => s.key === currentStep);
 
   return (
-    <div className="flex items-center justify-between">
+    // Wraps instead of scrolling sideways in a narrow dialog (200% zoom,
+    // WCAG 1.4.10 Reflow; Story 93.10).
+    <div className="flex flex-wrap items-center justify-between gap-y-3">
       {steps.map((step, index) => {
         const Icon = step.icon;
         const isActive = index === currentStepIndex;
@@ -72,7 +74,7 @@ export const ImportStepsProgress: React.FC<ImportStepsProgressProps> = ({
 
             {index < steps.length - 1 && (
               <div
-                className={`flex-1 h-0.5 mx-4 ${
+                className={`h-0.5 min-w-4 flex-1 mx-4 ${
                   index < currentStepIndex ? 'bg-success-600' : 'bg-border'
                 }`}
               />

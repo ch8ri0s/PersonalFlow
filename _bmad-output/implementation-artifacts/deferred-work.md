@@ -1296,7 +1296,8 @@ origin: migrated from legacy ledger ("Deferred from: owed adversarial reviews of
 location: n/a
 severity: low
 reason: re-confirmed: `openGraphSearch` still has no production trigger (see the 61.4-planning ledger entry above), so `GraphSearchOverlay`'s new focus wiring/badge is dead until a trigger + ⌘K-coexistence decision lands. The two-phase mode-switch handoff also has **no executed test coverage** (renderHook harness only; e2e owed).
-status: open
+status: done 2026-12-12
+resolution: settled by DW-187 (PR #1212, merged 2026-12-11) — GraphSearchOverlay, its render in GraphModeCanvas.tsx and openGraphSearch/closeGraphSearch/searchOverlayOpen were deleted, so the unreachable focus path and its untested mode-switch handoff no longer exist; verified on dev cd0cbefe3 (no match in src/, tests/ or extensions/).
 triaged: 2026-11-19 still open — openGraphSearch (graphSlice.ts:54) still has only test callers; GraphSearchOverlay rendered at GraphModeCanvas.tsx:115 is unreachable. Superseded in practice by DW-187 (decision: delete the overlay).
 context: Both stories' dev sessions were cut off before their automated review; run now (blind + edge-case + acceptance-auditor per story). **Verdict: both sound — all acceptance criteria met (61-4 excepts only a pre-existing/spec-conceded `check:components` FILE_SIZE on the already-oversized `SigmaGraphCanvas.tsx`), core focus/framing logic explicitly cleared by both hunters, no critical or high bugs.** One trivial live fix applied (`sigmaFocusControls.test.ts` bare `.sort()` → `localeCompare`, S2871). Remaining findings — mostly LOW robustness/edge/test-quality, several already superseded by 61.5/61.6 — deferred for the epic's pre-merge pass:
 

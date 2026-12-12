@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/tests/CLAUDE.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: '7929d8421d630d7676e51e9f713dfcfd75f5f339'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -35,11 +36,11 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| SM-L1 walk | fresh userData, 500-row CSV | step 1 → import → Continue with 500 contacts → step 2 Skip → step 3; time emitted | import < 500 or placeholder shown fails the test |
-| fr walk | language set to fr on step 1 | `<html lang="fr">`, fr strings from `fr.json`, legend `0 contact` (fr 0 = one), `1 contact` after a create, plural after import | an English fallback or raw key fails |
-| Narrow zoom | 1024×716 at 200% | graph pane hidden, its text in the left column, axe clean, no horizontal scroll | violation list printed |
+| Scenario    | Input / State                | Expected Output / Behavior                                                                                                      | Error Handling                                   |
+| ----------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| SM-L1 walk  | fresh userData, 500-row CSV  | step 1 → import → Continue with 500 contacts → step 2 Skip → step 3; time emitted                                               | import < 500 or placeholder shown fails the test |
+| fr walk     | language set to fr on step 1 | `<html lang="fr">`, fr strings from `fr.json`, legend `0 contact` (fr 0 = one), `1 contact` after a create, plural after import | an English fallback or raw key fails             |
+| Narrow zoom | 1024×716 at 200%             | graph pane hidden, its text in the left column, axe clean, no horizontal scroll                                                 | violation list printed                           |
 
 </frozen-after-approval>
 
@@ -58,6 +59,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `tests/e2e/helpers/a11y-checker.ts` -- optional `{ tags }` option -- WCAG 2.1 rules are not in the current tag set.
 - [x] `tests/e2e/helpers/onboardingWalk.ts` -- deterministic CSV generator (distinct names, emails, 25 companies), import-through-dialog helper, filled-pane wait, axe-at-both-sizes helper, SM-L1 emitter.
 - [x] `tests/e2e/workflows/onboarding-first-run-walkthrough.spec.ts` -- three tests: SM-L1 walk (en), axe on every screen, fr walk.
@@ -65,6 +67,7 @@ context:
 - [x] onboarding renderer + locales -- minimal fixes for violations found.
 
 **Acceptance Criteria:**
+
 - Given a fresh install and the 500-row fixture, when the walk runs step 1 import, step 2 Skip and step 3, then the filled-pane time is emitted on stdout, in `results.json` and as a CI notice, with no OAuth request.
 - Given each onboarding screen (step 1 empty, import dialog, step 1 filled, step 2, both guides, step 3), when axe runs at 1024×716 and at 200% zoom, then there are zero WCAG 2.1 A/AA violations and no horizontal scroll at 200%.
 - Given `fr`, when the walk runs, then no raw key or English fallback is visible and counts follow French plural rules.
@@ -104,37 +107,38 @@ Reviewed: every `onboarding.{steps,contacts,ai,assistant,localAi,summary,graph,s
 
 Pass 1 (2026-12-12; blind, edge-case, verification-gap layers).
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | OAuth recorder sees renderer requests only; `includes()` host match | medium | A sign-in here opens the system browser from main (`shell.openExternal`), invisible to `app.context()`; `includes` matches query strings | patch: spy `shell.openExternal`, match parsed hostname (no `webRequest` listener: one per event, would replace the app's) |
-| 2 | SM-L1 emitted after step 2/3 asserts; lost on a later failure | medium | `emitSmL1` was the last call in the test | patch: emit right after the filled-pane checks |
-| 3 | SM-L1 includes driver time; no split | low | `startedAt` before launch, `filledAt` after the scripted wizard | patch: `time_to_welcome_ms` split + doc line |
-| 4 | `launchFirstRun` leaks the temp profile on launch/cleanup failure | low | no try/finally around `launchElectronApp` / `cleanup` | patch |
-| 5 | 200% pane check hard despite "soft" doc; inline text not asserted | low | `await expect(...).toHaveCount(0)`; matrix says the text moves to the left column | patch |
-| 6 | `html` scroll check lacks the +1 rounding tolerance | low | other elements use `+ 1` | patch |
-| 7 | Import wizard screens after upload never audited / fr-checked | medium | `onDialogOpen` ran on upload only | patch: `onScreen` per wizard screen |
-| 8 | Create-contact form not audited | medium | reached only in the fr walk, no axe | patch |
-| 9 | Stretched click target proven by class names only (verification gap) | medium | happy-dom has no hit-testing; e2e clicked the title | patch: click the row face off the title, assert the dialog |
-| 10 | fr values untrimmed vs trimmed en; parent-only visibility | low | `frValues.has(value)` vs `text`; `getComputedStyle(parent)` | patch |
-| 11 | fr `field()` regex unescaped | low | `new RegExp(\`^${label}\`)` | patch |
-| 12 | Plural parity compares file order | low | `toEqual` on unsorted arrays | patch |
-| 13 | Brand lint accepts lowercase `personalflow` anywhere | low | only the MCP-config strings need it | patch: allow only with `mcpServers` |
-| 14 | Shared `ChoiceRow` change outside onboarding code | low | Departure logged in the Spec Change Log; the violation lives in the component onboarding renders; names/descriptions unchanged | rejected as a defect; kept as a decision, flagged in the PR |
-| 15 | Detail read twice in browse mode | low | detail now a sibling text node and in `aria-describedby`; common pattern, fix adds a hidden copy | rejected (low, adds complexity) |
-| 16 | Interpolated English fallbacks not caught | low | `{{…}}` values excluded by design | rejected; documented as a limitation |
-| 17 | English literals in assertions | low | literals pin the rendered plural output on purpose | rejected |
-| 18 | e2e clicking detail text breaks under the overlay | false | no e2e spec clicks a row's detail text (grep) | rejected |
-| 19 | Tracker and spec status disagree | false | in-progress row / in-review spec is the workflow's mid-review state; both go done in this PR | rejected |
-| 20 | axe excludes `aria-hidden` subtrees | low | the helper's existing behaviour, documented there | rejected |
-| 21 | No axe in fr | low | AC2 is not locale-scoped | rejected |
-| 22 | Legend count read from the first `<b>` | low | contacts count is first by construction; a reorder fails loudly by timeout | rejected |
-| 23 | One-name-per-state lint covers one pair | low | the fixed pair is pinned; a generic lint needs a state map | rejected |
-| 24 | DW-1290 does not list dependent specs | low | the two onboarding specs are named by their reset dance | rejected |
-| 25 | No Linux CI evidence | medium | runs only on macOS locally | not a code fix: settled by the PR's E2E shards |
+| #   | Finding                                                              | Verdict | Evidence                                                                                                                                 | Route                                                                                                                     |
+| --- | -------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1   | OAuth recorder sees renderer requests only; `includes()` host match  | medium  | A sign-in here opens the system browser from main (`shell.openExternal`), invisible to `app.context()`; `includes` matches query strings | patch: spy `shell.openExternal`, match parsed hostname (no `webRequest` listener: one per event, would replace the app's) |
+| 2   | SM-L1 emitted after step 2/3 asserts; lost on a later failure        | medium  | `emitSmL1` was the last call in the test                                                                                                 | patch: emit right after the filled-pane checks                                                                            |
+| 3   | SM-L1 includes driver time; no split                                 | low     | `startedAt` before launch, `filledAt` after the scripted wizard                                                                          | patch: `time_to_welcome_ms` split + doc line                                                                              |
+| 4   | `launchFirstRun` leaks the temp profile on launch/cleanup failure    | low     | no try/finally around `launchElectronApp` / `cleanup`                                                                                    | patch                                                                                                                     |
+| 5   | 200% pane check hard despite "soft" doc; inline text not asserted    | low     | `await expect(...).toHaveCount(0)`; matrix says the text moves to the left column                                                        | patch                                                                                                                     |
+| 6   | `html` scroll check lacks the +1 rounding tolerance                  | low     | other elements use `+ 1`                                                                                                                 | patch                                                                                                                     |
+| 7   | Import wizard screens after upload never audited / fr-checked        | medium  | `onDialogOpen` ran on upload only                                                                                                        | patch: `onScreen` per wizard screen                                                                                       |
+| 8   | Create-contact form not audited                                      | medium  | reached only in the fr walk, no axe                                                                                                      | patch                                                                                                                     |
+| 9   | Stretched click target proven by class names only (verification gap) | medium  | happy-dom has no hit-testing; e2e clicked the title                                                                                      | patch: click the row face off the title, assert the dialog                                                                |
+| 10  | fr values untrimmed vs trimmed en; parent-only visibility            | low     | `frValues.has(value)` vs `text`; `getComputedStyle(parent)`                                                                              | patch                                                                                                                     |
+| 11  | fr `field()` regex unescaped                                         | low     | `new RegExp(\`^${label}\`)`                                                                                                              | patch                                                                                                                     |
+| 12  | Plural parity compares file order                                    | low     | `toEqual` on unsorted arrays                                                                                                             | patch                                                                                                                     |
+| 13  | Brand lint accepts lowercase `personalflow` anywhere                 | low     | only the MCP-config strings need it                                                                                                      | patch: allow only with `mcpServers`                                                                                       |
+| 14  | Shared `ChoiceRow` change outside onboarding code                    | low     | Departure logged in the Spec Change Log; the violation lives in the component onboarding renders; names/descriptions unchanged           | rejected as a defect; kept as a decision, flagged in the PR                                                               |
+| 15  | Detail read twice in browse mode                                     | low     | detail now a sibling text node and in `aria-describedby`; common pattern, fix adds a hidden copy                                         | rejected (low, adds complexity)                                                                                           |
+| 16  | Interpolated English fallbacks not caught                            | low     | `{{…}}` values excluded by design                                                                                                        | rejected; documented as a limitation                                                                                      |
+| 17  | English literals in assertions                                       | low     | literals pin the rendered plural output on purpose                                                                                       | rejected                                                                                                                  |
+| 18  | e2e clicking detail text breaks under the overlay                    | false   | no e2e spec clicks a row's detail text (grep)                                                                                            | rejected                                                                                                                  |
+| 19  | Tracker and spec status disagree                                     | false   | in-progress row / in-review spec is the workflow's mid-review state; both go done in this PR                                             | rejected                                                                                                                  |
+| 20  | axe excludes `aria-hidden` subtrees                                  | low     | the helper's existing behaviour, documented there                                                                                        | rejected                                                                                                                  |
+| 21  | No axe in fr                                                         | low     | AC2 is not locale-scoped                                                                                                                 | rejected                                                                                                                  |
+| 22  | Legend count read from the first `<b>`                               | low     | contacts count is first by construction; a reorder fails loudly by timeout                                                               | rejected                                                                                                                  |
+| 23  | One-name-per-state lint covers one pair                              | low     | the fixed pair is pinned; a generic lint needs a state map                                                                               | rejected                                                                                                                  |
+| 24  | DW-1290 does not list dependent specs                                | low     | the two onboarding specs are named by their reset dance                                                                                  | rejected                                                                                                                  |
+| 25  | No Linux CI evidence                                                 | medium  | runs only on macOS locally                                                                                                               | not a code fix: settled by the PR's E2E shards                                                                            |
 
 ## Verification
 
 **Commands:**
+
 - `npx playwright test tests/e2e/workflows/onboarding-first-run-walkthrough.spec.ts --project=electron` -- expected: pass, SM-L1 line printed
 - `npx vitest run tests/unit/renderer/i18n/onboardingPlurals.test.ts` -- expected: pass
 - `npm run typecheck && npm run typecheck:e2e && npm run lint` -- expected: clean

@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: 'd1a68aceed1a109c187b91bed89623acb6ff4d4e'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

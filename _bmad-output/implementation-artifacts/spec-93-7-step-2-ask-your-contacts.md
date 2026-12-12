@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: 'ca143eb6e9395e7d931235dcc31b157f58c5a395'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -41,18 +42,18 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario                        | Input / State                              | Expected Output / Behavior                                      | Error Handling |
-| ------------------------------- | ------------------------------------------ | --------------------------------------------------------------- | -------------- |
-| Fresh step 2                    | no session, status `not_installed`         | two idle rows, privacy note first, Skip                         | —              |
-| Old OS                          | status `os_unsupported`                    | Ollama unavailable + reason note; Skip stays                    | —              |
-| Status read fails               | `useLocalAIStatus` → null                  | Ollama idle                                                     | logged in hook |
-| Back from local AI, ready       | visited, `ready` model `qwen3.5:9b-q4_K_M` | Done with "Local AI is ready, using qwen3.5:9b-q4_K_M."; Continue | —            |
-| Back from local AI, not running | visited, `not_running`                     | In progress mark + sentence, row activatable; Continue          | —              |
-| Back from assistant, connected  | outcome connected, skills ok               | Done "Connected · Claude Desktop"; Continue                     | —              |
-| Skills failed                   | outcome connected, skills failed           | Needs attention "Connected; skills not added"                   | —              |
-| Hand setup, then connects       | copyable shown; grant none → pending       | Not connected yet → Needs your approval + Approve, one announce | —              |
-| Approve confirmed               | pending → enabled                          | Connected; focus on status line                                 | failed → stays pending |
-| Registration failed             | outcome failed                             | assistant row idle; guide footer "Continue without AI"          | —              |
+| Scenario                        | Input / State                              | Expected Output / Behavior                                        | Error Handling         |
+| ------------------------------- | ------------------------------------------ | ----------------------------------------------------------------- | ---------------------- |
+| Fresh step 2                    | no session, status `not_installed`         | two idle rows, privacy note first, Skip                           | —                      |
+| Old OS                          | status `os_unsupported`                    | Ollama unavailable + reason note; Skip stays                      | —                      |
+| Status read fails               | `useLocalAIStatus` → null                  | Ollama idle                                                       | logged in hook         |
+| Back from local AI, ready       | visited, `ready` model `qwen3.5:9b-q4_K_M` | Done with "Local AI is ready, using qwen3.5:9b-q4_K_M."; Continue | —                      |
+| Back from local AI, not running | visited, `not_running`                     | In progress mark + sentence, row activatable; Continue            | —                      |
+| Back from assistant, connected  | outcome connected, skills ok               | Done "Connected · Claude Desktop"; Continue                       | —                      |
+| Skills failed                   | outcome connected, skills failed           | Needs attention "Connected; skills not added"                     | —                      |
+| Hand setup, then connects       | copyable shown; grant none → pending       | Not connected yet → Needs your approval + Approve, one announce   | —                      |
+| Approve confirmed               | pending → enabled                          | Connected; focus on status line                                   | failed → stays pending |
+| Registration failed             | outcome failed                             | assistant row idle; guide footer "Continue without AI"            | —                      |
 
 </frozen-after-approval>
 
@@ -95,25 +96,25 @@ context:
 
 ## Review Triage Log
 
-| #   | Finding | Layer | Verdict | Action |
-| --- | ------- | ----- | ------- | ------ |
-| 1   | A `failed` outcome replaces a pending hand setup, hiding Approve | blind | medium | patch: `failed` never replaces an outcome; test |
-| 2   | Connected never checked against the live grant (revoke elsewhere keeps Continue) | blind, edge-case | medium | patch: watch the connected host's grant; `none`/`revoked` → idle |
-| 3   | Step 2 forgets outcomes after a relaunch | blind | false | by design: UX-DR35 session reset, same as step 1 |
-| 4   | Approve failure focuses the status line, no error text or announcement; null-grant reset clears the failure | blind, edge-case | medium | patch: failure words + announce + focus Approve; reset only on non-null non-pending |
-| 5   | Unchecked `as ApprovableHostId` cast | blind | low | patch: type guard |
-| 6   | `titleId` only required by comment when embedded | blind, edge-case | low | patch: discriminated union |
-| 7   | `chatgpt-desktop` check duplicated in `entryFlags` | blind | low | reject: two one-line checks, no caller diverges today |
-| 8   | Status line focusable with no visible focus | blind | medium | patch: focus-visible ring when `statusRef` |
-| 9   | Heading ref resolved via `getElementById` | blind | low | reject: the pane owns the h1 and its id is a constant; the getter is resolved only at focus-fallback time |
-| 10  | e2e early `return` silently skips the local AI half | blind | low | patch: `test.skip` with reason, heading focus asserted |
-| 11  | Missing tests: Settings non-embedded regions, Try again announce, e2e Approve | blind | low | reject: Settings 92.4–92.7 tests pass unchanged; e2e Approve needs a live MCP host call |
-| 12  | 5 s `waitFor` in the frame test | blind | low | patch: the frame test preloads the lazy route modules in `beforeAll` (cold import exceeded the per-test timeout under load) |
-| 13  | `exhaustive-deps` disable in `AssistantGuide` | blind | low | patch: `useRef(embedded)` |
-| 14  | Failed-connect test does not check the assertive region | verification-gap | medium | patch: assert assertive text, frame announce not called |
-| 15  | Hand setup `enabled` → primary Continue only tested as a pure function | verification-gap | low | patch: component test |
-| 16  | No test closes the Approve dialog when the grant flips elsewhere | verification-gap | low | patch: test |
-| 17  | Grant state and announce memory carry over a host change | verification-gap, edge-case | medium | patch: `useHostGrantState` resets on host change; announce memory reset |
+| #   | Finding                                                                                                     | Layer                       | Verdict | Action                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------- | --------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A `failed` outcome replaces a pending hand setup, hiding Approve                                            | blind                       | medium  | patch: `failed` never replaces an outcome; test                                                                             |
+| 2   | Connected never checked against the live grant (revoke elsewhere keeps Continue)                            | blind, edge-case            | medium  | patch: watch the connected host's grant; `none`/`revoked` → idle                                                            |
+| 3   | Step 2 forgets outcomes after a relaunch                                                                    | blind                       | false   | by design: UX-DR35 session reset, same as step 1                                                                            |
+| 4   | Approve failure focuses the status line, no error text or announcement; null-grant reset clears the failure | blind, edge-case            | medium  | patch: failure words + announce + focus Approve; reset only on non-null non-pending                                         |
+| 5   | Unchecked `as ApprovableHostId` cast                                                                        | blind                       | low     | patch: type guard                                                                                                           |
+| 6   | `titleId` only required by comment when embedded                                                            | blind, edge-case            | low     | patch: discriminated union                                                                                                  |
+| 7   | `chatgpt-desktop` check duplicated in `entryFlags`                                                          | blind                       | low     | reject: two one-line checks, no caller diverges today                                                                       |
+| 8   | Status line focusable with no visible focus                                                                 | blind                       | medium  | patch: focus-visible ring when `statusRef`                                                                                  |
+| 9   | Heading ref resolved via `getElementById`                                                                   | blind                       | low     | reject: the pane owns the h1 and its id is a constant; the getter is resolved only at focus-fallback time                   |
+| 10  | e2e early `return` silently skips the local AI half                                                         | blind                       | low     | patch: `test.skip` with reason, heading focus asserted                                                                      |
+| 11  | Missing tests: Settings non-embedded regions, Try again announce, e2e Approve                               | blind                       | low     | reject: Settings 92.4–92.7 tests pass unchanged; e2e Approve needs a live MCP host call                                     |
+| 12  | 5 s `waitFor` in the frame test                                                                             | blind                       | low     | patch: the frame test preloads the lazy route modules in `beforeAll` (cold import exceeded the per-test timeout under load) |
+| 13  | `exhaustive-deps` disable in `AssistantGuide`                                                               | blind                       | low     | patch: `useRef(embedded)`                                                                                                   |
+| 14  | Failed-connect test does not check the assertive region                                                     | verification-gap            | medium  | patch: assert assertive text, frame announce not called                                                                     |
+| 15  | Hand setup `enabled` → primary Continue only tested as a pure function                                      | verification-gap            | low     | patch: component test                                                                                                       |
+| 16  | No test closes the Approve dialog when the grant flips elsewhere                                            | verification-gap            | low     | patch: test                                                                                                                 |
+| 17  | Grant state and announce memory carry over a host change                                                    | verification-gap, edge-case | medium  | patch: `useHostGrantState` resets on host change; announce memory reset                                                     |
 
 ## Verification
 

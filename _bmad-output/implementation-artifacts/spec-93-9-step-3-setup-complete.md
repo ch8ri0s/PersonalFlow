@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: '0e7a7979aab2865930ad2ffbf5f994d2c0383223'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -40,20 +41,20 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| All skipped | count 0, no AI session, status `not_installed` | Contacts Not set up (no button); assistant Not set up + "Connect an assistant"; local AI Not set up + "Set up local AI" | — |
-| Apple import | count 512, Apple `done` | Contacts Done, "512 contacts", from Apple Contacts | — |
-| Several ways | Apple done + file done | Done, generic "more than one way" detail | — |
-| Relaunched step 3 | count 40, no session, Claude grant `enabled` | Done, "40 contacts", generic stored detail; assistant Connected · Claude; privacy names it | count read fails → Not set up |
-| Apple still syncing | phase `syncing` | In progress, live count; → Done announced once | failed → Done/Not set up by count |
-| Assistant connected | connected, grant enabled | Connected; ask in {name}; privacy names it | grant revoked → Not set up |
-| Skills failed | connected, skillsFailed | Needs attention, "Connected; skills not added", Connect button | — |
-| Hand setup | handSetup, grant none → pending → enabled | Not connected yet (Settings hint) → Needs your approval + Approve → Connected; each announced once | approve fails → stays, words + focus |
-| Local AI ready | `ready` (visited or not) | Ready, model, ask in chat | — |
-| Local AI started | visited, `not_running` | In progress + shared sentence + "Set up local AI" | null status → Not set up |
-| Unavailable | `os_unsupported` | Not available + reason, no button | — |
-| Exit | press Open contacts | URL `/contacts`, then completed | never unmounts → complete after fallback |
+| Scenario            | Input / State                                  | Expected Output / Behavior                                                                                              | Error Handling                           |
+| ------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| All skipped         | count 0, no AI session, status `not_installed` | Contacts Not set up (no button); assistant Not set up + "Connect an assistant"; local AI Not set up + "Set up local AI" | —                                        |
+| Apple import        | count 512, Apple `done`                        | Contacts Done, "512 contacts", from Apple Contacts                                                                      | —                                        |
+| Several ways        | Apple done + file done                         | Done, generic "more than one way" detail                                                                                | —                                        |
+| Relaunched step 3   | count 40, no session, Claude grant `enabled`   | Done, "40 contacts", generic stored detail; assistant Connected · Claude; privacy names it                              | count read fails → Not set up            |
+| Apple still syncing | phase `syncing`                                | In progress, live count; → Done announced once                                                                          | failed → Done/Not set up by count        |
+| Assistant connected | connected, grant enabled                       | Connected; ask in {name}; privacy names it                                                                              | grant revoked → Not set up               |
+| Skills failed       | connected, skillsFailed                        | Needs attention, "Connected; skills not added", Connect button                                                          | —                                        |
+| Hand setup          | handSetup, grant none → pending → enabled      | Not connected yet (Settings hint) → Needs your approval + Approve → Connected; each announced once                      | approve fails → stays, words + focus     |
+| Local AI ready      | `ready` (visited or not)                       | Ready, model, ask in chat                                                                                               | —                                        |
+| Local AI started    | visited, `not_running`                         | In progress + shared sentence + "Set up local AI"                                                                       | null status → Not set up                 |
+| Unavailable         | `os_unsupported`                               | Not available + reason, no button                                                                                       | —                                        |
+| Exit                | press Open contacts                            | URL `/contacts`, then completed                                                                                         | never unmounts → complete after fallback |
 
 </frozen-after-approval>
 
@@ -98,25 +99,25 @@ context:
 
 ## Review Triage Log
 
-| #   | Finding | Layer | Verdict | Action |
-| --- | ------- | ----- | ------- | ------ |
-| 1   | 3 s fallback can complete while step 3 is still mounted, so the /dashboard redirect returns; exit buttons stay disabled after | blind, edge-case | low | reject: needs a route commit slower than 3 s or a dropped navigation; then reaching /dashboard is the intended degrade |
-| 2   | Back pressed after an exit, before the commit, completes onboarding | blind, edge-case | low | reject: the commit lands within one transition; the window is milliseconds |
-| 3   | A failed completion write is swallowed | blind, edge-case | low | defer: pre-existing (93.1 ignored it too) → DW-1281 |
-| 4   | Privacy line names an enabled host while the tile is not Connected, against the frozen wording | blind | low | reject: the fix edits this build's spec; the line stays true in every state; flagged to the owner in DW-1280 (5) |
-| 5   | A failed Apple sync with contacts reads Done / stored, no failure wording | blind | false | the frozen matrix row says "failed → Done/Not set up by count" |
-| 6   | Revoked hand setup reads "Not connected yet" with a false Settings hint, ignores the enabled fallback | blind, edge-case | medium | patch: revoked → enabled host or Not set up; test |
-| 7   | "Needs your approval" with no button for a non-approvable host | blind, edge-case | false | `copyableSetupHostId` returns `ApprovableHostId` only; a hand setup never holds `chatgpt-desktop`/`legacy-unnamed` |
-| 8   | Fallback grant read failing leaves `read` false, so later changes are never announced | blind, edge-case | low | reject: display is unaffected; marking it read on failure would announce a false change |
-| 9   | `useEnabledAssistantHost(active)` is always true; first enabled host is order-dependent | blind | low | patch: drop the dead parameter; ordering rejected (one host shown by design, DW-1280) |
-| 10  | DW-1202 left open, tracker statuses mid-flight, DWs marked done before merge | blind | false | DW-1202 is not this build's to settle (reported to the owner); row/spec flip to done in the PR; done-in-PR is the repo convention |
-| 11  | Shared approval hook lives in `step2/` and its file name differs from its export | blind | low | reject: cosmetic; a pure move keeps 93.8's seam stable |
-| 12  | Frame exit test waits the real 3 s fallback; no unit test drives a real router unmount; stories have no states | blind | low | reject: margin is 2× (6 s wait); the e2e drives the real exit |
-| 13  | Connected host switching to another enabled host is not announced | edge-case | low | patch: the Connected announce key includes the name |
-| 14  | Apple `done` before the count refresh could announce "No contacts yet" then Done | edge-case | maybe-false | reject: the count refetches on each `kg:change` during the sync; would only be low |
-| 15  | No component test for the privacy line naming an enabled host while a hand setup is pending | verification-gap | medium | patch: test |
-| 16  | No test for the local AI tile's announce-once | verification-gap | medium | patch: test |
-| 17  | Page header comment states the privacy rule as "only while Connected" | blind (via 4) | low | patch: comment matches `privacyKey` |
+| #   | Finding                                                                                                                       | Layer            | Verdict     | Action                                                                                                                            |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 3 s fallback can complete while step 3 is still mounted, so the /dashboard redirect returns; exit buttons stay disabled after | blind, edge-case | low         | reject: needs a route commit slower than 3 s or a dropped navigation; then reaching /dashboard is the intended degrade            |
+| 2   | Back pressed after an exit, before the commit, completes onboarding                                                           | blind, edge-case | low         | reject: the commit lands within one transition; the window is milliseconds                                                        |
+| 3   | A failed completion write is swallowed                                                                                        | blind, edge-case | low         | defer: pre-existing (93.1 ignored it too) → DW-1281                                                                               |
+| 4   | Privacy line names an enabled host while the tile is not Connected, against the frozen wording                                | blind            | low         | reject: the fix edits this build's spec; the line stays true in every state; flagged to the owner in DW-1280 (5)                  |
+| 5   | A failed Apple sync with contacts reads Done / stored, no failure wording                                                     | blind            | false       | the frozen matrix row says "failed → Done/Not set up by count"                                                                    |
+| 6   | Revoked hand setup reads "Not connected yet" with a false Settings hint, ignores the enabled fallback                         | blind, edge-case | medium      | patch: revoked → enabled host or Not set up; test                                                                                 |
+| 7   | "Needs your approval" with no button for a non-approvable host                                                                | blind, edge-case | false       | `copyableSetupHostId` returns `ApprovableHostId` only; a hand setup never holds `chatgpt-desktop`/`legacy-unnamed`                |
+| 8   | Fallback grant read failing leaves `read` false, so later changes are never announced                                         | blind, edge-case | low         | reject: display is unaffected; marking it read on failure would announce a false change                                           |
+| 9   | `useEnabledAssistantHost(active)` is always true; first enabled host is order-dependent                                       | blind            | low         | patch: drop the dead parameter; ordering rejected (one host shown by design, DW-1280)                                             |
+| 10  | DW-1202 left open, tracker statuses mid-flight, DWs marked done before merge                                                  | blind            | false       | DW-1202 is not this build's to settle (reported to the owner); row/spec flip to done in the PR; done-in-PR is the repo convention |
+| 11  | Shared approval hook lives in `step2/` and its file name differs from its export                                              | blind            | low         | reject: cosmetic; a pure move keeps 93.8's seam stable                                                                            |
+| 12  | Frame exit test waits the real 3 s fallback; no unit test drives a real router unmount; stories have no states                | blind            | low         | reject: margin is 2× (6 s wait); the e2e drives the real exit                                                                     |
+| 13  | Connected host switching to another enabled host is not announced                                                             | edge-case        | low         | patch: the Connected announce key includes the name                                                                               |
+| 14  | Apple `done` before the count refresh could announce "No contacts yet" then Done                                              | edge-case        | maybe-false | reject: the count refetches on each `kg:change` during the sync; would only be low                                                |
+| 15  | No component test for the privacy line naming an enabled host while a hand setup is pending                                   | verification-gap | medium      | patch: test                                                                                                                       |
+| 16  | No test for the local AI tile's announce-once                                                                                 | verification-gap | medium      | patch: test                                                                                                                       |
+| 17  | Page header comment states the privacy rule as "only while Connected"                                                         | blind (via 4)    | low         | patch: comment matches `privacyKey`                                                                                               |
 
 ## Verification
 

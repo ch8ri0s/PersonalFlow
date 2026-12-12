@@ -907,19 +907,9 @@
       "count": 1
     }
   },
-  "src/renderer/src/components/BulkImport/ImportExecution.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/BulkImport/hooks/useColumnMapping.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/renderer/src/components/BulkImport/hooks/useImportExecution.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "src/renderer/src/components/BulkImport/hooks/useImportHistory.ts": {
@@ -2130,14 +2120,6 @@
   "src/renderer/src/pages/ErrorBoundaryTest.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/pages/ImportContacts.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
     },
     "max-lines-per-function": {
       "count": 1

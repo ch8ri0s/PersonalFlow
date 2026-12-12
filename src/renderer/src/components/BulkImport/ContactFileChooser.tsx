@@ -36,12 +36,17 @@ function useErrorMessage() {
     });
 }
 
+const CHOOSER_ERROR_ID = 'contact-file-chooser-error';
+const UPLOAD_ERROR_ID = 'contact-file-chooser-upload-error';
+
 const ChooserAlert: React.FC<{
+  id: string;
   title?: string;
   message: string;
   testId: string;
-}> = ({ title, message, testId }) => (
+}> = ({ id, title, message, testId }) => (
   <div
+    id={id}
     role="alert"
     data-testid={testId}
     className="flex items-start gap-2 p-4 bg-error-50 dark:bg-error-950 border border-error-300 dark:border-error-700 rounded-lg"
@@ -76,6 +81,17 @@ export const ContactFileChooser: React.FC<ContactFileChooserProps> = ({
     disabled: isUploading,
   });
 
+  // A refused choice or failed upload also describes "Choose files", so it is
+  // read again when focus returns to the button (Story 93.5).
+  const describedBy = [
+    'contact-file-chooser-formats',
+    'contact-file-chooser-limits',
+    chooser.error && CHOOSER_ERROR_ID,
+    uploadError && UPLOAD_ERROR_ID,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   const zoneClass = chooser.isDragging
     ? 'border-info-600 bg-info-50 dark:bg-info-700/20'
     : 'border-border';
@@ -105,7 +121,7 @@ export const ContactFileChooser: React.FC<ContactFileChooserProps> = ({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={isUploading}
-          aria-describedby="contact-file-chooser-formats contact-file-chooser-limits"
+          aria-describedby={describedBy}
           data-testid="contact-file-chooser-button"
           className="focus-visible:ring-2 focus-visible:ring-offset-2"
         >
@@ -146,12 +162,14 @@ export const ContactFileChooser: React.FC<ContactFileChooserProps> = ({
 
       {chooser.error && (
         <ChooserAlert
+          id={CHOOSER_ERROR_ID}
           testId="contact-file-chooser-error"
           message={errorMessage(chooser.error)}
         />
       )}
       {uploadError && (
         <ChooserAlert
+          id={UPLOAD_ERROR_ID}
           testId="csv-upload-zone-error"
           title={t('bulkImport.chooser.uploadErrorTitle')}
           message={uploadError}

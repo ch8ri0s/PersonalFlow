@@ -131,7 +131,11 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('startAssistantRepair', () => {
+// Real tmpdir file I/O plus first-use dynamic imports: under load on the shared
+// self-hosted runners these exceeded the 5 s default (seen on PRs #1194, #1201).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('startAssistantRepair', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('unpackaged: no grant read, no writer, no file', async () => {
     states = { 'codex-cli': 'enabled' };
     await put(codexPath(), STALE_CODEX);

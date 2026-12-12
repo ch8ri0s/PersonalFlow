@@ -368,4 +368,122 @@ describe('ContactLookupService', () => {
       });
     });
   });
+
+  describe('kinds the caller may not match (Story 90.6)', () => {
+    it('match_phones false: a phone-only query never reaches FTS or the phone leg', async () => {
+      expect(
+        await service.searchContacts('+41 79 123 45 67', {
+          limit: 50,
+          match_phones: false,
+        })
+      ).toEqual([]);
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+    });
+
+    it('match_phones false: a text hit resting only on a stored phone is dropped', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-bob',
+              type: 'Contact',
+              name: 'bob',
+              properties: { mobile: '+41 79 123 45 67' },
+            },
+          },
+          {
+            entity: {
+              id: 'c-carol',
+              type: 'Contact',
+              name: 'Carol',
+              properties: { notes: 'bob +41 79 123 45 67' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('bob', {
+        limit: 50,
+        match_phones: false,
+      });
+      expect(ids(results)).toEqual(['c-bob']);
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+    });
+
+    it('match_phones false on a mixed query: the text part only', async () => {
+      await service.searchContacts('Al 1234', {
+        limit: 50,
+        match_phones: false,
+      });
+      expect(phones.listContactPhones).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
+        'Al',
+        undefined,
+        50,
+        undefined
+      );
+    });
+
+    it('match_emails false: no email leg; a text hit resting only on a stored email is dropped', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-alice',
+              type: 'Contact',
+              name: 'Alice',
+              properties: { work_email: 'alice@example.com' },
+            },
+          },
+          {
+            entity: {
+              id: 'c-carol',
+              type: 'Contact',
+              name: 'Carol Example',
+              properties: { website: 'example.com' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('example.com', {
+        limit: 50,
+        match_emails: false,
+      });
+      expect(ids(results)).toEqual(['c-carol']);
+      expect(emails.listContactEmails).not.toHaveBeenCalled();
+    });
+
+    it('keeps every text hit when the caller sees every kind', async () => {
+      textSearch.fullTextSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-alice',
+              type: 'Contact',
+              name: 'Alice',
+              properties: { email: 'alice@example.com' },
+            },
+          },
+        ],
+      });
+      const results = await service.searchContacts('example.com', {
+        limit: 50,
+        match_emails: true,
+        match_phones: true,
+      });
+      expect(ids(results)).toEqual(['c-alice']);
+    });
+
+    it('match_emails false still runs names and phones', async () => {
+      const results = await service.searchContacts('1234', {
+        limit: 50,
+        match_emails: false,
+      });
+      expect(ids(results)).toEqual(['c-alice', 'c-bob', 'c-carol']);
+      expect(emails.listContactEmails).not.toHaveBeenCalled();
+    });
+  });
 });

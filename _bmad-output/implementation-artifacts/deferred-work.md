@@ -4432,7 +4432,7 @@ origin: Story 93.3 build, 2026-12-08 (decided without the owner)
 location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
-reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim.
+reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim. Update 2026-12-11 (Story 93.5): the Import a file entry is gone; the row opens the import dialog over step 1 (`useImportFileRow`, `ImportFileDialog`, the shared `ContactImportFlow`) and writes its own state through `setWayInState`. Only Create a contact remains interim (Story 93.6).
 status: open
 
 ### DW-761: Step 1's footer count and the graph legend count come from two reads
@@ -4794,7 +4794,7 @@ status: open
 ### DW-1252: The `kg:intelligence:generateText` channel calls a method that does not exist
 
 origin: Story 91.11 investigation, 2026-12-11
-location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligence:generateText`), src/main/preload/intelligence.ts, src/renderer/src/ipc/operations/intelligenceOperations.ts, src/electron/validation/intelligenceSchemas.ts, src/renderer/src/types/kg-api-domains.d.ts, tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap, tests/unit/handlers/intelligenceHandlers.test.ts, tests/integration/PreloadAPI.test.ts
+location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligence:generateText`), src/main/preload/intelligence.ts, src/renderer/src/ipc/operations/intelligenceOperations.ts, src/electron/validation/intelligenceSchemas.ts, src/renderer/src/types/kg-api-domains.d.ts, `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, tests/unit/handlers/intelligenceHandlers.test.ts, tests/integration/PreloadAPI.test.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
 severity: low
 reason: The handler calls `kgIntelligenceService.generateText(...)`, but `IntelligenceServiceFacade` has no `generateText` (the service bag types it `any`, so typecheck does not see it). Any call throws a TypeError. It cannot become a second generation path, but it is a dead channel advertising one. Retire it with all its mirrors (preload, allowlists, schemas, operation types, contract snapshot) in one change, or route it through the port's `generateText` behind the status read.
@@ -4892,6 +4892,23 @@ location: src/renderer/src/hooks/domain/useGraphModel.helpers.ts (`applyDeclutte
 source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
 severity: medium (unverified)
 reason: Company mode now draws every contact (FR-L16), so an imported address book with no employers becomes thousands of unconnected nodes under ForceAtlas2 (LinLog, gravity 0.05). Unit tests use a handful of nodes; nobody has looked at layout convergence, camera framing or frame time at 5k unrelated contacts. Settle it with a live run on a 5k-contact vCard import with no organisations; tune gravity or the iteration budget for edge-less seeds if the layout scatters.
+
+### DW-1140: find-contacts caps results before its tag and company filters
+
+origin: Story 90.6 review (blind hunter, edge-case hunter), 2026-12-11
+location: src/mcp/plugins/contacts/tools/findContacts.ts (`tag` / `company` filters after `searchContacts(scope, { query, limit })`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: `limit` (default 20) reaches the search before the client-side `tag` and `company` filters, so a query with more than `limit` matches can return fewer tagged or company contacts than exist, even none, and `total` is the filtered count of that capped page, not the match count. Since 90.6 the deterministic matcher's order (text and phone, then text, then phone-only) decides which contacts are cut. Fix: fetch more than `limit` when a filter is set (or filter in SQL), then slice.
+status: open
+
+### DW-1141: A blank find-contacts query drops contacts whose employer is hidden
+
+origin: Story 90.6 review (blind hunter), 2026-12-11
+location: src/services/kg/agentSurface/AgentReadService.ts (`searchContacts`, blank-query branch → `EntityQueryRepository.searchScored` / `agentCompanyBlindMatchSql` with no token)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: with no token, `agentCompanyBlindMatchSql` drops every hidden-employer contact, so `{query: '', tag}` silently omits tagged contacts who work at a Sensitive company, while a name query returns the same contacts with the company stripped (D2). 90.6 kept the blank listing unchanged and pins today's result in `AgentReadService.test.ts`. Decide whether the listing should keep them with the company stripped.
 status: open
 
 ## Deferred from: Story 90.2 Windows export steps on the import page (2026-12-11)
@@ -4951,6 +4968,62 @@ location: src/renderer/src/pages/onboarding/OnboardingAssistantGuide.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
 severity: low
 reason: In Settings the guide disables its own Back while `connectAssistant` is in flight (`backDisabled`). Embedded, the guide's Back is hidden and the frame footer's Back (and Continue) stay enabled, so leaving mid-connect unmounts the flow; main still finishes the call, but the step-2 row records no outcome for it. Fix: expose the connecting state through `onOutcome` (or a `onBusyChange`) and pass a disabled flag to `OnboardingFooter`, or record the outcome from a module-level call.
+status: open
+
+## Deferred from: Story 93.8 Assistant and Ollama nodes in the graph pane (2026-12-11)
+
+### DW-1270: Helper-node triggers were decided from the step-2 outcome, without the owner (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/graphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The AC names "Worked", "approved after a hand setup" and "Ollama `ready`". Rulings taken: (1) a connected assistant whose skills step failed still gets its node (registration worked), although its step-2 row reads Needs attention; (2) a connected assistant loses its node once its grant reads `revoked` or `none`, a grant not read yet keeps it (same rule as the 93.7 row, DW-1260); (3) Ollama gets its node only after the local AI guide was opened this session, like the row ("path chosen", EXPERIENCE graph-pane table), so an Ollama that was already ready before onboarding draws nothing until visited; (4) an unavailable Ollama (`os_unsupported`/`below_memory_floor`) adds neither node nor caption sentence.
+status: open
+
+### DW-1271: A set-up helper also gets a caption sentence (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphText.tsx; locales `onboarding.graph.helper*`
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The pill is `aria-hidden`, and EXPERIENCE makes the pane's DOM text carry "the state of the assistant or of local AI", so a drawn helper adds one sentence ("{name} is connected." / the shared `localAiStatus.modelInUse`) beside the setting-up sentences ("{name} needs your approval.", "{name} is not connected yet.", the shared AD-29 sentence). The mock's caption prefixes the source ("From Apple Contacts.") — the source sentence belongs to 93.4/93.5 and is not added here. The caption is not a live region.
+status: open
+
+### DW-1272: The placeholder draws the helper edge solid while its own edges stay dashed (UX OQ6 open)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphPlaceholder.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: With no contacts the pane is the dashed placeholder, but a set-up helper is real, so its edge to "You" is drawn solid like the real graph's edges (DESIGN: "the helper's edge is drawn like every other edge"). What the helper joins with no contacts is UX Open Question 6 / DESIGN open visual item 3; the owner may prefer a dashed edge or no edge there.
+status: open
+
+### DW-1273: Helper slots are fixed points in graph coordinates, top right (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS`, `helperPoint`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: UX-DR19 says the helper has "no fixed position". Read as: placed by the layout in graph coordinates (it moves with the pane's size and the pinned camera, like every node), not pinned to a pane corner. Two slots outside the organisation band, top right like the mock (assistant above, local AI below), each pill clamped inside the pane so its name is never cut. If the owner meant a force-placed or free-floating node, the slots become a layout pass.
+status: open
+
+### DW-1274: Pills can sit over contacts of outer organisations in a very large first graph
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS` vs `ORGANISATION_OUTER` + `CLUSTER_RADIUS`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: Organisations take a spiral slot whose radius grows with the slot count (30 to 82); contacts cluster up to 11 units around theirs. A pill (about 45 by 15 graph units at 544px) at the top-right slots reaches down to r≈75, so it can hide some contact dots only once a few hundred organisations are drawn (38 organisations stay under r≈45). Fix if measured on a real address book: reserve the pills' rectangles in `organisationPoint`, or shrink the organisation band.
+status: open
+
+### DW-1275: The frame reads the local AI status and the assistant grant a second time
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/useOnboardingGraphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: The frame's helper read mounts its own `useLocalAIStatus` and `useHostGrantState`, beside step 2's `useAiChoices`. Cost: one cached `ai:getLocalAIStatus` read on mount (main serves the cache unless `recheck`) and one grant read per watched host; both then follow events, no polling. If it matters, lift `useAiChoices` into the frame context and let step 2 read it from there.
 status: open
 
 ## Deferred from: Story 92.10 The assistant can tell me why it cannot reach PersonalFLOW (2026-12-11)
@@ -5057,4 +5130,51 @@ location: src/plugins/apple-contacts/services/appleContactsSync/StatusOperations
 source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
 severity: medium
 reason: `appleSyncClient` applies no key transform, so the renderer reads `getPermissionStatus` as `data.status` through a hand-written type (93.4 found and fixed the type, which claimed `permission`; every renderer test mocks the client). The runner also maps an import refusal to "refused" by matching the backend's English `/not authorized/i` error. A backend rename of `status`, or a rewording of that message, would silently send every user to "refused" or drop a mid-sync revocation to the generic "Try again", with every test green. Fix: a `StatusOperations.getPermissionStatus` test pinning `{status, canRequest}`, and a machine-readable `code` (e.g. `PERMISSION_DENIED`) on the unauthorized import result that the runner branches on instead of the message.
+status: open
+
+## Deferred from: Story 93.5 Import a file from step 1 (2026-12-11)
+
+### DW-1220: The import dialog's CSV progress is the stored contact count's growth
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/importProgress.ts; src/renderer/src/pages/onboarding/step1/ImportFileDialog.parts.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: `bulk-import:execute` reports nothing until it returns, and no new IPC channel was allowed, so the dialog's CSV progress is the stored contact count (refetched on `kg:change`, which the engine emits per committed batch) minus the count at import start, over the uploaded row total. Rows that merge into, update or skip an existing contact do not grow the count, so an import of mostly known contacts may stop short of 25/50/75% and announce fewer thresholds; the report still arrives with the real counts. A contact written by another source during the import also counts. A real fix is a progress event from the engine (per batch: processed rows) carried on an existing channel or on `kg:change` metadata.
+status: open
+
+### DW-1221: The import page's progress poll reads a session entity the execute path never updates
+
+origin: Story 93.5 build, 2026-12-11
+location: src/renderer/src/components/BulkImport/hooks/useImportProgress.ts; src/electron/handlers/migrated/bulkImport/executionHandlers.ts (`bulk-import:get-progress`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: `useImportProgress` polls `bulk-import:get-progress` every second, which reads `status` / `processed_rows` from the upload session entity, but `bulk-import:execute` never writes them, so on `/import-contacts` the progress circle stays at 0% and the text at "Starting import..." until the report replaces it, and the session entity stays in its upload status (never `completed`). The onboarding dialog passes its own percentage (DW-1220) and does not poll. Either write the session's progress from the execute handler (per batch, plus `completed`/`failed` at the end) or drop the poll and give the page the dialog's count-based progress.
+status: open
+
+### DW-1222: A failed file import shows Failed on the row even after Back in the dialog
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/useImportFileRow.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: The row writes In progress when an import starts and Done as soon as the report shows. A failure is written only when the dialog closes (Failed + "Try again", which reopens a fresh dialog). If the user goes Back from the failure inside the dialog and then closes it without importing again, the row still reads Failed: an import did fail in that dialog. Closing before any import restores the row as it was (Done stays Done). The row state lives in the session store only, so a relaunch mid-import shows the row idle and the footer's count from the database. Confirm with the owner.
+status: open
+
+### DW-1223: The CSV report derives skipped rows and numbers failed rows from the engine's index
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/components/BulkImport/hooks/useImportExecution.ts (`normalizeCsvImportResult`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: The execute wire carries `created`, `updated`, `merged` and `errors[]` but no skipped count (the handler strips the engine's `skipped`, kept off the CSV shape since Story 90.1). The report shows skipped = `totalProcessed` − added − merged (updated + merged) − failed, floored at 0, so anything the engine drops silently also reads as skipped. Failed rows are numbered `index + 1` (1-based among data rows, header excluded), which can be one less than the spreadsheet's line number. Sending the engine's `skipped` length and the source line on each error would make both exact.
+status: open
+
+### DW-1224: Dialogs that pass no `closeLabel` still name their corner X "Close" in English
+
+origin: Story 93.5 review, 2026-12-11
+location: src/renderer/src/ui/shadcn/dialog.tsx (`DialogContent`, `closeLabel` default)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
 status: open

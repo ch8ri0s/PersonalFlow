@@ -24,7 +24,8 @@ interface ImportOptions {
 
 interface ImportProgressStateProps {
   progress: ImportProgress | null;
-  percentage: number;
+  /** Whole percent; null while unknown. */
+  percentage: number | null;
   estimatedTimeRemaining: string;
   importOptions: ImportOptions;
   'data-testid'?: string;
@@ -38,6 +39,19 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
+  const progressText = () => {
+    if (progress) {
+      return t('importProgress.rowsProcessed', {
+        processed: progress.processedRows,
+        total: progress.totalRows,
+      });
+    }
+    // A host percent (the onboarding dialog) without row counts.
+    if (percentage !== null) {
+      return t('importProgress.percentImported', { percent: percentage });
+    }
+    return t('importProgress.startingImport');
+  };
 
   return (
     <div
@@ -51,18 +65,11 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
         data-testid="import-execution-progress-header"
         className="text-center"
       >
-        <ProgressCircle percentage={percentage} />
+        <ProgressCircle percentage={percentage ?? 0} />
         <h3 className="text-lg font-semibold text-foreground mt-4">
           {t('importProgress.importing')}
         </h3>
-        <p className="text-sm text-muted-foreground mt-1">
-          {progress
-            ? t('importProgress.rowsProcessed', {
-                processed: progress.processedRows,
-                total: progress.totalRows,
-              })
-            : t('importProgress.startingImport')}
-        </p>
+        <p className="text-sm text-muted-foreground mt-1">{progressText()}</p>
       </div>
 
       {/* Progress stats */}
@@ -80,7 +87,7 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
       >
         <div
           className="bg-primary h-full transition-all duration-300"
-          style={{ width: `${percentage}%` }}
+          style={{ width: `${percentage ?? 0}%` }}
         />
       </div>
 

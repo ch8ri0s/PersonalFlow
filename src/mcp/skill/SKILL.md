@@ -151,7 +151,7 @@ is closed.
 | `add-note` | write | Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
-| `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
+| `find-contacts` | read | Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
 | `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
@@ -171,8 +171,11 @@ is closed.
 
 The two search tools are not interchangeable:
 
-- **`find-contacts`** — you have a name, email, company or tag. Structured,
-  Contact-only, exact-ish. This is the default.
+- **`find-contacts`** — you have a name, email, phone number (in any format),
+  company or tag. Structured, Contact-only, exact-ish: it finds the same
+  contacts as the app's search box. This is the default. It matches an email
+  address or phone number only when you receive that kind of data (see
+  below); otherwise a lookup by it finds nobody, so search by name instead.
 - **`search-graph`** — you have a *topic* and not a name: "who do I know in
   fintech", "anyone who mentioned sailing". Hybrid full-text + semantic across
   every entity type including notes, returns ranked summaries with scores.

@@ -5,6 +5,10 @@
  * region; the caption says the pane is waiting, or how many contacts of the
  * total are drawn when the picture is sampled.
  *
+ * Story 93.8: the helper sentences (what step 2 set up, or is setting up)
+ * follow the caption, one complete sentence each. They are the pills' text
+ * equivalent; like the rest of the caption they are not a live region.
+ *
  * `overlay` lays the text over the pane (header top right, legend and
  * caption along the bottom); `inline` stacks it at the end of the left
  * column when the pane is not drawn.
@@ -14,12 +18,19 @@ import { Trans } from 'react-i18next';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { setupCn } from '../../setup';
 import type { OnboardingGraphView } from '../../../types/kg-api-core';
-import type { DrawnGraph } from './onboardingGraphModel';
+import {
+  NO_GRAPH_HELPERS,
+  type DrawnGraph,
+  type GraphHelperSentence,
+  type GraphHelpers,
+} from './onboardingGraphModel';
 
 export interface OnboardingGraphTextProps {
   snapshot: OnboardingGraphView | null;
   drawn: DrawnGraph | null;
   variant: 'overlay' | 'inline';
+  /** Step 2's helpers (Story 93.8); only `sentences` is read here. */
+  helpers?: GraphHelpers;
 }
 
 const LegendCount: React.FC<{ i18nKey: string; count: number }> = ({
@@ -38,10 +49,36 @@ const LegendCount: React.FC<{ i18nKey: string; count: number }> = ({
   </span>
 );
 
+/** The caption, then one helper sentence each (Story 93.8). */
+const Captions: React.FC<{
+  caption: string | null;
+  sentences: readonly GraphHelperSentence[];
+  overlay: boolean;
+}> = ({ caption, sentences, overlay }) => {
+  if (!caption && sentences.length === 0) return null;
+  return (
+    <div
+      data-testid="onboarding-graph-captions"
+      className={setupCn(
+        'flex flex-col gap-y-[2px]',
+        overlay && 'items-end text-right'
+      )}
+    >
+      {caption ? <p data-testid="onboarding-graph-caption">{caption}</p> : null}
+      {sentences.map((sentence) => (
+        <p key={sentence.id} data-testid="onboarding-graph-helper-sentence">
+          {sentence.text}
+        </p>
+      ))}
+    </div>
+  );
+};
+
 export const OnboardingGraphText: React.FC<OnboardingGraphTextProps> = ({
   snapshot,
   drawn,
   variant,
+  helpers = NO_GRAPH_HELPERS,
 }) => {
   const { t } = useTranslation();
   const contactTotal = snapshot?.contactTotal ?? 0;
@@ -92,9 +129,11 @@ export const OnboardingGraphText: React.FC<OnboardingGraphTextProps> = ({
             count={organisationTotal}
           />
         </p>
-        {caption ? (
-          <p data-testid="onboarding-graph-caption">{caption}</p>
-        ) : null}
+        <Captions
+          caption={caption}
+          sentences={helpers.sentences}
+          overlay={overlay}
+        />
       </div>
     </div>
   );

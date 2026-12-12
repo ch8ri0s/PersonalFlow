@@ -6,7 +6,7 @@
  * large file overflows the stack); the main process decodes each value's
  * CHARSET from those bytes.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { bulkImportClient } from '../../../ipc/clients';
 import type { VCardImportReport } from '../../../ipc/operations/miscOperations';
 
@@ -28,12 +28,30 @@ export async function fileToBase64(file: File): Promise<string> {
   return globalThis.btoa(binary);
 }
 
-export function useVCardImport() {
+/** A state the import moved to (never `idle`). */
+export type VCardImportStatus = Exclude<VCardImportState, { status: 'idle' }>;
+
+/**
+ * @param onStatusChange - each state the import moves to (Story 93.5: the
+ * onboarding dialog locks its close while importing and reports the count).
+ */
+export function useVCardImport(
+  onStatusChange?: (status: VCardImportStatus) => void
+) {
   const [state, setState] = useState<VCardImportState>({ status: 'idle' });
+  const latestOnStatusChange = useRef(onStatusChange);
+  useEffect(() => {
+    latestOnStatusChange.current = onStatusChange;
+  }, [onStatusChange]);
+
+  const moveTo = useCallback((next: VCardImportStatus) => {
+    setState(next);
+    latestOnStatusChange.current?.(next);
+  }, []);
 
   const startImport = useCallback(
     async (files: File[], duplicateHandling: VCardDuplicateHandling) => {
-      setState({ status: 'importing' });
+      moveTo({ status: 'importing' });
       try {
         const encoded = await Promise.all(
           files.map(async (file) => ({
@@ -46,15 +64,15 @@ export function useVCardImport() {
           duplicateHandling,
         });
         if (!result.success || !result.data) {
-          setState({ status: 'failed', reason: result.error ?? '' });
+          moveTo({ status: 'failed', reason: result.error ?? '' });
           return;
         }
-        setState({ status: 'done', report: result.data });
+        moveTo({ status: 'done', report: result.data });
       } catch (error) {
-        setState({ status: 'failed', reason: (error as Error).message });
+        moveTo({ status: 'failed', reason: (error as Error).message });
       }
     },
-    []
+    [moveTo]
   );
 
   return { state, startImport };

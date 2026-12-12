@@ -6,9 +6,22 @@
  * dashes; hidden from assistive technology (the pane's text says "waiting").
  * The "You" label is an HTML span centred over the SVG, so it keeps the
  * label type role's size instead of scaling with the viewBox.
+ *
+ * Story 93.8: helpers set up in step 2 are drawn here too (with no contacts
+ * yet): a solid edge from "You", like the real graph's edges (the
+ * placeholder's own edges stay dashed), and the same HTML pill as the real
+ * graph, at the helper's layout slot mapped into the viewBox, so the label
+ * keeps its size and is never clipped by an SVG box.
  */
-import React from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
+import {
+  helperPoint,
+  LAYOUT_EXTENT,
+  type GraphHelper,
+  type Point,
+} from './onboardingGraphModel';
+import { OnboardingHelperPills } from './OnboardingHelperPills';
 
 const WIDTH = 600;
 const HEIGHT = 620;
@@ -74,6 +87,62 @@ function buildShape(): { circles: Circle[]; edges: Edge[] } {
 
 const SHAPE = buildShape();
 
+/** Graph units to viewBox units: the layout extent reaches near the edge. */
+const VIEWBOX_PER_GRAPH_UNIT = (WIDTH / 2 - 10) / LAYOUT_EXTENT;
+
+/** A helper's slot in viewBox coordinates (graph y is up, SVG y is down). */
+export function placeholderHelperPoint(id: string): Point {
+  const point = helperPoint(id);
+  return {
+    x: Math.round(CENTRE.x + point.x * VIEWBOX_PER_GRAPH_UNIT),
+    y: Math.round(CENTRE.y - point.y * VIEWBOX_PER_GRAPH_UNIT),
+  };
+}
+
+const SOLID_EDGE = {
+  stroke: 'var(--setup-graph-edge)',
+  strokeOpacity: 'var(--setup-graph-edge-opacity)',
+  strokeWidth: 1,
+} as const;
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** The wrapper's size, kept current (the SVG fills it, `meet`-fitted). */
+function useSize(
+  ref: React.RefObject<HTMLDivElement | null>,
+  active: boolean
+): Size | null {
+  const [size, setSize] = useState<Size | null>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!active || !element) return undefined;
+    const measure = () => {
+      const { width, height } = element.getBoundingClientRect();
+      setSize((previous) =>
+        previous?.width === width && previous.height === height
+          ? previous
+          : { width, height }
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, active]);
+  return size;
+}
+
+export interface OnboardingGraphPlaceholderProps {
+  /** Helpers joined to "You" (Story 93.8). */
+  helpers?: readonly GraphHelper[];
+}
+
+const NO_HELPERS: readonly GraphHelper[] = [];
+
 const DASHED = {
   fill: 'none',
   stroke: 'var(--setup-graph-edge)',
@@ -82,10 +151,27 @@ const DASHED = {
   strokeDasharray: '3 3',
 } as const;
 
-export const OnboardingGraphPlaceholder: React.FC = () => {
+export const OnboardingGraphPlaceholder: React.FC<
+  OnboardingGraphPlaceholderProps
+> = ({ helpers = NO_HELPERS }) => {
   const { t } = useTranslation();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const size = useSize(wrapperRef, helpers.length > 0);
+  // viewBox → wrapper pixels under `xMidYMid meet`.
+  const place = useCallback(
+    (id: string): Point | null => {
+      if (!size || size.width === 0 || size.height === 0) return null;
+      const scale = Math.min(size.width / WIDTH, size.height / HEIGHT);
+      const point = placeholderHelperPoint(id);
+      return {
+        x: (size.width - WIDTH * scale) / 2 + point.x * scale,
+        y: (size.height - HEIGHT * scale) / 2 + point.y * scale,
+      };
+    },
+    [size]
+  );
   return (
-    <div className="relative h-full w-full">
+    <div ref={wrapperRef} className="relative h-full w-full">
       <svg
         data-testid="onboarding-graph-placeholder"
         aria-hidden="true"
@@ -107,6 +193,21 @@ export const OnboardingGraphPlaceholder: React.FC = () => {
           {SHAPE.circles.map((circle) => (
             <circle key={circle.id} cx={circle.x} cy={circle.y} r={circle.r} />
           ))}
+        </g>
+        <g {...SOLID_EDGE}>
+          {helpers.map((helper) => {
+            const point = placeholderHelperPoint(helper.id);
+            return (
+              <line
+                key={helper.id}
+                data-testid={`onboarding-graph-helper-edge-${helper.id}`}
+                x1={CENTRE.x}
+                y1={CENTRE.y}
+                x2={point.x}
+                y2={point.y}
+              />
+            );
+          })}
         </g>
         <circle
           cx={CENTRE.x}
@@ -134,6 +235,9 @@ export const OnboardingGraphPlaceholder: React.FC = () => {
       >
         {t('onboarding.graph.you')}
       </span>
+      {helpers.length > 0 ? (
+        <OnboardingHelperPills helpers={helpers} place={place} />
+      ) : null}
     </div>
   );
 };

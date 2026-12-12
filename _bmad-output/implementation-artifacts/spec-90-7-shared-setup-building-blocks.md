@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-11-26/DESIGN.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: '05ca941d4174d50dd8daa48628391433d02e5061'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

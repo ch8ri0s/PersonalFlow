@@ -251,4 +251,31 @@ describe('fileToBase64', () => {
       true
     );
   });
+
+  it('Story 93.5: reports each status and, with onClose, offers Close only', async () => {
+    invoke().mockResolvedValueOnce({ success: true, data: report });
+    const onStatusChange = vi.fn();
+    const onClose = vi.fn();
+    renderFlow([vcf('a.vcf'), vcf('b.vcf')], {
+      onViewContacts: undefined,
+      onClose,
+      onStatusChange,
+    });
+
+    fireEvent.click(screen.getByTestId('vcard-import-start'));
+    const close = await screen.findByTestId('vcard-import-close');
+    expect(onStatusChange.mock.calls.map(([s]) => s.status)).toEqual([
+      'importing',
+      'done',
+    ]);
+    expect(onStatusChange.mock.calls[1][0].report.added).toBe(2);
+    expect(
+      screen.queryByRole('button', { name: 'View contacts' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Import more files' })
+    ).not.toBeInTheDocument();
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

@@ -5365,3 +5365,14 @@ source_spec: n/a
 severity: low-medium
 reason: The main window's `setWindowOpenHandler` passes any URL starting with `http://` or `https://` to `shell.openExternal` (and always denies the new window). `ALLOWED_EXTERNAL_HOSTNAMES` guards only the `system:openExternal` IPC path, so `window.open` and `target="_blank"` links reach the user's browser for any host. The reach is limited to http(s) (no `file:`, custom scheme or `javascript:`), and the renderer is sandboxed with context isolation, so this is an open redirect to the browser, not code execution: a renderer-side injection or a rendered untrusted link could open an arbitrary phishing or tracking site. The path is load-bearing: company website links (`CompaniesTable/cells/WebsiteCell.tsx`, `CompanyDetail/tabs/CompanyInfoTab.tsx`) open user-data domains through it, so applying the product allowlist as is would break them. Fix direction: route the handler through an exact-host check (the product allowlist, plus a separate user-data link policy: https only, no userinfo, optionally a confirm) and deny everything else, with a contract test on the handler.
 status: open
+
+## Deferred from: PR #1236 CI (Story 6-3 AC4 restore), 2026-12-12
+
+### DW-1292: Relationship score is 15 while its band is `none` (mix bonus without a signal)
+
+origin: PR #1236 CI Tests job, 2026-12-12 (fast-check seed -1838146961, path "48")
+location: src/services/kg/relationship/relationshipStrengthScoring.ts (`computeRelationshipScore`: `mix` is added to `raw` before `hasSignal` is checked), tests/unit/services/kg/relationship/relationshipStrengthScoring.test.ts (AC-002 property)
+source_spec: n/a
+severity: low
+reason: With no last interaction, `interactions_12m: 0`, `coattend: 0` and both `has_email_12m` / `has_calendar_12m` true, the score is 15 (`MIX_BONUS`) while `bandFor` returns `none`, so AC-002 (`none` implies score 0) fails whenever fast-check draws that input. The test is flaky on unrelated PRs (it failed #1236, which does not touch scoring; a re-run passes). Real data should not produce the input (an email/calendar flag in the last 12 months implies interactions), so the fix is a formula decision: apply the mix bonus only when `hasSignal`, or make the generator respect the invariant. Repro: `fc.assert(..., { seed: -1838146961, path: "48" })`.
+status: open

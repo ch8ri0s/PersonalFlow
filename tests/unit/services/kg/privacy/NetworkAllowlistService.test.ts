@@ -149,7 +149,7 @@ describe('NetworkAllowlistService', () => {
     it('should not grow unexpectedly (catches accidental additions)', () => {
       // If this fails, a new domain was added to the allowlist.
       // This is intentional - update the expected count when adding legitimate domains.
-      expect(ALLOWED_DOMAINS).toHaveLength(15);
+      expect(ALLOWED_DOMAINS).toHaveLength(12);
     });
 
     it('should contain exactly the expected domains', () => {
@@ -163,9 +163,6 @@ describe('NetworkAllowlistService', () => {
         '127.0.0.1',
         '[::1]',
         'accounts.google.com',
-        'api.anthropic.com',
-        'api.mistral.ai',
-        'api.openai.com',
         'github.com',
         'graph.microsoft.com',
         'localhost',
@@ -190,7 +187,18 @@ describe('NetworkAllowlistService', () => {
       const sources = toCspSources();
       expect(sources).toContain('https://*.googleapis.com');
       expect(sources).toContain('https://*.linkedin.com');
-      expect(sources).toContain('https://api.anthropic.com');
+    });
+
+    it('allows no cloud AI host: PersonalFLOW has no cloud AI (DW-825, AD-29)', () => {
+      const sources = toCspSources();
+      for (const host of [
+        'api.anthropic.com',
+        'api.openai.com',
+        'api.mistral.ai',
+      ]) {
+        expect(sources).not.toContain(`https://${host}`);
+        expect(verifyRequest(`https://${host}/v1/models`)).toBe(false);
+      }
     });
 
     it('excludes loopback: the renderer reaches local AI through IPC', () => {

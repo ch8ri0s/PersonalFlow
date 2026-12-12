@@ -14,8 +14,8 @@
  *   the status after it.
  *
  * No handler talks to Ollama: `LocalAIStatusService` (owned by
- * `AIProviderManager`) is the only prober. Registered from
- * `registerAiProviderHandlers`.
+ * `AIProviderManager`) is the only prober. Registered directly from
+ * `registerHandlers.ts`.
  */
 import type { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';

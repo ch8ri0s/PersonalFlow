@@ -23,9 +23,6 @@ const ALT = 'qwen3.5:9b-q4_K_M';
 const mockGetLocalAIStatus = vi.fn();
 const mockGetLocalModelChoices = vi.fn();
 const mockSetLocalModel = vi.fn();
-const mockGetLocalModelInfoV2 = vi.fn();
-const mockRedownloadLocalModel = vi.fn();
-const mockHasApiKey = vi.fn();
 const mockSettingsUpdate = vi.fn();
 const statusListeners = new Set<(s: LocalAIStatus) => void>();
 
@@ -34,9 +31,6 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     getLocalAIStatus: (...args: any[]) => mockGetLocalAIStatus(...args),
     getLocalModelChoices: (...args: any[]) => mockGetLocalModelChoices(...args),
     setLocalModel: (...args: any[]) => mockSetLocalModel(...args),
-    getLocalModelInfoV2: (...args: any[]) => mockGetLocalModelInfoV2(...args),
-    redownloadLocalModel: (...args: any[]) => mockRedownloadLocalModel(...args),
-    hasApiKey: (...args: any[]) => mockHasApiKey(...args),
   },
   localAIStatusEvents: {
     on: (_event: string, listener: (s: LocalAIStatus) => void) => {
@@ -384,9 +378,6 @@ describe('AIProvidersPanel — Settings → Local AI (Story 91.10)', () => {
     }
     expect(screen.queryByText('Install Ollama')).toBeNull();
     expect(screen.queryByText(/Anthropic|OpenAI|Mistral/)).toBeNull();
-    expect(mockRedownloadLocalModel).not.toHaveBeenCalled();
-    expect(mockGetLocalModelInfoV2).not.toHaveBeenCalled();
-    expect(mockHasApiKey).not.toHaveBeenCalled();
     expect(mockSettingsUpdate).not.toHaveBeenCalled();
   });
 });

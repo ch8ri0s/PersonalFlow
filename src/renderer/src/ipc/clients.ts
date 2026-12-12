@@ -34,7 +34,7 @@ import type { ExportEvents } from './events/exportEvents';
 import type { AppEvents } from './events/appEvents';
 import type { LinkedInEvents } from './events/linkedinEvents';
 import type { CompanyEvents } from './events/companyEvents';
-import type { AIEvents, LocalAIStatusEvents } from './events/aiEvents';
+import type { LocalAIStatusEvents } from './events/aiEvents';
 import type { DatasourceScanEvents } from './events/datasourceEvents';
 import type {
   ContactOperations,
@@ -661,16 +661,14 @@ export const suggestionClient = createIPCClient<SuggestionOperations>(
 );
 
 /**
- * AI Hardware Client
+ * Local AI client
  *
- * Provides type-safe access to AI hardware operations.
+ * Provides type-safe access to the local AI status and model choice.
  * Channel pattern: ai:${methodName}
  *
  * @example
  * ```typescript
- * const profile = await aiClient.getHardwareProfile();
  * const localAI = await aiClient.getLocalAIStatus({ recheck: true });
- * const modelInfo = await aiClient.getLocalModelInfo();
  * ```
  */
 export const aiClient = createIPCClient<AIHardwareOperations>(
@@ -928,11 +926,6 @@ export const linkedinEvents = createIPCEventClient<LinkedInEvents>({
 /** Company events (prefix: 'company') */
 export const companyEvents = createIPCEventClient<CompanyEvents>({
   channelPrefix: 'company',
-});
-
-/** AI events (prefix: 'ai') */
-export const aiEvents = createIPCEventClient<AIEvents>({
-  channelPrefix: 'ai',
 });
 
 /**

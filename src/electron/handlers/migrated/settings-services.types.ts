@@ -29,8 +29,8 @@ export interface SettingsHandlerServices {
    *  call-site signature drift (e.g. `setSetting` takes a single
    *  `SettingOptions` object with a `user_id` field, not positional args
    *  or a `userId` field) is caught at compile time. Matches the narrow-
-   *  interface pattern used by `update-services.types.ts`,
-   *  `system-services.types.ts`, and `ai-services.types.ts`. */
+   *  interface pattern used by `update-services.types.ts`
+   *  and `system-services.types.ts`. */
   kgSettingsService: SettingsService | null;
   /** Note-file service — used by `kg:settings:getNotesPath`,
    *  `kg:settings:changeNotesPath` (updateNotesDir), and

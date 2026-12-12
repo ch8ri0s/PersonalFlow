@@ -41,8 +41,7 @@ import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
 import { registerRelationshipHandlers } from './migrated/relationshipHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
-import { registerAiHandlers } from './migrated/aiHandlers';
-import { registerAiProviderHandlers } from './migrated/aiProviderHandlers';
+import { registerLocalAIStatusHandlers } from './migrated/localAIStatusHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 import { registerUpdateHandlers } from './migrated/updateHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
@@ -206,11 +205,12 @@ function registerIntegrationHandlers(
     registerAnalyticsHandlers,
     services
   );
-  registerAndLog('AI handlers', factory, registerAiHandlers, services);
+  // Local AI status (Stories 91.2/91.9/91.10): the status read, "Use this
+  // model" and the Settings model picker.
   registerAndLog(
-    'AI provider handlers',
+    'Local AI status handlers',
     factory,
-    registerAiProviderHandlers,
+    registerLocalAIStatusHandlers,
     services
   );
   registerAndLog(

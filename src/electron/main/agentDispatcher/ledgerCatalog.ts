@@ -10,41 +10,22 @@
  * proposal ({@link LEDGER_SERVED_WRITE_TOOLS}). Every other write tool stays
  * unlisted until it proposes too (`update-contact`, the 77.5 tools), and a
  * call to one is refused `NOT_AVAILABLE_TO_HOSTS`. Nothing else decides what
- * is served.
+ * is served. The rule itself lives in `mcp/catalog/served.ts`, which the
+ * skill generator reads too; it is re-exported here.
  */
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
-import { catalogForProfile } from '../../../mcp/catalog';
+import { servedEntries } from '../../../mcp/catalog/served';
+export {
+  LEDGER_SERVED_CLASSES,
+  LEDGER_SERVED_WRITE_TOOLS,
+  isLedgerServed,
+  servedEntries,
+} from '../../../mcp/catalog/served';
 import type {
   AgentCatalogEntry,
   AgentProfile,
-  AgentToolName,
   AgentToolAnnotations,
-  AgentToolClass,
 } from '../../../mcp/catalog';
-
-/** The tool classes the ledger serves whole. */
-export const LEDGER_SERVED_CLASSES: readonly AgentToolClass[] = [
-  'read',
-  'propose-only',
-];
-
-/**
- * Story 77.4: write tools served by name, each one whose handler writes
- * nothing before the user approves. Grows with 77.5 / the `update-contact`
- * follow-up.
- */
-export const LEDGER_SERVED_WRITE_TOOLS = [
-  'add-contact',
-] as const satisfies readonly AgentToolName[];
-
-/** Whether the ledger serves `entry` (by class, or a write tool by name). */
-export function isLedgerServed(entry: AgentCatalogEntry): boolean {
-  return (
-    LEDGER_SERVED_CLASSES.includes(entry.class) ||
-    (entry.class === 'write' &&
-      (LEDGER_SERVED_WRITE_TOOLS as readonly string[]).includes(entry.name))
-  );
-}
 
 /** One `catalog` entry, as the proxy relays it to `tools/list`. */
 export interface LedgerCatalogTool {
@@ -57,13 +38,6 @@ export interface LedgerCatalogTool {
 
 export interface LedgerCatalogResult {
   tools: LedgerCatalogTool[];
-}
-
-/** The served entries of `profile`, in catalog order. */
-export function servedEntries(
-  profile: AgentProfile
-): readonly AgentCatalogEntry[] {
-  return catalogForProfile(profile).filter(isLedgerServed);
 }
 
 /** The served entry called `name` for `profile`, or null. */

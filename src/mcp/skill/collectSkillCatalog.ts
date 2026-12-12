@@ -5,9 +5,12 @@
  * ## Where each fact comes from
  *
  * - Tools — the agent catalog (`src/mcp/catalog/`), the single definition
- *   registration and audit also read (Story 69.3). Name, title, description
- *   and class come straight from the entry; there is no fallback class, so a
- *   tool cannot be documented without being catalogued.
+ *   registration and audit also read (Story 69.3), narrowed to the tools the
+ *   app serves to assistants (`catalog/served.ts`): the skill lists exactly
+ *   what an assistant can call, never a tool that answers
+ *   `NOT_AVAILABLE_TO_HOSTS`. Name, title, description and class come
+ *   straight from the entry; there is no fallback class, so a tool cannot be
+ *   documented without being catalogued.
  * - Prompts — not agent tools, so not in the catalog. They are collected by
  *   letting the real plugins register against a recording stand-in for
  *   `McpServer`. Prompt registration reads no services, which is why no
@@ -18,7 +21,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { catalogForProfile } from '../catalog';
+import { servedEntries } from '../catalog/served';
 import type { AgentProfile, AgentToolClass } from '../catalog/types';
 import type { MCPPlugin } from '../types';
 import { PROXY_REFUSAL_MESSAGES } from '../proxy/toolRelay';
@@ -107,7 +110,7 @@ function collectRefusals(): SkillRefusal[] {
 export function collectSkillCatalog(
   profile: AgentProfile = 'full'
 ): SkillCatalog {
-  const tools = catalogForProfile(profile).map((entry) => ({
+  const tools = servedEntries(profile).map((entry) => ({
     name: entry.name,
     title: entry.title,
     description: entry.description,

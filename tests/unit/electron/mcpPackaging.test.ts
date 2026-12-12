@@ -54,6 +54,9 @@ const REAL_EXEC_PATH = process.execPath;
 const INSTALLED_EXEC_PATH =
   '/Applications/PersonalFLOW.app/Contents/MacOS/PersonalFLOW';
 
+// A dev checkout runs the proxy on its dev Electron binary (never bare node).
+const DEV_EXEC_PATH = '/repo/node_modules/electron/dist/Electron';
+
 function setExecPath(value: string) {
   Object.defineProperty(process, 'execPath', {
     value,
@@ -107,7 +110,18 @@ describe('MCP packaging', () => {
       .split('&&')
       .map((step) => step.trim());
     expect(steps[0]).toBe('tsc -p tsconfig.mcp.json');
-    expect(steps[1]).toBe('node scripts/build-mcp-proxy.cjs');
+    expect(steps[1]).toBe('npm run build:mcp:proxy');
+    const proxySteps = (packageJson.scripts['build:mcp:proxy'] as string)
+      .split('&&')
+      .map((step) => step.trim());
+    expect(proxySteps[0]).toBe('node scripts/build-mcp-proxy.cjs');
+  });
+
+  it('npm run dev builds the proxy first, so dev snippets never point at a missing or stale bundle', () => {
+    const steps = (packageJson.scripts.predev as string)
+      .split('&&')
+      .map((step) => step.trim());
+    expect(steps).toContain('npm run build:mcp:proxy');
   });
 
   it('start:mcp launches the explicit headless entry, not the proxy (Story 70.5, D1)', () => {
@@ -147,7 +161,7 @@ describe('MCP packaging', () => {
     const os = require_('node:os');
     const nodePath = require_('node:path');
 
-    const buildMcp: string = packageJson.scripts['build:mcp'];
+    const buildMcp: string = packageJson.scripts['build:mcp:proxy'];
     const stamp = buildMcp.split('&&').at(-1)!.trim();
     expect(stamp).toMatch(/^node -e /);
 
@@ -246,12 +260,19 @@ describe('resolveMcpLaunchConfig', () => {
     mockApp.getAppPath.mockReturnValue('/repo');
   });
 
-  it('uses plain node in development, with no env at all', () => {
+  it('runs the dev Electron binary as Node in development, never bare node', () => {
+    // GUI hosts (Claude Desktop) spawn with a minimal PATH: bare `node`
+    // failed with `spawn node ENOENT` for nvm and Homebrew installs.
+    setExecPath(
+      '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+    );
     const config = resolveMcpLaunchConfig();
 
-    expect(config.command).toBe('node');
+    expect(config.command).toBe(
+      '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+    );
     expect(config.packaged).toBe(false);
-    expect(config.env).toEqual({});
+    expect(config.env).toEqual({ ELECTRON_RUN_AS_NODE: '1' });
   });
 
   it('runs the app binary as Node when packaged, and carries no database env (Story 70.5)', () => {
@@ -341,12 +362,13 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   beforeEach(() => {
     mockApp.isPackaged = false;
     mockApp.getAppPath.mockReturnValue('/repo');
+    setExecPath(DEV_EXEC_PATH);
   });
 
   it('Claude Code: a claude mcp add command with --host, --profile and --descriptor', () => {
     const snippet = buildClaudeCodeSnippet()!;
     expect(snippet).toMatch(
-      /^claude mcp add --scope user personalflow -- node /
+      /^claude mcp add --scope user -e ELECTRON_RUN_AS_NODE=1 personalflow -- \/repo\/node_modules\/electron\/dist\/Electron /
     );
     expect(snippet).toContain('/repo/dist-mcp/mcp/server.js');
     expect(snippet).toContain(
@@ -358,6 +380,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
 
   it('Claude Code, packaged: passes ELECTRON_RUN_AS_NODE and quotes paths with spaces', () => {
     mockApp.isPackaged = true;
+    setExecPath(INSTALLED_EXEC_PATH);
     mockApp.getAppPath.mockReturnValue(
       '/Applications/My App.app/Contents/Resources/app.asar'
     );
@@ -371,7 +394,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   it('Codex: a config.toml table with --host codex-cli, --profile and --descriptor', () => {
     const lines = buildCodexSnippet('codex-cli')!.split('\n');
     expect(lines[0]).toBe('[mcp_servers.personalflow]');
-    expect(lines[1]).toBe('command = "node"');
+    expect(lines[1]).toBe(`command = ${JSON.stringify(DEV_EXEC_PATH)}`);
     expect(lines[2]).toBe(
       `args = [${[
         '/repo/dist-mcp/mcp/server.js',
@@ -385,11 +408,13 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
         .map((arg) => JSON.stringify(arg))
         .join(', ')}]`
     );
-    expect(lines).toHaveLength(3);
+    expect(lines[3]).toBe('env = { ELECTRON_RUN_AS_NODE = "1" }');
+    expect(lines).toHaveLength(4);
   });
 
   it('Codex, packaged: an env table with ELECTRON_RUN_AS_NODE only', () => {
     mockApp.isPackaged = true;
+    setExecPath(INSTALLED_EXEC_PATH);
     mockApp.getAppPath.mockReturnValue(
       '/Applications/App.app/Resources/app.asar'
     );
@@ -408,6 +433,7 @@ describe('copyable setup artefacts (Story 92.6)', () => {
   beforeEach(() => {
     mockApp.isPackaged = false;
     mockApp.getAppPath.mockReturnValue('/repo');
+    setExecPath(DEV_EXEC_PATH);
   });
 
   afterEach(() => {
@@ -422,13 +448,13 @@ describe('copyable setup artefacts (Story 92.6)', () => {
         {
           mcpServers: {
             personalflow: {
-              command: 'node',
+              command: DEV_EXEC_PATH,
               args: [
                 '/repo/dist-mcp/mcp/server.js',
                 '--descriptor',
                 paths.agentLedgerDescriptorPath,
               ],
-              env: {},
+              env: { ELECTRON_RUN_AS_NODE: '1' },
             },
           },
         },
@@ -454,9 +480,9 @@ describe('copyable setup artefacts (Story 92.6)', () => {
     ]);
   });
 
-  it('install command, dev: node runs the proxy into <home>/.agents/skills', () => {
+  it('install command, dev: the dev Electron runs the proxy into <home>/.agents/skills', () => {
     expect(buildSkillInstallCommand('/Users/ada')).toBe(
-      'node /repo/dist-mcp/mcp/server.js --install-skill /Users/ada/.agents/skills'
+      'ELECTRON_RUN_AS_NODE=1 /repo/node_modules/electron/dist/Electron /repo/dist-mcp/mcp/server.js --install-skill /Users/ada/.agents/skills'
     );
   });
 
@@ -587,12 +613,14 @@ describe('launch-path refusal (AD-26, Story 92.1)', () => {
     ).toBeNull();
   });
 
-  it('never refuses a dev checkout, which runs node on purpose', () => {
+  it('never refuses a dev checkout, which runs its dev Electron on purpose', () => {
     mockApp.isPackaged = false;
     setExecPath(
       '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
     );
-    expect(resolveMcpLaunchConfig().command).toBe('node');
+    expect(resolveMcpLaunchConfig().command).toBe(
+      '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+    );
     expect(resolveSnippetRefusal()).toBeNull();
     expect(
       launchPathRefusal({

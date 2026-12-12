@@ -3068,6 +3068,11 @@
       "title": "L'importation n'a pas abouti",
       "unknown": "Une erreur inconnue a interrompu l'importation.",
       "tryAgain": "Réessayer"
+    },
+    "mapping": {
+      "editFor": "Modifier la correspondance de {{column}}",
+      "doneFor": "Terminer la modification de {{column}}",
+      "fieldFor": "Champ pour {{column}}"
     }
   },
   "import": {
@@ -4292,7 +4297,7 @@
         "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
         "status": {
           "notConnectedYet": "Pas encore connecté",
-          "needsApproval": "Attend votre approbation",
+          "needsApproval": "Votre approbation est requise",
           "connected": "Connecté",
           "ignored": "Ignoré",
           "ignoredHint": "Pour le laisser se connecter, activez-le dans « Ce que les assistants peuvent faire » dans les Paramètres.",

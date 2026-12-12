@@ -81,7 +81,9 @@ describe('ChoiceRow', () => {
 
   it.each(STATES)('%s: chevron only when the row can be activated', (state) => {
     renderRow({ state });
-    const chevron = primary().querySelector('svg.lucide-chevron-right');
+    const chevron = screen
+      .getByRole('listitem')
+      .querySelector('svg.lucide-chevron-right');
     if (state === 'inProgress' || state === 'unavailable') {
       expect(chevron).toBeNull();
     } else {
@@ -130,6 +132,26 @@ describe('ChoiceRow', () => {
     );
     expect(primary()).toHaveAttribute('aria-describedby', 'apple-detail');
     expect(document.getElementById('apple-status')).toBeNull();
+  });
+
+  it('the button holds only the title, so its visible text is its whole name (WCAG 2.5.3, Story 93.10)', async () => {
+    const user = userEvent.setup();
+    const { onActivate } = renderRow();
+    expect(primary()).toHaveTextContent(/^Sync Apple Contacts$/);
+    expect(primary()).toHaveAccessibleName('Sync Apple Contacts');
+    const detail = document.getElementById('apple-detail');
+    expect(primary()).not.toContainElement(detail);
+    expect(primary()).toHaveAccessibleDescription(
+      'Bring in the contacts on this Mac'
+    );
+    // The button stretches over the face: tile, detail and chevron are on it.
+    const face = screen.getByTestId('apple-title-face');
+    expect(face).toContainElement(primary());
+    expect(face).toContainElement(detail);
+    expect(face).toHaveClass('relative');
+    expect(primary()).toHaveClass('after:absolute', 'after:inset-0');
+    await user.click(primary());
+    expect(onActivate).toHaveBeenCalledTimes(1);
   });
 
   it.each(STATES.filter((s) => s !== 'idle'))(
@@ -214,8 +236,8 @@ describe('ChoiceRow', () => {
     });
     const approve = screen.getByRole('button', { name: 'Approve Claude' });
     expect(approve).toHaveTextContent('Approve');
-    // DOM order: primary, status, action (EXPERIENCE › Choice row)
-    const status = primary().nextElementSibling;
+    // DOM order: primary (on its face), status, action (EXPERIENCE › Choice row)
+    const status = screen.getByTestId('apple-title-face').nextElementSibling;
     expect(status).toHaveTextContent('Needs your approval');
     expect(status?.nextElementSibling).toBe(approve);
     await user.tab();
@@ -321,9 +343,9 @@ describe('ChoiceRow', () => {
       'text-setup-status-label'
     );
     expect(primary()).toHaveClass(
-      'focus-visible:outline-setup-focus-ring',
-      'min-h-[72px]'
+      'focus-visible:after:outline-setup-focus-ring'
     );
+    expect(screen.getByTestId('apple-title-face')).toHaveClass('min-h-[72px]');
   });
 
   it('unavailable: muted 500 title, dashed border, no shadow', () => {
@@ -357,8 +379,6 @@ describe('ChoiceRow', () => {
       </ChoiceList>
     );
     expect(screen.queryByTestId('tile-icon')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Claude' })).toHaveClass(
-      'min-h-[56px]'
-    );
+    expect(screen.getByTestId('claude-title-face')).toHaveClass('min-h-[56px]');
   });
 });

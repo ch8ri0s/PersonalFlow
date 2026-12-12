@@ -90,7 +90,7 @@ export const OnboardingPane: React.FC<OnboardingPaneProps> = ({
       data-testid={testId ?? 'onboarding-pane'}
       data-onboarding-pane=""
       className={setupCn(
-        'flex h-full w-[min(480px,100vw)] shrink-0 flex-col gap-[24px] overflow-y-auto bg-setup-content-bg px-[44px] pb-[32px] max-[480px]:px-[16px]',
+        'flex h-full w-[min(480px,100%)] shrink-0 flex-col gap-[24px] overflow-y-auto bg-setup-content-bg px-[44px] pb-[32px] max-[480px]:px-[16px]',
         isMac() ? 'pt-[44px]' : 'pt-[32px]'
       )}
     >

@@ -5334,3 +5334,21 @@ source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-i
 severity: low
 reason: Story 93.6 moved the manual form into step 1 and deleted `pages/onboarding/ManualOnboarding.tsx`; `/onboarding/manual` now only redirects. The PRD addendum's FR-L9 release-time inventory says it "must walk" that file, Epic 89 names `ManualOnboarding` among the three reused screens, and UX-DR124 lists `/onboarding/manual` as a shell-less route. A release walkthrough (Story 93.10, Epic 89's inventory) built from these would look for a screen that no longer exists. Planning artifacts belong to their owners, so they are not edited from a build. Fix: point the addendum and Epic 89 at step 1's `contact-form` (`pages/onboarding/step1/ContactForm.tsx`) and mark the route a redirect in UX-DR124.
 status: open
+
+### DW-1290: Every e2e launch shares one Chromium profile, so "fresh" launches inherit localStorage
+
+origin: Story 93.10 build, 2026-12-12
+location: tests/e2e/fixtures/electron-app.fixture.ts (`launchElectronApp`, `buildLaunchEnv`), src/config/applicationPaths.ts (`ELECTRON_USER_DATA`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-10-first-run-walkthrough-and-sm-l1-timing.md`
+severity: medium
+reason: `ELECTRON_USER_DATA` moves only the app's own files (database, keys) to the per-launch temp dir; Chromium's profile (localStorage, IndexedDB, zoom levels) stays at Electron's default userData path and is shared by every e2e launch on the machine. A launch after an onboarding spec reads the cached `personalflow:onboarding_status` and resumes at that step instead of `/welcome` (observed: a fresh launch landed on `/onboarding/complete`). The onboarding specs hide it by clearing localStorage after launch; Story 93.10's walkthrough passes `--user-data-dir` itself (`launchFirstRun` in `tests/e2e/helpers/onboardingWalk.ts`). Fix: have `launchElectronApp` pass `--user-data-dir=<userDataDir>` (or call `app.setPath('userData')` from `ELECTRON_USER_DATA` in main) so every launch gets its own Chromium profile, then drop `launchFirstRun`'s override and the specs' localStorage resets.
+status: open
+
+### DW-1291: The CSV import wizard's inner screens render hardcoded English in French
+
+origin: Story 93.10 build (fr walk), 2026-12-12
+location: src/renderer/src/components/BulkImport/ — ColumnMappingInterface.tsx, ImportOptionsPanel.tsx, ValidationResults.tsx, components/MappingTable.tsx, components/MappingTableRow.tsx ("Don't import"), components/MappingHeader.tsx, components/MappingSummary.tsx, components/MappingAlerts.tsx, components/MappingNavigation.tsx, components/BatchSizeOption.tsx, components/AdditionalImportOptions.tsx, components/AutoTagOption.tsx, components/CompanyCreationOption.tsx, components/ImportSettingsInfo.tsx, components/ImportSummaryBox.tsx, components/DuplicateWarning.tsx, components/ValidationPrompt.tsx, components/ValidationLoading.tsx, components/ValidationResultsContent.tsx, components/ValidationSummaryCards.tsx, components/ErrorBreakdownPanel.tsx, components/ErrorFilterButtons.tsx, hooks/useConfidenceBadge.tsx (none of them call `t()`); the history screens (ImportHistory.tsx, components/History*.tsx, ImportSessionCard.tsx, SessionDateInfo.tsx) have the same gap outside the dialog
+source_spec: `_bmad-output/implementation-artifacts/spec-93-10-first-run-walkthrough-and-sm-l1-timing.md`
+severity: medium
+reason: NFR-CF10 / UX-DR67 gap from Story 90.1. The onboarding import dialog (Story 93.5) hosts this wizard, and Story 93.10's fr walk sees its mapping, validation and options screens in English (e.g. "Confidence", "High", "Back", "Errors", "Duplicates", "All", "Import Options", "Configure how your contacts should be imported", "Start Import"; the walk's check only catches strings that also exist in en.json, so "CSV Column", "Maps To", "Batch Size", "Don't import" and others are missed too). The walk records them as a `known-gap DW-1291` annotation instead of failing. Fix: move every string to `bulkImport.*` keys in en and fr (plural-aware counts), then drop `WIZARD_GAP_SCREENS` / the annotation path in `tests/e2e/workflows/onboarding-first-run-walkthrough.spec.ts` so those screens get the hard check.
+status: open

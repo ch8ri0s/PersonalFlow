@@ -229,15 +229,33 @@ interface ChoicePrimaryClassOptions {
   variant: ChoiceRowVariant;
 }
 
+/**
+ * The primary control's face: the row's top block (tile, title, detail,
+ * chevron). It is not the button: the button holds only the title and
+ * stretches over the face (`choicePrimaryButtonClass`), so its visible text is
+ * exactly its name (WCAG 2.5.3, Story 93.10) while the whole face stays the
+ * click target.
+ */
 export function choicePrimaryClass({
   inert,
   variant,
 }: ChoicePrimaryClassOptions): string {
   return setupCn(
-    'col-span-2 row-start-2 flex w-full items-center gap-[12px] rounded-setup-xl p-[16px] text-left',
+    'relative col-span-2 row-start-2 flex w-full items-center gap-[12px] rounded-setup-xl p-[16px] text-left',
     variant === 'picker' ? 'min-h-[56px]' : 'min-h-[72px]',
-    inert ? 'cursor-default' : 'cursor-pointer active:bg-setup-status-track',
-    setupFocusRing
+    !inert && 'has-[[data-choice-primary]:active]:bg-setup-status-track'
+  );
+}
+
+/**
+ * The button: its `::after` covers the face, so a click anywhere on it
+ * activates the row, and the focus ring is drawn around the face.
+ */
+export function choicePrimaryButtonClass(inert: boolean): string {
+  return setupCn(
+    "block w-fit max-w-full text-left outline-none after:absolute after:inset-0 after:rounded-setup-xl after:content-['']",
+    'focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:outline-offset-2 focus-visible:after:outline-setup-focus-ring',
+    inert ? 'cursor-default' : 'cursor-pointer'
   );
 }
 
@@ -259,7 +277,7 @@ export function choiceRowBoxClass({
     variant === 'default' && !unavailable && 'shadow-setup-row',
     // Hover changes only the border, and only when the primary control can be activated.
     !isInertChoice(state) &&
-      'has-[>button:first-of-type:hover]:border-setup-nav-fg-muted'
+      'has-[[data-choice-primary]:hover]:border-setup-nav-fg-muted'
   );
 }
 
@@ -292,7 +310,10 @@ interface ChoicePrimaryProps {
 
 /**
  * The primary control: named by the title only, described by the other slots.
- * In progress and Unavailable keep focus but use `aria-disabled` and ignore clicks.
+ * The button holds only the title (its visible text is its whole name, WCAG
+ * 2.5.3); the tile, detail and chevron sit beside it on the face it stretches
+ * over. In progress and Unavailable keep focus but use `aria-disabled` and
+ * ignore clicks.
  */
 export const ChoicePrimary = ({
   ids,
@@ -307,32 +328,38 @@ export const ChoicePrimary = ({
 }: ChoicePrimaryProps) => {
   const inert = isInertChoice(state);
   return (
-    <button
-      ref={primaryRef}
-      type="button"
-      aria-labelledby={ids.title}
-      aria-describedby={describedBy.filter(Boolean).join(' ')}
-      aria-disabled={inert ? true : undefined}
-      onClick={inert ? undefined : onActivate}
+    <div
+      data-testid={`${ids.title}-face`}
       className={choicePrimaryClass({ inert, variant })}
     >
       {icon && <ChoiceIconTile icon={icon} variant={variant} />}
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span
-          id={ids.title}
-          className={
-            state === 'unavailable'
-              ? setupText.rowTitleMuted
-              : setupText.rowTitle
-          }
+        <button
+          ref={primaryRef}
+          type="button"
+          data-choice-primary=""
+          aria-labelledby={ids.title}
+          aria-describedby={describedBy.filter(Boolean).join(' ')}
+          aria-disabled={inert ? true : undefined}
+          onClick={inert ? undefined : onActivate}
+          className={choicePrimaryButtonClass(inert)}
         >
-          {title}
-        </span>
+          <span
+            id={ids.title}
+            className={
+              state === 'unavailable'
+                ? setupText.rowTitleMuted
+                : setupText.rowTitle
+            }
+          >
+            {title}
+          </span>
+        </button>
         <span id={ids.detail} className={setupText.rowDetail}>
           {detail}
         </span>
       </span>
       {!inert && <ChoiceChevron />}
-    </button>
+    </div>
   );
 };

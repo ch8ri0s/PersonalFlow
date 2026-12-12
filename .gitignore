@@ -88,6 +88,8 @@ reports/mutation/
 # Prompt eval harness (Story 51.1) — run outputs are transient;
 # the committed ratchet floor eval/prompts/baselines/baseline.json is kept.
 eval/prompts/out/
+# Plain-language eval (Story 91.6): run output is transient; results.json is kept.
+eval/nl-query/out/
 .promptfoo/
 
 # Local Gemma model cache (~840 MB, fetched via `npm run download-gemma`).

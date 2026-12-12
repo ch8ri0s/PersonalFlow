@@ -647,6 +647,9 @@ export default [
       'src/renderer/src/hooks/**/*.ts',
       'src/renderer/src/components/**/*.{ts,tsx}',
       'src/renderer/src/ui/**/*.{ts,tsx}',
+      // Local eval runners (eval/**): dev tooling that reads its own fixtures
+      // and writes its own output directory.
+      'eval/**/*.ts',
     ],
     rules: {
       'security/detect-non-literal-fs-filename': 'off',

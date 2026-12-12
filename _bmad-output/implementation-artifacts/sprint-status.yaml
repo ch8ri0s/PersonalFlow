@@ -860,7 +860,7 @@ development_status:
   91-3-no-bundled-model-and-no-cloud-ai: done
   91-4-in-app-chat-runs-on-local-ai: done # Story 91.4 build (bmad-build); spec-91-4-in-app-chat-runs-on-local-ai.md
   91-5-ask-about-my-contacts-in-plain-language: done # Story 91.5 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-5-ask-about-my-contacts-in-plain-language.md
-  91-6-evaluate-the-default-model: backlog
+  91-6-evaluate-the-default-model: done # Story 91.6 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-6-evaluate-the-default-model.md
   91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
   91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md

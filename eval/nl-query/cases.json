@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "note": "Story 91.6 plain-language evaluation set (SM-L4). One intent per case, the same question in en/fr/de so per-language rates compare. Phone and email lookups are deliberately absent: Story 91.5 answers them without the model. `expect` lists only what decides whether NLQueryExecutor returns the right contacts; score.mjs reads a company the two ways executeGraph does (company_name filter, or a Company seed in search_terms with an explicit relation). The three not-spoken-* cases score the plan only: with any plan the executor cannot list every contact by last interaction yet (DW-1230).",
+  "cases": [
+    {
+      "id": "works-at-company",
+      "questions": {
+        "en": "Who works at Nestlé?",
+        "fr": "Qui travaille chez Nestlé ?",
+        "de": "Wer arbeitet bei Nestlé?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "company": "Nestlé",
+        "relation_types": ["works_at", null]
+      }
+    },
+    {
+      "id": "works-at-company-two-words",
+      "questions": {
+        "en": "Show me everyone at Swiss Re",
+        "fr": "Montre-moi tout le monde chez Swiss Re",
+        "de": "Zeig mir alle bei Swiss Re"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "company": "Swiss Re",
+        "relation_types": ["works_at", null]
+      }
+    },
+    {
+      "id": "formerly-at-company",
+      "questions": {
+        "en": "Who used to work at Google?",
+        "fr": "Qui a travaillé chez Google auparavant ?",
+        "de": "Wer hat früher bei Google gearbeitet?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "company": "Google",
+        "relation_types": ["formerly_at"]
+      }
+    },
+    {
+      "id": "knows-person",
+      "questions": {
+        "en": "Who knows Anna Schmidt?",
+        "fr": "Qui connaît Anna Schmidt ?",
+        "de": "Wer kennt Anna Schmidt?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "entity_types_include": ["Contact"],
+        "terms_any": ["schmidt"],
+        "relation_types": ["knows"]
+      }
+    },
+    {
+      "id": "reported-to-person",
+      "questions": {
+        "en": "Who reported to Marc Dubois?",
+        "fr": "Qui était sous la responsabilité de Marc Dubois ?",
+        "de": "Wer hat an Marc Dubois berichtet?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "entity_types_include": ["Contact"],
+        "terms_any": ["dubois"],
+        "relation_types": ["reported_to"]
+      }
+    },
+    {
+      "id": "find-person-by-name",
+      "questions": {
+        "en": "Find Jean Müller",
+        "fr": "Trouve Jean Müller",
+        "de": "Finde Jean Müller"
+      },
+      "expect": {
+        "query_types": ["fts", "semantic"],
+        "entity_types_include": ["Contact"],
+        "terms_any": ["muller"]
+      }
+    },
+    {
+      "id": "find-person-accented",
+      "questions": {
+        "en": "Look up Zoë Lefèvre",
+        "fr": "Cherche Zoë Lefèvre",
+        "de": "Such Zoë Lefèvre"
+      },
+      "expect": {
+        "query_types": ["fts", "semantic"],
+        "entity_types_include": ["Contact"],
+        "terms_any": ["lefevre"]
+      }
+    },
+    {
+      "id": "find-company-by-name",
+      "questions": {
+        "en": "Find the company Logitech",
+        "fr": "Trouve l'entreprise Logitech",
+        "de": "Finde die Firma Logitech"
+      },
+      "expect": {
+        "query_types": ["fts", "semantic"],
+        "entity_types_include": ["Company"],
+        "terms_any": ["logitech"]
+      }
+    },
+    {
+      "id": "companies-in-city",
+      "questions": {
+        "en": "Which companies are based in Zürich?",
+        "fr": "Quelles entreprises sont basées à Zurich ?",
+        "de": "Welche Firmen haben ihren Sitz in Zürich?"
+      },
+      "expect": {
+        "query_types": ["fts", "semantic"],
+        "entity_types_include": ["Company"],
+        "terms_any": ["zurich"]
+      }
+    },
+    {
+      "id": "people-in-role-field",
+      "questions": {
+        "en": "People in marketing",
+        "fr": "Les personnes dans le marketing",
+        "de": "Leute im Marketing"
+      },
+      "expect": {
+        "query_types": ["semantic", "fts"],
+        "entity_types_include": ["Contact"],
+        "terms_any": ["marketing"]
+      }
+    },
+    {
+      "id": "people-with-job-title",
+      "questions": {
+        "en": "Which of my contacts are software engineers?",
+        "fr": "Lesquels de mes contacts sont ingénieurs logiciel ?",
+        "de": "Welche meiner Kontakte sind Softwareentwickler?"
+      },
+      "expect": {
+        "query_types": ["semantic", "fts"],
+        "entity_types_include": ["Contact"],
+        "terms_any": {
+          "en": ["engineer", "developer"],
+          "fr": ["ingenieur", "developpeur", "software engineer"],
+          "de": ["entwickler", "engineer", "ingenieur"]
+        }
+      }
+    },
+    {
+      "id": "people-in-industry",
+      "questions": {
+        "en": "Who do I know in banking?",
+        "fr": "Qui est-ce que je connais dans la banque ?",
+        "de": "Wen kenne ich im Bankwesen?"
+      },
+      "expect": {
+        "query_types": ["semantic", "fts"],
+        "entity_types_include": ["Contact"],
+        "terms_any": {
+          "en": ["bank"],
+          "fr": ["banque", "bank"],
+          "de": ["bank"]
+        }
+      }
+    },
+    {
+      "id": "not-spoken-six-months",
+      "questions": {
+        "en": "Who haven't I spoken to in 6 months?",
+        "fr": "À qui n'ai-je pas parlé depuis 6 mois ?",
+        "de": "Mit wem habe ich seit 6 Monaten nicht gesprochen?"
+      },
+      "expect": {
+        "entity_types_include": ["Contact"],
+        "days": [170, 190]
+      }
+    },
+    {
+      "id": "not-spoken-one-year",
+      "questions": {
+        "en": "Contacts I haven't been in touch with for a year",
+        "fr": "Les contacts avec qui je n'ai pas eu de nouvelles depuis un an",
+        "de": "Kontakte, mit denen ich seit einem Jahr keinen Kontakt hatte"
+      },
+      "expect": {
+        "entity_types_include": ["Contact"],
+        "days": [355, 370]
+      }
+    },
+    {
+      "id": "not-spoken-three-weeks",
+      "questions": {
+        "en": "Who have I not talked to in the last 3 weeks?",
+        "fr": "À qui n'ai-je pas parlé ces 3 dernières semaines ?",
+        "de": "Mit wem habe ich in den letzten 3 Wochen nicht gesprochen?"
+      },
+      "expect": {
+        "entity_types_include": ["Contact"],
+        "days": [20, 22]
+      }
+    },
+    {
+      "id": "company-and-time",
+      "questions": {
+        "en": "Who at UBS haven't I spoken to in 3 months?",
+        "fr": "Qui chez UBS n'ai-je pas contacté depuis 3 mois ?",
+        "de": "Wen bei UBS habe ich seit 3 Monaten nicht gesprochen?"
+      },
+      "expect": {
+        "company": "UBS",
+        "days": [85, 95],
+        "query_types": ["graph"],
+        "relation_types": ["works_at", null]
+      }
+    },
+    {
+      "id": "tagged-with",
+      "questions": {
+        "en": "Contacts tagged investor",
+        "fr": "Les contacts avec le tag investisseur",
+        "de": "Kontakte mit dem Tag Investor"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "entity_types_include": ["Tag"],
+        "relation_types": ["tagged_with"],
+        "terms_any": {
+          "en": ["investor"],
+          "fr": ["investisseur", "investor"],
+          "de": ["investor"]
+        }
+      }
+    },
+    {
+      "id": "notes-about-topic",
+      "questions": {
+        "en": "Notes about the budget meeting",
+        "fr": "Les notes sur la réunion budgétaire",
+        "de": "Notizen zur Budgetbesprechung"
+      },
+      "expect": {
+        "query_types": ["fts", "semantic"],
+        "entity_types_include": ["Note"],
+        "terms_any": {
+          "en": ["budget"],
+          "fr": ["budget"],
+          "de": ["budget"]
+        }
+      }
+    },
+    {
+      "id": "works-at-company-with-article",
+      "questions": {
+        "en": "Who works at Migros?",
+        "fr": "Qui travaille à la Migros ?",
+        "de": "Wer arbeitet bei der Migros?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "company": "Migros",
+        "relation_types": ["works_at", null]
+      }
+    },
+    {
+      "id": "member-of-group",
+      "questions": {
+        "en": "Who is a member of the Rotary Club?",
+        "fr": "Qui est membre du Rotary Club ?",
+        "de": "Wer ist Mitglied im Rotary Club?"
+      },
+      "expect": {
+        "query_types": ["graph"],
+        "company": "Rotary Club",
+        "relation_types": ["member_of"]
+      }
+    }
+  ]
+}

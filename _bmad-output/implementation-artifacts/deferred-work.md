@@ -5101,6 +5101,61 @@ severity: medium
 reason: `appleSyncClient` applies no key transform, so the renderer reads `getPermissionStatus` as `data.status` through a hand-written type (93.4 found and fixed the type, which claimed `permission`; every renderer test mocks the client). The runner also maps an import refusal to "refused" by matching the backend's English `/not authorized/i` error. A backend rename of `status`, or a rewording of that message, would silently send every user to "refused" or drop a mid-sync revocation to the generic "Try again", with every test green. Fix: a `StatusOperations.getPermissionStatus` test pinning `{status, canRequest}`, and a machine-readable `code` (e.g. `PERMISSION_DENIED`) on the unauthorized import result that the runner branches on instead of the message.
 status: open
 
+## Deferred from: Story 91.6 Evaluate the default model (2026-12-11)
+
+### DW-1230: A time-only question returns contacts that match a filler word, not every contact
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/kg/intelligence/nl-query-types.ts (`KGQueryPlanSchema.search_terms` `.min(1)`), src/services/kg/intelligence/NLQueryExecutor.ts (`execute`, `applyPostProcessingFilters`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: medium
+reason: "Who haven't I spoken to in 6 months?" has no search word, but the plan schema requires at least one, so both models invent one ("contact", "last interaction") next to a correct `last_interaction_before_days: 180`. The executor then runs FTS, semantic or graph search on that filler word and applies the day filter only to those hits, so the answer is the few entities that mention "contact", not every contact last reached more than 180 days ago. The 91.6 set scores the plan (the filter is right), so SM-L4 does not see this. Fix: allow a filter-only plan (empty `search_terms` when a filter is set) and have the executor list contacts by `last_interaction_at` for it, with a parity test.
+status: open
+
+### DW-1231: The minimum Ollama version is measured only at 0.40.21
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/ai/ollamaConfig.ts (`OLLAMA_MIN_VERSION = '0.40.0'`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: The evaluation ran on Ollama 0.40.21, the only version on the build Mac. `OLLAMA_MIN_VERSION` stays 0.40.0: a third-party setup guide (https://localaimaster.com/blog/qwen3-5-local-setup) puts the floor for the `qwen35` architecture at 0.17.4 (older builds fail with "unknown model architecture: 'qwen35'"); the ollama.com library page states none, so 0.40.0 is above it, and raising the floor to 0.40.21 would tell users on 0.40.0 to 0.40.20 to upgrade for no measured reason. Structured output via `format` and the `think` field also predate 0.40. If an owner wants the floor proven rather than reasoned, rerun `npm run eval:nl-query -- --models default --k 5` on an Ollama 0.40.0 install and raise the constant if it fails.
+status: open
+
+### DW-1232: The default model's misses are prompt-fixable patterns
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/kg/intelligence/nl-query-prompts.ts (`buildSystemPrompt`); eval/nl-query/results.json (`failures`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: Story 91.6 measures and does not tune. On `qwen3.5:4b-q4_K_M` most failures repeat four patterns in every language: "who works at / everyone at <company>" planned as `fts` instead of `graph` with `company_name`; "company + time" dropping `last_interaction_before_days`; "member of <group>" planned as `fts`, which ignores the `company_name` filter it sets; "who do I know in banking" planned as `graph` + `knows` from a seed that matches the industry word. `qwen3.5:9b-q4_K_M` fails "who reported to <name>" with no valid plan after the retry in about a third of the trials. One few-shot example per pattern in the system prompt is the likely fix; rerun `npm run eval:nl-query` before and after and raise `gate.json` if it improves.
+status: open
+
+### DW-1233: The local model's MCP tool calling (Story 84.3's brief, log and propose) is not evaluated
+
+origin: Story 91.6 build, 2026-12-11 (decided without the owner)
+location: eval/nl-query/; _bmad-output/planning-artifacts/epics/epic-84-zero-cloud-profile.md (Story 84.3)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: Story 91.6 reads "PersonalFLOW tools" as the in-app planner's tool surface (the `fts` / `semantic` / `graph` plan and its allow-lists, which `NLQueryExecutor` runs), because SM-L4 is the in-app plain-language pass rate and the in-app AI calls no MCP tools. Story 84.3's own workflows (an external local host calling PersonalFLOW's MCP tools for brief, log and propose, pass^k per RAM tier) stay with deferred Epic 84. When Epic 84 resumes, reuse `eval/nl-query/score.mjs`'s `aggregate` for pass@1 / pass^k.
+status: open
+
+### DW-1234: Nothing runs the SM-L4 gate automatically
+
+origin: Story 91.6 build, 2026-12-11
+location: eval/nl-query/README.md; .github/workflows/
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: CI runners have no Ollama, so `npm run eval:nl-query` is a manual release gate: someone has to run it on a Mac before a release and after any change to the tag, `OLLAMA_NUM_CTX`, `OLLAMA_THINK` or `nl-query-prompts.ts`. The PR path checks the committed `results.json` against `gate.json`, the set and the pinned constants (tags, `num_ctx`, `think`, minimum version), but not against the prompt or the model weights, so a change to `nl-query-prompts.ts` leaves it stale silently. Options: a self-hosted macOS runner with Ollama and both tags pulled running it weekly (like `nightly-prompt-eval.yml`), or a PR check that fails when `nl-query-prompts.ts` changes without `results.json` changing.
+status: open
+
+### DW-1235: The extraction, dedup and classification prompt eval still runs on the bundled Gemma model
+
+origin: Story 91.6 build, 2026-12-11
+location: eval/prompts/providers/localModelProvider.ts, .github/workflows/nightly-prompt-eval.yml, scripts/download-gemma-model.cjs
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: medium
+reason: DW-1250 expected Story 91.6 to move the prompt eval harness to the port. 91.6 instead added a separate set for its own scope, plain-language questions (SM-L4), in `eval/nl-query/`. `eval/prompts/` still scores extraction, dedup, sender classification and LinkedIn prompts on `TextGenerationService` and Gemma, which production no longer uses (AD-29), so its nightly ratchet measures a model that ships nowhere. Move its provider to an `OllamaProvider` port (as `eval/nl-query/run.ts` does). It then needs a runner with Ollama (see DW-1234), a new baseline, and the retirement of `download-gemma` and the two DW-1250 allowances.
+
 ## Deferred from: Story 93.5 Import a file from step 1 (2026-12-11)
 
 ### DW-1220: The import dialog's CSV progress is the stored contact count's growth

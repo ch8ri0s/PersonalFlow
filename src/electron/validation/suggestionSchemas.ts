@@ -81,10 +81,6 @@ export const suggestionAuditHistorySchema = z.object({
   id: uuidSchema,
 });
 
-export const suggestionIsEmailBlockedSchema = z.object({
-  email: emailSchema,
-});
-
 export const suggestionBlockedEmailsSchema = z.object({});
 
 export const suggestionUnblockEmailSchema = z.object({
@@ -102,7 +98,6 @@ export const suggestionSchemas = {
   bulkDismiss: suggestionBulkDismissSchema,
   counts: suggestionCountsSchema,
   auditHistory: suggestionAuditHistorySchema,
-  isEmailBlocked: suggestionIsEmailBlockedSchema,
   blockedEmails: suggestionBlockedEmailsSchema,
   unblockEmail: suggestionUnblockEmailSchema,
 };

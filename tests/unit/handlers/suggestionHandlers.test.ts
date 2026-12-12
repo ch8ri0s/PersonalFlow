@@ -27,7 +27,6 @@ const mockSuggestionInstance = {
   bulkDismiss: vi.fn().mockResolvedValue({ success: true }),
   getSuggestionCounts: vi.fn().mockResolvedValue({ success: true, data: {} }),
   getAuditHistory: vi.fn().mockResolvedValue({ success: true, data: [] }),
-  isEmailBlocked: vi.fn().mockResolvedValue(false),
   getBlockedEmails: vi.fn().mockResolvedValue([]),
   removeFromBlocklist: vi.fn().mockResolvedValue(true),
 };
@@ -84,7 +83,6 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion:bulkDismiss',
         'suggestion:counts',
         'suggestion:auditHistory',
-        'suggestion:isEmailBlocked',
         'suggestion:blockedEmails',
         'suggestion:unblockEmail',
       ]);
@@ -409,17 +407,6 @@ describe('Suggestion IPC Handlers', () => {
       expect(mockSuggestionInstance.getAuditHistory).toHaveBeenCalledWith(
         'suggestion-123'
       );
-    });
-  });
-
-  describe('suggestion:isEmailBlocked Handler', () => {
-    it('should check if email is blocked', async () => {
-      const handler = registeredHandlers.get('suggestion:isEmailBlocked');
-      const result = await handler.handler({ email: 'blocked@example.com' });
-      expect(mockSuggestionInstance.isEmailBlocked).toHaveBeenCalledWith(
-        'blocked@example.com'
-      );
-      expect(result).toEqual({ success: true, data: false });
     });
   });
 

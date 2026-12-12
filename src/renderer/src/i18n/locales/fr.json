@@ -1465,7 +1465,7 @@
       "namePlaceholder": "Entrez votre nom",
       "email": "Email",
       "emailPlaceholder": "Entrez une adresse email",
-      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
+      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous reconnaître dans vos contacts et interactions.",
       "emailsHeading": "Adresses email",
       "addEmail": "Ajouter un email",
       "removeEmail": "Retirer l'email",
@@ -3852,42 +3852,6 @@
     }
   },
   "onboarding": {
-    "manual": {
-      "title": "Ajouter votre premier contact",
-      "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
-      "fields": {
-        "firstName": "Prénom",
-        "lastName": "Nom",
-        "email": "E-mail",
-        "company": "Entreprise",
-        "jobTitle": "Poste",
-        "firstNamePlaceholder": "ex. Jean",
-        "lastNamePlaceholder": "ex. Dupont",
-        "emailPlaceholder": "ex. jean@exemple.com",
-        "companyPlaceholder": "ex. Acme Corp",
-        "jobTitlePlaceholder": "ex. Chef de produit"
-      },
-      "saveButton": "Enregistrer le contact",
-      "saving": "Enregistrement...",
-      "success": {
-        "title": "Contact créé !",
-        "message": "Votre contact a été enregistré dans votre base PersonalFLOW.",
-        "contactSummary": "{{name}} ({{count}} contact(s) ajouté(s))"
-      },
-      "addAnother": "Ajouter un autre contact",
-      "continue": "Continuer vers l'application",
-      "validation": {
-        "nameRequired": "Le prénom est requis",
-        "emailInvalid": "Veuillez saisir une adresse e-mail valide"
-      },
-      "error": {
-        "title": "Une erreur est survenue",
-        "message": "Impossible d'enregistrer le contact. Veuillez réessayer.",
-        "retry": "Réessayer"
-      },
-      "skip": "Passer pour l'instant",
-      "backToWelcome": "Retour à l'accueil"
-    },
     "gmail": {
       "title": "Connecter votre Gmail",
       "explanation": "PersonalFLOW peut analyser votre Gmail pour découvrir automatiquement vos contacts et construire votre réseau. Aucun e-mail n'est stocké — seuls les noms et adresses e-mail des contacts sont extraits.",
@@ -4046,7 +4010,39 @@
       },
       "createContact": {
         "title": "Créer un contact",
-        "detail": "Saisissez les coordonnées d'une personne."
+        "detail": "Saisissez les coordonnées d'une personne.",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "backToChoices": "Retour aux choix",
+        "required": "obligatoire",
+        "fields": {
+          "firstName": "Prénom",
+          "lastName": "Nom",
+          "email": "E-mail",
+          "company": "Entreprise",
+          "jobTitle": "Fonction"
+        },
+        "errors": {
+          "firstName": {
+            "required": "Saisissez un prénom."
+          },
+          "lastName": {
+            "required": "Saisissez un nom."
+          },
+          "email": {
+            "emailInvalid": "Saisissez une adresse e-mail comme nom@exemple.com, ou laissez le champ vide."
+          }
+        },
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saveFailed": "Le contact n’a pas été enregistré. Ce que vous avez saisi est conservé ; cliquez de nouveau sur Enregistrer.",
+        "saved": {
+          "added": "Contact ajouté : {{name}}.",
+          "merged": "{{name}} figurait déjà dans vos contacts. Les informations y ont été ajoutées.",
+          "continueAvailable": "Le bouton Continuer est disponible."
+        },
+        "addAnother": "Ajouter un autre"
       }
     },
     "ai": {

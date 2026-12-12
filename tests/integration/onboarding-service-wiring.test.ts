@@ -505,9 +505,9 @@ describe('Onboarding Service Integration', () => {
   describe('Preload→handler data mapping', () => {
     test('CRITICAL: preload unwraps data envelope, handler expects contact_data wrapper', () => {
       // This test documents the data shape mismatch between
-      // ManualOnboarding → preload → handler.
+      // the onboarding contact form → preload → handler.
       //
-      // ManualOnboarding calls:
+      // The historical (pre-typed-client) form called:
       //   window.kg.workflow.createContact({ data: { first_name: 'John', ... } })
       //
       // Preload (preload.ts:276-277) does:
@@ -545,7 +545,8 @@ describe('Onboarding Service Integration', () => {
 
       // This proves the data shape mismatch
       // Fix: preload should send { contact_data: params.data }
-      // OR: ManualOnboarding should call with { contact_data: {...} } directly
+      // OR: the caller sends { contact_data: {...} } directly (step 1's form
+      // does, through workflowContactClient — Story 93.6)
     });
 
     test('Zod schema defaults contact_data to {} when not provided', async () => {

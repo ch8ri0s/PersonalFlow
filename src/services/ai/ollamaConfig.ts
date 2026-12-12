@@ -5,7 +5,8 @@
  * The ONE place that pins how PersonalFLOW talks to Ollama: base URL, model
  * tags, context size, the per-task `think` flag and the minimum Ollama
  * version. Changing the default tag or the minimum version touches only this
- * file (Story 91.6 confirms the provisional values).
+ * file. Story 91.6's evaluation set (`eval/nl-query/`, `npm run eval:nl-query`)
+ * measures the tags below and must be rerun when any of these values changes.
  */
 import type { AIMode } from './types';
 import type { LLMTask } from './llm-types';
@@ -152,7 +153,10 @@ export const LOCAL_AI_MIN_DARWIN_MAJOR = 23;
 /** Windows 10 22H2 = build 19045: the lowest supported Windows. */
 export const LOCAL_AI_MIN_WINDOWS_BUILD = 19045;
 
-/** Default model, pinned by exact tag (provisional until Story 91.6). */
+/**
+ * Default model, pinned by exact tag. Story 91.6 measured it against the
+ * SM-L4 gate (`eval/nl-query/gate.json`), which it clears.
+ */
 export const OLLAMA_DEFAULT_MODEL = 'qwen3.5:4b-q4_K_M';
 
 /** "Better answers, slower" alternative, offered only at 16 GB or more. */
@@ -173,7 +177,8 @@ export const OLLAMA_NUM_CTX = 8192;
 /**
  * Explicit `think` request field per task. `chat` is also `false` for now:
  * the port's `chat()` serves LinkedIn JSON extraction too, and latency at the
- * memory floor matters. Stories 91.4 / 91.6 may flip it here only.
+ * memory floor matters. Story 91.6 measured `query` at false; any flip happens here only and
+ * needs a rerun of `npm run eval:nl-query`.
  */
 export const OLLAMA_THINK: Readonly<Record<LLMTask, boolean>> = Object.freeze({
   query: false,
@@ -190,7 +195,10 @@ export const OLLAMA_THINK: Readonly<Record<LLMTask, boolean>> = Object.freeze({
  */
 export const OLLAMA_REQUEST_TIMEOUT_MS = 120_000;
 
-/** Minimum supported Ollama version (provisional — confirmed by Story 91.6). */
+/**
+ * Minimum supported Ollama version. Story 91.6 ran the pinned tags on 0.40.21
+ * only; versions from this floor up to 0.40.20 are not measured (DW-1231).
+ */
 export const OLLAMA_MIN_VERSION = '0.40.0';
 
 /** Generation mode seeded on fresh installs (AD-29: the mode collapses to ollama). */

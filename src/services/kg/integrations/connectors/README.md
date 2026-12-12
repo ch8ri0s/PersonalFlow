@@ -322,17 +322,12 @@ interface InteractionData {
 
 ## IPC API
 
-Frontend can interact with connectors via IPC:
+Frontend can interact with connectors via IPC. The admin/diagnostic channels (`connector:get-metadata`, `list-by-type`, `validate`, `sync`, `get-rate-limit`, `get-all-analytics`, `get-health`, `get-all-health`, `get-performance-trends`) were removed on 2026-12-11: nothing called them.
 
 ```typescript
 // List connectors
 const result = await window.electron.invoke('connector:list');
 // => { success: true, data: [ConnectorMetadata[], ...] }
-
-// Get metadata
-const result = await window.electron.invoke('connector:get-metadata', {
-  name: 'gmail',
-});
 
 // Authenticate
 const result = await window.electron.invoke('connector:authenticate', {
@@ -348,22 +343,6 @@ const result = await window.electron.invoke('connector:is-authenticated', {
 
 // Test connection
 const result = await window.electron.invoke('connector:test-connection', {
-  name: 'gmail',
-  integrationId: 'integration-123',
-});
-
-// Sync data
-const result = await window.electron.invoke('connector:sync', {
-  name: 'gmail',
-  options: {
-    integrationId: 'integration-123',
-    limit: 100,
-    since: new Date('2025-01-01'),
-  },
-});
-
-// Get rate limits
-const result = await window.electron.invoke('connector:get-rate-limit', {
   name: 'gmail',
   integrationId: 'integration-123',
 });

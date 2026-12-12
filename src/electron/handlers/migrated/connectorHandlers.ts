@@ -9,18 +9,10 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { ConnectorHandlerServices } from './connector-services.types';
 import { logger } from '../../../utils/logger';
 import { connectorRegistry } from '../../../services/kg/integrations/connectors';
-import type { SyncOptions } from '../../../services/kg/integrations/connectors/types';
 
 /**
  * Zod schemas for request validation
  */
-const ConnectorConfigSchema = z.object({
-  connectorName: z.string().min(1),
-  credentials: z.record(z.string(), z.string()),
-  settings: z.record(z.string(), z.any()).optional(),
-  integrationId: z.string().optional(),
-});
-
 const ConnectorNameSchema = z.object({
   name: z.string().min(1),
 });
@@ -33,21 +25,6 @@ const ConnectorAuthSchema = z.object({
 const ConnectorCheckSchema = z.object({
   name: z.string().min(1),
   integrationId: z.string().min(1),
-});
-
-const ConnectorSyncSchema = z.object({
-  name: z.string().min(1),
-  options: z.object({
-    integrationId: z.string().min(1),
-    since: z.date().optional(),
-    limit: z.number().positive().optional(),
-    cursor: z.string().optional(),
-    query: z.record(z.string(), z.any()).optional(),
-  }),
-});
-
-const ConnectorSourceTypeSchema = z.object({
-  sourceType: z.string().min(1),
 });
 
 /**
@@ -76,57 +53,6 @@ export function registerConnectorHandlers(
         success: true,
         data: connectors,
       };
-    },
-  });
-
-  // Connector: List by source type
-  factory.register({
-    channel: 'connector:list-by-type',
-    schema: ConnectorSourceTypeSchema,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const connectors = connectorRegistry.listConnectorsByType(
-        params.sourceType
-      );
-      return {
-        success: true,
-        data: connectors,
-      };
-    },
-  });
-
-  // Connector: Get metadata
-  factory.register({
-    channel: 'connector:get-metadata',
-    schema: ConnectorNameSchema,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const connector = connectorRegistry.getConnector(params.name);
-      if (!connector) {
-        return {
-          success: false,
-          error: `Connector '${params.name}' not found`,
-        };
-      }
-
-      return {
-        success: true,
-        data: connector.metadata,
-      };
-    },
-  });
-
-  // Connector: Validate configuration
-  factory.register({
-    channel: 'connector:validate',
-    schema: ConnectorConfigSchema,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (config: z.infer<typeof ConnectorConfigSchema>) => {
-      // Use type guard to safely convert Zod result to ConnectorConfig
-      const { toConnectorConfig } =
-        await import('../../../services/kg/integrations/connectors/typeGuards');
-      const validConfig = toConnectorConfig(config);
-      return await connectorRegistry.validateConfig(validConfig);
     },
   });
 
@@ -193,58 +119,6 @@ export function registerConnectorHandlers(
     },
   });
 
-  // Connector: Sync data
-  factory.register({
-    channel: 'connector:sync',
-    schema: ConnectorSyncSchema,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      const connector = connectorRegistry.getConnector(params.name);
-      if (!connector) {
-        return {
-          success: false,
-          error: `Connector '${params.name}' not found`,
-        };
-      }
-
-      const syncOptions: SyncOptions = {
-        ...params.options,
-      };
-
-      return await connector.fetchData(syncOptions);
-    },
-  });
-
-  // Connector: Get rate limit
-  factory.register({
-    channel: 'connector:get-rate-limit',
-    schema: ConnectorCheckSchema,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const connector = connectorRegistry.getConnector(params.name);
-      if (!connector) {
-        return {
-          success: false,
-          error: `Connector '${params.name}' not found`,
-        };
-      }
-
-      if (connector.getRateLimitInfo) {
-        return await connector.getRateLimitInfo(params.integrationId);
-      }
-
-      // Default: no rate limiting
-      return {
-        success: true,
-        data: {
-          remaining: Infinity,
-          limit: Infinity,
-          resetAt: new Date(Date.now() + 3600000),
-        },
-      };
-    },
-  });
-
   // Connector: Disconnect
   factory.register({
     channel: 'connector:disconnect',
@@ -302,76 +176,6 @@ export function registerConnectorHandlers(
     },
   });
 
-  // Connector Analytics: Get all analytics
-  factory.register({
-    channel: 'connector:get-all-analytics',
-    schema: z.object({}),
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      if (!analyticsService) {
-        return {
-          success: false,
-          error: 'Analytics service not initialized',
-        };
-      }
-
-      const analyticsMap = await analyticsService.getAllAnalytics();
-      return {
-        success: true,
-        data: Object.fromEntries(analyticsMap),
-      };
-    },
-  });
-
-  // Connector Analytics: Get health status
-  factory.register({
-    channel: 'connector:get-health',
-    schema: ConnectorNameSchema,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      if (!analyticsService) {
-        return {
-          success: false,
-          error: 'Analytics service not initialized',
-        };
-      }
-
-      const health = await analyticsService.getHealth(params.name);
-      return {
-        success: true,
-        data: health,
-      };
-    },
-  });
-
-  // Connector Analytics: Get all health statuses
-  factory.register({
-    channel: 'connector:get-all-health',
-    schema: z.object({}),
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      if (!analyticsService) {
-        return {
-          success: false,
-          error: 'Analytics service not initialized',
-        };
-      }
-
-      const connectors = connectorRegistry.listConnectors();
-      const healthMap = new Map();
-
-      for (const connector of connectors) {
-        const health = await analyticsService.getHealth(connector.name);
-        healthMap.set(connector.name, health);
-      }
-
-      return {
-        success: true,
-        data: Object.fromEntries(healthMap),
-      };
-    },
-  });
-
   // Connector Analytics: Get recent syncs
   factory.register({
     channel: 'connector:get-recent-syncs',
@@ -395,33 +199,6 @@ export function registerConnectorHandlers(
       return {
         success: true,
         data: syncs,
-      };
-    },
-  });
-
-  // Connector Analytics: Get performance trends
-  factory.register({
-    channel: 'connector:get-performance-trends',
-    schema: z.object({
-      name: z.string().min(1),
-      days: z.number().positive().optional(),
-    }),
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      if (!analyticsService) {
-        return {
-          success: false,
-          error: 'Analytics service not initialized',
-        };
-      }
-
-      const trends = await analyticsService.getPerformanceTrends(
-        params.name,
-        params.days
-      );
-      return {
-        success: true,
-        data: trends,
       };
     },
   });

@@ -56,7 +56,6 @@ IPC handlers for backend communication:
 // Primary endpoints
 'contact:streamlined:create'; // Main workflow endpoint
 'contact:quick:create'; // Quick creation with minimal validation
-'contact:batch:create'; // Batch processing for multiple contacts
 'contact:validate'; // Validation endpoint
 'contact:check:duplicates'; // Duplicate checking endpoint
 ```

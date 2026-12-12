@@ -11,7 +11,6 @@ import { logger } from '../../../utils/logger';
 import { registerContactCRUDHandlers } from './contact/contactCRUDHandlers';
 import { registerContactNotesHandlers } from './contact/contactNotesHandlers';
 import { registerContactQueryHandlers } from './contact/contactQueryHandlers';
-import { registerContactBatchHandlers } from './contact/contactBatchHandlers';
 
 /**
  * Register all contact workflow handlers by delegating to sub-modules
@@ -19,8 +18,7 @@ import { registerContactBatchHandlers } from './contact/contactBatchHandlers';
  * Sub-modules:
  * - contactCRUDHandlers: createContact, updateContact, streamlinedCreate
  * - contactNotesHandlers: getNotes, addNote, deleteNote
- * - contactQueryHandlers: getRelationships, validate
- * - contactBatchHandlers: batchCreate
+ * - contactQueryHandlers: validate
  */
 export function registerContactWorkflowHandlers(
   factory: IPCHandlerFactory,
@@ -34,11 +32,8 @@ export function registerContactWorkflowHandlers(
   // Register notes operations (get, add, delete)
   registerContactNotesHandlers(factory, services);
 
-  // Register query operations (relationships, validation, duplicate checking)
+  // Register query operations (validation)
   registerContactQueryHandlers(factory, services);
-
-  // Register batch operations (batch create, import, export, add contact methods)
-  registerContactBatchHandlers(factory, services);
 
   logger.info('✅ Contact workflow handlers registered');
 }

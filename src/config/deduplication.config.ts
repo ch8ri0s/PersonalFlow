@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Vector / LLM tri-state decision thresholds for DuplicateDecisionEngine and
- * `contact:getDeduplicationConfig` IPC.
+ * Vector / LLM tri-state decision thresholds for DuplicateDecisionEngine.
  *
  * NOT the KG pipeline SoT. Canonical auto-merge / review thresholds (0.93 /
  * 0.65) live in

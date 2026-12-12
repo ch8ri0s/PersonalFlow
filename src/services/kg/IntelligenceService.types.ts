@@ -223,9 +223,10 @@ export interface GapReviewOptions {
    */
   focus_entity_ids?: string[];
   /**
-   * Gap types left out of the list, its order and `total_contacts` (Story
-   * 89.4: the agent surface drops gaps tied to a hidden source). A contact
-   * whose only listed gaps are excluded is not listed. Not on the IPC path.
+   * Gap types left out of the list, its order and `total_contacts`. A
+   * contact whose only listed gaps are excluded is not listed. Not on the
+   * IPC path; `InsightsService.gapReview` always adds the gap types tied to a
+   * hidden source (Stories 89.4, 89.6).
    */
   exclude_gap_types?: readonly GapType[];
 }

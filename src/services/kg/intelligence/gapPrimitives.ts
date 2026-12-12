@@ -29,16 +29,19 @@ export const GAP_TYPE_SOURCES: Readonly<Partial<Record<GapType, string>>> = {
   missing_linkedin: 'linkedin',
 };
 
+/** True for a gap type that points the user to a hidden source (AD-31). */
+export function isHiddenGapType(gapType: GapType): boolean {
+  const source = GAP_TYPE_SOURCES[gapType];
+  return source !== undefined && isHiddenSource(source);
+}
+
 /**
- * The gap types whose source is hidden this release. Assistants never see
- * them (`AgentReadService`); the in-app surfaces still do (DW-1081).
+ * The gap types whose source is hidden this release. Neither assistants
+ * (`AgentReadService`, Story 89.4) nor the app (`hiddenGaps.ts`, Story 89.6)
+ * report them.
  */
-export const HIDDEN_GAP_TYPES: readonly GapType[] = GAP_ORDER.filter(
-  (gapType) => {
-    const source = GAP_TYPE_SOURCES[gapType];
-    return source !== undefined && isHiddenSource(source);
-  }
-);
+export const HIDDEN_GAP_TYPES: readonly GapType[] =
+  GAP_ORDER.filter(isHiddenGapType);
 
 /** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
 const SQLITE_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;

@@ -11,7 +11,8 @@
  * - window.kg.version.download() - Download the update
  * - window.kg.version.install() - Install the update
  * - window.kg.version.openReleases() - Open releases page
- * - window.kg.system('openExternal', url) - Fallback for opening URLs
+ * - systemClient.openExternal({ url }) (window.kg.invoke('system:openExternal'))
+ *   - Fallback to the download page when openReleases fails
  */
 
 import React from 'react';
@@ -46,6 +47,7 @@ const mockVersionDownload = vi.fn();
 const mockVersionInstall = vi.fn();
 const mockVersionOpenReleases = vi.fn();
 const mockSystem = vi.fn();
+const mockInvoke = vi.fn();
 
 // Mock window.kg.on - register event listeners
 const mockOn = vi.fn((channel: string, callback: Function) => {
@@ -78,7 +80,7 @@ beforeAll(() => {
         openReleases: mockVersionOpenReleases,
       },
       system: mockSystem,
-      invoke: vi.fn(),
+      invoke: mockInvoke,
     },
     writable: true,
     configurable: true,
@@ -95,6 +97,7 @@ describe('UpdateNotification', () => {
     mockVersionInstall.mockResolvedValue({ success: true });
     mockVersionOpenReleases.mockResolvedValue({ success: true });
     mockSystem.mockResolvedValue({ success: true });
+    mockInvoke.mockResolvedValue({ success: true, data: true });
   });
 
   afterEach(() => {
@@ -398,23 +401,35 @@ describe('UpdateNotification', () => {
       });
     });
 
-    it('should handle GitHub link with fallback when openReleases fails', async () => {
-      // versionDirectClient proxy catches errors and returns { success: false },
-      // so the component's try/catch fallback is not reached.
-      // Verify that openReleases is still attempted.
+    it('falls back to the download page when openReleases fails', async () => {
+      // versionDirectClient answers a rejected invoke with { success: false },
+      // so the fallback must run on that result, not only on a throw.
       mockVersionOpenReleases.mockRejectedValue(new Error('Failed to open'));
 
       const user = userEvent.setup();
-      const viewReleaseButton = screen.getByRole('button', {
-        name: /View Release/i,
+      await user.click(screen.getByRole('button', { name: /View Release/i }));
+
+      await waitFor(() => {
+        expect(mockInvoke).toHaveBeenCalledWith('system:openExternal', {
+          url: expect.stringMatching(
+            /^https:\/\/www\.personalflow\.ai\/download\/(mac|windows)$/
+          ),
+        });
       });
+      expect(mockSystem).not.toHaveBeenCalled();
+    });
 
-      await user.click(viewReleaseButton);
+    it('does not open the fallback when openReleases succeeds', async () => {
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /View Release/i }));
 
-      // The proxy catches the error; openReleases was still called
       await waitFor(() => {
         expect(mockVersionOpenReleases).toHaveBeenCalled();
       });
+      expect(mockInvoke).not.toHaveBeenCalledWith(
+        'system:openExternal',
+        expect.anything()
+      );
     });
   });
 

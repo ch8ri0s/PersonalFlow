@@ -87,6 +87,13 @@ describe('systemOpenExternalSchema', () => {
       expect(result.success).toBe(true);
     });
 
+    it('allows https://www.personalflow.ai/download/mac (product site)', () => {
+      const result = systemOpenExternalSchema.safeParse({
+        url: 'https://www.personalflow.ai/download/mac',
+      });
+      expect(result.success).toBe(true);
+    });
+
     it('allows mailto:test@example.com (no hostname check)', () => {
       const result = systemOpenExternalSchema.safeParse({
         url: 'mailto:test@example.com',
@@ -106,6 +113,19 @@ describe('systemOpenExternalSchema', () => {
         url: 'tel:5551234567',
       });
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('blocked: www.personalflow.ai lookalikes', () => {
+    it.each([
+      'https://www.personalflow.ai.evil.com/download/mac',
+      'https://evil.personalflow.ai/download/mac',
+      'https://personalflow.ai/download/mac',
+      'https://wwwpersonalflow.ai/',
+      'https://www.personalflow.ai@evil.com/',
+      'https://example.com/download/mac',
+    ])('blocks %s', (url) => {
+      expect(systemOpenExternalSchema.safeParse({ url }).success).toBe(false);
     });
   });
 

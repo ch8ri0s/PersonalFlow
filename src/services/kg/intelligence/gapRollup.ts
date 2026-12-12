@@ -49,6 +49,7 @@ import {
   RECENCY_HALF_LIFE_DAYS,
   MS_PER_DAY,
 } from '../integrations/recencyConstants';
+import * as hiddenGaps from './hiddenGaps';
 
 export type GapRollupReads = Pick<
   GapRollupRepository,
@@ -162,7 +163,8 @@ export function computeGapRollup(
       { total: totals[type], open: open[type] },
     ])
   ) as Record<GapType, GapRollupCount>;
-  return { counts };
+  // AD-31 (Story 89.6): a gap type tied to a hidden source counts zero.
+  return hiddenGaps.zeroIn({ counts });
 }
 
 /** The agent read scope a rollup can be bound to (Story 72.5). */

@@ -50,6 +50,8 @@ const ALLOWED_EXTERNAL_HOSTNAMES = new Set([
   'drive.google.com',
   'personalflow.app',
   'www.personalflow.app',
+  // Product site: download and help pages (owner decision 2026-12-11).
+  'www.personalflow.ai',
 ]);
 
 export const systemOpenExternalSchema = z.object({

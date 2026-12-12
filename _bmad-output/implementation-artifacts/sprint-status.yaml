@@ -842,7 +842,7 @@ development_status:
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
   89-4-assistants-are-never-pointed-to-a-hidden-source: done
   89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: done
-  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
+  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: done
   epic-89-retrospective: optional
   epic-90: done # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
@@ -860,7 +860,7 @@ development_status:
   91-3-no-bundled-model-and-no-cloud-ai: done
   91-4-in-app-chat-runs-on-local-ai: done # Story 91.4 build (bmad-build); spec-91-4-in-app-chat-runs-on-local-ai.md
   91-5-ask-about-my-contacts-in-plain-language: done # Story 91.5 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-5-ask-about-my-contacts-in-plain-language.md
-  91-6-evaluate-the-default-model: backlog
+  91-6-evaluate-the-default-model: done # Story 91.6 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-6-evaluate-the-default-model.md
   91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
   91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
@@ -885,7 +885,7 @@ development_status:
   93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
   93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
   93-5-import-a-file-from-step-1: done # Story 93.5 build 2026-12-11: spec done; import-dialog over step 1 sharing ContactImportFlow with /import-contacts; review 1 pass: 7 patched, 1 deferred (DW-1224), 14 rejected; DW-1220..1224
-  93-6-create-a-contact-in-step-1: backlog
+  93-6-create-a-contact-in-step-1: done # Story 93.6 build 2026-12-11: spec done; in-step contact-form replaces the rows, saving through kg:workflow:createContact; legacy /onboarding/manual page removed (redirect); review 1 pass: 10 patched, 1 deferred (DW-1244), 7 rejected; DW-760 closed; DW-1240..1244
   93-7-step-2-ask-your-contacts: done # Story 93.7 build (bmad-build 2026-12-11): spec done; review: 13 patched, 4 rejected; DW-1260..1263
   93-8-assistant-and-ollama-nodes-in-the-graph-pane: done # Story 93.8 build (bmad-build 2026-12-11): spec done; helper pills joined to "You" + caption sentences; review: 8 patched, 8 rejected; DW-1270..1275
   93-9-step-3-setup-complete: done # Story 93.9 build (bmad-build 2026-12-11): spec done; review: 6 patched, 9 rejected, 1 deferred (DW-1281); DW-1205 recorded+closed, DW-1262 closed; DW-1280..1281

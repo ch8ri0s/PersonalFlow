@@ -233,6 +233,13 @@ export default defineConfig({
             // vi.mock()s the same MacContactsBridge module path with a
             // different factory — see node-db-isolated below.
             'tests/integration/plugins/consent-revoke-gate.test.ts',
+            // Story 89.6: these vi.mock() the AD-31 hiddenSources module to
+            // switch the list off. Under isolate:false an earlier file has
+            // already loaded the real module, so the mock never applies —
+            // see node-db-isolated below.
+            'tests/integration/kg/gapDisposition.test.ts',
+            'tests/integration/kg/gapReview.test.ts',
+            'tests/integration/kg/gapRollupParity.test.ts',
           ],
         },
       },
@@ -254,6 +261,9 @@ export default defineConfig({
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
             'tests/integration/plugins/consent-revoke-gate.test.ts',
+            'tests/integration/kg/gapDisposition.test.ts',
+            'tests/integration/kg/gapReview.test.ts',
+            'tests/integration/kg/gapRollupParity.test.ts',
           ],
         },
       },

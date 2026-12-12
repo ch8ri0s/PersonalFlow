@@ -32,16 +32,6 @@ export const settingsUpdateSchema = z.union([
   z.object({}).passthrough(),
 ]);
 
-export const settingsBatchUpdateSchema = z.object({
-  settings: z.array(
-    z.object({
-      key: z.string().min(1),
-      value: z.any(),
-    })
-  ),
-  user_id: uuidSchema.optional(),
-});
-
 /** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
 export const settingsListAssistantsSchema = z.object({}).strict();
 
@@ -94,7 +84,6 @@ export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
   update: settingsUpdateSchema,
-  batchUpdate: settingsBatchUpdateSchema,
   listAssistants: settingsListAssistantsSchema,
   getHiddenSources: settingsGetHiddenSourcesSchema,
   registerAssistant: settingsRegisterAssistantSchema,

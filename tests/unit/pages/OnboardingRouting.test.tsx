@@ -128,10 +128,6 @@ vi.mock(
   })
 );
 
-vi.mock('../../../src/renderer/src/pages/onboarding/ManualOnboarding', () => ({
-  ManualOnboarding: () => <div data-testid="manual-onboarding">Manual</div>,
-}));
-
 vi.mock('../../../src/renderer/src/pages/OAuthCallback', () => ({
   default: () => <div data-testid="oauth-callback">OAuth</div>,
 }));
@@ -220,7 +216,8 @@ describe('Onboarding routing gating', () => {
   describe('Story 86.3: one shell route', () => {
     it.each([
       ['/welcome', 'welcome'],
-      ['/onboarding/manual', 'manual-onboarding'],
+      // Story 93.6: the old create-a-contact page redirects to step 1.
+      ['/onboarding/manual', 'welcome'],
     ])('renders %s without the shell', async (path, testId) => {
       mockOnboarding(false);
       await renderRoutesAt(path);
@@ -228,6 +225,13 @@ describe('Onboarding routing gating', () => {
       expect(await screen.findByTestId(testId)).toBeInTheDocument();
       expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
       expect(shellMounts.count).toBe(0);
+    });
+
+    it('redirects /onboarding/manual to the dashboard once onboarding is completed (Story 93.6)', async () => {
+      mockOnboarding(true);
+      await renderRoutesAt('/onboarding/manual');
+
+      expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
     });
 
     it('keeps the shell mounted across Classic pages, redirect-only routes and *', async () => {

@@ -1,31 +1,26 @@
 /**
- * Onboarding Manual Path — full create-contact happy path E2E
+ * Onboarding create-a-contact path — full happy path E2E (Story 93.6)
  *
- * Companion to `onboarding-manual-path.spec.ts`, which only covers the SKIP
- * escape path. This spec drives the FULL flow: Welcome → "Create a
- * contact" → fill the form → Save Contact → success step → "Continue to App"
- * → step 1 "Continue with 1 contact" → step 2 Skip → step 3 "Setup complete"
- * → "Open contacts" → main app shell. Then
- * asserts the contact actually persisted to the
- * Knowledge Graph by querying it back over IPC.
+ * Drives step 1's in-step contact form end to end: Welcome → "Create a
+ * contact" (the form replaces the choices, URL stays /welcome) → Save blank
+ * (an error under each name, focus on First name) → fill → Save → the focused
+ * "added" line, the footer "Continue with 1 contact", the graph pane legend
+ * counting the contact and its organisation → "Back to choices" (the row
+ * reads Done, with focus) → Continue → step 2 Skip → step 3 "Open contacts"
+ * → main app shell. Then asserts the contact persisted to the Knowledge
+ * Graph by querying it back over IPC.
  *
- * What's exercised end-to-end (real, not mocked):
- *   - Step 1's ways in (Story 93.3)
- *   - Routing from `/welcome` → `/onboarding/manual`
- *   - ManualOnboarding form (first-name/last-name/email + optional fields)
- *   - The streamlined contact-create IPC pipeline
- *     (`contact:streamlined:validate` → `contact:streamlined:create`)
- *   - Success step rendering with the saved-contact summary
- *   - completeOnboarding() side effect (sidebar + dashboard render)
- *   - Knowledge Graph entity persistence (we re-query the contact by name)
+ * Real, not mocked: the step-1 form, the existing create writer
+ * (`kg:workflow:createContact`, which also creates the organisation and the
+ * `works_at` link), `kg:change` refetches of the footer count and the graph
+ * pane, and onboarding completion.
  *
- * Anti-OAuth assertion: the same one as the skip-path test — no requests
- * to OAuth hosts during the entire flow.
+ * Anti-OAuth assertion: no requests to OAuth hosts during the entire flow.
  */
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
-test.describe('Onboarding manual create-contact full path @regression @workflows @onboarding @manual @contact', () => {
-  test('Welcome → manual → fill form → save → success → main app shell + contact persisted', async ({
+test.describe('Onboarding create-a-contact path @regression @workflows @onboarding @manual @contact', () => {
+  test('Welcome → Create a contact in step 1 → save → graph + Continue → main app shell + contact persisted', async ({
     mainWindow,
   }) => {
     // ── Anti-OAuth monitor ──────────────────────────────────────────────
@@ -54,20 +49,25 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
       mainWindow.locator('[data-testid="language-selector"]')
     ).toBeVisible({ timeout: 15_000 });
 
-    // ── Activate the "Create a contact" way in (Story 93.3) ────────────
-    // Until Story 93.6 it opens the existing manual form.
+    // ── Activate the "Create a contact" way in (Story 93.6) ────────────
+    // The form replaces the choices inside step 1: no navigation.
     await mainWindow.getByRole('button', { name: 'Create a contact' }).click();
-    await expect(mainWindow).toHaveURL(/\/onboarding\/manual/, {
-      timeout: 10_000,
-    });
+    const firstNameInput = mainWindow.getByLabel(/^First name/);
+    await expect(firstNameInput).toBeFocused({ timeout: 5_000 });
+    await expect(mainWindow).toHaveURL(/\/welcome/);
+    await expect(
+      mainWindow.getByRole('list', { name: /Bring your contacts in/ })
+    ).toHaveCount(0);
 
-    // ── Form is rendered with the required first-name field ────────────
-    await expect(mainWindow.locator('#onboarding-firstName')).toBeVisible({
-      timeout: 5_000,
-    });
+    // ── Save blank: a message under each name, focus on the first ──────
+    await mainWindow.getByTestId('create-contact-save').click();
+    await expect(firstNameInput).toBeFocused();
+    await expect(firstNameInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(mainWindow.getByText('Enter a first name.')).toBeVisible();
+    await expect(mainWindow.getByText('Enter a last name.')).toBeVisible();
 
     // ── Fill the form ──────────────────────────────────────────────────
-    // Use a uniquely identifiable name so the post-save KG query is
+    // A uniquely identifiable name so the post-save KG query is
     // unambiguous even if the test run reuses an existing user-data dir.
     const uniqueSuffix = Date.now().toString(36);
     const firstName = 'Olivia';
@@ -76,40 +76,48 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
     const company = 'PersonalFLOW QA';
     const jobTitle = 'Senior Test Engineer';
 
-    await mainWindow.locator('#onboarding-firstName').fill(firstName);
-    await mainWindow.locator('#onboarding-lastName').fill(lastName);
-    await mainWindow.locator('#onboarding-email').fill(email);
-    await mainWindow.locator('#onboarding-company').fill(company);
-    await mainWindow.locator('#onboarding-jobTitle').fill(jobTitle);
+    await firstNameInput.fill(firstName);
+    await mainWindow.getByLabel(/^Last name/).fill(lastName);
+    await mainWindow.getByLabel(/^Email/).fill(email);
+    await mainWindow.getByLabel(/^Company/).fill(company);
+    await mainWindow.getByLabel(/^Job title/).fill(jobTitle);
+    await mainWindow.getByTestId('create-contact-save').click();
 
-    // ── Submit ─────────────────────────────────────────────────────────
-    await mainWindow.getByRole('button', { name: /Save Contact/i }).click();
-
-    // ── Success step: "Add Another Contact" + "Continue to App" ────────
-    // The component re-renders into the success branch (lines 188-211 of
-    // ManualOnboarding.tsx). Either button name proves the create
-    // succeeded — assert one explicitly so a failure points at the right
-    // moment in the flow.
-    const continueButton = mainWindow.getByRole('button', {
-      name: /Continue to App/i,
-    });
-    await expect(continueButton).toBeVisible({ timeout: 15_000 });
+    // ── Saved: a focused line, Add another, Back to choices ────────────
+    const savedLine = mainWindow.getByTestId('create-contact-saved-line');
+    await expect(savedLine).toBeFocused({ timeout: 15_000 });
+    await expect(savedLine).toContainText(
+      `${firstName} ${lastName} was added.`
+    );
     await expect(
-      mainWindow.getByRole('button', { name: /Add Another Contact/i })
+      mainWindow.getByRole('button', { name: 'Add another' })
     ).toBeVisible();
 
-    // ── Click Continue → back to step 1 (Story 93.3) ──────────────────
-    // The interim "Create a contact" way in returns to step 1, whose footer
-    // now offers "Continue with 1 contact" (the count refetches on
-    // kg:change). Continue → step 2; Skip → step 3 "Setup complete".
-    await continueButton.click();
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 15_000 });
+    // ── Footer Continue with the count; the graph shows the contact and
+    // its organisation (both refetch on kg:change) ─────────────────────
     const continueWithCount = mainWindow.locator(
       '[data-testid="onboarding-continue"]'
     );
     await expect(continueWithCount).toHaveText('Continue with 1 contact', {
       timeout: 15_000,
     });
+    const legend = mainWindow.getByTestId('onboarding-graph-legend').first();
+    await expect(legend).toContainText(/1\s*contact/, { timeout: 15_000 });
+    await expect(legend).toContainText(/1\s*organisation/, {
+      timeout: 15_000,
+    });
+
+    // ── Back to choices: the row reads Done and has focus ──────────────
+    await mainWindow.getByRole('button', { name: 'Back to choices' }).click();
+    const createRow = mainWindow.getByRole('button', {
+      name: 'Create a contact',
+    });
+    await expect(createRow).toBeFocused({ timeout: 5_000 });
+    await expect(mainWindow.locator('li', { has: createRow })).toContainText(
+      'Done: 1 contact added'
+    );
+
+    // ── Continue → step 2; Skip → step 3 "Setup complete" ──────────────
     await continueWithCount.click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, {
       timeout: 15_000,
@@ -159,7 +167,7 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
     await expect(mainWindow).not.toHaveURL(/\/dashboard/);
 
     // ── KG persistence check: list contacts and match the unique suffix ─
-    // Confirms the streamlined create pipeline actually wrote the entity
+    // Confirms the create workflow actually wrote the entity
     // (not just that the success UI rendered). We list all Contact
     // entities and match by our unique last-name suffix — that's both
     // false-positive-proof and independent of which search index is used.

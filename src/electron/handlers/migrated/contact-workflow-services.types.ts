@@ -12,8 +12,8 @@
  * through the contact workflow surface.
  *
  * Scope note: contactWorkflowHandlers.ts is an orchestrator that delegates
- * to four sub-modules (contactCRUDHandlers, contactNotesHandlers,
- * contactQueryHandlers, contactBatchHandlers). Those sub-modules are
+ * to three sub-modules (contactCRUDHandlers, contactNotesHandlers,
+ * contactQueryHandlers). Those sub-modules are
  * private to this handler domain — they are not registered directly from
  * registerHandlers.ts — so their factory signatures are narrowed in the
  * same change to keep the orchestrator's pass-through assignable.

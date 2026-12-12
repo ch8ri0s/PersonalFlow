@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md'
   - '{project-root}/src/services/kg/CLAUDE.md'
+final_revision: 'f48161235676267046e1949a9570573d474afa32'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -37,15 +38,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| Band, ready | port wired, `ready`, flag off | one port call `task: 'dedup'`; verdict `method: 'llm-registry'` | N/A |
-| Band, not ready | `not_running` / `model_missing` / any non-`ready` | no port call, no manager call; `isDuplicate: false`, `requiresReview: true` | status read throws → same |
-| Band, port fails while ready | `generateObject` throws | review verdict; manager path NOT called (no second request) | warn once |
-| Manager entry, not ready | `AIProviderManager.analyzeForDuplication`, not ready | no generation, no embed; review verdict | N/A |
-| Manager entry, LLM fails while ready | adapter failure | cosine as `confidence`, `isDuplicate: false`, `requiresReview: true` | embed throws → error verdict with `requiresReview: true` |
-| Mid-band pair, live paths | score in [0.65, 0.93), status not `ready` | sweep with `autoMerge: true` queues review, `mergeEntities` not called; creation-time band `review` | N/A |
-| Injection | text holds `</user_content>` | escaped inside the wrapper | N/A |
+| Scenario                             | Input / State                                        | Expected Output / Behavior                                                                          | Error Handling                                           |
+| ------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Band, ready                          | port wired, `ready`, flag off                        | one port call `task: 'dedup'`; verdict `method: 'llm-registry'`                                     | N/A                                                      |
+| Band, not ready                      | `not_running` / `model_missing` / any non-`ready`    | no port call, no manager call; `isDuplicate: false`, `requiresReview: true`                         | status read throws → same                                |
+| Band, port fails while ready         | `generateObject` throws                              | review verdict; manager path NOT called (no second request)                                         | warn once                                                |
+| Manager entry, not ready             | `AIProviderManager.analyzeForDuplication`, not ready | no generation, no embed; review verdict                                                             | N/A                                                      |
+| Manager entry, LLM fails while ready | adapter failure                                      | cosine as `confidence`, `isDuplicate: false`, `requiresReview: true`                                | embed throws → error verdict with `requiresReview: true` |
+| Mid-band pair, live paths            | score in [0.65, 0.93), status not `ready`            | sweep with `autoMerge: true` queues review, `mergeEntities` not called; creation-time band `review` | N/A                                                      |
+| Injection                            | text holds `</user_content>`                         | escaped inside the wrapper                                                                          | N/A                                                      |
 
 </frozen-after-approval>
 
@@ -90,21 +91,21 @@ context:
 
 ## Review Triage Log
 
-| #   | Layer | Finding | Verdict | Route | Evidence |
-| --- | ----- | ------- | ------- | ----- | -------- |
-| 1   | blind, verification-gap | The band has no production caller, so its gate never runs in the app | low | patch | Known and stated in the Code Map/Design Notes; DW-1130 now records the dormant band explicitly. AC2 holds on the live paths, pinned by the parity test. |
-| 2   | blind, edge-case, verification-gap | `requiresReview` is set but nothing reads it | low | patch | No consumer exists (finding 1); DW-1130 now tells a future caller to route it to review, never read `isDuplicate: false` as "distinct". |
-| 3   | blind, edge-case, verification-gap | Gate reads `aiProvider`, not the port; port wired + status-less provider → ungated | low | reject | Production always passes `AIProviderManager` (`intelligence-services.ts:143`), which has the status read; ungated doubles are the 91.7 convention ("gate absent → as today"). A port answer while ungated is a model verdict, not a guess. |
-| 4   | blind, edge-case | `isReadyOrUngated` re-implements the check beside `readinessFromLocalAIStatus` | low | patch | Direct correction: it now composes `readinessFromLocalAIStatus` and only adds the throw → not-ready rule. |
-| 5   | blind | Entry points label not-ready/failure differently (`none` vs `error`, confidence 0 vs cosine) | low | reject | No consumer reads `method`/`confidence` to route; `requiresReview` is the one routing signal on both. |
-| 6   | blind, edge-case, verification-gap | Parity test's `not_running` stub cannot change the outcome | low | patch | True by construction (live paths never read status). Title and comment now say so; the test pins "reviewed without AI". Phone comment clarified (one side only). |
-| 7   | blind | New `<user_content>` prompt not in the prompt-injection security suite | low | reject | The service unit test asserts the escape of an injected `</user_content>`; the sanitizer itself is covered by its own suite. |
-| 8   | blind | Two dedup prompt formats remain; DW-435 note over-claims | low | patch | Note reworded: the manager's `<entity_1>` prompt (used when no port is wired) is listed as still open. |
-| 9   | blind | Tracker `in-progress` vs spec `in-review` | false | reject | Mid-build snapshot; both flip to `done` in the PR. |
-| 10  | blind | No-port branch reads the status twice | false | reject | `LocalAIStatusService.getStatus` is cached for the provider TTL; a repeat does not probe Ollama. |
-| 11  | blind | Truncation test checks only the marker | low | reject | The cap is `sanitizeForPrompt`'s, whose boundary behaviour has its own tests. |
-| 12  | edge-case | Empty entity text reaches the model | low | reject | No caller passes empty text (none passes any); `entityToSearchText` always includes the type. |
-| 13  | verification-gap | Spec's integration command names a non-existent vitest project | low | reject | Fix would edit this build's spec; the file runs with plain `npx vitest run` (done). |
+| #   | Layer                              | Finding                                                                                      | Verdict | Route  | Evidence                                                                                                                                                                                                                                   |
+| --- | ---------------------------------- | -------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | blind, verification-gap            | The band has no production caller, so its gate never runs in the app                         | low     | patch  | Known and stated in the Code Map/Design Notes; DW-1130 now records the dormant band explicitly. AC2 holds on the live paths, pinned by the parity test.                                                                                    |
+| 2   | blind, edge-case, verification-gap | `requiresReview` is set but nothing reads it                                                 | low     | patch  | No consumer exists (finding 1); DW-1130 now tells a future caller to route it to review, never read `isDuplicate: false` as "distinct".                                                                                                    |
+| 3   | blind, edge-case, verification-gap | Gate reads `aiProvider`, not the port; port wired + status-less provider → ungated           | low     | reject | Production always passes `AIProviderManager` (`intelligence-services.ts:143`), which has the status read; ungated doubles are the 91.7 convention ("gate absent → as today"). A port answer while ungated is a model verdict, not a guess. |
+| 4   | blind, edge-case                   | `isReadyOrUngated` re-implements the check beside `readinessFromLocalAIStatus`               | low     | patch  | Direct correction: it now composes `readinessFromLocalAIStatus` and only adds the throw → not-ready rule.                                                                                                                                  |
+| 5   | blind                              | Entry points label not-ready/failure differently (`none` vs `error`, confidence 0 vs cosine) | low     | reject | No consumer reads `method`/`confidence` to route; `requiresReview` is the one routing signal on both.                                                                                                                                      |
+| 6   | blind, edge-case, verification-gap | Parity test's `not_running` stub cannot change the outcome                                   | low     | patch  | True by construction (live paths never read status). Title and comment now say so; the test pins "reviewed without AI". Phone comment clarified (one side only).                                                                           |
+| 7   | blind                              | New `<user_content>` prompt not in the prompt-injection security suite                       | low     | reject | The service unit test asserts the escape of an injected `</user_content>`; the sanitizer itself is covered by its own suite.                                                                                                               |
+| 8   | blind                              | Two dedup prompt formats remain; DW-435 note over-claims                                     | low     | patch  | Note reworded: the manager's `<entity_1>` prompt (used when no port is wired) is listed as still open.                                                                                                                                     |
+| 9   | blind                              | Tracker `in-progress` vs spec `in-review`                                                    | false   | reject | Mid-build snapshot; both flip to `done` in the PR.                                                                                                                                                                                         |
+| 10  | blind                              | No-port branch reads the status twice                                                        | false   | reject | `LocalAIStatusService.getStatus` is cached for the provider TTL; a repeat does not probe Ollama.                                                                                                                                           |
+| 11  | blind                              | Truncation test checks only the marker                                                       | low     | reject | The cap is `sanitizeForPrompt`'s, whose boundary behaviour has its own tests.                                                                                                                                                              |
+| 12  | edge-case                          | Empty entity text reaches the model                                                          | low     | reject | No caller passes empty text (none passes any); `entityToSearchText` always includes the type.                                                                                                                                              |
+| 13  | verification-gap                   | Spec's integration command names a non-existent vitest project                               | low     | reject | Fix would edit this build's spec; the file runs with plain `npx vitest run` (done).                                                                                                                                                        |
 
 ## Design Notes
 

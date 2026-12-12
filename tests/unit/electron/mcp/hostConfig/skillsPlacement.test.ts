@@ -28,7 +28,11 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-describe('placeCodexSkills', () => {
+// Real tmpdir file I/O: under load on the shared self-hosted runners these
+// exceeded the 5 s default (PR #1220, after #1210 covered the sibling files).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('placeCodexSkills', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('copies the files under the skills root, then is up_to_date', async () => {
     const skillsRoot = join(home, '.agents', 'skills');
     const fs = recordingFs();
@@ -131,7 +135,7 @@ describe('placeCodexSkills', () => {
   });
 });
 
-describe('saveClaudeSkillPack', () => {
+describe('saveClaudeSkillPack', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('saves the ZIP to Downloads and reports one_step_left with its path', async () => {
     const downloadsDir = join(home, 'Downloads');
     const zip = Buffer.from([0x50, 0x4b, 0x05, 0x06, 0, 0]);

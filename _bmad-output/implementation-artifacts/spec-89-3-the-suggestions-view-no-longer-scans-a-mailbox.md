@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-89-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-89-2-no-screen-offers-a-hidden-source.md'
+final_revision: 'd50afd00edbd01f65ab3b59dc76b231c483fb062'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

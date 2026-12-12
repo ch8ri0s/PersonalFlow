@@ -2,7 +2,7 @@
 import React from 'react';
 import { useTranslation } from '../../hooks';
 import { GraphModeToggle } from './GraphModeToggle';
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 
 interface GraphControlsProps {
   onZoomIn: () => void;

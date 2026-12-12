@@ -37,7 +37,7 @@
  * both hosts import this path directly.
  */
 
-import type { GraphNodeMode } from './useGraphModel.positionCache';
+import type { GraphNodeMode } from './graphNodeMode';
 
 /** Company mode: contacts + companies joined by employment (Story 61.2). */
 const WORK_RELATION_TYPES: string[] = ['works_at'];

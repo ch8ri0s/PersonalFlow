@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useId } from 'react';
 import { Layers } from 'lucide-react';
 
 interface BatchSizeOptionProps {
@@ -11,11 +11,15 @@ export const BatchSizeOption: React.FC<BatchSizeOptionProps> = ({
   batchSize,
   onChange,
 }) => {
+  const selectId = useId();
   return (
     <div>
       <div className="flex items-center mb-2">
         <Layers className="w-4 h-4 mr-2 text-muted-foreground" />
-        <label className="font-medium text-sm text-foreground">
+        <label
+          htmlFor={selectId}
+          className="font-medium text-sm text-foreground"
+        >
           Batch Size
         </label>
       </div>
@@ -24,6 +28,7 @@ export const BatchSizeOption: React.FC<BatchSizeOptionProps> = ({
         more memory.
       </p>
       <select
+        id={selectId}
         data-testid="import-options-panel-batch-size"
         value={batchSize}
         onChange={(e) => onChange(parseInt(e.target.value))}

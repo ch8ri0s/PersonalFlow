@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: 'eeeac56d424057b9e2ca36c49059b0ff85abea79'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -37,20 +38,20 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| Nothing chosen | fresh session | no pill, caption unchanged | — |
-| Assistant worked | outcome connected "Claude Desktop" | pill "Claude Desktop" joined to You; caption "Claude Desktop is connected." | — |
-| Skills failed | connected, skillsFailed | pill still shown | — |
-| Revoked later | connected, grant `revoked` | no pill, no sentence | — |
-| Hand setup waiting | handSetup, grant `pending` | no pill; "… needs your approval." | — |
-| Hand setup approved | handSetup, grant `enabled` | pill | — |
-| Ollama in progress | visited, `not_running` | no pill; shared not_running sentence | — |
-| Ollama ready | visited, `ready` | pill "Ollama"; modelInUse sentence | — |
-| Ready, not visited | not visited, `ready` | nothing | — |
-| Unavailable | `os_unsupported` | nothing | — |
-| Both, no contacts | both set up, 0 contacts | placeholder with two pills, each joined to You | — |
-| Status read fails | status `null` | Ollama contributes nothing | logged in hook |
+| Scenario            | Input / State                      | Expected Output / Behavior                                                  | Error Handling |
+| ------------------- | ---------------------------------- | --------------------------------------------------------------------------- | -------------- |
+| Nothing chosen      | fresh session                      | no pill, caption unchanged                                                  | —              |
+| Assistant worked    | outcome connected "Claude Desktop" | pill "Claude Desktop" joined to You; caption "Claude Desktop is connected." | —              |
+| Skills failed       | connected, skillsFailed            | pill still shown                                                            | —              |
+| Revoked later       | connected, grant `revoked`         | no pill, no sentence                                                        | —              |
+| Hand setup waiting  | handSetup, grant `pending`         | no pill; "… needs your approval."                                           | —              |
+| Hand setup approved | handSetup, grant `enabled`         | pill                                                                        | —              |
+| Ollama in progress  | visited, `not_running`             | no pill; shared not_running sentence                                        | —              |
+| Ollama ready        | visited, `ready`                   | pill "Ollama"; modelInUse sentence                                          | —              |
+| Ready, not visited  | not visited, `ready`               | nothing                                                                     | —              |
+| Unavailable         | `os_unsupported`                   | nothing                                                                     | —              |
+| Both, no contacts   | both set up, 0 contacts            | placeholder with two pills, each joined to You                              | —              |
+| Status read fails   | status `null`                      | Ollama contributes nothing                                                  | logged in hook |
 
 </frozen-after-approval>
 
@@ -90,24 +91,24 @@ Background run: intent gaps decided without the owner, recorded as DW-1270..: (1
 
 ## Review Triage Log
 
-| #   | Finding | Layer | Verdict | Action |
-| --- | ------- | ----- | ------- | ------ |
-| 1   | Pills centred on slots near the right edge are clipped by the pane's `overflow-hidden` for long names | blind, edge-case | medium | patch: clamp each pill inside its overlay |
-| 2   | Pills can cover contacts clustered around outer organisations; slot comment claims "never sits on an organisation" | blind, edge-case | low | patch the comment only; overlap needs ~200+ organisations (org ring radius grows with slot count; 38 orgs stay under r≈45), reject the layout change |
-| 3   | DW-1270.. decisions not written to `deferred-work.md` | blind | low | patch: DW-1270..1275 written |
-| 4   | Spec `in-review` vs tracker `in-progress` | blind | false | transient workflow state; both set to done before the PR |
-| 5   | "Update frame-rendering test stubs" ticked but routing / story-6-9 tests unchanged | blind | false | both pass unchanged: the happy-dom setup mocks `window.kg` for the new reads |
-| 6   | `UNAVAILABLE_STATES` copied a third time | blind | low | patch: export once from `aiRowStates.ts` and reuse |
-| 7   | `GraphHelper.id` is a plain string; unknown id falls back to the local AI slot | blind | low | reject: two ids, both constants; a union adds surface for no reachable case |
-| 8   | `helperAssistantName: "{{name}}"` is a no-op key | blind | low | reject: harmless; removing it adds a string-or-key branch |
-| 9   | Caption sentences keyed by their text | blind, edge-case | low | patch: sentences carry the helper id as key (stable-ID rule) |
-| 10  | Boundary test lets `components/onboarding` import the pages-layer helpers/session | blind | low | patch: those three modules reachable only from `pages/onboarding/` |
-| 11  | Connected + grant `pending` / not-read-yet draws the pill | blind | false | same rule as 93.7's row (Connected unless `revoked`/`none`), decided there (DW-1260) |
-| 12  | Placeholder pill position never checked against its edge end | blind, verification-gap | medium | patch: test with a stubbed wrapper size |
-| 13  | Fallback (no WebGL / canvas boundary) never tested with helpers | verification-gap | medium | patch: test |
-| 14  | A helper change mid-grow snaps the running grow | edge-case | low | reject: at most 300ms of animation lost, fix splits the sync effect |
-| 15  | `off('afterRender')` never asserted | verification-gap | low | reject: code correct; the mock cannot tell listeners apart |
-| 16  | `validate:i18n` "(if present)" hedge in Verification | blind | low | reject: fix edits this build's spec |
+| #   | Finding                                                                                                            | Layer                   | Verdict | Action                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Pills centred on slots near the right edge are clipped by the pane's `overflow-hidden` for long names              | blind, edge-case        | medium  | patch: clamp each pill inside its overlay                                                                                                            |
+| 2   | Pills can cover contacts clustered around outer organisations; slot comment claims "never sits on an organisation" | blind, edge-case        | low     | patch the comment only; overlap needs ~200+ organisations (org ring radius grows with slot count; 38 orgs stay under r≈45), reject the layout change |
+| 3   | DW-1270.. decisions not written to `deferred-work.md`                                                              | blind                   | low     | patch: DW-1270..1275 written                                                                                                                         |
+| 4   | Spec `in-review` vs tracker `in-progress`                                                                          | blind                   | false   | transient workflow state; both set to done before the PR                                                                                             |
+| 5   | "Update frame-rendering test stubs" ticked but routing / story-6-9 tests unchanged                                 | blind                   | false   | both pass unchanged: the happy-dom setup mocks `window.kg` for the new reads                                                                         |
+| 6   | `UNAVAILABLE_STATES` copied a third time                                                                           | blind                   | low     | patch: export once from `aiRowStates.ts` and reuse                                                                                                   |
+| 7   | `GraphHelper.id` is a plain string; unknown id falls back to the local AI slot                                     | blind                   | low     | reject: two ids, both constants; a union adds surface for no reachable case                                                                          |
+| 8   | `helperAssistantName: "{{name}}"` is a no-op key                                                                   | blind                   | low     | reject: harmless; removing it adds a string-or-key branch                                                                                            |
+| 9   | Caption sentences keyed by their text                                                                              | blind, edge-case        | low     | patch: sentences carry the helper id as key (stable-ID rule)                                                                                         |
+| 10  | Boundary test lets `components/onboarding` import the pages-layer helpers/session                                  | blind                   | low     | patch: those three modules reachable only from `pages/onboarding/`                                                                                   |
+| 11  | Connected + grant `pending` / not-read-yet draws the pill                                                          | blind                   | false   | same rule as 93.7's row (Connected unless `revoked`/`none`), decided there (DW-1260)                                                                 |
+| 12  | Placeholder pill position never checked against its edge end                                                       | blind, verification-gap | medium  | patch: test with a stubbed wrapper size                                                                                                              |
+| 13  | Fallback (no WebGL / canvas boundary) never tested with helpers                                                    | verification-gap        | medium  | patch: test                                                                                                                                          |
+| 14  | A helper change mid-grow snaps the running grow                                                                    | edge-case               | low     | reject: at most 300ms of animation lost, fix splits the sync effect                                                                                  |
+| 15  | `off('afterRender')` never asserted                                                                                | verification-gap        | low     | reject: code correct; the mock cannot tell listeners apart                                                                                           |
+| 16  | `validate:i18n` "(if present)" hedge in Verification                                                               | blind                   | low     | reject: fix edits this build's spec                                                                                                                  |
 
 ## Verification
 

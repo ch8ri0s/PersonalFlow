@@ -22,7 +22,7 @@ import type {
   GraphFilterOptions,
   DeclutterMirrorSummary,
 } from './useGraphModel';
-import type { GraphNodeMode } from './useGraphModel.positionCache';
+import type { GraphNodeMode } from './graphNodeMode';
 import type { SigmaNodeAttributes } from './useGraphSeed';
 import {
   countSeedsByRole,

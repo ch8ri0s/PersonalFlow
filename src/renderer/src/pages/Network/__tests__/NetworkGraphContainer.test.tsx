@@ -15,7 +15,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
-import type { GraphNodeMode } from '../../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../../hooks/domain/graphNodeMode';
 
 const { capturedProps, settingsGet, settingsUpdate } = vi.hoisted(() => ({
   capturedProps: [] as Array<Record<string, unknown>>,
@@ -155,12 +155,5 @@ describe('NetworkGraphContainer', () => {
 
     expect(lastGraphProps().graphFocusRef).toBe(graphFocusRef);
     expect(lastGraphProps().onGraphRevisionChange).toBe(onGraphRevisionChange);
-  });
-
-  it('passes no onEscapeOverlays: Escape clears the graph in one press (Story 86.10)', () => {
-    renderInMode('workRelationships');
-    // The Classic host has no search overlay; only Graph mode's canvas
-    // hands the graph's Escape handler an overlay to close first.
-    expect(lastGraphProps()).not.toHaveProperty('onEscapeOverlays');
   });
 });

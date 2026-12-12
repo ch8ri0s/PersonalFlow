@@ -6,8 +6,7 @@
  * One test per row of the story's I/O matrix that the hook decides on its
  * own: each yield case (modal, palette, store-counted layer, Radix layer,
  * an open tooltip — Story 87.8: its Esc comes first — shell side panel,
- * shell popover, menu, disclosure, non-graph dialog), the search overlay
- * taking the whole press, the one-press clear, "nothing to clear", and the
+ * shell popover, menu, disclosure, non-graph dialog), the one-press clear, "nothing to clear", and the
  * held / IME Escape, a text field outside the graph's overlays keeping its
  * Escape (DW-248), and the focus fallback after an overlay closes (DW-247).
  * The store is the real
@@ -48,7 +47,6 @@ function makeClears(result = true): Clears {
     clearIsolation: vi.fn(() => result),
     clearFocus: vi.fn(() => result),
     closeNodeDetail: vi.fn(() => result),
-    onEscapeOverlays: vi.fn(() => false),
   };
 }
 
@@ -81,7 +79,6 @@ function pressEscape(
 }
 
 function expectUntouched(clears: Clears, event: KeyboardEvent) {
-  expect(clears.onEscapeOverlays).not.toHaveBeenCalled();
   expect(clears.clearIsolation).not.toHaveBeenCalled();
   expect(clears.clearFocus).not.toHaveBeenCalled();
   expect(clears.closeNodeDetail).not.toHaveBeenCalled();
@@ -103,7 +100,6 @@ function expectGraphLeftItToTheLayer(clears: Clears) {
   const event = pressEscape();
   window.removeEventListener('keydown', probe, { capture: true });
 
-  expect(clears.onEscapeOverlays).not.toHaveBeenCalled();
   expect(clears.clearIsolation).not.toHaveBeenCalled();
   expect(clears.clearFocus).not.toHaveBeenCalled();
   expect(clears.closeNodeDetail).not.toHaveBeenCalled();
@@ -140,7 +136,6 @@ describe('useGraphEscape', () => {
       const stopImmediate = vi.spyOn(event, 'stopImmediatePropagation');
       document.body.dispatchEvent(event);
 
-      expect(clears.onEscapeOverlays).toHaveBeenCalledTimes(1);
       expect(clears.clearIsolation).toHaveBeenCalledTimes(1);
       expect(clears.clearFocus).toHaveBeenCalledTimes(1);
       expect(clears.closeNodeDetail).toHaveBeenCalledTimes(1);
@@ -216,37 +211,6 @@ describe('useGraphEscape', () => {
       expect(pressEscape(document).defaultPrevented).toBe(true);
       expect(clears.clearIsolation).toHaveBeenCalledTimes(2);
     });
-
-    it('works without an onEscapeOverlays (the Classic /network host)', () => {
-      const { onEscapeOverlays: _none, ...clears } = makeClears();
-      renderHook(() => useGraphEscape(clears));
-
-      const event = pressEscape();
-
-      expect(clears.clearIsolation).toHaveBeenCalledTimes(1);
-      expect(clears.clearFocus).toHaveBeenCalledTimes(1);
-      expect(event.defaultPrevented).toBe(true);
-    });
-  });
-
-  describe('search overlay', () => {
-    it('closes only the search overlay when onEscapeOverlays reports it did', () => {
-      const clears = makeClears();
-      clears.onEscapeOverlays.mockReturnValue(true);
-      renderHook(() => useGraphEscape(clears));
-      // Focus sits in the overlay's input, inside its marked dialog.
-      const input = mount(
-        '<div role="dialog" data-graph-overlay><input data-target /></div>'
-      );
-
-      const event = pressEscape(input);
-
-      expect(clears.onEscapeOverlays).toHaveBeenCalledTimes(1);
-      expect(clears.clearIsolation).not.toHaveBeenCalled();
-      expect(clears.clearFocus).not.toHaveBeenCalled();
-      expect(clears.closeNodeDetail).not.toHaveBeenCalled();
-      expect(event.defaultPrevented).toBe(true);
-    });
   });
 
   describe('text fields (DW-248)', () => {
@@ -273,7 +237,6 @@ describe('useGraphEscape', () => {
 
       const event = pressEscape(input);
 
-      expect(clears.onEscapeOverlays).toHaveBeenCalledTimes(1);
       expect(clears.clearFocus).toHaveBeenCalledTimes(1);
       expect(event.defaultPrevented).toBe(true);
     });
@@ -369,20 +332,6 @@ describe('useGraphEscape', () => {
       (document.activeElement as HTMLElement | null)?.blur();
     }
 
-    it('closing the search overlay calls focusFallback a frame later when focus is on <body>', async () => {
-      const clears = makeClears();
-      clears.onEscapeOverlays.mockReturnValue(true);
-      const focusFallback = vi.fn();
-      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
-      blurAll();
-
-      pressEscape();
-      expect(focusFallback).not.toHaveBeenCalled();
-      await nextFrame();
-
-      expect(focusFallback).toHaveBeenCalledTimes(1);
-    });
-
     it('closing node detail calls focusFallback a frame later when focus is on <body>', async () => {
       const clears = makeClears(false);
       clears.closeNodeDetail.mockReturnValue(true);
@@ -411,7 +360,6 @@ describe('useGraphEscape', () => {
 
     it('unmounting before the frame cancels the pending fallback', async () => {
       const clears = makeClears();
-      clears.onEscapeOverlays.mockReturnValue(true);
       const focusFallback = vi.fn();
       const { unmount } = renderHook(() =>
         useGraphEscape({ ...clears, focusFallback })
@@ -427,7 +375,6 @@ describe('useGraphEscape', () => {
 
     it('a newer press replaces the pending fallback: it runs once', async () => {
       const clears = makeClears();
-      clears.onEscapeOverlays.mockReturnValue(true);
       const focusFallback = vi.fn();
       renderHook(() => useGraphEscape({ ...clears, focusFallback }));
       blurAll();
@@ -441,7 +388,6 @@ describe('useGraphEscape', () => {
 
     it('does not move focus that is already on an element', async () => {
       const clears = makeClears();
-      clears.onEscapeOverlays.mockReturnValue(true);
       const focusFallback = vi.fn();
       renderHook(() => useGraphEscape({ ...clears, focusFallback }));
       const button = mount('<button data-target>Go</button>');

@@ -79,12 +79,6 @@ interface KnowledgeGraphViewProps {
   onGraphRevisionChange?: (revision: number) => void;
   /** Replaces the Sigma failure message — Graph mode's load error (86.7). */
   canvasErrorFallback?: React.ReactNode;
-  /**
-   * Graph mode's overlays get the first Escape (Story 86.10): returns true
-   * only when it closed the search overlay, which ends the press. The
-   * Classic `/network` host passes none.
-   */
-  onEscapeOverlays?: () => boolean;
   /** Shown instead of the canvas when there is no contact at all (Story 90.8). */
   noContactsContent?: React.ReactNode;
 }
@@ -98,7 +92,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   graphFocusRef,
   onGraphRevisionChange,
   canvasErrorFallback,
-  onEscapeOverlays,
   noContactsContent,
 }) => {
   const [sigmaMirrorState, setSigmaMirrorState] =
@@ -127,8 +120,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     (state) => state.setGraphCenterEntity
   );
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  // "Select a contact, see their company + coworkers" — set by the graph
-  // search overlay (Cmd+K) and double-clicking a node (GraphModeCanvas).
+  // "Select a contact, see their company + coworkers" — set by
+  // double-clicking a node (GraphModeCanvas).
   const { centerEntityId, selectedNodeId, nodeDetailOpen } =
     useUIStore(selectGraphMode);
 
@@ -243,11 +236,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     clearFocus,
   });
 
-  // The graph's one Escape (Story 86.10): the search overlay alone, or
-  // isolation, focus and node detail in one press. Closing an overlay hands
+  // The graph's one Escape (Story 86.10): isolation, focus and node detail
+  // in one press. Closing node detail hands
   // focus left on <body> back to the canvas container (DW-247).
   useGraphEscape({
-    onEscapeOverlays,
     clearIsolation: () => cameraRef.current?.clearIsolation() ?? false,
     clearFocus,
     closeNodeDetail: () => {

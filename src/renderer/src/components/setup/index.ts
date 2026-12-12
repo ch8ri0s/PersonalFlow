@@ -40,3 +40,10 @@ export {
   type EmptyChoice,
   type EmptyChoicesProps,
 } from './EmptyChoices';
+export {
+  SummaryTile,
+  SummaryTiles,
+  type SummaryTileAction,
+  type SummaryTileProps,
+  type SummaryTileStatus,
+} from './SummaryTile';

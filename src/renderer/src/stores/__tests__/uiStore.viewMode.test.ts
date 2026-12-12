@@ -27,7 +27,6 @@ describe('uiStore - viewMode', () => {
         centerEntityId: null,
         selectedNodeId: null,
         zoom: 1,
-        searchOverlayOpen: false,
         nodeDetailOpen: false,
         graphViewMode: 'workRelationships',
         graphStats: {
@@ -56,10 +55,8 @@ describe('uiStore - viewMode', () => {
       expect(useUIStore.getState().viewMode).toBe('classic');
     });
 
-    it('should have all graph overlays closed by default', () => {
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
+    it('should have node detail closed by default', () => {
+      expect(getGraphMode().nodeDetailOpen).toBe(false);
     });
 
     it('should have null centerEntityId and selectedNodeId by default', () => {
@@ -105,24 +102,6 @@ describe('uiStore - viewMode', () => {
       useUIStore.getState().switchToGraph();
 
       expect(getGraphMode()).toBe(graphModeBefore);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // openGraphSearch / closeGraphSearch
-  // ---------------------------------------------------------------------------
-
-  describe('openGraphSearch / closeGraphSearch', () => {
-    it('opens, closes (idempotently), and reopens the search overlay', () => {
-      useUIStore.getState().openGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(true);
-
-      useUIStore.getState().closeGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
-
-      // idempotent when already closed
-      useUIStore.getState().closeGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
     });
   });
 
@@ -293,10 +272,10 @@ describe('uiStore - viewMode', () => {
     it('selectGraphMode should return the full graphMode state', async () => {
       const { selectGraphMode } = await import('../uiStore');
       useUIStore.getState().setGraphCenterEntity('entity-5');
-      useUIStore.getState().openGraphSearch();
+      useUIStore.getState().openNodeDetail('node-5');
       const gm = selectGraphMode(useUIStore.getState());
       expect(gm.centerEntityId).toBe('entity-5');
-      expect(gm.searchOverlayOpen).toBe(true);
+      expect(gm.nodeDetailOpen).toBe(true);
     });
   });
 

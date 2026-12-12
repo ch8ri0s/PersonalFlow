@@ -1,9 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+// Epic 49 rules with the AD-31 list inactive: the LinkedIn gap is reported
+// while LinkedIn is visible. Story 89.6 hides it while LinkedIn is hidden.
+vi.mock('../../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
 import { GapAnalysisService } from '../../../../../src/services/kg/intelligence/GapAnalysisService';
 import {
   RECENCY_HALF_LIFE_DAYS,
   MS_PER_DAY,
 } from '../../../../../src/services/kg/integrations/recencyConstants';
+import {
+  resetHiddenSources,
+  setHiddenSources,
+} from '../../../../helpers/hiddenSourcesMock';
+
+beforeEach(() => setHiddenSources([]));
+afterEach(() => resetHiddenSources());
 
 /**
  * Story 49.1 — deterministic per-contact gap analysis.
@@ -179,6 +194,16 @@ describe('GapAnalysisService (Epic 49)', () => {
       relations: [rel('works_at', 'co-1')],
     });
     expect(types).toContain('missing_linkedin');
+  });
+
+  it('never emits missing_linkedin while LinkedIn is hidden (AD-31, Story 89.6)', async () => {
+    setHiddenSources(['linkedin']);
+    const types = await gapTypesFor({
+      entity: makeContact({ company: 'Acme' }),
+      relations: [rel('works_at', 'co-1')],
+    });
+    expect(types).not.toContain('missing_linkedin');
+    expect(types).toContain('missing_email');
   });
 
   it('does NOT emit missing_linkedin when a LinkedIn has_social_profile relation exists', async () => {

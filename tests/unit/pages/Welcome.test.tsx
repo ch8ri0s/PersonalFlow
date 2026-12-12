@@ -224,10 +224,27 @@ describe('Welcome (step 1 of 3)', () => {
       }
     );
 
-    it('activating "Create a contact" opens /onboarding/manual (interim, no dead row)', () => {
+    it('activating "Create a contact" replaces the rows with the contact form, no navigation (Story 93.6)', async () => {
       renderWelcome();
       fireEvent.click(screen.getByRole('button', { name: 'Create a contact' }));
-      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/manual');
+
+      expect(
+        screen.queryByRole('list', { name: /Bring your contacts in/ })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('form', { name: 'Create a contact' })
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByLabelText(/^First name/)).toHaveFocus()
+      );
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to choices' }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Create a contact' })
+        ).toHaveFocus()
+      );
     });
 
     it.each([
@@ -365,11 +382,44 @@ describe('Welcome (step 1 of 3)', () => {
       expect(mockAnnounce).toHaveBeenCalledTimes(1);
     });
 
-    it('a row used this session keeps its state when step 1 mounts again', () => {
-      setWayInState('createContact', {
-        state: 'done',
-        status: { words: '1 contact added' },
+    it('an Apple sync finishing while the contact form is open still announces and lands Done (Story 93.6)', async () => {
+      let resolveImport!: (value: unknown) => void;
+      mac.import.mockReturnValue(
+        new Promise((resolve) => {
+          resolveImport = resolve;
+        })
+      );
+      renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+          'data-state',
+          'inProgress'
+        )
+      );
+
+      // The form replaces the rows; the rows' hooks stay mounted.
+      fireEvent.click(screen.getByRole('button', { name: 'Create a contact' }));
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+      await act(async () => {
+        resolveImport({
+          success: true,
+          data: { created: 40, updated: 0, conflicts: 0, errors: 0 },
+        });
       });
+      await waitFor(() => expect(mockAnnounce).toHaveBeenCalledTimes(1));
+      expect(mockAnnounce.mock.calls[0][0]).toMatch(/Apple Contacts/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to choices' }));
+      expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+        'data-state',
+        'done'
+      );
+    });
+
+    it('a row used this session keeps its state when step 1 mounts again', () => {
+      // The row words its status from `count` at render (Story 93.6).
+      setWayInState('createContact', { state: 'done', count: 1 });
       renderWelcome();
       const rows = screen.getAllByRole('listitem');
       expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
@@ -377,7 +427,7 @@ describe('Welcome (step 1 of 3)', () => {
         'idle',
         'done',
       ]);
-      expect(rows[2]).toHaveTextContent('1 contact added');
+      expect(rows[2]).toHaveTextContent('Done: 1 contact added');
     });
   });
 

@@ -81,7 +81,7 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
     switchToGraphSpy.mockClear();
     resetShellState({
       viewMode: 'graph',
-      graphMode: { ...initialGraphMode, searchOverlayOpen: true },
+      graphMode: { ...initialGraphMode, nodeDetailOpen: true },
       paginationState: { contacts: CONTACTS_PAGE, companies: COMPANIES_PAGE },
       registerClassicRouter: registerSpy,
       switchToGraph: switchToGraphSpy,
@@ -110,7 +110,7 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
     expect(navigateClassicSpy).toHaveBeenCalledWith();
     expect(routerNavigate).not.toHaveBeenCalled();
     expect(state().viewMode).toBe('classic');
-    expect(state().graphMode.searchOverlayOpen).toBe(false);
+    expect(state().graphMode.nodeDetailOpen).toBe(false);
     expect(page).toHaveAttribute('data-pathname', '/contacts');
     expect(state().paginationState.contacts).toEqual({
       ...CONTACTS_PAGE,

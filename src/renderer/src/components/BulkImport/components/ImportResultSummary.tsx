@@ -45,19 +45,24 @@ export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
       data-testid={dataTestId || 'import-execution-complete-summary'}
       className="grid grid-cols-2 md:grid-cols-4 gap-4"
     >
+      {/* Each card is the dt/dd group itself (a div directly in the dl, valid
+          HTML); the decorative icon sits in the dd, placed on the card's right. */}
       {CARDS.map(({ id, Icon, tone }) => (
         <div
           key={id}
           data-testid={`import-execution-complete-${id}`}
-          className="bg-card border rounded-lg p-4 flex items-center justify-between"
+          className="relative bg-card border rounded-lg p-4 pr-16"
         >
-          <div>
-            <dt className="text-sm text-muted-foreground">
-              {t(`bulkImport.report.counts.${id}`)}
-            </dt>
-            <dd className={`text-2xl font-bold ${tone}`}>{result[id]}</dd>
-          </div>
-          <Icon aria-hidden="true" className={`w-8 h-8 ${tone}`} />
+          <dt className="text-sm text-muted-foreground">
+            {t(`bulkImport.report.counts.${id}`)}
+          </dt>
+          <dd className={`text-2xl font-bold ${tone}`}>
+            {result[id]}
+            <Icon
+              aria-hidden="true"
+              className={`absolute right-4 top-1/2 w-8 h-8 -translate-y-1/2 ${tone}`}
+            />
+          </dd>
         </div>
       ))}
     </dl>

@@ -45,7 +45,7 @@ vi.mock(
 
 import { runForceLayoutOnVisibleNodesChunked } from '../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
 import { useGraphModel } from '../../../src/renderer/src/hooks/domain/useGraphModel';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 import type { SigmaNodeAttributes } from '../../../src/renderer/src/hooks/domain/useGraphSeed';
 
 function addNode(g: MultiGraph, id: string, x = 0, y = 0) {

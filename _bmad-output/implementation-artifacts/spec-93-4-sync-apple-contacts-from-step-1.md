@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: 'ecb2dc7c05c64f496d7dfa33be6ed4398f05f5a4'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

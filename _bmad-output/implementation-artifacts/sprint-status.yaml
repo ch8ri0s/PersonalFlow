@@ -836,13 +836,13 @@ development_status:
   # (sharded into epic-89..94 files). Inputs: prds/prd-PersonalFlow-2026-11-25,
   # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
   # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
-  epic-89: in-progress # Only the sources this release supports (6 stories)
+  epic-89: done # Only the sources this release supports (6 stories)
   89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
   89-2-no-screen-offers-a-hidden-source: done
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
   89-4-assistants-are-never-pointed-to-a-hidden-source: done
   89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: done
-  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
+  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: done
   epic-89-retrospective: optional
   epic-90: done # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
@@ -854,7 +854,7 @@ development_status:
   90-7-shared-setup-building-blocks: done
   90-8-the-graph-and-contacts-list-with-nothing-set-up: done # lands with its PR (squash-merge to dev)
   epic-90-retrospective: optional
-  epic-91: in-progress # Local AI through Ollama (11 stories)
+  epic-91: done # Local AI through Ollama (11 stories)
   91-1-one-generation-port-with-a-pinned-model: done # Story 91.1 build (bmad-build), PR #1148 (merge authorized; flipped in the PR so the merge marks it done); spec-91-1-one-generation-port-with-a-pinned-model.md
   91-2-one-status-read-with-eight-states: done
   91-3-no-bundled-model-and-no-cloud-ai: done
@@ -879,17 +879,17 @@ development_status:
   92-9-stale-entries-are-repaired-at-launch: done # spec-92-9-stale-entries-are-repaired-at-launch.md done (bmad-build 2026-12-10; review: 6 patched, 14 rejected, 3 false, DW-1150..1153); this flip lands with the PR merge to dev
   92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: done # spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md done (bmad-build 2026-12-11; review: 5 patched, 11 rejected, 1 deferred, DW-1190..1192; AC4 ChatGPT Q3 run is manual and unverified); this flip lands with the PR merge to dev
   epic-92-retrospective: optional
-  epic-93: in-progress # A first run that shows your own graph (10 stories)
+  epic-93: done # A first run that shows your own graph (10 stories)
   93-1-the-onboarding-frame: done
   93-2-a-live-graph-pane-beside-the-steps: done
   93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
   93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
   93-5-import-a-file-from-step-1: done # Story 93.5 build 2026-12-11: spec done; import-dialog over step 1 sharing ContactImportFlow with /import-contacts; review 1 pass: 7 patched, 1 deferred (DW-1224), 14 rejected; DW-1220..1224
-  93-6-create-a-contact-in-step-1: backlog
+  93-6-create-a-contact-in-step-1: done # Story 93.6 build 2026-12-11: spec done; in-step contact-form replaces the rows, saving through kg:workflow:createContact; legacy /onboarding/manual page removed (redirect); review 1 pass: 10 patched, 1 deferred (DW-1244), 7 rejected; DW-760 closed; DW-1240..1244
   93-7-step-2-ask-your-contacts: done # Story 93.7 build (bmad-build 2026-12-11): spec done; review: 13 patched, 4 rejected; DW-1260..1263
   93-8-assistant-and-ollama-nodes-in-the-graph-pane: done # Story 93.8 build (bmad-build 2026-12-11): spec done; helper pills joined to "You" + caption sentences; review: 8 patched, 8 rejected; DW-1270..1275
-  93-9-step-3-setup-complete: backlog
-  93-10-first-run-walkthrough-and-sm-l1-timing: backlog
+  93-9-step-3-setup-complete: done # Story 93.9 build (bmad-build 2026-12-11): spec done; review: 6 patched, 9 rejected, 1 deferred (DW-1281); DW-1205 recorded+closed, DW-1262 closed; DW-1280..1281
+  93-10-first-run-walkthrough-and-sm-l1-timing: done # Story 93.10 build (bmad-build 2026-12-12): spec done; SM-L1 recorded (not asserted; PF_SM_L1_BUDGET_MS opt-in), axe WCAG 2.1 A/AA at 1024x716 + 200%, fr walk; review 1 pass: 13 patched, 12 rejected; DW-1290..1291
   epic-93-retrospective: optional
   epic-94: backlog # Upgrade without surprises (6 stories)
   94-1-one-upgrade-runner-starting-with-the-ai-mode: backlog

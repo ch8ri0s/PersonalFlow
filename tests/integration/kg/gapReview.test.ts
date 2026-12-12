@@ -13,6 +13,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// Epic 49 rules with the AD-31 list inactive: the LinkedIn gap is reported
+// while LinkedIn is visible. Story 89.6 hides it while LinkedIn is hidden.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
@@ -34,6 +42,13 @@ import type {
   GapSignal,
 } from '../../../src/services/kg/IntelligenceService.types';
 import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstants';
+import {
+  resetHiddenSources,
+  setHiddenSources,
+} from '../../helpers/hiddenSourcesMock';
+
+beforeEach(() => setHiddenSources([]));
+afterEach(() => resetHiddenSources());
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 

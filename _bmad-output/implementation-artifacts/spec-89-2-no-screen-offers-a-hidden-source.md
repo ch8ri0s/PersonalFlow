@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-89-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md'
+final_revision: '4110cdc27a3740514872a54b594af671e63753ed'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

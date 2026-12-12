@@ -44,6 +44,7 @@ import {
   NOOP_GRAPH_CHANGE_PORT,
   type GraphChangePort,
 } from '../graphChange/GraphChangePort';
+import * as hiddenGaps from './hiddenGaps';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
@@ -140,6 +141,7 @@ export class InsightsService extends BaseService {
       () =>
         computeGapReview(reads, this.gapDispositionRepo, {
           ...options,
+          exclude_gap_types: hiddenGaps.addTo(options.exclude_gap_types),
           now: Date.now(),
         }),
       { service: this.serviceName, operation: 'gapReview' }

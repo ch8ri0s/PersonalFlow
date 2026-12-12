@@ -57,10 +57,9 @@ const createFakeRouter = (pathname: string) => {
   };
 };
 
-/** Graph mode with both graph overlays open. */
+/** Graph mode with node detail open. */
 const enterGraphWithOverlays = () => {
   state().switchToGraph();
-  state().openGraphSearch();
   state().openNodeDetail('node-1', 'Ada', 'person');
 };
 
@@ -103,7 +102,6 @@ describe('viewModeSlice — navigateClassic (Story 86.6)', () => {
 
       expect(state().viewMode).toBe('classic');
       expect(localStorage.getItem('viewMode')).toBe('classic');
-      expect(state().graphMode.searchOverlayOpen).toBe(false);
       expect(state().graphMode.nodeDetailOpen).toBe(false);
       expect(router.navigate).not.toHaveBeenCalled();
       expect(router.getPathname).toHaveBeenCalled();
@@ -133,7 +131,6 @@ describe('viewModeSlice — navigateClassic (Story 86.6)', () => {
 
       expect(state().viewMode).toBe('classic');
       expect(localStorage.getItem('viewMode')).toBe('classic');
-      expect(state().graphMode.searchOverlayOpen).toBe(false);
       expect(state().graphMode.nodeDetailOpen).toBe(false);
       expect(router.navigate).toHaveBeenCalledTimes(1);
       expect(router.navigate).toHaveBeenCalledWith(

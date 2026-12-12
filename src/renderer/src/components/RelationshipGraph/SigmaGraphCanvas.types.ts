@@ -10,7 +10,7 @@ import type { ReactNode, RefObject } from 'react';
 import type { MultiGraph } from 'graphology';
 
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 import type { GraphData, GraphOptions } from './types';
 import type {
   GraphFilterOptions,

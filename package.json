@@ -383,7 +383,7 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-no-secrets": "^2.2.1",
     "eslint-plugin-react": "^7.33.2",
-    "eslint-plugin-react-hooks": "^6.1.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-storybook": "^10.6.10",

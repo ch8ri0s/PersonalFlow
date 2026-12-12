@@ -553,5 +553,13 @@
     "sqlite-vec-darwin-x64": "^0.1.7-alpha.2",
     "sqlite-vec-linux-x64": "^0.1.7-alpha.2",
     "sqlite-vec-windows-x64": "^0.1.7-alpha.2"
+  },
+  "allowScripts": {
+    "better-sqlite3": false,
+    "better-sqlite3-multiple-ciphers": false,
+    "esbuild": true,
+    "fsevents": false,
+    "onnxruntime-node": false,
+    "protobufjs": false
   }
 }

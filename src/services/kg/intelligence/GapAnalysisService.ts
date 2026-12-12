@@ -48,6 +48,7 @@ import {
   hasRole,
   hasTypedCompany,
 } from './gapPresence';
+import * as hiddenGaps from './hiddenGaps';
 
 export { GAP_ORDER, toMs } from './gapPrimitives';
 
@@ -380,7 +381,10 @@ export class GapAnalysisService {
     options?: GapAnalysisOptions,
     agent_scope?: AgentReadScope
   ): Promise<GapSignal[]> {
-    return (await this.analyzeDetailed(entityId, options, agent_scope)).gaps;
+    // AD-31 (Story 89.6): never a gap that points to a hidden source.
+    return hiddenGaps.dropFrom(
+      (await this.analyzeDetailed(entityId, options, agent_scope)).gaps
+    );
   }
 
   /**

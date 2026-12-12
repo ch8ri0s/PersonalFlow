@@ -73,7 +73,10 @@ export interface AgentReadServiceDeps {
     | 'findCommonConnections'
     | 'queryRelations'
   >;
-  searchService: Pick<SearchService, 'hybridSearch' | 'findByEmail'>;
+  searchService: Pick<
+    SearchService,
+    'hybridSearch' | 'findByEmail' | 'searchContacts'
+  >;
   duplicateDetectionService: {
     runFullScan(
       options: DuplicateScanOptions,
@@ -183,18 +186,54 @@ export class AgentReadService {
     return (await this.getEntities(scope, [id]))[0] ?? null;
   }
 
-  /** `find-contacts`: scored keyword search over in-scope contacts (D2). */
+  /**
+   * `find-contacts` (Story 90.6): the in-app deterministic matcher
+   * (`SearchService.searchContacts` → `ContactLookupService`: FTS names,
+   * Email entities and `properties.email`, phones in any format), each leg
+   * scoped in SQL, then the D2 rule. A blank query is not a lookup: it keeps
+   * the scored listing, so `{query: '', tag}` still lists tagged contacts.
+   * A kind the assistant may not see (`match_phones` / `match_emails`
+   * false, from its redaction settings) is never matched, so a hit cannot
+   * reveal a number or an address it would not receive (FR-L23).
+   * Throws when the matcher fails.
+   */
   async searchContacts(
     scope: AgentReadScope,
-    options: { query: string; limit: number }
+    options: {
+      query: string;
+      limit: number;
+      match_phones: boolean;
+      match_emails: boolean;
+    }
   ): Promise<Entity[]> {
-    const rows = this.entityQueryRepo.searchScored(
-      { query: options.query, entity_types: ['Contact'], limit: options.limit },
-      scope
-    );
+    const query = options.query.trim();
+    if (query === '') {
+      const rows = this.entityQueryRepo.searchScored(
+        {
+          query,
+          entity_types: ['Contact'],
+          limit: options.limit,
+        },
+        scope
+      );
+      return this.applyCompanyRule(
+        scope,
+        rows.map((row) => row.entity)
+      );
+    }
+    const result = await this.deps.searchService.searchContacts(options.query, {
+      entity_types: ['Contact'],
+      limit: options.limit,
+      agent_scope: scope,
+      match_phones: options.match_phones,
+      match_emails: options.match_emails,
+    });
+    if (!result.success) {
+      throw new Error(result.error ?? 'Contact search failed');
+    }
     return this.applyCompanyRule(
       scope,
-      rows.map((row) => row.entity)
+      (result.data ?? []).map((hit) => hit.entity)
     );
   }
 

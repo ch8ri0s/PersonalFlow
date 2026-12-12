@@ -39,7 +39,7 @@ import {
   selectNavRailState,
 } from '../stores/uiStore';
 import type { GraphStats } from '../stores/uiStore';
-import type { GraphNodeMode } from '../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../hooks/domain/graphNodeMode';
 import {
   LABEL_CLASS,
   NAV_ROW_ACTIVE_CLASS,

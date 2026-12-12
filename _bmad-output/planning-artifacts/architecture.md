@@ -7,7 +7,7 @@ paradigm: local-first knowledge-graph desktop
 scope: Electron app, Agent Surface (MCP stdio proxy + ledger dispatcher), macOS broker and App Intents, Chrome LinkedIn extension
 status: final
 created: 2026-01-29
-updated: 2026-12-07
+updated: 2026-12-11
 binds:
   - prd.md capability contract
   - prds/prd-PersonalFlow-2026-09-08/prd.md Delivery Cut 1 (Server of Record, Proposal-First Agent Writes, Per-Host Consent)
@@ -438,7 +438,7 @@ flowchart TB
 
     Each generation-dependent service has a test that runs with the status not `ready`.
 
-  - **Provisional.** The SM-L4 threshold, the default tag and the minimum Ollama version are confirmed by an evaluation story (PersonalFLOW tools, English, French and German, `think: false`). Changing the default tag is a seed change to this Rule, not a new AD.
+  - **Confirmed (Story 91.6, 2026-12-11).** The evaluation set `eval/nl-query/` (20 intents in English, French and German, `think: false`, k = 20) confirms the default tag, keeps the minimum Ollama version at 0.40.0, and sets SM-L4 at pass@1 ≥ 0.65 on the default model, overall and in each language (`eval/nl-query/gate.json`; `npm run eval:nl-query` is the release gate). Changing the default tag is a seed change to this Rule, not a new AD.
 
 ### AD-30 — One writer registers PersonalFLOW in an assistant's own configuration
 
@@ -693,7 +693,7 @@ Mapped to PRD areas, not FR numbers.
 | A CLI (`pflow`) as a second client of the ledger wire                  | Withdrawn from Cut 1 (Olivier, 2026-10-05); its DB-opening standalone mode retires with the headless path (AD-2). It was never packaged | A user need for a terminal surface appears — then amend AD-21 to admit a second wire client   |
 | Claude plugin stdio loading in Claude Desktop 3P mode                  | Documented for org plugins, inferred for user-installed                                                                                 | Hands-on test before onboarding promises it; fallback is Skill upload + Developer stdio entry |
 | Windows host registration and plan gating (AD-30)                      | Documented only; macOS is the first target                                                                                              | Before onboarding claims Windows support — run the Q3 checklist on Windows                    |
-| Default model tag and SM-L4 threshold (AD-29)                          | Provisional; RAM figures are estimates and speed on target laptops is unmeasured                                                        | The evaluation story reports; Windows floor may rise                                          |
+| Default model tag and SM-L4 threshold (AD-29)                          | Confirmed by Story 91.6 on one 64 GB Apple Silicon machine; speed at the 8 GB floor and Ollama 0.40.0–0.40.20 are unmeasured (DW-1231)  | A run on an 8 GB or Windows machine misses the gate; Windows floor may rise                   |
 | tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                                                                              | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                                          |
 
 ## Withdrawn (2026-02-04)

@@ -47,6 +47,8 @@ import type { Plugin, PluginContext } from '../../../../src/plugins/core/types';
 import { runCase, type CaseOutcome, type ContractCase } from './contract';
 import { allCases } from './cases';
 import { scanRendererSites } from './rendererSites';
+import { shell } from './electronMock';
+import { systemClient } from '../../../../src/renderer/src/ipc/clients';
 import {
   CHANNEL_ALLOWLIST,
   HIDDEN_SOURCE_CHANNELS,
@@ -127,6 +129,33 @@ describe('IPC contract — renderer → preload → main', () => {
       it(title(kase), body);
     }
   }
+});
+
+describe('IPC contract — external URL allowlist (system:openExternal)', () => {
+  // The positive cases above prove allowed hosts reach shell.openExternal;
+  // these pin that the same real path still refuses other hosts.
+  it.each([
+    'https://www.personalflow.ai/download/mac',
+    'https://personalflow.app/',
+  ])('opens %s', async (url) => {
+    shell.openExternal.mockClear();
+    const result = await systemClient.openExternal({ url });
+    expect(result.success).toBe(true);
+    expect(shell.openExternal).toHaveBeenCalledWith(url);
+  });
+
+  it.each([
+    'https://example.com/download/mac',
+    'https://www.personalflow.ai.evil.com/download/mac',
+  ])('refuses %s without opening it', async (url) => {
+    shell.openExternal.mockClear();
+    const result = await systemClient.openExternal({ url });
+    expect(result).toMatchObject({
+      success: false,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(shell.openExternal).not.toHaveBeenCalled();
+  });
 });
 
 /** Registered channels with neither a case nor an allowlist reason. */

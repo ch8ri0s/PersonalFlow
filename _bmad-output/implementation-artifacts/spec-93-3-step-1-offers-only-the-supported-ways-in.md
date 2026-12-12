@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: '94624bf0c8dcd2e6fdcd8e6bcd0cae70bc214b99'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

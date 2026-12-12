@@ -27,7 +27,7 @@ import {
   normalizeGraphNodeMode,
   useGraphNodeModePersistence,
 } from '../../../src/renderer/src/hooks/domain/useGraphNodeModePersistence';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 import { initialGraphMode } from '../../../src/renderer/src/stores/ui/graphSlice';
 import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
 

@@ -19,6 +19,12 @@ import { WAYS_IN, type WayInId } from './waysIn';
 export interface WayInSessionState {
   state: ChoiceRowState;
   status?: ChoiceRowStatus;
+  /**
+   * Contacts added by the way's last finished run (Done rows). A row that
+   * re-words itself at render (the import row, Story 93.5) reads it, so its
+   * words follow a language change.
+   */
+  count?: number;
 }
 
 export type WayInStates = Readonly<Record<WayInId, WayInSessionState>>;

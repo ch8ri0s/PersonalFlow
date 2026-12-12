@@ -1,93 +1,70 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Import Result Summary Component
- * Displays final import statistics and success/error breakdown
+ * The CSV report's counts (Story 93.5): added, merged, skipped, failed.
  */
 
 import React from 'react';
-import { Users, CheckCircle, XCircle, TrendingUp } from 'lucide-react';
+import { CheckCircle, GitMerge, SkipForward, XCircle } from 'lucide-react';
+import { useTranslation } from '../../../hooks';
 
-interface ImportResult {
-  totalProcessed: number;
-  successful: number;
+interface ImportResultCounts {
+  added: number;
+  merged: number;
+  skipped: number;
   failed: number;
 }
 
 interface ImportResultSummaryProps {
-  result: ImportResult;
+  result: ImportResultCounts;
   'data-testid'?: string;
 }
+
+const CARDS = [
+  {
+    id: 'added',
+    Icon: CheckCircle,
+    tone: 'text-success-600 dark:text-success-400',
+  },
+  { id: 'merged', Icon: GitMerge, tone: 'text-primary' },
+  { id: 'skipped', Icon: SkipForward, tone: 'text-muted-foreground' },
+  {
+    id: 'failed',
+    Icon: XCircle,
+    tone: 'text-error-600 dark:text-error-300',
+  },
+] as const;
 
 export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
   result,
   'data-testid': dataTestId,
 }) => {
-  const successRate = Math.round(
-    (result.successful / result.totalProcessed) * 100
-  );
-
+  const { t } = useTranslation();
   return (
-    <div
+    <dl
       data-testid={dataTestId || 'import-execution-complete-summary'}
-      className="grid grid-cols-1 md:grid-cols-4 gap-4"
+      className="grid grid-cols-2 md:grid-cols-4 gap-4"
     >
-      <div
-        data-testid="import-execution-complete-total"
-        className="bg-card border border rounded-lg p-4"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-muted-foreground">Total</p>
-            <p className="text-2xl font-bold text-foreground">
-              {result.totalProcessed}
-            </p>
-          </div>
-          <Users className="w-8 h-8 text-muted-foreground" />
+      {/* Each card is the dt/dd group itself (a div directly in the dl, valid
+          HTML); the decorative icon sits in the dd, placed on the card's right. */}
+      {CARDS.map(({ id, Icon, tone }) => (
+        <div
+          key={id}
+          data-testid={`import-execution-complete-${id}`}
+          className="relative bg-card border rounded-lg p-4 pr-16"
+        >
+          <dt className="text-sm text-muted-foreground">
+            {t(`bulkImport.report.counts.${id}`)}
+          </dt>
+          <dd className={`text-2xl font-bold ${tone}`}>
+            {result[id]}
+            <Icon
+              aria-hidden="true"
+              className={`absolute right-4 top-1/2 w-8 h-8 -translate-y-1/2 ${tone}`}
+            />
+          </dd>
         </div>
-      </div>
-
-      <div
-        data-testid="import-execution-complete-successful"
-        className="bg-card border border rounded-lg p-4"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-muted-foreground">Successful</p>
-            <p className="text-2xl font-bold text-success-600 dark:text-success-400">
-              {result.successful}
-            </p>
-          </div>
-          <CheckCircle className="w-8 h-8 text-success-600 dark:text-success-400" />
-        </div>
-      </div>
-
-      <div
-        data-testid="import-execution-complete-failed"
-        className="bg-card border border rounded-lg p-4"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-muted-foreground">Failed</p>
-            <p className="text-2xl font-bold text-error-600 dark:text-error-300">
-              {result.failed}
-            </p>
-          </div>
-          <XCircle className="w-8 h-8 text-error-600 dark:text-error-500" />
-        </div>
-      </div>
-
-      <div
-        data-testid="import-execution-complete-success-rate"
-        className="bg-card border border rounded-lg p-4"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm text-muted-foreground">Success Rate</p>
-            <p className="text-2xl font-bold text-primary">{successRate}%</p>
-          </div>
-          <TrendingUp className="w-8 h-8 text-primary" />
-        </div>
-      </div>
-    </div>
+      ))}
+    </dl>
   );
 };

@@ -83,7 +83,6 @@ describe('Settings Database IPC Handlers', () => {
       expectRegisteredChannels(factory, [
         'kg:settings:get',
         'kg:settings:update',
-        'kg:settings:batchUpdate',
         'kg:settings:delete',
         'kg:settings:getAll',
         'kg:settings:getDatabaseInfo',
@@ -91,7 +90,6 @@ describe('Settings Database IPC Handlers', () => {
         'kg:settings:listAssistants',
         'kg:settings:getHiddenSources',
         'kg:settings:getEncryptionStatus',
-        'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
         'kg:settings:changeNotesPath',
         'kg:settings:showNotesFolder',

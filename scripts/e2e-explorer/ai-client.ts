@@ -47,11 +47,22 @@ Respond with a JSON object (no markdown fencing):
   "reasoning": "Why you chose this action and what you expect"
 }`;
 
+/**
+ * Default model for the explorer. Override per run with `--model=<id>`.
+ */
+export const DEFAULT_EXPLORER_MODEL = 'claude-sonnet-5-5';
+
+/**
+ * Room for the reply. Current models think by default and thinking tokens
+ * count against max_tokens, so 1024 could end a turn before the JSON action.
+ */
+const MAX_TOKENS = 4096;
+
 export class AIClient {
   private client: Anthropic;
   private model: string;
 
-  constructor(apiKey?: string, model = 'claude-sonnet-4-20250514') {
+  constructor(apiKey?: string, model = DEFAULT_EXPLORER_MODEL) {
     this.client = new Anthropic({
       apiKey: apiKey ?? process.env.ANTHROPIC_API_KEY,
     });
@@ -74,10 +85,22 @@ export class AIClient {
 
     const response = await this.client.messages.create({
       model: this.model,
-      max_tokens: 1024,
+      max_tokens: MAX_TOKENS,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userMessage }],
     });
+
+    // A refusal or a cut-off turn carries no usable action: say why
+    // instead of letting the parser report "No JSON found".
+    if (
+      response.stop_reason === 'refusal' ||
+      response.stop_reason === 'max_tokens'
+    ) {
+      return {
+        type: 'screenshot',
+        reasoning: `Model stopped with stop_reason "${response.stop_reason}" before giving an action. Taking screenshot for debugging.`,
+      };
+    }
 
     // Extract text from response
     const text = response.content

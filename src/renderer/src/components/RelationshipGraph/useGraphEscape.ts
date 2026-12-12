@@ -30,14 +30,13 @@
  * It also ignores an auto-repeated Escape (a held key) and one that cancels
  * an IME composition.
  *
- * Otherwise one press does one of two things. If the host's
- * `onEscapeOverlays` closed the graph search overlay, it stops there.
- * Otherwise it clears the focus camera, isolation and node detail together.
+ * Otherwise one press clears the focus camera, isolation and node detail
+ * together.
  * It calls `preventDefault()` only when something was closed or cleared, and
  * it never stops propagation.
  *
- * When the press closed the search overlay or node detail, focus would drop
- * to `<body>` with the unmounted overlay (DW-247). After the next frame, once
+ * When the press closed node detail, focus would drop to `<body>` with the
+ * unmounted overlay (DW-247). After the next frame, once
  * the overlay is gone, the host's `focusFallback` moves it to the graph — but
  * only if focus is still on `<body>` (or nowhere). The pending frame is
  * cancelled on unmount and when a newer press schedules another.
@@ -86,13 +85,8 @@ export interface UseGraphEscapeOptions {
   /** Closes node detail; true when it was open. */
   closeNodeDetail: () => boolean;
   /**
-   * Graph mode only: closes the graph search overlay and returns true when it
-   * did. A true result ends the press: isolation, focus and node detail stay.
-   */
-  onEscapeOverlays?: () => boolean;
-  /**
-   * Moves focus to the graph. Called a frame after a press that closed the
-   * search overlay or node detail, only when focus was left on `<body>`.
+   * Moves focus to the graph. Called a frame after a press that closed node
+   * detail, only when focus was left on `<body>`.
    */
   focusFallback?: () => void;
 }
@@ -214,19 +208,8 @@ export function useGraphEscape(options: UseGraphEscapeOptions): void {
       if (isTextFieldOutsideGraphOverlay(event.target)) return;
       if (escapeBelongsToFrontLayer(event)) return;
 
-      const {
-        onEscapeOverlays,
-        clearIsolation,
-        clearFocus,
-        closeNodeDetail,
-        focusFallback,
-      } = optionsRef.current;
-      if (onEscapeOverlays?.() === true) {
-        event.preventDefault();
-        fallBackLater(focusFallback);
-        return;
-      }
-
+      const { clearIsolation, clearFocus, closeNodeDetail, focusFallback } =
+        optionsRef.current;
       // All three run on every press (no short-circuit): one Escape is one
       // state transition. Focus first: its full-extent reset also clears an
       // active isolation and frames the view once, so `clearIsolation` then

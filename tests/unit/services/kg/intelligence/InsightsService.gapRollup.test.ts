@@ -7,6 +7,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// Epic 49 rules with the AD-31 list inactive: the LinkedIn gap is reported
+// while LinkedIn is visible. Story 89.6 hides it while LinkedIn is hidden.
+vi.mock('../../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
@@ -18,6 +26,13 @@ import {
   gapRollupSeeder,
   type GapRollupSeeder,
 } from '../../../../helpers/gapRollupTestDb';
+import {
+  resetHiddenSources,
+  setHiddenSources,
+} from '../../../../helpers/hiddenSourcesMock';
+
+beforeEach(() => setHiddenSources([]));
+afterEach(() => resetHiddenSources());
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 
@@ -80,6 +95,15 @@ describe('InsightsService.gapRollup', () => {
     for (const count of Object.values(rest)) {
       expect(count).toEqual({ total: 1, open: 1 });
     }
+  });
+
+  it('counts a gap tied to a hidden source as zero (AD-31, Story 89.6)', async () => {
+    setHiddenSources(['linkedin']);
+    seed.entity('c-1', 'Contact', { createdAt: isoDaysAgo(365) });
+
+    const c = await counts();
+    expect(c.missing_linkedin).toEqual({ total: 0, open: 0 });
+    expect(c.missing_email).toEqual({ total: 1, open: 1 });
   });
 
   it('reads presence from each contact own outgoing relations and properties', async () => {

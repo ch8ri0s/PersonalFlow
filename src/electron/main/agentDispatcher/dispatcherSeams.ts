@@ -24,6 +24,7 @@ import type { AgentLedgerCallContext } from '../agentLedger/ledgerCallHandler';
 import {
   applyResponseFilter,
   createGrantSettingsResolver,
+  type ResponseFilterSettings,
 } from '../../../mcp/catalog/responseFilter';
 import type { HostGrantSnapshots } from './hostGrantSnapshots';
 import type { AgentLimiterReason } from './agentRateLimits';
@@ -139,6 +140,12 @@ export interface AgentResponseFilter {
     entry: AgentCatalogEntry,
     result: AgentToolResult
   ): Promise<AgentToolResult>;
+  /**
+   * Story 90.6: the settings `apply` uses for this call, handed to the tool
+   * so a lookup never matches what the filter removes. Absent: the tool
+   * reads the strictest settings.
+   */
+  settingsFor?(ctx: AgentDispatchContext): ResponseFilterSettings;
 }
 
 export interface AgentCallAuditor {
@@ -191,11 +198,11 @@ export function createGrantResponseFilter(
   options: GrantResponseFilterOptions
 ): AgentResponseFilter {
   const resolve = createGrantSettingsResolver(options.report);
+  const settingsFor = (ctx: AgentDispatchContext): ResponseFilterSettings =>
+    resolve(options.snapshots.forCall(ctx)?.row ?? null);
   return {
-    apply: (ctx, entry, result) => {
-      const snapshot = options.snapshots.forCall(ctx);
-      const settings = resolve(snapshot?.row ?? null);
-      return Promise.resolve(applyResponseFilter(entry, result, settings));
-    },
+    apply: (ctx, entry, result) =>
+      Promise.resolve(applyResponseFilter(entry, result, settingsFor(ctx))),
+    settingsFor,
   };
 }

@@ -19,6 +19,7 @@ import {
   GRAPH_PANE_QUERY,
   useMediaQuery,
 } from '../../../components/onboarding/graph/useMediaQuery';
+import { useOnboardingGraphHelpers } from '../step2/useOnboardingGraphHelpers';
 import {
   OnboardingFrameContext,
   type OnboardingFrameContextValue,
@@ -38,6 +39,9 @@ export const OnboardingFrame: React.FC = () => {
   const graph = useOnboardingGraph();
   const paneDrawn = useMediaQuery(GRAPH_PANE_QUERY);
   const { snapshot, drawn } = graph;
+  // Story 93.8: what step 2 set up, drawn joined to "You" and told in the
+  // caption. Read once here for both the pane and the inline text.
+  const helpers = useOnboardingGraphHelpers();
   const graphText = useMemo(
     () =>
       paneDrawn ? undefined : (
@@ -45,9 +49,10 @@ export const OnboardingFrame: React.FC = () => {
           snapshot={snapshot}
           drawn={drawn}
           variant="inline"
+          helpers={helpers}
         />
       ),
-    [paneDrawn, snapshot, drawn]
+    [paneDrawn, snapshot, drawn, helpers]
   );
 
   const context = useMemo<OnboardingFrameContextValue>(
@@ -59,12 +64,12 @@ export const OnboardingFrame: React.FC = () => {
     <OnboardingFrameContext.Provider value={context}>
       <div
         data-testid="onboarding-frame"
-        className="flex h-screen w-screen overflow-hidden bg-setup-content-bg"
+        className="flex h-screen w-full overflow-hidden bg-setup-content-bg"
       >
         <RouteErrorBoundary routeName="Onboarding" fill="screen">
           <Suspense
             fallback={
-              <div className="flex w-[min(480px,100vw)] shrink-0 items-center justify-center">
+              <div className="flex w-[min(480px,100%)] shrink-0 items-center justify-center">
                 <LoadingSpinner size="md" centered={false} />
               </div>
             }
@@ -72,7 +77,9 @@ export const OnboardingFrame: React.FC = () => {
             <Outlet />
           </Suspense>
         </RouteErrorBoundary>
-        {paneDrawn ? <OnboardingGraphPane graph={graph} /> : null}
+        {paneDrawn ? (
+          <OnboardingGraphPane graph={graph} helpers={helpers} />
+        ) : null}
       </div>
       <div
         role="status"

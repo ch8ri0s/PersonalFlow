@@ -1793,7 +1793,7 @@
       "namePlaceholder": "Enter your name",
       "email": "Email",
       "emailPlaceholder": "Enter an email address",
-      "emailNote": "Your emails are stored locally and never transmitted. Add every address you use so PersonalFLOW can identify you in calendar and meeting data.",
+      "emailNote": "Your emails are stored locally and never transmitted. Add every address you use so PersonalFLOW can recognise you in your contacts and interactions.",
       "emailsHeading": "Email addresses",
       "addEmail": "Add email",
       "removeEmail": "Remove email",
@@ -3041,6 +3041,43 @@
       "viewContacts": "View contacts",
       "importMore": "Import more files",
       "fileRejected": "{{name}}: the file could not be read (too long or malformed), nothing was imported from it"
+    },
+    "report": {
+      "title": "Import finished",
+      "processed_one": "{{count}} row processed",
+      "processed_other": "{{count}} rows processed",
+      "counts": {
+        "added": "Added",
+        "merged": "Merged",
+        "skipped": "Skipped",
+        "failed": "Failed"
+      },
+      "added_one": "{{count}} contact added.",
+      "added_other": "{{count}} contacts added.",
+      "noneAdded": "No new contacts were added.",
+      "partialTitle_one": "{{count}} row could not be imported",
+      "partialTitle_other": "{{count}} rows could not be imported",
+      "partialDetail": "They are listed below with the reason. The other rows were imported.",
+      "errorsHeading_one": "{{count}} error",
+      "errorsHeading_other": "{{count}} errors",
+      "rowColumn": "Row",
+      "reasonColumn": "Reason",
+      "unknownReason": "No reason given.",
+      "errorsTruncated": "Showing the first {{shown}} of {{total}}.",
+      "viewContacts": "View contacts",
+      "importAnother": "Import another file",
+      "close": "Close",
+      "noneImported": "They are listed below with the reason. No row was imported."
+    },
+    "csvFailed": {
+      "title": "The import did not finish",
+      "unknown": "An unknown error stopped the import.",
+      "tryAgain": "Try again"
+    },
+    "mapping": {
+      "editFor": "Edit the mapping for {{column}}",
+      "doneFor": "Done editing {{column}}",
+      "fieldFor": "Field for {{column}}"
     }
   },
   "import": {
@@ -3645,7 +3682,8 @@
     "processed": "Processed",
     "successful": "Successful",
     "failed": "Failed",
-    "timeLeft": "Time Left"
+    "timeLeft": "Time Left",
+    "percentImported": "{{percent}}% of the rows imported"
   },
   "viewMode": {
     "classic": "Classic",
@@ -3656,12 +3694,6 @@
   },
   "graphMode": {
     "search": {
-      "title": "Search Graph",
-      "placeholder": "Search entities...",
-      "noResults": "No entities found",
-      "searching": "Searching...",
-      "close": "Close search",
-      "description": "Search for entities in the knowledge graph",
       "notInView": "Not in this view",
       "notInViewHint": "This match exists but is hidden in the current graph mode"
     },
@@ -3819,42 +3851,6 @@
     }
   },
   "onboarding": {
-    "manual": {
-      "title": "Add Your First Contact",
-      "subtitle": "Enter the details of someone you'd like to keep in touch with.",
-      "fields": {
-        "firstName": "First Name",
-        "lastName": "Last Name",
-        "email": "Email",
-        "company": "Company",
-        "jobTitle": "Job Title",
-        "firstNamePlaceholder": "e.g. John",
-        "lastNamePlaceholder": "e.g. Doe",
-        "emailPlaceholder": "e.g. john@example.com",
-        "companyPlaceholder": "e.g. Acme Corp",
-        "jobTitlePlaceholder": "e.g. Product Manager"
-      },
-      "saveButton": "Save Contact",
-      "saving": "Saving...",
-      "success": {
-        "title": "Contact Created!",
-        "message": "Your contact has been saved to your PersonalFLOW database.",
-        "contactSummary": "{{name}} ({{count}} contact(s) added so far)"
-      },
-      "addAnother": "Add Another Contact",
-      "continue": "Continue to App",
-      "validation": {
-        "nameRequired": "First name is required",
-        "emailInvalid": "Please enter a valid email address"
-      },
-      "error": {
-        "title": "Something Went Wrong",
-        "message": "We couldn't save the contact. Please try again.",
-        "retry": "Try Again"
-      },
-      "skip": "Skip for now",
-      "backToWelcome": "Back to Welcome"
-    },
     "gmail": {
       "title": "Connect Your Gmail",
       "explanation": "PersonalFLOW can scan your Gmail to automatically discover your contacts and build your network. No emails are stored — only contact names and email addresses are extracted.",
@@ -3988,23 +3984,145 @@
       "importFile": {
         "title": "Import a file",
         "detail": "A CSV or vCard file.",
-        "exportNote": "From another app? Export your contacts as a CSV or vCard file first."
+        "exportNote": "From another app? Export your contacts as a CSV or vCard file first.",
+        "inProgress": "In progress: importing your file",
+        "added_one": "Done: {{count}} contact added",
+        "added_other": "Done: {{count}} contacts added",
+        "noneAdded": "Done: no new contacts",
+        "failed": "Failed: the import did not finish. Contacts already added are kept.",
+        "tryAgain": "Try again",
+        "announce": {
+          "addedContinue_one": "{{count}} contact added from a file. Continue is available.",
+          "addedContinue_other": "{{count}} contacts added from a file. Continue is available.",
+          "noneAdded": "No new contacts from the file.",
+          "failed": "The file import did not finish. Contacts already added are kept."
+        },
+        "dialog": {
+          "title": "Import a file",
+          "description": "Choose one CSV file or one or more vCard files.",
+          "lockNotice": "The import is running. You can close this dialog when it finishes.",
+          "importingFiles_one": "Importing {{count}} file",
+          "importingFiles_other": "Importing {{count}} files",
+          "progress": "{{percent}}% of the rows imported",
+          "close": "Close"
+        }
       },
       "createContact": {
         "title": "Create a contact",
-        "detail": "Type in one person's details."
+        "detail": "Type in one person's details.",
+        "added_one": "Done: {{count}} contact added",
+        "added_other": "Done: {{count}} contacts added",
+        "noneAdded": "Done: no new contacts",
+        "backToChoices": "Back to choices",
+        "required": "required",
+        "fields": {
+          "firstName": "First name",
+          "lastName": "Last name",
+          "email": "Email",
+          "company": "Company",
+          "jobTitle": "Job title"
+        },
+        "errors": {
+          "firstName": {
+            "required": "Enter a first name."
+          },
+          "lastName": {
+            "required": "Enter a last name."
+          },
+          "email": {
+            "emailInvalid": "Enter an email address like name@example.com, or leave it empty."
+          }
+        },
+        "save": "Save",
+        "saving": "Saving…",
+        "saveFailed": "The contact was not saved. What you typed is still here; try Save again.",
+        "saved": {
+          "added": "{{name}} was added.",
+          "merged": "{{name}} was already in your contacts. The details were added to it.",
+          "continueAvailable": "Continue is available."
+        },
+        "addAnother": "Add another"
       }
     },
     "ai": {
       "title": "Ask your contacts",
-      "lede": "Set up an assistant you already use, or local AI on this computer. You can skip this."
+      "lede": "Set up an assistant you already use, or local AI on this computer. You can skip this.",
+      "privacy": "Your contacts stay on this computer unless an assistant reads them. What an assistant reads goes to its provider.",
+      "rows": {
+        "assistant": {
+          "title": "An assistant you already have",
+          "detail": "An assistant you already use asks your contacts for you."
+        },
+        "localAi": {
+          "title": "Fully local with Ollama",
+          "detail": "Ollama runs a model on this computer to answer about your contacts."
+        }
+      },
+      "connected": "Connected · {{name}}",
+      "skillsNotAdded": "Connected; skills not added",
+      "notConnectedYet": "Not connected yet",
+      "needsApproval": "Needs your approval",
+      "approve": "Approve",
+      "approveLabel": "Approve {{name}}",
+      "announce": "{{name}} needs your approval. Approve is available."
     },
     "summary": {
       "title": "Setup complete",
-      "lede": "Your contacts are ready to explore.",
-      "privacy": "Your contacts are stored on this computer.",
+      "lede": "Here is what PersonalFLOW now holds on this computer.",
+      "privacy": "Your contacts stay on this computer.",
+      "privacyConnected": "Your contacts are stored on this computer. {{name}} can read them when you ask it to; what it reads goes to its provider.",
       "openGraph": "Open the graph",
-      "openContacts": "Open contacts"
+      "openContacts": "Open contacts",
+      "announce": "{{title}}: {{status}}",
+      "connectAssistant": "Connect an assistant",
+      "setUpLocalAi": "Set up local AI",
+      "notConnectedYet": "Not connected yet",
+      "notConnectedHint": "It has not connected yet. Once it connects, you can approve it in Settings, in \"What assistants may do\".",
+      "needsApproval": "Needs your approval",
+      "approve": "Approve",
+      "approveLabel": "Approve {{name}}",
+      "status": {
+        "done": "Done",
+        "ready": "Ready",
+        "connected": "Connected",
+        "notSetUp": "Not set up",
+        "inProgress": "In progress",
+        "needsAttention": "Needs attention",
+        "notAvailable": "Not available"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "count_one": "{{count}} contact",
+        "count_other": "{{count}} contacts",
+        "noneTitle": "No contacts yet",
+        "noneDetail": "You can add them from the contacts page.",
+        "appleSyncing": "Apple Contacts is still syncing.",
+        "adding": "Contacts are still being added.",
+        "several": "Added in more than one way.",
+        "stored": "Stored on this computer.",
+        "from": {
+          "appleContacts": "From Apple Contacts.",
+          "importFile": "Imported from a file.",
+          "createContact": "Created in PersonalFLOW."
+        }
+      },
+      "assistant": {
+        "connectedTitle": "{{name}} is connected",
+        "askIn": "Ask about your contacts in {{name}}.",
+        "skillsNotAdded": "Connected; skills not added.",
+        "notSetUpTitle": "Assistant not set up",
+        "notSetUpDetail": "An assistant you already have can answer from your contacts.",
+        "handSetupTitle": "{{name}} was set up by hand",
+        "needsApprovalDetail": "It has connected. It has no access to your contacts until you approve it."
+      },
+      "localAi": {
+        "readyTitle": "Local AI ready",
+        "readyDetail": "Using {{model}}. Ask in the chat inside PersonalFLOW.",
+        "inProgressTitle": "Local AI not finished",
+        "notSetUpTitle": "Local AI not set up",
+        "notSetUpDetail": "Ollama can answer on this computer. Contacts and the graph work without it.",
+        "notAvailableTitle": "Local AI not available"
+      }
     },
     "localAi": {
       "title": "Set up local AI",
@@ -4194,7 +4312,12 @@
       "legendOrganisations_other": "<count>{{count, number}}</count> organisations",
       "captionWaiting": "Waiting for contacts",
       "captionSampled_one": "Showing {{count, number}} of {{total, number}} contacts",
-      "captionSampled_other": "Showing {{count, number}} of {{total, number}} contacts"
+      "captionSampled_other": "Showing {{count, number}} of {{total, number}} contacts",
+      "helperAssistantName": "{{name}}",
+      "helperOllama": "Ollama",
+      "helperConnected": "{{name}} is connected.",
+      "helperNeedsApproval": "{{name}} needs your approval.",
+      "helperNotConnectedYet": "{{name}} is not connected yet."
     }
   },
   "emptyChoices": {

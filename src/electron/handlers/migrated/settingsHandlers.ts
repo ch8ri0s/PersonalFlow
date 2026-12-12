@@ -4,7 +4,6 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { app, shell, dialog } from 'electron';
-import * as fs from 'node:fs';
 import {
   buildClaudeCodeSnippet,
   buildCodexSnippet,
@@ -58,7 +57,7 @@ function isSingleSettingUpdate(
  * Story 69.9 — consent audit for the `mcp_enabled` key (Story 71.3 retired
  * the `mcp_*` category keys: they are ordinary settings now, never audited).
  *
- * Every settings writer (update single/bulk, batchUpdate, set, delete) goes
+ * Every settings writer (update single/bulk, set, delete) goes
  * through `writeSettingWithConsentAudit`, so no channel can change agent
  * access without leaving a `consent_change` row. A row is written only when
  * the value the MCP gate will enforce actually changes: values are coerced
@@ -323,56 +322,6 @@ async function writeSingleSetting(
   };
 }
 
-async function exportEncryptedDatabase(
-  services: SettingsHandlerServices
-): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
-  const dbPath = paths.dbPath;
-
-  // Note: @types/electron@1.4.38 types showSaveDialog as returning string;
-  // the real Electron 38+ API returns SaveDialogReturnValue. Cast to any to work around.
-  const dialogResult = (await (dialog.showSaveDialog as any)({
-    title: 'Export Encrypted Database',
-    defaultPath: `personalflow-backup-${new Date().toISOString().slice(0, 10)}.db`,
-    filters: [{ name: 'SQLite Database', extensions: ['db'] }],
-  })) as { canceled: boolean; filePath?: string };
-
-  if (dialogResult.canceled || !dialogResult.filePath) {
-    return { success: false, error: 'Export cancelled by user' };
-  }
-
-  const exportPath = dialogResult.filePath;
-
-  try {
-    // Checkpoint WAL to ensure consistent backup
-    try {
-      const rawDb =
-        typeof (services.db as any)?.getDb === 'function'
-          ? (services.db as any).getDb()
-          : (services.db as any)?.db;
-      if (rawDb) {
-        rawDb.pragma('wal_checkpoint(TRUNCATE)');
-      }
-    } catch (walError) {
-      logger.warn('WAL checkpoint failed, proceeding with export', {
-        walError,
-      });
-    }
-
-    // Copy database file — encryption is preserved since the file is encrypted at rest
-    fs.copyFileSync(dbPath, exportPath);
-
-    logger.info('Encrypted database exported', { destination: exportPath });
-
-    return { success: true, data: { path: exportPath } };
-  } catch (error) {
-    logger.error('Failed to export database', error as Error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Export failed',
-    };
-  }
-}
-
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices
@@ -443,43 +392,6 @@ export function registerSettingsHandlers(
           audit_entry_ids: auditEntryIds,
         },
       };
-    },
-  });
-
-  // Batch Update Settings
-  factory.register({
-    channel: 'kg:settings:batchUpdate',
-    schema: schemas.settings.batchUpdate,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      logger.debug('Batch updating settings', {
-        count: params.settings.length,
-      });
-      const { result } = await writeSettingWithConsentAudit({
-        services,
-        userId: params.user_id,
-        writes: params.settings.map((setting) => ({
-          key: setting.key,
-          next: setting.value,
-        })),
-        write: async () => {
-          const results = await Promise.all(
-            params.settings.map((setting) =>
-              services.kgSettingsService?.setSetting({
-                key: setting.key,
-                value: setting.value,
-                user_id: params.user_id,
-              })
-            )
-          );
-          return {
-            success: results.every((r) => r?.success),
-            data: results,
-          };
-        },
-        persisted: (batch, index) => batch.data[index]?.success === true,
-      });
-      return result ?? SERVICE_UNAVAILABLE_RESULT;
     },
   });
 
@@ -612,14 +524,6 @@ export function registerSettingsHandlers(
     handler: async (_params, _event, _context, kgSettingsService) => {
       return await kgSettingsService.getEncryptionStatus();
     },
-  });
-
-  // Export Encrypted Database Backup (AC4)
-  factory.register({
-    channel: 'kg:settings:exportDatabase',
-    schema: schemas.settings.getAll, // No params needed
-    rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async () => exportEncryptedDatabase(services),
   });
 
   // Get Notes Storage Path (Story 17.1)

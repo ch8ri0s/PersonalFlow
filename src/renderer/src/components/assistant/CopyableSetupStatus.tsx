@@ -105,6 +105,8 @@ export const CopyableSetupStatus = ({
     // Radix runs this a tick after the dialog closes, so a fast failure may
     // already be showing: keep focus on it rather than taking it back.
     // Approve may have gone (the host left `pending`): the status line then.
+    // A failure that landed before the dialog finished closing keeps focus
+    // on its line (the effect below focused it first).
     (confirmed
       ? (failedRef.current ?? statusRef.current)
       : (approveRef.current ?? statusRef.current)

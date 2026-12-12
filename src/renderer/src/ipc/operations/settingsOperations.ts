@@ -247,11 +247,6 @@ export interface SettingsOperations {
     params: { key: string; value: unknown } | Record<string, unknown>
   ) => Promise<ServiceResult<SettingUpdateData>>;
 
-  /** Batch update multiple settings. Channel: kg:settings:batchUpdate */
-  batchUpdate: (params: {
-    settings: Array<{ key: string; value: unknown }>;
-  }) => Promise<ServiceResult<void>>;
-
   /** Delete a setting. Channel: kg:settings:delete */
   delete: (params: { key: string }) => Promise<ServiceResult<void>>;
 
@@ -275,9 +270,6 @@ export interface SettingsOperations {
 
   /** Get encryption status. Channel: kg:settings:getEncryptionStatus */
   getEncryptionStatus: () => Promise<ServiceResult<EncryptionStatus>>;
-
-  /** Export database. Channel: kg:settings:exportDatabase */
-  exportDatabase: () => Promise<ServiceResult<{ path: string }>>;
 
   /** Get notes storage path. Channel: kg:settings:getNotesPath */
   getNotesPath: () => Promise<ServiceResult<{ notes_path: string }>>;

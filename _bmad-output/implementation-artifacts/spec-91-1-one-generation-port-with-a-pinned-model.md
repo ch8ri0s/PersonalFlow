@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/planning-artifacts/architecture.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
+final_revision: '3e88b84627bd8d8cedc48b8d6df20b8e655d7944'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -9,7 +9,6 @@
 import { describe, it, expect } from 'vitest';
 import { MultiGraph } from 'graphology';
 import {
-  DEFAULT_GRAPH_NODE_MODE,
   EMPTY_SEED_SIGNATURE,
   applyCachedPositions,
   computeSeedSignature,
@@ -18,6 +17,7 @@ import {
   refreshCachedPositions,
   writeCachedPositions,
 } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
+import { DEFAULT_GRAPH_NODE_MODE } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 
 function makeGraph(
   nodes: Array<{ id: string; x: number; y: number }>

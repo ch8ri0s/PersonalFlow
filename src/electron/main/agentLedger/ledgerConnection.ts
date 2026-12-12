@@ -34,6 +34,7 @@ import {
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import { MCP_DISABLED_MESSAGE } from '../../../mcp/consent';
+import { CONSENT_REVOKED_MESSAGE } from '../../../mcp/hostGrantMessages';
 import { withAgentMarker } from '../../../mcp/catalog/responseFilter/envelope';
 import { attachFrameReader, writeFrame } from '../ipcSocket/frameReader';
 import type { AgentCallQueue } from './agentCallQueue';
@@ -73,8 +74,6 @@ import {
 /** Grace period for a refused peer to read its error before the socket dies. */
 const CLOSE_GRACE_MS = 1000;
 
-export const CONSENT_REVOKED_MESSAGE =
-  'Access for this assistant was turned off in PersonalFLOW.';
 export const PROTOCOL_MISMATCH_MESSAGE =
   'PersonalFLOW speaks a different agent protocol version. Restart the assistant to reconnect.';
 /** Story 70.6: a call on a session told `shutdown` (the app is quitting). */
@@ -452,8 +451,11 @@ function contextOf(session: AgentSession): AgentLedgerCallContext {
   };
 }
 
+/** Story 92.10: the shared revoke text, marked like its sibling refusals. */
 function revokedResult(): unknown {
-  return agentErrorResult('CONSENT_REVOKED', CONSENT_REVOKED_MESSAGE);
+  return withAgentMarker(
+    agentErrorResult('CONSENT_REVOKED', CONSENT_REVOKED_MESSAGE)
+  );
 }
 
 /**

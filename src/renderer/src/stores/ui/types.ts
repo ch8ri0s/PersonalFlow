@@ -10,7 +10,7 @@
 
 import type { StateCreator } from 'zustand';
 
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 
 // =============================================================================
 // Domain types
@@ -31,7 +31,6 @@ export interface GraphModeState {
   selectedNodeLabel: string | null;
   selectedNodeEntityType: string | null;
   zoom: number;
-  searchOverlayOpen: boolean;
   nodeDetailOpen: boolean;
   graphViewMode: GraphNodeMode;
   graphStats: GraphStats;
@@ -132,8 +131,6 @@ export interface GraphSlice {
   graphMode: GraphModeState;
   setGraphCenterEntity: (entityId: string | null) => void;
   setGraphSelectedNode: (nodeId: string | null) => void;
-  openGraphSearch: () => void;
-  closeGraphSearch: () => void;
   openNodeDetail: (
     nodeId: string,
     nodeLabel?: string | null,

@@ -300,3 +300,48 @@ export function layout(drawn: DrawnGraph, state: LayoutState): LayoutResult {
   }
   return { positions, state: { positions: known, nextOrganisationSlot: slot } };
 }
+
+/**
+ * A helper joined to "You" (Story 93.8): an assistant or local AI set up in
+ * step 2, drawn as a pill with its full name. Derived in the onboarding
+ * pages layer; the pane only draws it.
+ */
+export interface GraphHelper {
+  /** Stable: `assistant` or `localAi`. */
+  id: string;
+  /** The full, translated name shown in the pill. */
+  name: string;
+}
+
+/** One caption sentence, keyed by the helper it is about. */
+export interface GraphHelperSentence {
+  /** The helper id (`assistant` or `localAi`). */
+  id: string;
+  text: string;
+}
+
+export interface GraphHelpers {
+  /** Helpers drawn joined to "You". */
+  nodes: GraphHelper[];
+  /** Caption sentences (the pills are `aria-hidden`; this is their text). */
+  sentences: GraphHelperSentence[];
+}
+
+export const NO_GRAPH_HELPERS: GraphHelpers = { nodes: [], sentences: [] };
+
+/**
+ * Helper slots, in graph coordinates (y up, like sigma): fixed points top
+ * right, outside the organisation band (radius 30–82) and inside the
+ * layout extent, so a pill never moves. Contacts clustered around the
+ * outermost organisations reach about radius 93, so with a few hundred
+ * organisations a pill can sit over some of their contacts. The assistant
+ * slot is above the local AI slot; an unknown id takes the last slot.
+ */
+const HELPER_SLOTS: Readonly<Record<string, Point>> = {
+  assistant: { x: 60, y: 72 },
+  localAi: { x: 84, y: 38 },
+};
+
+export function helperPoint(id: string): Point {
+  return HELPER_SLOTS[id] ?? HELPER_SLOTS.localAi;
+}

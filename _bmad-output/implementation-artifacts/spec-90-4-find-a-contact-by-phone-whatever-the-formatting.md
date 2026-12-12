@@ -9,6 +9,7 @@ review_loop_iteration: 0
 story_key: '90-4-find-a-contact-by-phone-whatever-the-formatting'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-90-context.md'
+final_revision: 'b5ac9e2cfcf3832141df6c6c54293722814bbae6'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

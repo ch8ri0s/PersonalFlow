@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { GraphNodeMode } from './useGraphModel.positionCache';
+import type { GraphNodeMode } from './graphNodeMode';
 import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';

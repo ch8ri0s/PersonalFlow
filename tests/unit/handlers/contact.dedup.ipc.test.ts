@@ -37,10 +37,7 @@ describe('IPC | contact:checkDuplicates handler', () => {
   it('registers its channels', () => {
     expectRegisteredChannels(factory, [
       'kg:workflow:mergeEntities',
-      'kg:workflow:previewMerge',
-      'kg:workflow:findMergeCandidates',
       'contact:checkDuplicates',
-      'contact:getDeduplicationConfig',
     ]);
   });
 

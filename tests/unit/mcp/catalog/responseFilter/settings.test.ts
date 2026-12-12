@@ -7,6 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   STRICTEST_FILTER_SETTINGS,
   createGrantSettingsResolver,
+  lookupMatchingFor,
 } from '../../../../../src/mcp/catalog/responseFilter';
 
 describe('createGrantSettingsResolver', () => {
@@ -83,5 +84,27 @@ describe('createGrantSettingsResolver', () => {
       resolve({ host_id: 'cursor', redacted_fields: null, summaries_only: 0 })
         .redacted_fields
     ).toEqual(['email', 'phone', 'notes', 'observations']);
+  });
+});
+
+describe('lookupMatchingFor (Story 90.6)', () => {
+  it('matches only the kinds the response keeps', () => {
+    expect(
+      lookupMatchingFor({ redacted_fields: [], summaries_only: false })
+    ).toEqual({ match_phones: true, match_emails: true });
+    expect(
+      lookupMatchingFor({ redacted_fields: ['phone'], summaries_only: false })
+    ).toEqual({ match_phones: false, match_emails: true });
+    expect(
+      lookupMatchingFor({ redacted_fields: ['email'], summaries_only: false })
+    ).toEqual({ match_phones: true, match_emails: false });
+  });
+
+  it('matches neither under Summaries Only or the strictest settings', () => {
+    const none = { match_phones: false, match_emails: false };
+    expect(
+      lookupMatchingFor({ redacted_fields: [], summaries_only: true })
+    ).toEqual(none);
+    expect(lookupMatchingFor(STRICTEST_FILTER_SETTINGS)).toEqual(none);
   });
 });

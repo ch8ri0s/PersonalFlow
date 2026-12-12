@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-89-context.md'
+final_revision: 'c6601410eefd229acc10102598d1954bf75c04ee'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

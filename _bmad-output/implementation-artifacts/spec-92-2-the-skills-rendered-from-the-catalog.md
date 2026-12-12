@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/src/renderer/CLAUDE.md'
   - '{project-root}/src/electron/CLAUDE.md'
+final_revision: '10ea4f8ba3c311a08af18a692beb7b21d3d3d569'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

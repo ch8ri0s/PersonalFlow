@@ -5,10 +5,7 @@ import { MultiGraph } from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import louvain from 'graphology-communities-louvain';
 import betweennessCentrality from 'graphology-metrics/centrality/betweenness';
-import {
-  DEFAULT_GRAPH_NODE_MODE,
-  type GraphNodeMode,
-} from './useGraphModel.positionCache';
+import { DEFAULT_GRAPH_NODE_MODE, type GraphNodeMode } from './graphNodeMode';
 import {
   countDistinctHubContacts,
   getDeclutterPolicy,

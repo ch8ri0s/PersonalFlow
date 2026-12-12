@@ -1465,7 +1465,7 @@
       "namePlaceholder": "Entrez votre nom",
       "email": "Email",
       "emailPlaceholder": "Entrez une adresse email",
-      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
+      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous reconnaître dans vos contacts et interactions.",
       "emailsHeading": "Adresses email",
       "addEmail": "Ajouter un email",
       "removeEmail": "Retirer l'email",
@@ -3036,6 +3036,43 @@
       "viewContacts": "Voir les contacts",
       "importMore": "Importer d'autres fichiers",
       "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
+    },
+    "report": {
+      "title": "Importation terminée",
+      "processed_one": "{{count}} ligne traitée",
+      "processed_other": "{{count}} lignes traitées",
+      "counts": {
+        "added": "Ajoutés",
+        "merged": "Fusionnés",
+        "skipped": "Ignorés",
+        "failed": "En échec"
+      },
+      "added_one": "{{count}} contact ajouté.",
+      "added_other": "{{count}} contacts ajoutés.",
+      "noneAdded": "Aucun nouveau contact n'a été ajouté.",
+      "partialTitle_one": "{{count}} ligne n'a pas pu être importée",
+      "partialTitle_other": "{{count}} lignes n'ont pas pu être importées",
+      "partialDetail": "Elles sont listées ci-dessous avec la raison. Les autres lignes ont été importées.",
+      "errorsHeading_one": "{{count}} erreur",
+      "errorsHeading_other": "{{count}} erreurs",
+      "rowColumn": "Ligne",
+      "reasonColumn": "Raison",
+      "unknownReason": "Aucune raison indiquée.",
+      "errorsTruncated": "Affichage des {{shown}} premières sur {{total}}.",
+      "viewContacts": "Voir les contacts",
+      "importAnother": "Importer un autre fichier",
+      "close": "Fermer",
+      "noneImported": "Elles sont listées ci-dessous avec la raison. Aucune ligne n'a été importée."
+    },
+    "csvFailed": {
+      "title": "L'importation n'a pas abouti",
+      "unknown": "Une erreur inconnue a interrompu l'importation.",
+      "tryAgain": "Réessayer"
+    },
+    "mapping": {
+      "editFor": "Modifier la correspondance de {{column}}",
+      "doneFor": "Terminer la modification de {{column}}",
+      "fieldFor": "Champ pour {{column}}"
     }
   },
   "import": {
@@ -3645,7 +3682,8 @@
     "processed": "Traités",
     "successful": "Réussis",
     "failed": "Échoués",
-    "timeLeft": "Temps restant"
+    "timeLeft": "Temps restant",
+    "percentImported": "{{percent}} % des lignes importées"
   },
   "viewMode": {
     "classic": "Classique",
@@ -3656,12 +3694,6 @@
   },
   "graphMode": {
     "search": {
-      "title": "Rechercher dans le graphe",
-      "placeholder": "Rechercher des entités...",
-      "noResults": "Aucune entité trouvée",
-      "searching": "Recherche en cours...",
-      "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances",
       "notInView": "Absent de cette vue",
       "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },
@@ -3819,42 +3851,6 @@
     }
   },
   "onboarding": {
-    "manual": {
-      "title": "Ajouter votre premier contact",
-      "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
-      "fields": {
-        "firstName": "Prénom",
-        "lastName": "Nom",
-        "email": "E-mail",
-        "company": "Entreprise",
-        "jobTitle": "Poste",
-        "firstNamePlaceholder": "ex. Jean",
-        "lastNamePlaceholder": "ex. Dupont",
-        "emailPlaceholder": "ex. jean@exemple.com",
-        "companyPlaceholder": "ex. Acme Corp",
-        "jobTitlePlaceholder": "ex. Chef de produit"
-      },
-      "saveButton": "Enregistrer le contact",
-      "saving": "Enregistrement...",
-      "success": {
-        "title": "Contact créé !",
-        "message": "Votre contact a été enregistré dans votre base PersonalFLOW.",
-        "contactSummary": "{{name}} ({{count}} contact(s) ajouté(s))"
-      },
-      "addAnother": "Ajouter un autre contact",
-      "continue": "Continuer vers l'application",
-      "validation": {
-        "nameRequired": "Le prénom est requis",
-        "emailInvalid": "Veuillez saisir une adresse e-mail valide"
-      },
-      "error": {
-        "title": "Une erreur est survenue",
-        "message": "Impossible d'enregistrer le contact. Veuillez réessayer.",
-        "retry": "Réessayer"
-      },
-      "skip": "Passer pour l'instant",
-      "backToWelcome": "Retour à l'accueil"
-    },
     "gmail": {
       "title": "Connecter votre Gmail",
       "explanation": "PersonalFLOW peut analyser votre Gmail pour découvrir automatiquement vos contacts et construire votre réseau. Aucun e-mail n'est stocké — seuls les noms et adresses e-mail des contacts sont extraits.",
@@ -3988,23 +3984,145 @@
       "importFile": {
         "title": "Importer un fichier",
         "detail": "Un fichier CSV ou vCard.",
-        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard.",
+        "inProgress": "En cours : importation de votre fichier",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "failed": "Échec : l'importation n'a pas abouti. Les contacts déjà ajoutés sont conservés.",
+        "tryAgain": "Réessayer",
+        "announce": {
+          "addedContinue_one": "{{count}} contact ajouté depuis un fichier. Le bouton Continuer est disponible.",
+          "addedContinue_other": "{{count}} contacts ajoutés depuis un fichier. Le bouton Continuer est disponible.",
+          "noneAdded": "Aucun nouveau contact depuis le fichier.",
+          "failed": "L'importation du fichier n'a pas abouti. Les contacts déjà ajoutés sont conservés."
+        },
+        "dialog": {
+          "title": "Importer un fichier",
+          "description": "Choisissez un fichier CSV ou un ou plusieurs fichiers vCard.",
+          "lockNotice": "L'importation est en cours. Vous pourrez fermer cette fenêtre une fois qu'elle sera terminée.",
+          "importingFiles_one": "Importation de {{count}} fichier",
+          "importingFiles_other": "Importation de {{count}} fichiers",
+          "progress": "{{percent}} % des lignes importées",
+          "close": "Fermer"
+        }
       },
       "createContact": {
         "title": "Créer un contact",
-        "detail": "Saisissez les coordonnées d'une personne."
+        "detail": "Saisissez les coordonnées d'une personne.",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "backToChoices": "Retour aux choix",
+        "required": "obligatoire",
+        "fields": {
+          "firstName": "Prénom",
+          "lastName": "Nom",
+          "email": "E-mail",
+          "company": "Entreprise",
+          "jobTitle": "Fonction"
+        },
+        "errors": {
+          "firstName": {
+            "required": "Saisissez un prénom."
+          },
+          "lastName": {
+            "required": "Saisissez un nom."
+          },
+          "email": {
+            "emailInvalid": "Saisissez une adresse e-mail comme nom@exemple.com, ou laissez le champ vide."
+          }
+        },
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saveFailed": "Le contact n’a pas été enregistré. Ce que vous avez saisi est conservé ; cliquez de nouveau sur Enregistrer.",
+        "saved": {
+          "added": "Contact ajouté : {{name}}.",
+          "merged": "{{name}} figurait déjà dans vos contacts. Les informations y ont été ajoutées.",
+          "continueAvailable": "Le bouton Continuer est disponible."
+        },
+        "addAnother": "Ajouter un autre"
       }
     },
     "ai": {
       "title": "Interrogez vos contacts",
-      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape."
+      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape.",
+      "privacy": "Vos contacts restent sur cet ordinateur, sauf si un assistant les lit. Ce qu'un assistant lit est transmis à son fournisseur.",
+      "rows": {
+        "assistant": {
+          "title": "Un assistant que vous avez déjà",
+          "detail": "Un assistant que vous utilisez déjà interroge vos contacts pour vous."
+        },
+        "localAi": {
+          "title": "Entièrement local avec Ollama",
+          "detail": "Ollama exécute un modèle sur cet ordinateur pour répondre sur vos contacts."
+        }
+      },
+      "connected": "Connecté · {{name}}",
+      "skillsNotAdded": "Connecté ; compétences non ajoutées",
+      "notConnectedYet": "Pas encore connecté",
+      "needsApproval": "Votre approbation est requise",
+      "approve": "Approuver",
+      "approveLabel": "Approuver {{name}}",
+      "announce": "{{name}} attend votre approbation. Le bouton Approuver est disponible."
     },
     "summary": {
       "title": "Configuration terminée",
-      "lede": "Vos contacts sont prêts à être explorés.",
-      "privacy": "Vos contacts sont stockés sur cet ordinateur.",
+      "lede": "Voici ce que PersonalFLOW contient maintenant sur cet ordinateur.",
+      "privacy": "Vos contacts restent sur cet ordinateur.",
+      "privacyConnected": "Vos contacts sont stockés sur cet ordinateur. {{name}} peut les lire quand vous le lui demandez ; ce qu'il lit est transmis à son fournisseur.",
       "openGraph": "Ouvrir le graphe",
-      "openContacts": "Ouvrir les contacts"
+      "openContacts": "Ouvrir les contacts",
+      "announce": "{{title}} : {{status}}",
+      "connectAssistant": "Connecter un assistant",
+      "setUpLocalAi": "Configurer l'IA locale",
+      "notConnectedYet": "Pas encore connecté",
+      "notConnectedHint": "Il ne s'est pas encore connecté. Une fois connecté, vous pourrez l'approuver dans les Paramètres, sous « Ce que les assistants peuvent faire ».",
+      "needsApproval": "Votre approbation est requise",
+      "approve": "Approuver",
+      "approveLabel": "Approuver {{name}}",
+      "status": {
+        "done": "Terminé",
+        "ready": "Prête",
+        "connected": "Connecté",
+        "notSetUp": "Non configuré",
+        "inProgress": "En cours",
+        "needsAttention": "Action requise",
+        "notAvailable": "Non disponible"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "count_one": "{{count}} contact",
+        "count_other": "{{count}} contacts",
+        "noneTitle": "Aucun contact pour l'instant",
+        "noneDetail": "Vous pouvez en ajouter depuis la page des contacts.",
+        "appleSyncing": "La synchronisation d'Apple Contacts continue.",
+        "adding": "Des contacts sont encore en cours d'ajout.",
+        "several": "Ajoutés de plusieurs façons.",
+        "stored": "Stockés sur cet ordinateur.",
+        "from": {
+          "appleContacts": "Depuis Apple Contacts.",
+          "importFile": "Importés depuis un fichier.",
+          "createContact": "Créés dans PersonalFLOW."
+        }
+      },
+      "assistant": {
+        "connectedTitle": "{{name}} est connecté",
+        "askIn": "Posez vos questions sur vos contacts dans {{name}}.",
+        "skillsNotAdded": "Connecté ; compétences non ajoutées.",
+        "notSetUpTitle": "Assistant non configuré",
+        "notSetUpDetail": "Un assistant que vous utilisez déjà peut répondre à partir de vos contacts.",
+        "handSetupTitle": "{{name}} a été configuré à la main",
+        "needsApprovalDetail": "Il s'est connecté. Il n'a aucun accès à vos contacts tant que vous ne l'approuvez pas."
+      },
+      "localAi": {
+        "readyTitle": "IA locale prête",
+        "readyDetail": "Modèle utilisé : {{model}}. Posez vos questions dans le chat de PersonalFLOW.",
+        "inProgressTitle": "IA locale pas encore prête",
+        "notSetUpTitle": "IA locale non configurée",
+        "notSetUpDetail": "Ollama peut répondre sur cet ordinateur. Les contacts et le graphe fonctionnent sans elle.",
+        "notAvailableTitle": "IA locale non disponible"
+      }
     },
     "localAi": {
       "title": "Configurer l'IA locale",
@@ -4173,7 +4291,7 @@
         "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
         "status": {
           "notConnectedYet": "Pas encore connecté",
-          "needsApproval": "Attend votre approbation",
+          "needsApproval": "Votre approbation est requise",
           "connected": "Connecté",
           "ignored": "Ignoré",
           "ignoredHint": "Pour le laisser se connecter, activez-le dans « Ce que les assistants peuvent faire » dans les Paramètres.",
@@ -4194,7 +4312,12 @@
       "legendOrganisations_other": "<count>{{count, number}}</count> organisations",
       "captionWaiting": "En attente de contacts",
       "captionSampled_one": "{{count, number}} contact affiché sur {{total, number}}",
-      "captionSampled_other": "{{count, number}} contacts affichés sur {{total, number}}"
+      "captionSampled_other": "{{count, number}} contacts affichés sur {{total, number}}",
+      "helperAssistantName": "{{name}}",
+      "helperOllama": "Ollama",
+      "helperConnected": "{{name}} est connecté.",
+      "helperNeedsApproval": "Votre approbation est requise pour {{name}}.",
+      "helperNotConnectedYet": "{{name}} n'est pas encore connecté."
     }
   },
   "emptyChoices": {

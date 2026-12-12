@@ -26,10 +26,8 @@
 import type { ConnectorAnalyticsService } from '../../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 
 export interface ConnectorHandlerServices {
-  /** Connector analytics — used by `connector:get-analytics`,
-   *  `connector:get-all-analytics`, `connector:get-health`,
-   *  `connector:get-all-health`, `connector:get-recent-syncs`, and
-   *  `connector:get-performance-trends` to surface sync history,
-   *  health status, and performance trends per connector. */
+  /** Connector analytics — used by `connector:get-analytics` and
+   *  `connector:get-recent-syncs` to surface per-connector analytics and
+   *  sync history. */
   connectorAnalytics: ConnectorAnalyticsService | null;
 }

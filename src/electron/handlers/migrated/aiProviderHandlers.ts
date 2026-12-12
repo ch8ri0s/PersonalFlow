@@ -60,6 +60,12 @@ function maskApiKey(key: string): string {
   return `${key.slice(0, 4)}...${key.slice(-4)}`;
 }
 
+/**
+ * Model the Anthropic connection test pings. A retired ID makes every test
+ * fail with a 404, whatever the key, so keep it on a current model.
+ */
+export const ANTHROPIC_CONNECTION_TEST_MODEL = 'claude-sonnet-5-5';
+
 async function testAnthropicConnection(
   apiKey: string
 ): Promise<{ model_name: string }> {
@@ -73,7 +79,7 @@ async function testAnthropicConnection(
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
+        model: ANTHROPIC_CONNECTION_TEST_MODEL,
         max_tokens: 1,
         messages: [{ role: 'user', content: 'hi' }],
       }),
@@ -89,7 +95,7 @@ async function testAnthropicConnection(
   }
 
   const data = (await response.json()) as { model?: string };
-  return { model_name: data.model || 'claude-sonnet-4-20250514' };
+  return { model_name: data.model || ANTHROPIC_CONNECTION_TEST_MODEL };
 }
 
 async function testOpenAIConnection(

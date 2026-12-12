@@ -136,20 +136,6 @@ export function settingsCases(): ContractCase[] {
       },
       'isServicesReady'
     ),
-    viaKg(
-      {
-        channel: 'kg:system:operation',
-        label: 'openExternal',
-        site: 'kg.system',
-        source: 'src/renderer/src/components/UpdateNotification.tsx:55',
-        reproduces: 'action: Invalid input: expected "log"',
-        knownMismatch:
-          "kg:system:operation only implements action 'log', so the openExternal fallback is always VALIDATION_ERROR; switching to systemClient.openExternal is not enough either — www.personalflow.ai is not on ALLOWED_EXTERNAL_HOSTNAMES (personalflow.app is), an allowlist decision. Low impact: the fallback only runs if version:openReleases throws",
-      },
-      'system',
-      'openExternal',
-      'https://www.personalflow.ai/download/mac'
-    ),
     viaClient(
       s(
         'getAgentSkill',

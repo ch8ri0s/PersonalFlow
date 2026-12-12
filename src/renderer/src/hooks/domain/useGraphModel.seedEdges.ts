@@ -8,7 +8,7 @@ import type { MultiGraph } from 'graphology';
 import { logger } from '../../utils/logger';
 import { relationDirectClient } from '../../ipc/clients';
 import { relationEdgeIsCurrent } from './useGraphModel.helpers';
-import type { GraphNodeMode } from './useGraphModel.positionCache';
+import type { GraphNodeMode } from './graphNodeMode';
 
 /** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
 export const UUID_RE =

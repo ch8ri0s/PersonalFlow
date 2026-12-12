@@ -1296,7 +1296,8 @@ origin: migrated from legacy ledger ("Deferred from: owed adversarial reviews of
 location: n/a
 severity: low
 reason: re-confirmed: `openGraphSearch` still has no production trigger (see the 61.4-planning ledger entry above), so `GraphSearchOverlay`'s new focus wiring/badge is dead until a trigger + ⌘K-coexistence decision lands. The two-phase mode-switch handoff also has **no executed test coverage** (renderHook harness only; e2e owed).
-status: open
+status: done 2026-12-12
+resolution: settled by DW-187 (PR #1212, merged 2026-12-11) — GraphSearchOverlay, its render in GraphModeCanvas.tsx and openGraphSearch/closeGraphSearch/searchOverlayOpen were deleted, so the unreachable focus path and its untested mode-switch handoff no longer exist; verified on dev cd0cbefe3 (no match in src/, tests/ or extensions/).
 triaged: 2026-11-19 still open — openGraphSearch (graphSlice.ts:54) still has only test callers; GraphSearchOverlay rendered at GraphModeCanvas.tsx:115 is unreachable. Superseded in practice by DW-187 (decision: delete the overlay).
 context: Both stories' dev sessions were cut off before their automated review; run now (blind + edge-case + acceptance-auditor per story). **Verdict: both sound — all acceptance criteria met (61-4 excepts only a pre-existing/spec-conceded `check:components` FILE_SIZE on the already-oversized `SigmaGraphCanvas.tsx`), core focus/framing logic explicitly cleared by both hunters, no critical or high bugs.** One trivial live fix applied (`sigmaFocusControls.test.ts` bare `.sort()` → `localeCompare`, S2871). Remaining findings — mostly LOW robustness/edge/test-quality, several already superseded by 61.5/61.6 — deferred for the epic's pre-merge pass:
 
@@ -1835,9 +1836,10 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivier; sprint-status status open)
-status: open
+status: done 2026-12-11
 triaged: 2026-11-19 still open — Decision (delete) not executed: GraphSearchOverlay.tsx, its lazy import in GraphModeCanvas.tsx:29/115, openGraphSearch/searchOverlayOpen in graphSlice.ts:22,54 and types.ts:34,134 all remain.
 decision: 2026-10-06 Delete GraphSearchOverlay and its wiring — Delete GraphSearchOverlay.tsx, its lazy import/render in GraphModeCanvas.tsx, openGraphSearch/closeGraphSearch and searchOverlayOpen in graphSlice/types/viewModeSlice, the useGraphModeKeyboard branch, unused i18n keys and their tests.
+resolution: 2026-12-11 feature/dw-187-337-graph-search-cleanup — deleted `GraphSearchOverlay.tsx` and its Escape test, the lazy import/render in `GraphModeCanvas.tsx`, `openGraphSearch`/`closeGraphSearch` and `graphMode.searchOverlayOpen` (graphSlice, types, viewModeSlice `enterClassic`), and the six `graphMode.search.*` i18n keys only the overlay used (en + fr; `notInView`/`notInViewHint` stay, the Network search and node detail member list use them). `useGraphModeKeyboard` already had no search branch; its test and the store/shell tests that opened the overlay now drive node detail instead. The `onEscapeOverlays` seam (`useGraphEscape`, `KnowledgeGraphView`) existed only to close this overlay and is removed with its tests; the DW-247 focus-fallback tests now close node detail. Cmd-K global search (command palette) never referenced the overlay and is unchanged. Also settles DW-132 (its unreachable focus path is gone with the overlay).
 
 ### DW-188: Run graph e2e (or a smoke subset) on epic-branch PRs so an epic merge is never the suite first CI execution; consider folding tests/e2e into lint+typecheck
 
@@ -3687,7 +3689,8 @@ location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importer
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
 severity: low
 reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
-status: open
+status: done 2026-12-11
+resolution: 2026-12-11 feature/dw-187-337-graph-search-cleanup — `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` now live in the import-free leaf `src/renderer/src/hooks/domain/graphNodeMode.ts`; `useGraphModel.positionCache.ts` imports the type from it and no longer exports either, with no re-export shim. All 25 importers (stores, graph components, graph hooks and their tests) import from the leaf. No behaviour change.
 
 ### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)
 
@@ -4432,8 +4435,9 @@ origin: Story 93.3 build, 2026-12-08 (decided without the owner)
 location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
-reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim.
-status: open
+reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim. Update 2026-12-11 (Story 93.5): the Import a file entry is gone; the row opens the import dialog over step 1 (`useImportFileRow`, `ImportFileDialog`, the shared `ContactImportFlow`) and writes its own state through `setWayInState`. Only Create a contact remains interim (Story 93.6).
+status: done 2026-12-11
+resolution: Story 93.6. Create a contact no longer navigates: `useCreateContactRow` swaps step 1's rows for the in-step `contact-form` (`ContactForm`, saving through the existing `workflowContactClient.createContact`) and writes its own row state through `setWayInState`. The activation map (`useWayInActions.ts`) is deleted, as is the legacy `ManualOnboarding` page (and with it the Skip that completed onboarding from step 1); `/onboarding/manual` stays registered and redirects to step 1 (dashboard once completed). All three ways in now act in place.
 
 ### DW-761: Step 1's footer count and the graph legend count come from two reads
 
@@ -4794,7 +4798,7 @@ status: open
 ### DW-1252: The `kg:intelligence:generateText` channel calls a method that does not exist
 
 origin: Story 91.11 investigation, 2026-12-11
-location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligence:generateText`), src/main/preload/intelligence.ts, src/renderer/src/ipc/operations/intelligenceOperations.ts, src/electron/validation/intelligenceSchemas.ts, src/renderer/src/types/kg-api-domains.d.ts, tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap, tests/unit/handlers/intelligenceHandlers.test.ts, tests/integration/PreloadAPI.test.ts
+location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligence:generateText`), src/main/preload/intelligence.ts, src/renderer/src/ipc/operations/intelligenceOperations.ts, src/electron/validation/intelligenceSchemas.ts, src/renderer/src/types/kg-api-domains.d.ts, `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, tests/unit/handlers/intelligenceHandlers.test.ts, tests/integration/PreloadAPI.test.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
 severity: low
 reason: The handler calls `kgIntelligenceService.generateText(...)`, but `IntelligenceServiceFacade` has no `generateText` (the service bag types it `any`, so typecheck does not see it). Any call throws a TypeError. It cannot become a second generation path, but it is a dead channel advertising one. Retire it with all its mirrors (preload, allowlists, schemas, operation types, contract snapshot) in one change, or route it through the port's `generateText` behind the status read.
@@ -4818,7 +4822,7 @@ location: src/services/kg/intelligence/InsightsService.ts (`gapAnalysis` / `gapR
 source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
 severity: low
 reason: Story 89.4 drops gap types tied to a hidden source (`HIDDEN_GAP_TYPES`, today `missing_linkedin`) on the agent read path only (`AgentReadService`). The in-app What to Fix list, its count badge and the profile panel still report and count a missing LinkedIn profile while the LinkedIn source is hidden. Apply the same exclusion there (`computeGapReview` already takes `exclude_gap_types`; the rollup and per-contact reads need the filter and the renderer its copy) if the hidden source should vanish from the app too.
-status: open
+status: done 2026-12-10 (Story 89.6: `hiddenGaps.ts` drops gap types tied to a hidden source from `GapAnalysisService.analyze` and `InsightsService.gapReview` and counts them zero in `computeGapRollup`; the fresh-install walk pins the contact page)
 
 ### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
 
@@ -4826,7 +4830,7 @@ origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
 location: src/services/kg/SearchServiceFacade.ts + src/services/kg/search/EntitySearchService.ts (`getCompanyDashboard` → `EntityQueryRepository.getCompanyDashboard` → `CompanyDashboardHelper`); src/services/kg/EntityServiceFacade.ts + src/services/kg/crud/EntityCRUDFacade.ts + EntityCreateService.ts (`createWithDuplicateCheck`); AIWorkflowService (`importData`, `deduplicateAllEntities`); IntelligenceService facade (`analyzeDuplicates`, `parseHtmlContent`, `getProcessingStats`)
 source_spec: n/a
 severity: low
-reason: The cleanup deleted the IPC handlers, preload bridges and schemas for `kg:search:companyDashboard`, `kg:entity:createWithDuplicateCheck`, `kg:workflow:import`, `kg:workflow:deduplicateAll`, `ai:analyzeDuplicates`, `ai:parseHtml` and `ai:getStats`, but kept the service layer out of scope to keep the diff reviewable. These methods now have no production caller (only their own tests, if any). Delete each chain after a caller grep, together with the tests that only exercise it; `check:repo-coverage` still needs a test per repository class.
+reason: The cleanup deleted the IPC handlers, preload bridges and schemas for `kg:search:companyDashboard`, `kg:entity:createWithDuplicateCheck`, `kg:workflow:import`, `kg:workflow:deduplicateAll`, `ai:analyzeDuplicates`, `ai:parseHtml` and `ai:getStats`, but kept the service layer out of scope to keep the diff reviewable. These methods now have no production caller (only their own tests, if any). Delete each chain after a caller grep, together with the tests that only exercise it; `check:repo-coverage` still needs a test per repository class. Update 2026-12-11: the DW-1132 decision (17 channels deleted) orphans more service code, also kept out of the IPC-only diff: `ConnectorRegistry.listConnectorsByType` / `validateConfig` and `typeGuards.toConnectorConfig`; `ConnectorAnalyticsService.getAllAnalytics` / `getHealth` / `getPerformanceTrends`; `EntityMergeService.findMergeCandidates` (+ `workflows/merge/findMergeCandidates.ts`); `DeduplicationConfigLoader.getConfig` / `getDocumentation` exports in `src/config/deduplication.config.ts` (`DuplicateDecisionEngine` uses `getDeduplicationConfig` from `src/config/deduplication.ts`, a different module, so check before deleting); `SuggestionApprovalServiceFacade.isEmailBlocked` (only integration tests call it; `SuggestionBlocklistService.isEmailBlocked` may still be used inside the blocklist). `EntityMergeService.previewMerge` stays: `merge:preview` uses it.
 status: open
 
 ### DW-1132: Built features that no UI reaches (from the IPC dead-channel classification)
@@ -4835,7 +4839,7 @@ origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
 location: tests/unit/contracts/ipc/allowlist.ts (entries marked `WIRE-UP NEEDED` / `DECISION`)
 source_spec: n/a
 severity: medium
-reason: The classification found handlers that are built and tested but unreachable from the renderer. The user-visible gaps: a pinned dedup field cannot be unpinned (`duplicate:unpin-field`); renaming an entity leaves `[[Old]]` wiki links in notes stale (`entity:propagateRename`); embedding coverage/backfill have no UI (`kg:intelligence:embedding:*`, Epic 45 Story 5); the Story 23-0 hardware gate (`ai:checkHardware` and siblings) is never shown; merge selection validation (`merge:validate-selections`, spec 004 task 3.3) is never run; the merge source badge of done Story 39.2/39.3 never shows, because `kg:provenance:getByEntity` (window.kg.provenance.getByEntity) is its only data path and `MergeModalContent` never passes `provenance` to `MergeFieldComparison`. The `DECISION` entries (connector diagnostics, Story 10-1 import steps, `kg:settings:batchUpdate` / `exportDatabase`, IPC_CHANNEL_REGISTRY channels whose caller was removed, `contact:batch:create`, `suggestion:isEmailBlocked`) need an owner call: wire or delete. Each allowlist reason carries the evidence.
+reason: The classification found handlers that are built and tested but unreachable from the renderer. The user-visible gaps: a pinned dedup field cannot be unpinned (`duplicate:unpin-field`); renaming an entity leaves `[[Old]]` wiki links in notes stale (`entity:propagateRename`); embedding coverage/backfill have no UI (`kg:intelligence:embedding:*`, Epic 45 Story 5); the Story 23-0 hardware gate (`ai:checkHardware` and siblings) is never shown; merge selection validation (`merge:validate-selections`, spec 004 task 3.3) is never run; the merge source badge of done Story 39.2/39.3 never shows, because `kg:provenance:getByEntity` (window.kg.provenance.getByEntity) is its only data path and `MergeModalContent` never passes `provenance` to `MergeFieldComparison`. The `DECISION` entries (connector diagnostics, Story 10-1 import steps, `kg:settings:batchUpdate` / `exportDatabase`, IPC_CHANNEL_REGISTRY channels whose caller was removed, `contact:batch:create`, `suggestion:isEmailBlocked`) need an owner call: wire or delete. Each allowlist reason carries the evidence. Update 2026-12-11 (owner decision): the DECISION list is settled. Deleted (17, each re-checked for a caller first; none found): the 9 connector admin channels (`connector:get-all-analytics`, `get-all-health`, `get-health`, `get-metadata`, `get-performance-trends`, `get-rate-limit`, `list-by-type`, `sync`, `validate`), the 4 old dedup/merge reads (`contact:getDeduplicationConfig`, `contact:getRelationships`, `kg:workflow:findMergeCandidates`, `kg:workflow:previewMerge`), `contact:batch:create`, `kg:settings:batchUpdate`, `kg:settings:exportDatabase` and `suggestion:isEmailBlocked`. Kept: the 4 Story 10-1 CSV import steps (`bulk-import:cancel-import`, `detect-duplicates`, `get-preview`, `get-session`), relabelled `KEEP (owner decision 2026-12-11)` in the allowlist; they are still unreached and stay a wire-up item here. The 10 WIRE-UP NEEDED channels above are unchanged.
 
 ## Deferred from: Story 92.9 Stale entries are repaired at launch (2026-12-10)
 
@@ -4892,6 +4896,78 @@ location: src/renderer/src/hooks/domain/useGraphModel.helpers.ts (`applyDeclutte
 source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
 severity: medium (unverified)
 reason: Company mode now draws every contact (FR-L16), so an imported address book with no employers becomes thousands of unconnected nodes under ForceAtlas2 (LinLog, gravity 0.05). Unit tests use a handful of nodes; nobody has looked at layout convergence, camera framing or frame time at 5k unrelated contacts. Settle it with a live run on a 5k-contact vCard import with no organisations; tune gravity or the iteration budget for edge-less seeds if the layout scatters.
+
+### DW-1180: The graph's company-mode empty state still names LinkedIn
+
+origin: Story 89.6 build (fresh-install walk), 2026-12-10
+location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx, `graphMode.emptyState.workRelationships` (en, fr), tests/e2e/workflows/hidden-source-fresh-install.spec.ts (`GRAPH_EMPTY_STATE_DW_1180`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: medium
+reason: On a fresh install the graph's Work relationships empty state says "…or import them from LinkedIn…" with an "Import from LinkedIn" button, which FR-L9 forbids. It is in Story 90.8's area (graph and contacts empty states), so 89.6 did not edit it; 90.8's builder confirmed their PR #1193 replaces the copy (en and fr) and hides the LinkedIn CTA while LinkedIn is hidden. The fresh-install walk tolerates exactly those two strings on the graph (it still passes once they are gone, and any other leak fails). When 90.8 is on dev, delete `GRAPH_EMPTY_STATE_DW_1180` and its `allowed` use, and close this entry.
+status: done 2026-12-11 (Story 90.8, #1193, dropped the LinkedIn copy; Story 89.6 removed the walk's tolerated strings so the graph steps now require no hidden-source text)
+
+### DW-1181: The upgraded-install half of the hidden-source inventory is not walked yet
+
+origin: Story 89.6 AC3, 2026-12-10
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md (every "Upgrade" cell), tests/e2e/helpers/hiddenSourceWalk.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Every upgrade cell reads "pending — Epic 94 (Story 94.6)". Story 94.6 builds a fixture install with each hidden source connected, runs the same walk with `hiddenSourceWalk.ts` and flips the cells to "checked — Story 94.6". Close this entry with 94.6.
+status: open
+
+### DW-1182: `AppleContactsWelcomeModal` and `OnboardingComplete` are walked by hand only
+
+origin: Story 89.6 build, 2026-12-10
+location: src/renderer/src/components/settings/panels/AppleContactsWelcomeModal.tsx, src/renderer/src/pages/onboarding/OnboardingComplete.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: The inventory unit test checks the strings these two reused screens read (en, fr), but no e2e spec renders them: the Apple modal needs a granted macOS Contacts permission (TCC), and the completion page is step 3 of the new onboarding (Epic 93). Until an e2e reaches them, the release walk covers them by hand. Story 93.x specs that render step 3 could call `expectNoHiddenSourceLeak` from `tests/e2e/helpers/hiddenSourceWalk.ts`.
+status: open
+
+### DW-1183: Dismissing or snoozing a hidden gap type is still accepted
+
+origin: Story 89.6 review (verification-gap, other findings), 2026-12-10
+location: src/services/kg/intelligence/GapDispositionRecorder.ts (`record`, checks against `GapAnalysisService.analyzeDetailed`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Since 89.6 the app never shows a gap tied to a hidden source (`isHiddenGapType`), but `kg:intelligence:recordGapDisposition` checks the request against the unfiltered analysis, so a dismiss or snooze of `missing_linkedin` still succeeds while LinkedIn is hidden. No screen offers it (the gap is not rendered), so only a hand-crafted IPC call reaches it. Reject hidden gap types there, or accept it as harmless (the disposition would apply on un-hide).
+status: open
+
+### DW-1184: The release locale sweep is a manual step
+
+origin: Story 89.6 review (blind hunter), 2026-12-10
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md ("Refreshing at release", step 1), tests/unit/architecture/hiddenSourceInventory.test.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: The inventory test checks the reused screens' strings only. Refresh step 1 (every en/fr string the matcher flags belongs to a closed or dead row) is done by hand; about 150 en strings still name a hidden source, all on unreachable surfaces today. A whole-locale test with an allowlist keyed to the key prefixes of closed or dead rows would make the step a gate, at the cost of maintaining that allowlist.
+status: open
+
+### DW-1185: The NFR1 entity-update latency gate misses its budget on loaded CI runners
+
+origin: Story 89.6 CI (PR #1194), 2026-12-11
+location: tests/performance/entity-update-latency.perf.test.ts (`NFR1_P95_BUDGET_MS`, 5 ms), the PR "Integration (related)" job (`node-db`, isolate:false)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Any PR whose changed source reaches the intelligence layer pulls this perf test into the related set, where it runs after about 110 files in one shared worker while E2E shards, Tests and the mutation gate load the same runner VM. PR #1194 measured p95 5.32, 7.10, 5.58 and 5.15 ms there; other branches' runs range 2.8 to 6.75 ms. Locally the same related set gives 0.9 to 1.1 ms with and without the 89.6 source (A/B), so it is not a regression. Options: run perf files in their own lane, or give CI a separate budget.
+status: done 2026-12-11
+resolution: RESOLVED by PR #1201 (a9f38aafd). The PR "Integration (related)" job now sets PF_EXCLUDE_PERF=1, which drops tests/performance/** from the node-db project (vitest.config.ts). The perf file keeps its CI home in nightly-tests.yml (npm run test:perf) with the 5 ms budget unchanged.
+
+### DW-1140: find-contacts caps results before its tag and company filters
+
+origin: Story 90.6 review (blind hunter, edge-case hunter), 2026-12-11
+location: src/mcp/plugins/contacts/tools/findContacts.ts (`tag` / `company` filters after `searchContacts(scope, { query, limit })`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: `limit` (default 20) reaches the search before the client-side `tag` and `company` filters, so a query with more than `limit` matches can return fewer tagged or company contacts than exist, even none, and `total` is the filtered count of that capped page, not the match count. Since 90.6 the deterministic matcher's order (text and phone, then text, then phone-only) decides which contacts are cut. Fix: fetch more than `limit` when a filter is set (or filter in SQL), then slice.
+status: open
+
+### DW-1141: A blank find-contacts query drops contacts whose employer is hidden
+
+origin: Story 90.6 review (blind hunter), 2026-12-11
+location: src/services/kg/agentSurface/AgentReadService.ts (`searchContacts`, blank-query branch → `EntityQueryRepository.searchScored` / `agentCompanyBlindMatchSql` with no token)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-6-assistants-find-the-same-contacts-as-search.md`
+severity: low
+reason: Pre-existing: with no token, `agentCompanyBlindMatchSql` drops every hidden-employer contact, so `{query: '', tag}` silently omits tagged contacts who work at a Sensitive company, while a name query returns the same contacts with the company stripped (D2). 90.6 kept the blank listing unchanged and pins today's result in `AgentReadService.test.ts`. Decide whether the listing should keep them with the company stripped.
 status: open
 
 ## Deferred from: Story 90.2 Windows export steps on the import page (2026-12-11)
@@ -4912,6 +4988,160 @@ location: src/services/kg/workflows/ColumnMappingService.ts (`mappingRules`)
 source_spec: `_bmad-output/implementation-artifacts/spec-90-2-windows-export-steps-on-the-import-page.md`
 severity: medium (unverified)
 reason: The export steps send Windows users to Outlook's "Comma Separated Values" export and Google's "Google CSV". The exact mapping rules know snake-style names (`email_address`, `e_mail`, `first_name`), not Outlook's `E-mail Address` / `Business Phone` or Google's `E-mail 1 - Value` / `Phone 1 - Value`, so those columns rely on fuzzy matching or manual mapping. The mapping screen still lets the user map them, so nothing is lost, but the first impression may be a screen full of unmapped columns. Settle it with a fixture test feeding real Outlook and Google CSV header rows to `ColumnMappingService` and asserting name, email and phone map automatically; add rules if they do not (90.1 kept the CSV mapping unchanged on purpose, so this is its own change).
+status: open
+
+## Deferred from: Story 93.7 Step 2, "Ask your contacts" (2026-12-11)
+
+### DW-1260: Story 93.7 took the guide mounting nobody owned (decision record)
+
+origin: Story 93.7 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingLocalAiGuide.tsx, src/renderer/src/pages/onboarding/OnboardingAssistantGuide.tsx, src/renderer/src/components/assistant/AssistantConnectGuide.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low (decision to confirm)
+reason: No story owned mounting the 91.9 / 92.4 guides in the onboarding frame, so 93.7 did it (OnboardingGuidePlaceholder deleted). Rulings taken without the owner, to confirm: (1) an Unavailable Ollama row is not a result status, so it never turns Skip into Continue; (2) a `revoked` grant after a hand setup reads "Not connected yet" on step 2 (the copyable setup itself still says "Ignored"); (3) the latest assistant outcome wins in the step-2 session, except that a `connected` outcome is only replaced by another `connected` (opening a copyable setup or a failed connect of another host afterwards keeps the row Done: Back never undoes work); (4) a named host with no rendered configuration (copyable setup with no watched host) records no outcome; (5) the hand-setup Connected reads "Connected · {name}" like a connect (one name per state).
+status: open
+
+### DW-1261: The copyable setup's status region and the guide's assertive region stay inside the onboarding assistant guide
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/components/assistant/CopyableSetupStatus.tsx (`assistant-copyable-status-announce`), src/renderer/src/components/assistant/AssistantConnectGuide.tsx (`assistant-announce-assertive`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: EXPERIENCE says onboarding has one polite region. Embedded in the frame, the connect outcome's polite message now goes through the frame's `announce`, but the copyable setup's own polite status region still renders while the copyable setup is open, and connect failures use the guide's assertive region (the frame has no assertive channel). Like DW-1170: once the frame (or shell) offers an assertive announce, thread `announce` into `CopyableSetupStatus` and drop both regions when hosted.
+status: open
+
+### DW-1262: The step-3 half of FR-L31 (the option not chosen stays available from step 3) is 93.9's
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx; src/renderer/src/pages/onboarding/step2/aiChoiceSession.ts (the seam)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: 93.7 covers FR-L31's Settings half (both guides unchanged in Settings) and makes both guides openable with `{ openerStep: 3 }`. Step 3's tiles that open the option not chosen, reading `useAiChoiceSession()`, are Story 93.9's.
+status: done 2026-12-11
+resolution: Story 93.9. Step 3's assistant tile offers "Connect an assistant" (Not set up, Needs attention) and the local AI tile "Set up local AI" (Not set up, In progress); each opens its guide with `{ openerStep: 3 }` (`src/renderer/src/pages/onboarding/OnboardingComplete.tsx`, `step3/SummaryTileList.tsx`), and the guides' Back and Continue return to `/onboarding/complete` (frame test "step 3's … tile button opens its guide as step 3").
+
+### DW-1263: The frame's Back stays enabled while an embedded assistant connect runs
+
+origin: Story 93.7 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingAssistantGuide.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-7-step-2-ask-your-contacts.md`
+severity: low
+reason: In Settings the guide disables its own Back while `connectAssistant` is in flight (`backDisabled`). Embedded, the guide's Back is hidden and the frame footer's Back (and Continue) stay enabled, so leaving mid-connect unmounts the flow; main still finishes the call, but the step-2 row records no outcome for it. Fix: expose the connecting state through `onOutcome` (or a `onBusyChange`) and pass a disabled flag to `OnboardingFooter`, or record the outcome from a module-level call.
+status: open
+
+## Deferred from: Story 93.8 Assistant and Ollama nodes in the graph pane (2026-12-11)
+
+### DW-1270: Helper-node triggers were decided from the step-2 outcome, without the owner (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/graphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The AC names "Worked", "approved after a hand setup" and "Ollama `ready`". Rulings taken: (1) a connected assistant whose skills step failed still gets its node (registration worked), although its step-2 row reads Needs attention; (2) a connected assistant loses its node once its grant reads `revoked` or `none`, a grant not read yet keeps it (same rule as the 93.7 row, DW-1260); (3) Ollama gets its node only after the local AI guide was opened this session, like the row ("path chosen", EXPERIENCE graph-pane table), so an Ollama that was already ready before onboarding draws nothing until visited; (4) an unavailable Ollama (`os_unsupported`/`below_memory_floor`) adds neither node nor caption sentence.
+status: open
+
+### DW-1271: A set-up helper also gets a caption sentence (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphText.tsx; locales `onboarding.graph.helper*`
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: The pill is `aria-hidden`, and EXPERIENCE makes the pane's DOM text carry "the state of the assistant or of local AI", so a drawn helper adds one sentence ("{name} is connected." / the shared `localAiStatus.modelInUse`) beside the setting-up sentences ("{name} needs your approval.", "{name} is not connected yet.", the shared AD-29 sentence). The mock's caption prefixes the source ("From Apple Contacts.") — the source sentence belongs to 93.4/93.5 and is not added here. The caption is not a live region.
+status: open
+
+### DW-1272: The placeholder draws the helper edge solid while its own edges stay dashed (UX OQ6 open)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphPlaceholder.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: With no contacts the pane is the dashed placeholder, but a set-up helper is real, so its edge to "You" is drawn solid like the real graph's edges (DESIGN: "the helper's edge is drawn like every other edge"). What the helper joins with no contacts is UX Open Question 6 / DESIGN open visual item 3; the owner may prefer a dashed edge or no edge there.
+status: open
+
+### DW-1273: Helper slots are fixed points in graph coordinates, top right (decision record)
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS`, `helperPoint`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low (decision to confirm)
+reason: UX-DR19 says the helper has "no fixed position". Read as: placed by the layout in graph coordinates (it moves with the pane's size and the pinned camera, like every node), not pinned to a pane corner. Two slots outside the organisation band, top right like the mock (assistant above, local AI below), each pill clamped inside the pane so its name is never cut. If the owner meant a force-placed or free-floating node, the slots become a layout pass.
+status: open
+
+### DW-1274: Pills can sit over contacts of outer organisations in a very large first graph
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`HELPER_SLOTS` vs `ORGANISATION_OUTER` + `CLUSTER_RADIUS`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: Organisations take a spiral slot whose radius grows with the slot count (30 to 82); contacts cluster up to 11 units around theirs. A pill (about 45 by 15 graph units at 544px) at the top-right slots reaches down to r≈75, so it can hide some contact dots only once a few hundred organisations are drawn (38 organisations stay under r≈45). Fix if measured on a real address book: reserve the pills' rectangles in `organisationPoint`, or shrink the organisation band.
+status: open
+
+### DW-1275: The frame reads the local AI status and the assistant grant a second time
+
+origin: Story 93.8 build (non-interactive), 2026-12-11
+location: src/renderer/src/pages/onboarding/step2/useOnboardingGraphHelpers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-8-assistant-and-ollama-nodes-in-the-graph-pane.md`
+severity: low
+reason: The frame's helper read mounts its own `useLocalAIStatus` and `useHostGrantState`, beside step 2's `useAiChoices`. Cost: one cached `ai:getLocalAIStatus` read on mount (main serves the cache unless `recheck`) and one grant read per watched host; both then follow events, no polling. If it matters, lift `useAiChoices` into the frame context and let step 2 read it from there.
+status: open
+
+## Deferred from: Story 92.10 The assistant can tell me why it cannot reach PersonalFLOW (2026-12-11)
+
+### DW-1190: `find-contacts` `limit` has no maximum, so one call can return every in-scope contact
+
+origin: Story 92.10 build, 2026-12-11 (decided without the owner, D3)
+location: src/mcp/catalog/entries.ts (`FIND_CONTACTS.input.limit`); src/mcp/plugins/contacts/tools/findContacts.ts (`limit = 20`, no clamp)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: medium
+reason: Every other list-shaped read tool declares and clamps a bound (`search-graph` max 25, `query-entities` max 50, `gap-analysis` `page_size` max 50, `find-duplicates` 50 pairs). `find-contacts` takes any `limit`, so a blank query with a large `limit` returns every in-scope contact, capped only by the 1 MiB ledger frame. That is close to the bulk export FR-L22 rules out. 92.10 could not fix it because these files belong to PR #1196 (and changing the schema regenerates the proxy snapshot and the skill). Fix: add `.max(N)` (or a "max N" plus a handler clamp, like `search-graph`), regenerate the snapshot and skill, then remove the `find-contacts` exemption from `tests/unit/mcp/noBulkExport.test.ts` (`UNBOUNDED_EXEMPTIONS`). That test fails if the exemption outlives the fix.
+status: open
+
+### DW-1191: The skill's access paragraphs do not say where to re-enable: "there is no approval prompt" is stale since Story 92.7, and the `CONSENT_REVOKED` and `MCP_DISABLED` paragraphs name no place
+
+origin: Story 92.10 build, 2026-12-11 (decided without the owner, D4)
+location: src/mcp/skill/SKILL.template.md ("Access levels": line 51 and the `CONSENT_REVOKED` bullet; the `MCP_DISABLED` paragraph), rendered into `SKILL.md` and `skillContent.ts`
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: low
+reason: Since 92.7 an assistant's first connection writes a pending grant that the user approves in PersonalFLOW ("Approve {name}?"), so a `HOST_NOT_ENABLED` can clear without the assistant being reconfigured. The skill's sentence tells the assistant there is no approval prompt, which can lead it to tell the user nothing can be done. 92.10 could not edit it because the skill files belong to PR #1196. The same section's `CONSENT_REVOKED` bullet ("tell the user; do not retry until they enable it again") and `MCP_DISABLED` paragraph ("tell the user agent access is off") do not say where the user turns it back on, unlike the shared refusal texts since 92.10 (`CONSENT_REVOKED_MESSAGE` and both `MCP_DISABLED` texts name Settings → Integrations → AI Agent Access). Fix: reword the sentence to "ask the user to approve or enable this assistant in Settings → Integrations → AI Agent Access", make the `CONSENT_REVOKED` and `MCP_DISABLED` paragraphs name the same place, then regenerate the skill and its snapshot.
+status: open
+
+### DW-1192: The not-running refusals still invite `start-personalflow` without the user's request
+
+origin: Story 92.10 review, 2026-12-11
+location: src/mcp/proxy/toolRelay.ts (`PROXY_REFUSAL_MESSAGES.LEDGER_NOT_RUNNING`); src/electron/main/agentLedger/ledgerConnection.ts (`LEDGER_QUITTING_MESSAGE`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md`
+severity: low
+reason: 92.10 changed the `start-personalflow` description to "only when the user asks you to open PersonalFLOW" (FR-L30). Both not-running texts still say "Open PersonalFLOW (or call start-personalflow), then try again", which an assistant can read as leave to start the app itself. The skill already says "offer to open the app". 92.10 kept the proxy text byte-for-byte because the skill embeds it, and the skill files belong to PR #1196. Fix: reword both to "Open PersonalFLOW (or ask the user whether to start it with start-personalflow), then try again", regenerate the skill, and keep `relayableRefusals.test.ts` green.
+status: open
+
+## Deferred from: Story 93.9 Step 3, "Setup complete" (2026-12-11)
+
+### DW-1205: Step 3's exits complete onboarding before the router commits the exit route
+
+origin: Story 93.4 e2e (`onboarding-manual-create-contact.spec.ts`), recorded by Story 93.9, 2026-12-11
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`exitTo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: medium
+reason: "Open the graph" / "Open contacts" started `completeOnboarding()` and then called `navigateClassic(route)`. When the write landed before the router committed `/contacts`, the frame route (still mounted) saw `isCompleted` and its "completed → /dashboard" redirect won, so the user landed on the dashboard instead of the exit they pressed.
+status: done 2026-12-11
+resolution: Story 93.9. `useCompleteAfterExit` navigates first and writes the completion when step 3 unmounts (the exit route committed), only if an exit was pressed (Back and the tile buttons unmount it too and never complete); a 3 s fallback timer (cleared on unmount) writes it if the step never unmounts; one write per exit. Unit tests cover unmount, fallback and Back; the e2e polls for `completed` and asserts the URL stays on `/contacts`.
+
+### DW-1280: Step 3 tile rulings taken without the owner
+
+origin: Story 93.9 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step3/summaryTiles.ts; src/renderer/src/pages/onboarding/step3/SummaryTileList.tsx; src/renderer/src/i18n/locales/{en,fr}.json (`onboarding.summary.*`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: low
+reason: To confirm with the owner: (1) the local AI tile reads Ready whenever the AD-29 status is `ready`, even if the guide was not opened this session (it is the true state; step 2 shows a result only after a visit); (2) the contacts detail is one whole sentence: the single way used this session by name, "Added in more than one way." for several, or "Stored on this computer." when none was recorded this session (a relaunch) or the only way's source is hidden: no lists built from fragments; (3) a stored count not read yet shows the contacts tile with no mark; (4) step 3 announces the end of an Apple sync that carries on after step 1 (DW-1202's open point), once, with the final count, and every tile state change uses one template, "{title}: {status}"; (5) with no step-2 outcome, a failed connect or a connection revoked since, the assistant tile shows the first `enabled` grant only (a second enabled host is not listed), named by its stored display name or its label; while a hand setup waits for approval the tile shows that setup, and the privacy line still names an enabled assistant if there is one; (6) every tile title, detail and the step-3 lede are sample copy (OQ1/OQ17), en + fr.
+status: open
+
+### DW-1281: A failed onboarding-completion write on step 3's exit is swallowed
+
+origin: Story 93.9 review (blind hunter, edge-case hunter), 2026-12-11
+location: src/renderer/src/hooks/app/useOnboarding.ts (`runOnboardingWrite` returns false on failure); src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`useCompleteAfterExit`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-9-step-3-setup-complete.md`
+severity: low
+reason: Pre-existing (the 93.1 exit also ignored the result). If `updateOnboarding(3, true)` fails, the user is already on `/contacts` or `/network` with onboarding still incomplete: nothing is logged or retried, and the next launch resumes onboarding at step 3. Fix: log at warn and retry once (or on the next shell mount) when the write resolves false.
 status: open
 
 ## Deferred from: Story 93.4 Sync Apple Contacts from step 1 (2026-12-11)
@@ -4959,4 +5189,179 @@ location: src/plugins/apple-contacts/services/appleContactsSync/StatusOperations
 source_spec: `_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md`
 severity: medium
 reason: `appleSyncClient` applies no key transform, so the renderer reads `getPermissionStatus` as `data.status` through a hand-written type (93.4 found and fixed the type, which claimed `permission`; every renderer test mocks the client). The runner also maps an import refusal to "refused" by matching the backend's English `/not authorized/i` error. A backend rename of `status`, or a rewording of that message, would silently send every user to "refused" or drop a mid-sync revocation to the generic "Try again", with every test green. Fix: a `StatusOperations.getPermissionStatus` test pinning `{status, canRequest}`, and a machine-readable `code` (e.g. `PERMISSION_DENIED`) on the unauthorized import result that the runner branches on instead of the message.
+status: open
+
+## Deferred from: Story 91.6 Evaluate the default model (2026-12-11)
+
+### DW-1230: A time-only question returns contacts that match a filler word, not every contact
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/kg/intelligence/nl-query-types.ts (`KGQueryPlanSchema.search_terms` `.min(1)`), src/services/kg/intelligence/NLQueryExecutor.ts (`execute`, `applyPostProcessingFilters`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: medium
+reason: "Who haven't I spoken to in 6 months?" has no search word, but the plan schema requires at least one, so both models invent one ("contact", "last interaction") next to a correct `last_interaction_before_days: 180`. The executor then runs FTS, semantic or graph search on that filler word and applies the day filter only to those hits, so the answer is the few entities that mention "contact", not every contact last reached more than 180 days ago. The 91.6 set scores the plan (the filter is right), so SM-L4 does not see this. Fix: allow a filter-only plan (empty `search_terms` when a filter is set) and have the executor list contacts by `last_interaction_at` for it, with a parity test.
+status: open
+
+### DW-1231: The minimum Ollama version is measured only at 0.40.21
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/ai/ollamaConfig.ts (`OLLAMA_MIN_VERSION = '0.40.0'`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: The evaluation ran on Ollama 0.40.21, the only version on the build Mac. `OLLAMA_MIN_VERSION` stays 0.40.0: a third-party setup guide (https://localaimaster.com/blog/qwen3-5-local-setup) puts the floor for the `qwen35` architecture at 0.17.4 (older builds fail with "unknown model architecture: 'qwen35'"); the ollama.com library page states none, so 0.40.0 is above it, and raising the floor to 0.40.21 would tell users on 0.40.0 to 0.40.20 to upgrade for no measured reason. Structured output via `format` and the `think` field also predate 0.40. If an owner wants the floor proven rather than reasoned, rerun `npm run eval:nl-query -- --models default --k 5` on an Ollama 0.40.0 install and raise the constant if it fails.
+status: open
+
+### DW-1232: The default model's misses are prompt-fixable patterns
+
+origin: Story 91.6 evaluation, 2026-12-11
+location: src/services/kg/intelligence/nl-query-prompts.ts (`buildSystemPrompt`); eval/nl-query/results.json (`failures`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: Story 91.6 measures and does not tune. On `qwen3.5:4b-q4_K_M` most failures repeat four patterns in every language: "who works at / everyone at <company>" planned as `fts` instead of `graph` with `company_name`; "company + time" dropping `last_interaction_before_days`; "member of <group>" planned as `fts`, which ignores the `company_name` filter it sets; "who do I know in banking" planned as `graph` + `knows` from a seed that matches the industry word. `qwen3.5:9b-q4_K_M` fails "who reported to <name>" with no valid plan after the retry in about a third of the trials. One few-shot example per pattern in the system prompt is the likely fix; rerun `npm run eval:nl-query` before and after and raise `gate.json` if it improves.
+status: open
+
+### DW-1233: The local model's MCP tool calling (Story 84.3's brief, log and propose) is not evaluated
+
+origin: Story 91.6 build, 2026-12-11 (decided without the owner)
+location: eval/nl-query/; _bmad-output/planning-artifacts/epics/epic-84-zero-cloud-profile.md (Story 84.3)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: Story 91.6 reads "PersonalFLOW tools" as the in-app planner's tool surface (the `fts` / `semantic` / `graph` plan and its allow-lists, which `NLQueryExecutor` runs), because SM-L4 is the in-app plain-language pass rate and the in-app AI calls no MCP tools. Story 84.3's own workflows (an external local host calling PersonalFLOW's MCP tools for brief, log and propose, pass^k per RAM tier) stay with deferred Epic 84. When Epic 84 resumes, reuse `eval/nl-query/score.mjs`'s `aggregate` for pass@1 / pass^k.
+status: open
+
+### DW-1234: Nothing runs the SM-L4 gate automatically
+
+origin: Story 91.6 build, 2026-12-11
+location: eval/nl-query/README.md; .github/workflows/
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: low
+reason: CI runners have no Ollama, so `npm run eval:nl-query` is a manual release gate: someone has to run it on a Mac before a release and after any change to the tag, `OLLAMA_NUM_CTX`, `OLLAMA_THINK` or `nl-query-prompts.ts`. The PR path checks the committed `results.json` against `gate.json`, the set and the pinned constants (tags, `num_ctx`, `think`, minimum version), but not against the prompt or the model weights, so a change to `nl-query-prompts.ts` leaves it stale silently. Options: a self-hosted macOS runner with Ollama and both tags pulled running it weekly (like `nightly-prompt-eval.yml`), or a PR check that fails when `nl-query-prompts.ts` changes without `results.json` changing.
+status: open
+
+### DW-1235: The extraction, dedup and classification prompt eval still runs on the bundled Gemma model
+
+origin: Story 91.6 build, 2026-12-11
+location: eval/prompts/providers/localModelProvider.ts, .github/workflows/nightly-prompt-eval.yml, scripts/download-gemma-model.cjs
+source_spec: `_bmad-output/implementation-artifacts/spec-91-6-evaluate-the-default-model.md`
+severity: medium
+reason: DW-1250 expected Story 91.6 to move the prompt eval harness to the port. 91.6 instead added a separate set for its own scope, plain-language questions (SM-L4), in `eval/nl-query/`. `eval/prompts/` still scores extraction, dedup, sender classification and LinkedIn prompts on `TextGenerationService` and Gemma, which production no longer uses (AD-29), so its nightly ratchet measures a model that ships nowhere. Move its provider to an `OllamaProvider` port (as `eval/nl-query/run.ts` does). It then needs a runner with Ollama (see DW-1234), a new baseline, and the retirement of `download-gemma` and the two DW-1250 allowances.
+
+## Deferred from: Story 93.5 Import a file from step 1 (2026-12-11)
+
+### DW-1220: The import dialog's CSV progress is the stored contact count's growth
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/importProgress.ts; src/renderer/src/pages/onboarding/step1/ImportFileDialog.parts.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: `bulk-import:execute` reports nothing until it returns, and no new IPC channel was allowed, so the dialog's CSV progress is the stored contact count (refetched on `kg:change`, which the engine emits per committed batch) minus the count at import start, over the uploaded row total. Rows that merge into, update or skip an existing contact do not grow the count, so an import of mostly known contacts may stop short of 25/50/75% and announce fewer thresholds; the report still arrives with the real counts. A contact written by another source during the import also counts. A real fix is a progress event from the engine (per batch: processed rows) carried on an existing channel or on `kg:change` metadata.
+status: open
+
+### DW-1221: The import page's progress poll reads a session entity the execute path never updates
+
+origin: Story 93.5 build, 2026-12-11
+location: src/renderer/src/components/BulkImport/hooks/useImportProgress.ts; src/electron/handlers/migrated/bulkImport/executionHandlers.ts (`bulk-import:get-progress`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: `useImportProgress` polls `bulk-import:get-progress` every second, which reads `status` / `processed_rows` from the upload session entity, but `bulk-import:execute` never writes them, so on `/import-contacts` the progress circle stays at 0% and the text at "Starting import..." until the report replaces it, and the session entity stays in its upload status (never `completed`). The onboarding dialog passes its own percentage (DW-1220) and does not poll. Either write the session's progress from the execute handler (per batch, plus `completed`/`failed` at the end) or drop the poll and give the page the dialog's count-based progress.
+status: open
+
+### DW-1222: A failed file import shows Failed on the row even after Back in the dialog
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/useImportFileRow.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: The row writes In progress when an import starts and Done as soon as the report shows. A failure is written only when the dialog closes (Failed + "Try again", which reopens a fresh dialog). If the user goes Back from the failure inside the dialog and then closes it without importing again, the row still reads Failed: an import did fail in that dialog. Closing before any import restores the row as it was (Done stays Done). The row state lives in the session store only, so a relaunch mid-import shows the row idle and the footer's count from the database. Confirm with the owner.
+status: open
+
+### DW-1223: The CSV report derives skipped rows and numbers failed rows from the engine's index
+
+origin: Story 93.5 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/components/BulkImport/hooks/useImportExecution.ts (`normalizeCsvImportResult`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: The execute wire carries `created`, `updated`, `merged` and `errors[]` but no skipped count (the handler strips the engine's `skipped`, kept off the CSV shape since Story 90.1). The report shows skipped = `totalProcessed` − added − merged (updated + merged) − failed, floored at 0, so anything the engine drops silently also reads as skipped. Failed rows are numbered `index + 1` (1-based among data rows, header excluded), which can be one less than the spreadsheet's line number. Sending the engine's `skipped` length and the source line on each error would make both exact.
+status: open
+
+### DW-1224: Dialogs that pass no `closeLabel` still name their corner X "Close" in English
+
+origin: Story 93.5 review, 2026-12-11
+location: src/renderer/src/ui/shadcn/dialog.tsx (`DialogContent`, `closeLabel` default)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
+severity: low
+reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
+status: open
+
+### DW-1240: Step 1's contact form requires a last name (decided without the owner)
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/contactFormModel.ts (`REQUIRED_CONTACT_FIELDS`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: The old `/onboarding/manual` page marked only First name required, but `kg:workflow:createContact` runs `createContactFormSchema` without `allowPartialData`, which rejects a blank last name, so a first-name-only save always failed there. The step-1 form requires both names, as the main app's contact form does, so the rule is stated up front instead of surfacing as a failed save. Single-name contacts ("Mom", "Dentist") would need the handler schema to accept and forward `allow_partial_name` (today it strips it), then this form to drop the last-name rule. Ask the owner whether onboarding should accept a single name.
+status: open
+
+### DW-1241: A failed contact save never says why
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/ContactForm.tsx (`createContact`, `saveFailed`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: EXPERIENCE › Create a contact asks for "an alert above Save with the reason in plain words". The create workflow returns `error` as a technical string (joined Zod messages, `DatabaseError` text, or the IPC factory's rate-limit refusal: the handler allows 10 creates a minute, so a fast run of "Add another" can hit it) and no stable `code` for these cases. The form therefore shows one generic sentence (not saved, what you typed is kept, try Save again) and logs only the `code` (never `result.error`, which is free text that can echo typed values: PR #1213 security review). Client-side validation already covers the name, length and email rules, so the remaining failures are rare. Fix when the workflow returns a code per cause (validation, rate limit, storage): map each to its own plain sentence.
+status: open
+
+### DW-1242: The saved line carries the outcome instead of a live-region announcement, and Save's weight follows the count (decision record)
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/ContactForm.parts.tsx (`ContactSavedView`), src/renderer/src/pages/onboarding/step1/useCreateContactRow.tsx (`primarySave`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Two choices the spines leave open. (1) The "contact added" line takes focus (story AC), so it is what a screen reader speaks; it ends with an sr-only "Continue is available." and the frame's polite region announces nothing, so the outcome is spoken once (one message per outcome) rather than twice. (2) DESIGN › contact-form makes Save the form's primary button, but the screen allows one orange button and the footer's Continue becomes primary once a contact is stored; Save is orange only while the stored count is zero, then outline. Revisit if the owner wants the frame region to carry the outcome as for the import and Apple rows.
+status: open
+
+### DW-1243: The unreachable Gmail onboarding page still links to the removed manual page
+
+origin: Story 93.6 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx (`handleTryManual`), tests/unit/pages/GmailOnboarding.test.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Story 93.6 removed `ManualOnboarding` and made `/onboarding/manual` a redirect to step 1. `GmailOnboarding` (hidden source, unreachable since Story 93.3, AD-31) still navigates to `/onboarding/manual` from its "Try manual instead" button, which now lands on step 1 through the redirect; its test pins that path. Left untouched (out of scope, dead page). Settle it when the hidden Gmail/LinkedIn onboarding pages are deleted: drop the link with the page, then drop the redirect once nothing links to it.
+status: open
+
+### DW-1244: Planning artifacts still name the deleted manual onboarding page as a screen to walk
+
+origin: Story 93.6 review, 2026-12-11
+location: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md:9, _bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md:154, _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md:217 (UX-DR124)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Story 93.6 moved the manual form into step 1 and deleted `pages/onboarding/ManualOnboarding.tsx`; `/onboarding/manual` now only redirects. The PRD addendum's FR-L9 release-time inventory says it "must walk" that file, Epic 89 names `ManualOnboarding` among the three reused screens, and UX-DR124 lists `/onboarding/manual` as a shell-less route. A release walkthrough (Story 93.10, Epic 89's inventory) built from these would look for a screen that no longer exists. Planning artifacts belong to their owners, so they are not edited from a build. Fix: point the addendum and Epic 89 at step 1's `contact-form` (`pages/onboarding/step1/ContactForm.tsx`) and mark the route a redirect in UX-DR124.
+status: open
+
+### DW-1290: Every e2e launch shares one Chromium profile, so "fresh" launches inherit localStorage
+
+origin: Story 93.10 build, 2026-12-12
+location: tests/e2e/fixtures/electron-app.fixture.ts (`launchElectronApp`, `buildLaunchEnv`), src/config/applicationPaths.ts (`ELECTRON_USER_DATA`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-10-first-run-walkthrough-and-sm-l1-timing.md`
+severity: medium
+reason: `ELECTRON_USER_DATA` moves only the app's own files (database, keys) to the per-launch temp dir; Chromium's profile (localStorage, IndexedDB, zoom levels) stays at Electron's default userData path and is shared by every e2e launch on the machine. A launch after an onboarding spec reads the cached `personalflow:onboarding_status` and resumes at that step instead of `/welcome` (observed: a fresh launch landed on `/onboarding/complete`). The onboarding specs hide it by clearing localStorage after launch; Story 93.10's walkthrough passes `--user-data-dir` itself (`launchFirstRun` in `tests/e2e/helpers/onboardingWalk.ts`). Fix: have `launchElectronApp` pass `--user-data-dir=<userDataDir>` (or call `app.setPath('userData')` from `ELECTRON_USER_DATA` in main) so every launch gets its own Chromium profile, then drop `launchFirstRun`'s override and the specs' localStorage resets.
+status: open
+
+### DW-1291: The CSV import wizard's inner screens render hardcoded English in French
+
+origin: Story 93.10 build (fr walk), 2026-12-12
+location: src/renderer/src/components/BulkImport/ — ColumnMappingInterface.tsx, ImportOptionsPanel.tsx, ValidationResults.tsx, components/MappingTable.tsx, components/MappingTableRow.tsx ("Don't import"), components/MappingHeader.tsx, components/MappingSummary.tsx, components/MappingAlerts.tsx, components/MappingNavigation.tsx, components/BatchSizeOption.tsx, components/AdditionalImportOptions.tsx, components/AutoTagOption.tsx, components/CompanyCreationOption.tsx, components/ImportSettingsInfo.tsx, components/ImportSummaryBox.tsx, components/DuplicateWarning.tsx, components/ValidationPrompt.tsx, components/ValidationLoading.tsx, components/ValidationResultsContent.tsx, components/ValidationSummaryCards.tsx, components/ErrorBreakdownPanel.tsx, components/ErrorFilterButtons.tsx, hooks/useConfidenceBadge.tsx (none of them call `t()`); the history screens (ImportHistory.tsx, components/History*.tsx, ImportSessionCard.tsx, SessionDateInfo.tsx) have the same gap outside the dialog
+source_spec: `_bmad-output/implementation-artifacts/spec-93-10-first-run-walkthrough-and-sm-l1-timing.md`
+severity: medium
+reason: NFR-CF10 / UX-DR67 gap from Story 90.1. The onboarding import dialog (Story 93.5) hosts this wizard, and Story 93.10's fr walk sees its mapping, validation and options screens in English (e.g. "Confidence", "High", "Back", "Errors", "Duplicates", "All", "Import Options", "Configure how your contacts should be imported", "Start Import"; the walk's check only catches strings that also exist in en.json, so "CSV Column", "Maps To", "Batch Size", "Don't import" and others are missed too). The walk records them as a `known-gap DW-1291` annotation instead of failing. Fix: move every string to `bulkImport.*` keys in en and fr (plural-aware counts), then drop `WIZARD_GAP_SCREENS` / the annotation path in `tests/e2e/workflows/onboarding-first-run-walkthrough.spec.ts` so those screens get the hard check.
+
+## Deferred from: review of PR #1214 (2026-12-12)
+
+### DW-1282: `window.open` and `target="_blank"` links bypass the external-URL allowlist
+
+origin: independent review of PR #1214, 2026-12-12 (pre-existing since 1dc7072e2, 2026-02-20; not introduced by #1214)
+location: src/electron/windowManager.ts:209-214 (`setWindowOpenHandler`), src/electron/validation/systemSchemas.ts:40 (`ALLOWED_EXTERNAL_HOSTNAMES`, checked only in `systemOpenExternalSchema`)
+source_spec: n/a
+severity: low-medium
+reason: The main window's `setWindowOpenHandler` passes any URL starting with `http://` or `https://` to `shell.openExternal` (and always denies the new window). `ALLOWED_EXTERNAL_HOSTNAMES` guards only the `system:openExternal` IPC path, so `window.open` and `target="_blank"` links reach the user's browser for any host. The reach is limited to http(s) (no `file:`, custom scheme or `javascript:`), and the renderer is sandboxed with context isolation, so this is an open redirect to the browser, not code execution: a renderer-side injection or a rendered untrusted link could open an arbitrary phishing or tracking site. The path is load-bearing: company website links (`CompaniesTable/cells/WebsiteCell.tsx`, `CompanyDetail/tabs/CompanyInfoTab.tsx`) open user-data domains through it, so applying the product allowlist as is would break them. Fix direction: route the handler through an exact-host check (the product allowlist, plus a separate user-data link policy: https only, no userinfo, optionally a confirm) and deny everything else, with a contract test on the handler.
 status: open

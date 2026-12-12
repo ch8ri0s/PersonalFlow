@@ -1,8 +1,9 @@
 /**
  * @vitest-environment happy-dom
  *
- * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3, 93.4): the
- * supported ways in, Apple Contacts syncing in place, the live contact count
+ * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3, 93.4, 93.5):
+ * the supported ways in, Apple Contacts syncing in place, the import dialog
+ * over the step, the live contact count
  * in the footer, and no hidden source.
  */
 import React, { useSyncExternalStore } from 'react';
@@ -223,14 +224,81 @@ describe('Welcome (step 1 of 3)', () => {
       }
     );
 
-    it.each([
-      ['Import a file', '/import-contacts'],
-      ['Create a contact', '/onboarding/manual'],
-    ])('activating "%s" opens %s (interim, no dead row)', (title, route) => {
+    it('activating "Create a contact" replaces the rows with the contact form, no navigation (Story 93.6)', async () => {
       renderWelcome();
-      fireEvent.click(screen.getByRole('button', { name: title }));
-      expect(mockNavigate).toHaveBeenCalledWith(route);
+      fireEvent.click(screen.getByRole('button', { name: 'Create a contact' }));
+
+      expect(
+        screen.queryByRole('list', { name: /Bring your contacts in/ })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('form', { name: 'Create a contact' })
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByLabelText(/^First name/)).toHaveFocus()
+      );
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to choices' }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Create a contact' })
+        ).toHaveFocus()
+      );
     });
+
+    it.each([
+      ['darwin', 'false'],
+      ['win32', undefined],
+    ] as const)(
+      '%s: "Import a file" opens the import dialog over the step, no navigation',
+      async (platform, hintsExpanded) => {
+        setPlatform(platform);
+        renderWelcome();
+        fireEvent.click(screen.getByRole('button', { name: 'Import a file' }));
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Import a file',
+        });
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(
+          within(dialog).getByTestId('csv-upload-zone')
+        ).toBeInTheDocument();
+        // The report never offers "View contacts" here (it would mount the shell).
+        expect(
+          within(dialog).queryByRole('button', { name: 'View contacts' })
+        ).not.toBeInTheDocument();
+        if (hintsExpanded) {
+          // macOS: the export steps sit behind a collapsed toggle.
+          expect(
+            within(dialog).getByRole('button', {
+              name: 'Exporting from another app',
+            })
+          ).toHaveAttribute('aria-expanded', hintsExpanded);
+        } else {
+          // Elsewhere they show first, expanded, at heading level 3.
+          expect(
+            within(dialog).getByRole('heading', {
+              level: 3,
+              name: 'Export your contacts from another app',
+            })
+          ).toBeInTheDocument();
+        }
+
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        await waitFor(() =>
+          expect(
+            screen.getByRole('button', { name: 'Import a file' })
+          ).toHaveFocus()
+        );
+        expect(
+          screen.getAllByRole('listitem').map((r) => r.dataset.state)
+        ).toEqual(
+          platform === 'darwin' ? ['idle', 'idle', 'idle'] : ['idle', 'idle']
+        );
+        expect(mockAnnounce).not.toHaveBeenCalled();
+      }
+    );
 
     it('no consent: activating Apple Contacts shows the consent dialog in the page, no sync IPC', async () => {
       hasConsent.mockResolvedValue({ success: true, data: false });
@@ -314,11 +382,44 @@ describe('Welcome (step 1 of 3)', () => {
       expect(mockAnnounce).toHaveBeenCalledTimes(1);
     });
 
-    it('a row used this session keeps its state when step 1 mounts again', () => {
-      setWayInState('createContact', {
-        state: 'done',
-        status: { words: '1 contact added' },
+    it('an Apple sync finishing while the contact form is open still announces and lands Done (Story 93.6)', async () => {
+      let resolveImport!: (value: unknown) => void;
+      mac.import.mockReturnValue(
+        new Promise((resolve) => {
+          resolveImport = resolve;
+        })
+      );
+      renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Apple Contacts' }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+          'data-state',
+          'inProgress'
+        )
+      );
+
+      // The form replaces the rows; the rows' hooks stay mounted.
+      fireEvent.click(screen.getByRole('button', { name: 'Create a contact' }));
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+      await act(async () => {
+        resolveImport({
+          success: true,
+          data: { created: 40, updated: 0, conflicts: 0, errors: 0 },
+        });
       });
+      await waitFor(() => expect(mockAnnounce).toHaveBeenCalledTimes(1));
+      expect(mockAnnounce.mock.calls[0][0]).toMatch(/Apple Contacts/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Back to choices' }));
+      expect(screen.getAllByRole('listitem')[0]).toHaveAttribute(
+        'data-state',
+        'done'
+      );
+    });
+
+    it('a row used this session keeps its state when step 1 mounts again', () => {
+      // The row words its status from `count` at render (Story 93.6).
+      setWayInState('createContact', { state: 'done', count: 1 });
       renderWelcome();
       const rows = screen.getAllByRole('listitem');
       expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
@@ -326,7 +427,7 @@ describe('Welcome (step 1 of 3)', () => {
         'idle',
         'done',
       ]);
-      expect(rows[2]).toHaveTextContent('1 contact added');
+      expect(rows[2]).toHaveTextContent('Done: 1 contact added');
     });
   });
 

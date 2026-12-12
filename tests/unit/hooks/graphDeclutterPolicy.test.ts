@@ -13,7 +13,7 @@ import {
   summarizeDeclutterSurvivors,
   decideGraphEmptyState,
 } from '../../../src/renderer/src/hooks/domain/graphDeclutterPolicy';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 
 function addNode(
   g: MultiGraph,

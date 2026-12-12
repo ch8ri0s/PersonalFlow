@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { Edit2, Check } from 'lucide-react';
+import { useTranslation } from '../../../hooks';
 
 interface ColumnMapping {
   csvColumnName: string;
@@ -37,6 +38,8 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
   onChange,
   getConfidenceBadge,
 }) => {
+  const { t } = useTranslation();
+  const column = { column: mapping.csvColumnName };
   const getFieldLabel = (value: string | null): string => {
     if (!value) return "Don't import";
     const field = fields.find((f) => f.value === value);
@@ -60,6 +63,7 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
           <select
             value={mapping.mappedToField || ''}
             onChange={(e) => onChange(e.target.value || null)}
+            aria-label={t('bulkImport.mapping.fieldFor', column)}
             className="block w-full px-3 py-2 border border-transparent rounded-lg bg-transparent text-foreground focus:bg-[var(--surface-subtle)] focus:outline-none"
             autoFocus
           >
@@ -81,11 +85,21 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
         {getConfidenceBadge(mapping.confidence)}
       </td>
       <td className="px-6 py-4 whitespace-nowrap text-sm">
-        <button onClick={onEdit} className="text-primary hover:text-primary/80">
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={t(
+            isEditing
+              ? 'bulkImport.mapping.doneFor'
+              : 'bulkImport.mapping.editFor',
+            column
+          )}
+          className="text-primary hover:text-primary/80"
+        >
           {isEditing ? (
-            <Check className="w-4 h-4" />
+            <Check aria-hidden="true" className="w-4 h-4" />
           ) : (
-            <Edit2 className="w-4 h-4" />
+            <Edit2 aria-hidden="true" className="w-4 h-4" />
           )}
         </button>
       </td>

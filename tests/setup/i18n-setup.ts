@@ -999,6 +999,7 @@ i18n.use(initReactI18next).init({
           importing: 'Importing Contacts...',
           startingImport: 'Starting import...',
           rowsProcessed: '{{processed}} of {{total}} rows processed',
+          percentImported: '{{percent}}% of the rows imported',
           processed: 'Processed',
           successful: 'Successful',
           failed: 'Failed',
@@ -1181,44 +1182,6 @@ i18n.use(initReactI18next).init({
           showingRange: '{{start}}\u2013{{end}} of {{total}}',
         },
         onboarding: {
-          manual: {
-            title: 'Add Your First Contact',
-            subtitle:
-              "Enter the details of someone you'd like to keep in touch with.",
-            fields: {
-              firstName: 'First Name',
-              lastName: 'Last Name',
-              email: 'Email',
-              company: 'Company',
-              jobTitle: 'Job Title',
-              firstNamePlaceholder: 'e.g. John',
-              lastNamePlaceholder: 'e.g. Doe',
-              emailPlaceholder: 'e.g. john@example.com',
-              companyPlaceholder: 'e.g. Acme Corp',
-              jobTitlePlaceholder: 'e.g. Product Manager',
-            },
-            saveButton: 'Save Contact',
-            saving: 'Saving...',
-            success: {
-              title: 'Contact Created!',
-              message:
-                'Your contact has been saved to your PersonalFLOW database.',
-              contactSummary: '{{name}} ({{count}} contact(s) added so far)',
-            },
-            addAnother: 'Add Another Contact',
-            continue: 'Continue to App',
-            validation: {
-              nameRequired: 'First name is required',
-              emailInvalid: 'Please enter a valid email address',
-            },
-            error: {
-              title: 'Something Went Wrong',
-              message: "We couldn't save the contact. Please try again.",
-              retry: 'Try Again',
-            },
-            skip: 'Skip for now',
-            backToWelcome: 'Back to Welcome',
-          },
           gmail: {
             title: 'Connect Your Gmail',
             explanation:

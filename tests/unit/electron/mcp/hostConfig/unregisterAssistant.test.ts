@@ -79,7 +79,11 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('unregisterAssistant', () => {
+// Real tmpdir file I/O plus first-use dynamic imports: under load on the shared
+// self-hosted runners these exceeded the 5 s default (seen on PRs #1194, #1201).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('unregisterAssistant', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('Codex: entry lines removed, other tables kept, pack files and empty folders removed', async () => {
     await mkdir(join(root, 'home', '.codex'), { recursive: true });
     const original = '# mine\nmodel = "o3"\n\n[profiles.x]\nmodel = "y"\n';
@@ -203,7 +207,7 @@ describe('unregisterAssistant', () => {
   });
 });
 
-describe('removeHostEntry', () => {
+describe('removeHostEntry', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   const input = () => ({
     format: 'claude-json' as const,
     path: claudePath(),
@@ -326,7 +330,7 @@ describe('removeHostEntry', () => {
   });
 });
 
-describe('removeCodexSkills', () => {
+describe('removeCodexSkills', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   const files = [
     { path: 'use-personalflow/SKILL.md', content: 's' },
     { path: 'use-personalflow/refs/tools.md', content: 't' },

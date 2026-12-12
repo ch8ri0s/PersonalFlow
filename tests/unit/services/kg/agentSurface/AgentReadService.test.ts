@@ -430,7 +430,7 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(service.hasGapEngine(scope)).toBe(true);
     const rollup = await service.gapRollup(scope);
     expect(rollup.error).toBeUndefined();
-    expect(rollup.data?.counts.orphan.total).toBe(4);
+    expect(rollup.data?.counts.orphan?.total).toBe(4);
     const review = await service.gapReview(scope, { page: 1, page_size: 50 });
     const listed = review.data?.items.map((i) => i.entity_id) ?? [];
     expect(listed).not.toContain('carl');
@@ -548,6 +548,26 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(itemTypes).not.toContain('missing_company_relation');
 
     // The app's own (unscoped) reading is unchanged.
+    const appView = await service['deps'].insightsService!.gapAnalysis('lea');
+    expect(appView.data?.map((g) => g.gap_type)).toContain(
+      'missing_company_relation'
+    );
+  });
+
+  it('a hidden employer’s title or current_position does not count as a role', async () => {
+    // A free-form title can name the hidden employer ("CTO at Acme"): it is
+    // stripped like a company key, so to an agent `lea` still has no role.
+    raw.exec(
+      `UPDATE entities SET properties = json_set(properties,
+         '$.title', 'CTO at Acme', '$.current_position', 'CTO at Acme')
+       WHERE id = 'lea'`
+    );
+    const lea = await service.gapAnalysis(scope, 'lea');
+    const leaTypes = lea.data?.map((g) => g.gap_type) ?? [];
+    expect(leaTypes).toContain('incomplete_role');
+    expect(leaTypes).not.toContain('missing_company_relation');
+
+    // The app reads the title as a role and asks for the company link.
     const appView = await service['deps'].insightsService!.gapAnalysis('lea');
     expect(appView.data?.map((g) => g.gap_type)).toContain(
       'missing_company_relation'

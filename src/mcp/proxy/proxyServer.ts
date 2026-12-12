@@ -25,6 +25,7 @@ import {
   findPromptDefinition,
   PROMPT_DEFINITIONS,
   promptMessages,
+  type PromptResult,
 } from '../prompts/definitions';
 
 /** Writes one diagnostic line to stderr (never stdout: it carries JSON-RPC). */
@@ -51,7 +52,7 @@ export function proxyPromptList() {
  * is answered here, without the ledger, whether or not PersonalFLOW runs.
  * An unknown name or a bad argument is an Invalid Params error.
  */
-export function proxyGetPrompt(name: string, rawArgs: unknown) {
+export function proxyGetPrompt(name: string, rawArgs: unknown): PromptResult {
   const prompt = findPromptDefinition(name);
   if (!prompt) {
     throw new ProtocolError(
@@ -77,7 +78,7 @@ export function createProxyServer(relay: ToolRelay): Server {
   }));
   server.setRequestHandler('prompts/get', (request) => {
     const { name, arguments: args } = request.params;
-    return proxyGetPrompt(name, args) as never;
+    return proxyGetPrompt(name, args);
   });
   server.setRequestHandler('tools/list', () => ({
     tools: relay.listTools() as never,

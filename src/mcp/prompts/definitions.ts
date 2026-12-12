@@ -194,17 +194,25 @@ export function checkPromptArguments(
   return { ok: true, args };
 }
 
+/** A `prompts/get` result: the description and one user text message. */
+// A type alias, not an interface: the SDK's result type has an index
+// signature, which only an alias satisfies implicitly.
+export type PromptResult = {
+  description: string;
+  messages: { role: 'user'; content: { type: 'text'; text: string } }[];
+};
+
 /** The `prompts/get` result of `prompt` for checked `args`. */
 export function promptMessages(
   prompt: PromptDefinition,
   args: Readonly<Record<string, string | undefined>>
-) {
+): PromptResult {
   return {
     description: prompt.description,
     messages: [
       {
-        role: 'user' as const,
-        content: { type: 'text' as const, text: prompt.render(args) },
+        role: 'user',
+        content: { type: 'text', text: prompt.render(args) },
       },
     ],
   };

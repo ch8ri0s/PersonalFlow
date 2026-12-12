@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md'
+final_revision: 'ca865d3997be41f1f358219ad5425c263cd260e2'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

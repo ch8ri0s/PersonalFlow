@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/src/electron/CLAUDE.md'
+final_revision: 'a2e5fc0f432879cd84ecb7891ffeb1085cbeec9f'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

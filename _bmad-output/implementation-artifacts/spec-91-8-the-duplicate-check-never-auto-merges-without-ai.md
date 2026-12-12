@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md'
   - '{project-root}/src/services/kg/CLAUDE.md'
+final_revision: 'f48161235676267046e1949a9570573d474afa32'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

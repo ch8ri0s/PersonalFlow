@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md'
+final_revision: '78382cbd34964eacfb9e2b92299eb4b2f4b93dc9'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

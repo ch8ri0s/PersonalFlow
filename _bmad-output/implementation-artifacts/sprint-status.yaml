@@ -842,7 +842,7 @@ development_status:
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
   89-4-assistants-are-never-pointed-to-a-hidden-source: done
   89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: done
-  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
+  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: done
   epic-89-retrospective: optional
   epic-90: done # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups

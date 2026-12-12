@@ -418,13 +418,19 @@ describe('AgentReadService (Story 72.5)', () => {
 
   it('never reports a gap tied to a hidden source (Story 89.4)', async () => {
     const insights = service['deps'].insightsService!;
-    // The app still sees vera's missing LinkedIn profile ...
+    // Since Story 89.6 the app does not report vera's missing LinkedIn
+    // profile either (DW-1081) ...
     const appView = await insights.gapAnalysis('vera');
-    expect(appView.data?.map((g) => g.gap_type)).toContain('missing_linkedin');
+    expect(appView.data?.map((g) => g.gap_type)).not.toContain(
+      'missing_linkedin'
+    );
     const appRollup = await insights.gapRollup(scope);
-    expect(appRollup.data?.counts.missing_linkedin.total).toBeGreaterThan(0);
+    expect(appRollup.data?.counts.missing_linkedin).toEqual({
+      total: 0,
+      open: 0,
+    });
 
-    // ... an assistant does not: per contact, in the counts or in the list.
+    // ... and an assistant does not: per contact, in the counts or in the list.
     const vera = await service.gapAnalysis(scope, 'vera');
     const veraTypes = vera.data?.map((g) => g.gap_type) ?? [];
     expect(veraTypes).toContain('orphan');

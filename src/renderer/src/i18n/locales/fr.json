@@ -1465,7 +1465,7 @@
       "namePlaceholder": "Entrez votre nom",
       "email": "Email",
       "emailPlaceholder": "Entrez une adresse email",
-      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
+      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous reconnaître dans vos contacts et interactions.",
       "emailsHeading": "Adresses email",
       "addEmail": "Ajouter un email",
       "removeEmail": "Retirer l'email",

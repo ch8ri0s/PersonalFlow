@@ -355,3 +355,15 @@
     - Toggle auto-sync and assert the switch state changes
   spec: tests/e2e/settings/settings-integrations-apple-contacts.spec.ts
   added: 2026-07-18
+
+- id: hidden-sources-fresh-install-walk
+  title: No surface offers, names or waits on a hidden source on a fresh install (FR-L9)
+  area: workflows
+  priority: 1
+  steps:
+    - Launch on a fresh profile with onboarding bypassed and one contact
+    - Visit every Settings tab, every Suggestions status and filter menu
+    - Open the activity center, the command palette (default list and a query per hidden source), the contact page tabs and the graph modes
+    - Assert no hidden-source text, accessible name or control; no lasting busy indicator; no error toast
+  spec: tests/e2e/workflows/hidden-source-fresh-install.spec.ts
+  added: 2026-12-10

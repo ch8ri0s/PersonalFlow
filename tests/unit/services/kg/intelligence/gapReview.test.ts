@@ -9,6 +9,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// Epic 49 rules with the AD-31 list inactive: the LinkedIn gap is reported
+// while LinkedIn is visible. Story 89.6 hides it while LinkedIn is hidden.
+vi.mock('../../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
@@ -27,6 +35,13 @@ import {
   gapRollupSeeder,
   type GapRollupSeeder,
 } from '../../../../helpers/gapRollupTestDb';
+import {
+  resetHiddenSources,
+  setHiddenSources,
+} from '../../../../helpers/hiddenSourcesMock';
+
+beforeEach(() => setHiddenSources([]));
+afterEach(() => resetHiddenSources());
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 
@@ -266,7 +281,7 @@ describe('gapReview (Story 49.5)', () => {
     });
     contact('phone', { omit: ['phone'] });
 
-    // Without the option (the in-app list): unchanged.
+    // Without the option, list inactive: every gap type is listed.
     const inApp = await review();
     expect(ids(inApp)).toEqual(['email-li-role', 'li-role', 'phone']);
     expect(inApp.total_contacts).toBe(3);
@@ -287,6 +302,22 @@ describe('gapReview (Story 49.5)', () => {
       page_size: 1,
     });
     expect(ids(second)).toEqual(['phone']);
+  });
+
+  it('never lists a gap tied to a hidden source in the app (AD-31, Story 89.6)', async () => {
+    setHiddenSources(['linkedin']);
+    contact('li-role', { omit: ['linkedin_url'] });
+    contact('email-li-role', {
+      omit: ['email', 'linkedin_url'],
+      lastInteractionAt: isoDaysAgo(1),
+    });
+
+    const inApp = await review();
+    expect(ids(inApp)).toEqual(['email-li-role']);
+    expect(inApp.items[0].gaps.map((g) => g.gap_type)).toEqual([
+      'missing_email',
+    ]);
+    expect(inApp.total_contacts).toBe(1);
   });
 
   it('pages 50 contacts at a time, stable and without overlap (AC5)', async () => {

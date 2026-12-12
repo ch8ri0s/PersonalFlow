@@ -16,6 +16,14 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// Epic 49 rules with the AD-31 list inactive: the LinkedIn gap is reported
+// while LinkedIn is visible. Story 89.6 hides it while LinkedIn is hidden.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
@@ -48,6 +56,13 @@ import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRe
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
 import { rawDatabaseAccess } from '../../helpers/rawDatabaseAccess';
+import {
+  resetHiddenSources,
+  setHiddenSources,
+} from '../../helpers/hiddenSourcesMock';
+
+beforeEach(() => setHiddenSources([]));
+afterEach(() => resetHiddenSources());
 
 const T0 = Date.parse('2026-10-15T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;

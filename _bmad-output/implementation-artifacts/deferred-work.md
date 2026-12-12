@@ -4818,7 +4818,7 @@ location: src/services/kg/intelligence/InsightsService.ts (`gapAnalysis` / `gapR
 source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
 severity: low
 reason: Story 89.4 drops gap types tied to a hidden source (`HIDDEN_GAP_TYPES`, today `missing_linkedin`) on the agent read path only (`AgentReadService`). The in-app What to Fix list, its count badge and the profile panel still report and count a missing LinkedIn profile while the LinkedIn source is hidden. Apply the same exclusion there (`computeGapReview` already takes `exclude_gap_types`; the rollup and per-contact reads need the filter and the renderer its copy) if the hidden source should vanish from the app too.
-status: open
+status: done 2026-12-10 (Story 89.6: `hiddenGaps.ts` drops gap types tied to a hidden source from `GapAnalysisService.analyze` and `InsightsService.gapReview` and counts them zero in `computeGapRollup`; the fresh-install walk pins the contact page)
 
 ### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
 
@@ -4892,6 +4892,61 @@ location: src/renderer/src/hooks/domain/useGraphModel.helpers.ts (`applyDeclutte
 source_spec: `_bmad-output/implementation-artifacts/spec-90-8-the-graph-and-contacts-list-with-nothing-set-up.md`
 severity: medium (unverified)
 reason: Company mode now draws every contact (FR-L16), so an imported address book with no employers becomes thousands of unconnected nodes under ForceAtlas2 (LinLog, gravity 0.05). Unit tests use a handful of nodes; nobody has looked at layout convergence, camera framing or frame time at 5k unrelated contacts. Settle it with a live run on a 5k-contact vCard import with no organisations; tune gravity or the iteration budget for edge-less seeds if the layout scatters.
+
+### DW-1180: The graph's company-mode empty state still names LinkedIn
+
+origin: Story 89.6 build (fresh-install walk), 2026-12-10
+location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx, `graphMode.emptyState.workRelationships` (en, fr), tests/e2e/workflows/hidden-source-fresh-install.spec.ts (`GRAPH_EMPTY_STATE_DW_1180`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: medium
+reason: On a fresh install the graph's Work relationships empty state says "…or import them from LinkedIn…" with an "Import from LinkedIn" button, which FR-L9 forbids. It is in Story 90.8's area (graph and contacts empty states), so 89.6 did not edit it; 90.8's builder confirmed their PR #1193 replaces the copy (en and fr) and hides the LinkedIn CTA while LinkedIn is hidden. The fresh-install walk tolerates exactly those two strings on the graph (it still passes once they are gone, and any other leak fails). When 90.8 is on dev, delete `GRAPH_EMPTY_STATE_DW_1180` and its `allowed` use, and close this entry.
+status: done 2026-12-11 (Story 90.8, #1193, dropped the LinkedIn copy; Story 89.6 removed the walk's tolerated strings so the graph steps now require no hidden-source text)
+
+### DW-1181: The upgraded-install half of the hidden-source inventory is not walked yet
+
+origin: Story 89.6 AC3, 2026-12-10
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md (every "Upgrade" cell), tests/e2e/helpers/hiddenSourceWalk.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Every upgrade cell reads "pending — Epic 94 (Story 94.6)". Story 94.6 builds a fixture install with each hidden source connected, runs the same walk with `hiddenSourceWalk.ts` and flips the cells to "checked — Story 94.6". Close this entry with 94.6.
+status: open
+
+### DW-1182: `AppleContactsWelcomeModal` and `OnboardingComplete` are walked by hand only
+
+origin: Story 89.6 build, 2026-12-10
+location: src/renderer/src/components/settings/panels/AppleContactsWelcomeModal.tsx, src/renderer/src/pages/onboarding/OnboardingComplete.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: The inventory unit test checks the strings these two reused screens read (en, fr), but no e2e spec renders them: the Apple modal needs a granted macOS Contacts permission (TCC), and the completion page is step 3 of the new onboarding (Epic 93). Until an e2e reaches them, the release walk covers them by hand. Story 93.x specs that render step 3 could call `expectNoHiddenSourceLeak` from `tests/e2e/helpers/hiddenSourceWalk.ts`.
+status: open
+
+### DW-1183: Dismissing or snoozing a hidden gap type is still accepted
+
+origin: Story 89.6 review (verification-gap, other findings), 2026-12-10
+location: src/services/kg/intelligence/GapDispositionRecorder.ts (`record`, checks against `GapAnalysisService.analyzeDetailed`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Since 89.6 the app never shows a gap tied to a hidden source (`isHiddenGapType`), but `kg:intelligence:recordGapDisposition` checks the request against the unfiltered analysis, so a dismiss or snooze of `missing_linkedin` still succeeds while LinkedIn is hidden. No screen offers it (the gap is not rendered), so only a hand-crafted IPC call reaches it. Reject hidden gap types there, or accept it as harmless (the disposition would apply on un-hide).
+status: open
+
+### DW-1184: The release locale sweep is a manual step
+
+origin: Story 89.6 review (blind hunter), 2026-12-10
+location: docs/05-implementation/89-6-hidden-source-inventory/inventory.md ("Refreshing at release", step 1), tests/unit/architecture/hiddenSourceInventory.test.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: The inventory test checks the reused screens' strings only. Refresh step 1 (every en/fr string the matcher flags belongs to a closed or dead row) is done by hand; about 150 en strings still name a hidden source, all on unreachable surfaces today. A whole-locale test with an allowlist keyed to the key prefixes of closed or dead rows would make the step a gate, at the cost of maintaining that allowlist.
+status: open
+
+### DW-1185: The NFR1 entity-update latency gate misses its budget on loaded CI runners
+
+origin: Story 89.6 CI (PR #1194), 2026-12-11
+location: tests/performance/entity-update-latency.perf.test.ts (`NFR1_P95_BUDGET_MS`, 5 ms), the PR "Integration (related)" job (`node-db`, isolate:false)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Any PR whose changed source reaches the intelligence layer pulls this perf test into the related set, where it runs after about 110 files in one shared worker while E2E shards, Tests and the mutation gate load the same runner VM. PR #1194 measured p95 5.32, 7.10, 5.58 and 5.15 ms there; other branches' runs range 2.8 to 6.75 ms. Locally the same related set gives 0.9 to 1.1 ms with and without the 89.6 source (A/B), so it is not a regression. Options: run perf files in their own lane, or give CI a separate budget.
+status: done 2026-12-11
+resolution: RESOLVED by PR #1201 (a9f38aafd). The PR "Integration (related)" job now sets PF_EXCLUDE_PERF=1, which drops tests/performance/** from the node-db project (vitest.config.ts). The perf file keeps its CI home in nightly-tests.yml (npm run test:perf) with the 5 ms budget unchanged.
 
 ### DW-1140: find-contacts caps results before its tag and company filters
 

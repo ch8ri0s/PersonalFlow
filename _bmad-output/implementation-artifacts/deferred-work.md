@@ -5202,3 +5202,14 @@ source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from
 severity: low
 reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
 status: open
+
+## Deferred from: review of PR #1214 (2026-12-12)
+
+### DW-1282: `window.open` and `target="_blank"` links bypass the external-URL allowlist
+
+origin: independent review of PR #1214, 2026-12-12 (pre-existing since 1dc7072e2, 2026-02-20; not introduced by #1214)
+location: src/electron/windowManager.ts:209-214 (`setWindowOpenHandler`), src/electron/validation/systemSchemas.ts:40 (`ALLOWED_EXTERNAL_HOSTNAMES`, checked only in `systemOpenExternalSchema`)
+source_spec: n/a
+severity: low-medium
+reason: The main window's `setWindowOpenHandler` passes any URL starting with `http://` or `https://` to `shell.openExternal` (and always denies the new window). `ALLOWED_EXTERNAL_HOSTNAMES` guards only the `system:openExternal` IPC path, so `window.open` and `target="_blank"` links reach the user's browser for any host. The reach is limited to http(s) (no `file:`, custom scheme or `javascript:`), and the renderer is sandboxed with context isolation, so this is an open redirect to the browser, not code execution: a renderer-side injection or a rendered untrusted link could open an arbitrary phishing or tracking site. The path is load-bearing: company website links (`CompaniesTable/cells/WebsiteCell.tsx`, `CompanyDetail/tabs/CompanyInfoTab.tsx`) open user-data domains through it, so applying the product allowlist as is would break them. Fix direction: route the handler through an exact-host check (the product allowlist, plus a separate user-data link policy: https only, no userinfo, optionally a confirm) and deny everything else, with a contract test on the handler.
+status: open

@@ -6,6 +6,7 @@
  * applies the D2 company rule.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mapEntityToContact } from '../../../../../src/mcp/utils';
 
 vi.unmock('better-sqlite3');
 vi.mock('../../../../../src/utils/logger', () => ({
@@ -173,6 +174,21 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(loaded[2].properties?.company).toBe('Open Co');
     expect(await service.getEntity(scope, 'audit')).toBeNull();
     expect(await service.getEntities(scope, [])).toEqual([]);
+  });
+
+  // get-contact's company falls back to company_name (user decision
+  // 2026-12-12): lea's only company key names a hidden company, and it is
+  // stripped before the mapping, so the fallback shows nothing.
+  it('a hidden employer named only in company_name never reaches the mapped contact', async () => {
+    const [vera, lea] = await service.getEntities(scope, ['vera', 'lea']);
+    expect(mapEntityToContact(lea)).toMatchObject({
+      company: null,
+      job_title: null,
+    });
+    expect(mapEntityToContact(vera)).toMatchObject({
+      company: null,
+      job_title: 'Engineer',
+    });
   });
 
   it('searchContacts never returns a private contact nor matches a hidden company', async () => {

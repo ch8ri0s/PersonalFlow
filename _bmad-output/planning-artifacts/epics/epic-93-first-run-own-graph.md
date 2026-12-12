@@ -1,7 +1,7 @@
 ---
 epicNumber: 93
 title: 'A first run that shows your own graph'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: [90, 91, 92]

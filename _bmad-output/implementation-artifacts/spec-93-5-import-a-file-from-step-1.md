@@ -10,6 +10,7 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-93-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-93-4-sync-apple-contacts-from-step-1.md'
   - '{project-root}/src/renderer/CLAUDE.md'
+final_revision: '85ddb1a987c4648013348e93d26b16876368b056'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

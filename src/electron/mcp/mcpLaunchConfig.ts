@@ -18,13 +18,18 @@
  * named assistant, `--host` and `--profile`. The generic `mcp.json` snippet
  * has no `--host`, so it connects as `legacy-unnamed` (D4).
  *
- * ## Why the packaged app launches Electron rather than `node`
+ * ## Why the proxy runs on Electron rather than `node`
  *
- * End users are not expected to have Node.js installed, so the packaged app
- * runs the proxy on its own runtime: with `ELECTRON_RUN_AS_NODE=1` the app's
- * binary behaves as a Node runtime. Production packs MUST leave the
- * `runAsNode` fuse enabled (`electron-builder.config.cjs`); otherwise
- * Electron ignores this variable.
+ * End users are not expected to have Node.js installed, so the app runs the
+ * proxy on its own runtime: with `ELECTRON_RUN_AS_NODE=1` the app's binary
+ * behaves as a Node runtime. Production packs MUST leave the `runAsNode` fuse
+ * enabled (`electron-builder.config.cjs`); otherwise Electron ignores this
+ * variable.
+ *
+ * A dev checkout does the same with its dev Electron binary. Bare `node`
+ * failed there: Claude Desktop and other GUI hosts spawn servers with a
+ * minimal PATH that holds no nvm or Homebrew `node` (`spawn node ENOENT`).
+ * The absolute dev Electron path needs no PATH and no system Node at all.
  *
  * ## Refusing a launch path that will not survive (AD-26, Story 92.1)
  *
@@ -124,12 +129,9 @@ export function resolveMcpLaunchConfig(
   const packaged = app.isPackaged;
   const serverPath = resolveMcpServerPath();
 
-  const env: Record<string, string> = {};
-  if (packaged) {
-    // Run the app's own binary as a Node runtime: no system Node.js is
-    // needed on the user's machine. See the module docblock.
-    env.ELECTRON_RUN_AS_NODE = '1';
-  }
+  // Run the app's own binary (dev: the dev Electron) as a Node runtime: no
+  // system Node.js and no PATH lookup is needed. See the module docblock.
+  const env: Record<string, string> = { ELECTRON_RUN_AS_NODE: '1' };
 
   // Story 70.1 / AD-21: the ledger descriptor (endpoint + per-launch key)
   // reaches the proxy only as a launch argument, never through env.
@@ -140,7 +142,7 @@ export function resolveMcpLaunchConfig(
   if (options.profile) args.push(...profileArgs(options.profile));
 
   return {
-    command: packaged ? process.execPath : 'node',
+    command: process.execPath,
     args,
     env,
     serverPath,
@@ -169,8 +171,9 @@ const UNSTABLE_PATH_PATTERNS: readonly RegExp[] = [
 
 /**
  * Why a launch configuration must not be handed to an assistant, or `null`
- * when it is safe. Only a packaged command is judged: a dev checkout runs
- * `node` on purpose. Both the command and the proxy path are checked, with
+ * when it is safe. Only a packaged command is judged: a dev checkout runs its
+ * dev Electron binary on purpose, and that path moves only when a developer
+ * reinstalls `node_modules`. Both the command and the proxy path are checked, with
  * `\` normalised to `/` so Windows paths match the same patterns.
  */
 export function launchPathRefusal(

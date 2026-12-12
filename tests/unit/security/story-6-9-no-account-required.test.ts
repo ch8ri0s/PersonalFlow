@@ -235,11 +235,11 @@ describe('Story 6-9: No Account Required', () => {
         await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn().mockResolvedValue({ success: true });
-      const findUserByUsernameFn = vi.fn().mockResolvedValue({ data: null });
+      const findExistingUserFn = vi.fn().mockResolvedValue({ data: null });
 
-      await initializeDefaultAdminUser(createUserFn, findUserByUsernameFn);
+      await initializeDefaultAdminUser(createUserFn, findExistingUserFn);
 
-      expect(findUserByUsernameFn).toHaveBeenCalledWith('admin');
+      expect(findExistingUserFn).toHaveBeenCalledTimes(1);
       expect(createUserFn).toHaveBeenCalledWith(
         expect.objectContaining({
           username: 'admin',
@@ -253,14 +253,14 @@ describe('Story 6-9: No Account Required', () => {
         await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn();
-      const findUserByUsernameFn = vi.fn().mockResolvedValue({
+      const findExistingUserFn = vi.fn().mockResolvedValue({
         data: {
           id: 'existing-user-id',
           properties: { username: 'admin' },
         },
       });
 
-      await initializeDefaultAdminUser(createUserFn, findUserByUsernameFn);
+      await initializeDefaultAdminUser(createUserFn, findExistingUserFn);
 
       expect(createUserFn).not.toHaveBeenCalled();
     });

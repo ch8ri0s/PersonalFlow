@@ -4,7 +4,9 @@
  * container (not a button) with four slots: the primary button, a status
  * line, at most one action (the next tab stop after the primary control) and
  * a note. The primary button is named by the title only and described by the
- * detail, status and note. In progress and Unavailable rows use
+ * detail, status and note. It holds only the title and stretches over the
+ * row's face (tile, title, detail, chevron), so its visible text is its whole
+ * name (WCAG 2.5.3, Story 93.10). In progress and Unavailable rows use
  * `aria-disabled` (never `disabled`): they stay focusable and ignore clicks.
  */
 import type { ReactNode, Ref } from 'react';
@@ -53,7 +55,7 @@ export const ChoiceList = ({ labelledBy, children }: ChoiceListProps) => {
 export interface ChoiceRowProps {
   id: string;
   title: string;
-  /** Phrasing content only, no interactive elements: it renders inside the primary button (put links in `action` or `note`). */
+  /** Phrasing content only, no interactive elements: it renders under the primary button's click area (put links in `action` or `note`). */
   detail: ReactNode;
   icon?: ReactNode;
   state: ChoiceRowState;

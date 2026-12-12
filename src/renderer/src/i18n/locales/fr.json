@@ -4241,7 +4241,7 @@
         "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
         "status": {
           "notConnectedYet": "Pas encore connecté",
-          "needsApproval": "Attend votre approbation",
+          "needsApproval": "Votre approbation est requise",
           "connected": "Connecté",
           "ignored": "Ignoré",
           "ignoredHint": "Pour le laisser se connecter, activez-le dans « Ce que les assistants peuvent faire » dans les Paramètres.",

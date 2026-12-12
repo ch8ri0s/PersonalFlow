@@ -24,7 +24,7 @@ final_revision: '78382cbd34964eacfb9e2b92299eb4b2f4b93dc9'
 
 **Always:**
 
-- Budget per chunk, in UTF-8 bytes of the *sanitized* chunk (every token covers ≥ 1 byte, as in 91.5): `bytes(chunk) ≤ OLLAMA_NUM_CTX − output reserve − template overhead − bytes(prompt without the text) − retry/hint reserve`. Every port call sends the output reserve as the output-token budget. A chunk is sanitized with `maxChars ≥ its length` (no cut). A sanitized chunk over budget is split again.
+- Budget per chunk, in UTF-8 bytes of the _sanitized_ chunk (every token covers ≥ 1 byte, as in 91.5): `bytes(chunk) ≤ OLLAMA_NUM_CTX − output reserve − template overhead − bytes(prompt without the text) − retry/hint reserve`. Every port call sends the output reserve as the output-token budget. A chunk is sanitized with `maxChars ≥ its length` (no cut). A sanitized chunk over budget is split again.
 - Split at paragraph, then line, then sentence, then whitespace boundaries; hard split only inside a run with no boundary, never inside a surrogate pair. Concatenating the chunks gives back the whole text (boundary whitespace aside). No overlap.
 - Merged entities are deduplicated by type + lower-cased trimmed name (first wins). In the prompt-service path a chunk failure fails the whole run (typed failure → `[]` + warn, as today); the registry and chat-enhanced paths keep their fall-through.
 - Readiness = `state === 'ready'` from the one status read; a read that throws counts as not ready. Not ready → the port is not called and nothing is logged above debug. Gate absent (tests, old wiring) → behaves as today.
@@ -40,17 +40,17 @@ final_revision: '78382cbd34964eacfb9e2b92299eb4b2f4b93dc9'
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| Fits | largest text within budget, `ready` | one port call, `task: 'extraction'` | N/A |
-| Over budget | one byte more | two calls; chunks rejoin to the text; entities merged, deduped | one chunk fails → typed failure (prompt-service path) |
-| Multibyte | CJK/emoji text near the limit | byte budget holds; no split inside a surrogate pair | N/A |
-| Extraction, not ready | any state but `ready` | port not called; LLM part `[]`; regex entities returned | status read throws → same |
-| Sender, not ready | `not_running` | `business_contact`/0, port not called, no throw, no warn | N/A |
-| Chat, nothing extracted, not ready | clarify reply, re-read `not_running` | `chat.localAiNotReadyKept`; text back in the empty input | input holds a new draft → kept as is |
-| Chat over cap | > 2000 chars | `chat.extract.tooLong`; text kept; no IPC call | N/A |
-| Chat failure, ready | extract IPC fails | generic error; text back in the empty input | N/A |
-| Injection | text holds `</user_content>` | escaped inside the wrapper in every chunk | N/A |
+| Scenario                           | Input / State                        | Expected Output / Behavior                                     | Error Handling                                        |
+| ---------------------------------- | ------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------------- |
+| Fits                               | largest text within budget, `ready`  | one port call, `task: 'extraction'`                            | N/A                                                   |
+| Over budget                        | one byte more                        | two calls; chunks rejoin to the text; entities merged, deduped | one chunk fails → typed failure (prompt-service path) |
+| Multibyte                          | CJK/emoji text near the limit        | byte budget holds; no split inside a surrogate pair            | N/A                                                   |
+| Extraction, not ready              | any state but `ready`                | port not called; LLM part `[]`; regex entities returned        | status read throws → same                             |
+| Sender, not ready                  | `not_running`                        | `business_contact`/0, port not called, no throw, no warn       | N/A                                                   |
+| Chat, nothing extracted, not ready | clarify reply, re-read `not_running` | `chat.localAiNotReadyKept`; text back in the empty input       | input holds a new draft → kept as is                  |
+| Chat over cap                      | > 2000 chars                         | `chat.extract.tooLong`; text kept; no IPC call                 | N/A                                                   |
+| Chat failure, ready                | extract IPC fails                    | generic error; text back in the empty input                    | N/A                                                   |
+| Injection                          | text holds `</user_content>`         | escaped inside the wrapper in every chunk                      | N/A                                                   |
 
 </frozen-after-approval>
 
@@ -100,28 +100,28 @@ final_revision: '78382cbd34964eacfb9e2b92299eb4b2f4b93dc9'
 
 ## Review Triage Log
 
-| #   | Layer                 | Finding | Verdict | Route | Evidence |
-| --- | --------------------- | ------- | ------- | ----- | -------- |
-| 1   | blind | Merging chunk results drops a later duplicate's properties (an email found only in chunk 2) | medium | patch | `dedupeExtracted` kept the first entity whole; now fills missing `properties`/`fields` keys from later duplicates. |
-| 2   | blind, edge-case | `source_text` of an entity from chunk k>1 is the start of the whole text | low | patch | Direct correction: the originating chunk is the source. |
-| 3   | blind, edge-case | No run-level deadline or chunk cap; long text means N sequential calls | medium | defer | Inherent to chunking (the intent forbids cutting); the first failing chunk already aborts the run in every path. A cap/deadline policy for bulk callers is DW-1091. |
-| 4   | blind | Chat chunking unreachable behind the 2000-char cap | low | reject | Spec decision (Design Notes): the cap stays; dense multibyte text near 2000 chars does chunk; an over-cap paste is refused with the text kept. |
-| 5   | blind | Readiness check written three times; duck-typed provider | low | reject | Each copy is four lines with the same semantics; the duck type keeps test doubles without `getLocalAIStatus` ungated, as the spec requires. |
-| 6   | blind | One extraction reads the status several times | false | reject | `LocalAIStatusService.getStatus` is cached for the provider TTL; repeats do not probe Ollama. |
-| 7   | blind | A failure while ready does not say the text was restored | low | reject | The generic "please try again" line plus the text in the box is coherent; a new key adds copy for a rare path. |
-| 8   | blind | Cap boundary not tested exactly | low | patch | Test added at `CHAT_QUERY_MAX_CHARS` and +1. |
-| 9   | blind | Byte budget is conservative and there is no overlap | low | reject | Same exact upper bound as 91.5; overlap rejected in Design Notes; finding 1's merge covers split fields. |
-| 10  | blind | `keepInput` has three values, one read | low | reject | Cosmetic; values document the reason in tests. |
-| 11  | blind | Tracker `in-progress` vs spec `in-review` | false | reject | Mid-build snapshot; both flip to `done` in the PR. |
-| 12  | blind | New `catch` around `chatClient.extract` swallows the error; no absent-gate wiring test | low | patch | Debug log added; the absent-gate path is covered by the service tests (no readiness → port called). |
-| 13  | edge-case | Extraction rerouted to the query flow whose reply fails leaves the input empty | low | patch | A rerouted failed query reply now carries `keepInput: 'error'`. |
-| 14  | edge-case | A builder that throws after the IPC call loses `keepInput` | low | reject | The builders are pure mappers over a validated payload; no throwing path shown. |
-| 15  | edge-case | Session switch while a reply is pending restores text into the new session | low | reject | Needs a send and a session switch inside one reply; the restore only fills an empty box, so nothing is overwritten. |
-| 16  | edge-case | Last registry chunk failing reruns every chunk on the prompt-service path | low | reject | Pre-existing fall-through semantics; the readiness gate makes a mid-run failure rare. |
-| 17  | edge-case | `fittingPrefixLength` can emit one unmeasured code point over budget | false | reject | Only when one sanitized code point (≤ 8 bytes) exceeds a ~6 kB budget; `extractionChunkBudget` throws long before. |
-| 18  | edge-case | Chat runtime caches the extraction service by registry only | low | reject | Same caching pattern 91.5 shipped for NL query; `aiProviderManager` is wired with the services object before handlers run. |
-| 19  | edge-case | Over-cap paste while not ready does not mention local AI | low | reject | The status notice above the input states it; the reply covers the over-cap refusal. |
-| 20  | verification-gap | No test for extraction failure while `not_running`; 91.4 tests match a shared prefix | medium | patch | Tests added for resolved and rejected failures; 91.4 assertions tightened to the exact line. |
+| #   | Layer            | Finding                                                                                     | Verdict | Route  | Evidence                                                                                                                                                            |
+| --- | ---------------- | ------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | blind            | Merging chunk results drops a later duplicate's properties (an email found only in chunk 2) | medium  | patch  | `dedupeExtracted` kept the first entity whole; now fills missing `properties`/`fields` keys from later duplicates.                                                  |
+| 2   | blind, edge-case | `source_text` of an entity from chunk k>1 is the start of the whole text                    | low     | patch  | Direct correction: the originating chunk is the source.                                                                                                             |
+| 3   | blind, edge-case | No run-level deadline or chunk cap; long text means N sequential calls                      | medium  | defer  | Inherent to chunking (the intent forbids cutting); the first failing chunk already aborts the run in every path. A cap/deadline policy for bulk callers is DW-1091. |
+| 4   | blind            | Chat chunking unreachable behind the 2000-char cap                                          | low     | reject | Spec decision (Design Notes): the cap stays; dense multibyte text near 2000 chars does chunk; an over-cap paste is refused with the text kept.                      |
+| 5   | blind            | Readiness check written three times; duck-typed provider                                    | low     | reject | Each copy is four lines with the same semantics; the duck type keeps test doubles without `getLocalAIStatus` ungated, as the spec requires.                         |
+| 6   | blind            | One extraction reads the status several times                                               | false   | reject | `LocalAIStatusService.getStatus` is cached for the provider TTL; repeats do not probe Ollama.                                                                       |
+| 7   | blind            | A failure while ready does not say the text was restored                                    | low     | reject | The generic "please try again" line plus the text in the box is coherent; a new key adds copy for a rare path.                                                      |
+| 8   | blind            | Cap boundary not tested exactly                                                             | low     | patch  | Test added at `CHAT_QUERY_MAX_CHARS` and +1.                                                                                                                        |
+| 9   | blind            | Byte budget is conservative and there is no overlap                                         | low     | reject | Same exact upper bound as 91.5; overlap rejected in Design Notes; finding 1's merge covers split fields.                                                            |
+| 10  | blind            | `keepInput` has three values, one read                                                      | low     | reject | Cosmetic; values document the reason in tests.                                                                                                                      |
+| 11  | blind            | Tracker `in-progress` vs spec `in-review`                                                   | false   | reject | Mid-build snapshot; both flip to `done` in the PR.                                                                                                                  |
+| 12  | blind            | New `catch` around `chatClient.extract` swallows the error; no absent-gate wiring test      | low     | patch  | Debug log added; the absent-gate path is covered by the service tests (no readiness → port called).                                                                 |
+| 13  | edge-case        | Extraction rerouted to the query flow whose reply fails leaves the input empty              | low     | patch  | A rerouted failed query reply now carries `keepInput: 'error'`.                                                                                                     |
+| 14  | edge-case        | A builder that throws after the IPC call loses `keepInput`                                  | low     | reject | The builders are pure mappers over a validated payload; no throwing path shown.                                                                                     |
+| 15  | edge-case        | Session switch while a reply is pending restores text into the new session                  | low     | reject | Needs a send and a session switch inside one reply; the restore only fills an empty box, so nothing is overwritten.                                                 |
+| 16  | edge-case        | Last registry chunk failing reruns every chunk on the prompt-service path                   | low     | reject | Pre-existing fall-through semantics; the readiness gate makes a mid-run failure rare.                                                                               |
+| 17  | edge-case        | `fittingPrefixLength` can emit one unmeasured code point over budget                        | false   | reject | Only when one sanitized code point (≤ 8 bytes) exceeds a ~6 kB budget; `extractionChunkBudget` throws long before.                                                  |
+| 18  | edge-case        | Chat runtime caches the extraction service by registry only                                 | low     | reject | Same caching pattern 91.5 shipped for NL query; `aiProviderManager` is wired with the services object before handlers run.                                          |
+| 19  | edge-case        | Over-cap paste while not ready does not mention local AI                                    | low     | reject | The status notice above the input states it; the reply covers the over-cap refusal.                                                                                 |
+| 20  | verification-gap | No test for extraction failure while `not_running`; 91.4 tests match a shared prefix        | medium  | patch  | Tests added for resolved and rejected failures; 91.4 assertions tightened to the exact line.                                                                        |
 
 ## Design Notes
 

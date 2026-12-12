@@ -202,6 +202,16 @@ links the company (an existing one when it matches) and writes the note.
 Adding a contact by hand through `link-contacts` and `update-contact` skips
 those protections.
 
+**To change an existing contact's company, use `update-contact` with
+`company`.** It links the contact to the Company with that name, creating the
+Company when none matches, and moves the contact's employment to it — the same
+path as changing the company in the app. It applies at once, with no proposal.
+`link-contacts` only joins two contacts; it never links a company. A name
+matches an existing Company only when it is the same apart from spacing and
+letter case: "Acme" and "Acme SA" are two companies. So look up the Company
+first and pass its name exactly as stored; a near-miss spelling creates a
+duplicate Company.
+
 `add-contact` only ever proposes: it answers `"proposed"` with a
 `suggestion_id`. Tell the user the contact is waiting for their approval, never
 that it was added. It is refused, with nothing written, as:

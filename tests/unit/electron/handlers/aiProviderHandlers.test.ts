@@ -72,7 +72,10 @@ const mockServices = {
 } as any;
 
 // Import after mocks
-import { registerAiProviderHandlers } from '../../../../src/electron/handlers/migrated/aiProviderHandlers';
+import {
+  ANTHROPIC_CONNECTION_TEST_MODEL,
+  registerAiProviderHandlers,
+} from '../../../../src/electron/handlers/migrated/aiProviderHandlers';
 import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 import { makeLocalAIStatus } from '../../../helpers/fakeLocalAIStatus';
 
@@ -476,5 +479,55 @@ describe('aiProviderHandlers', () => {
     );
     expect(result.success).toBe(false);
     expect(result.error).toBe('Settings service not available');
+  });
+
+  // ── testConnection (anthropic) ──
+
+  it('tests an Anthropic key against a current model, not a retired one', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ model: 'claude-sonnet-5-5' }), {
+        status: 200,
+      })
+    );
+    try {
+      const result = await handlers['ai:testConnection'](
+        { provider: 'anthropic', api_key: 'sk-ant-test' },
+        {} as any,
+        {} as any
+      );
+
+      expect(result).toEqual({
+        success: true,
+        data: { connected: true, model_name: 'claude-sonnet-5-5' },
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('https://api.anthropic.com/v1/messages');
+      const body = JSON.parse(String((init as RequestInit).body));
+      expect(body.model).toBe(ANTHROPIC_CONNECTION_TEST_MODEL);
+      expect(ANTHROPIC_CONNECTION_TEST_MODEL).toBe('claude-sonnet-5-5');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('reports the pinged model when the Anthropic response names none', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{}', { status: 200 }));
+    try {
+      const result = await handlers['ai:testConnection'](
+        { provider: 'anthropic', api_key: 'sk-ant-test' },
+        {} as any,
+        {} as any
+      );
+
+      expect(result.data).toEqual({
+        connected: true,
+        model_name: ANTHROPIC_CONNECTION_TEST_MODEL,
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

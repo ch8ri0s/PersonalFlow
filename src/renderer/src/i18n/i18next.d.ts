@@ -27,6 +27,11 @@ declare module 'i18next' {
     // Disable allowObjectInHTMLChildren to avoid ReactI18NextChildren compatibility issues
     // This ensures children types are compatible with standard ReactNode
     allowObjectInHTMLChildren: false;
+
+    // i18next 27 turned this on by default. With it, `t` is no longer
+    // assignable to the plain `(key, options?) => string` translator types
+    // that helpers take (`Translate` and friends), so keep the v26 typing.
+    strictInterpolationChecks: false;
   }
 }
 

@@ -2190,11 +2190,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/pages/onboarding/__stories__/OnboardingComplete.stories.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "src/renderer/src/pages/settings/integrationServices.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

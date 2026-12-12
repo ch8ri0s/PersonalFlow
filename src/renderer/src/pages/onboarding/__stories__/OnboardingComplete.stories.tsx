@@ -6,8 +6,8 @@ import { OnboardingComplete } from '../OnboardingComplete';
 import { OnboardingFrame } from '../frame/OnboardingFrame';
 
 /**
- * Step 3 inside the onboarding frame (Story 93.1). The summary tiles are
- * Story 93.9's; the preview supplies the router.
+ * Step 3 inside the onboarding frame (Stories 93.1, 93.9): the summary
+ * tiles read the live session stores; the preview supplies the router.
  */
 const meta: Meta<typeof OnboardingComplete> = {
   title: 'Pages/Onboarding/OnboardingComplete',

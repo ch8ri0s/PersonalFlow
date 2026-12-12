@@ -54,6 +54,30 @@ describe('ImportCompleteState', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('the counts are a valid definition list: each dt/dd group sits directly in the dl (Story 93.10)', () => {
+    render(
+      <ImportCompleteState
+        onViewContacts={vi.fn()}
+        onImportAnother={vi.fn()}
+        result={clean}
+      />
+    );
+    const list = screen.getByTestId('import-execution-complete-summary');
+    expect(list.tagName).toBe('DL');
+    const groups = Array.from(list.children);
+    expect(groups).toHaveLength(4);
+    for (const group of groups) {
+      expect(group.tagName).toBe('DIV');
+      expect(Array.from(group.children).map((child) => child.tagName)).toEqual([
+        'DT',
+        'DD',
+      ]);
+    }
+    // The icon is decorative and inside the dd.
+    const icon = groups[0].querySelector('dd svg');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('says so when nothing new was added', () => {
     render(
       <ImportCompleteState

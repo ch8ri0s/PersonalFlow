@@ -3068,6 +3068,11 @@
       "title": "L'importation n'a pas abouti",
       "unknown": "Une erreur inconnue a interrompu l'importation.",
       "tryAgain": "Réessayer"
+    },
+    "mapping": {
+      "editFor": "Modifier la correspondance de {{column}}",
+      "doneFor": "Terminer la modification de {{column}}",
+      "fieldFor": "Champ pour {{column}}"
     }
   },
   "import": {

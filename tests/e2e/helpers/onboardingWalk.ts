@@ -46,14 +46,25 @@ export async function launchFirstRun(): ReturnType<typeof launchElectronApp> {
   const profileDir = fs.mkdtempSync(
     path.join(os.tmpdir(), 'personalflow-e2e-profile-')
   );
-  const launched = await launchElectronApp({
-    args: [`--user-data-dir=${profileDir}`],
-  });
+  const removeProfile = () =>
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  let launched: Awaited<ReturnType<typeof launchElectronApp>>;
+  try {
+    launched = await launchElectronApp({
+      args: [`--user-data-dir=${profileDir}`],
+    });
+  } catch (error) {
+    removeProfile();
+    throw error;
+  }
   return {
     ...launched,
     cleanup: async () => {
-      await launched.cleanup();
-      fs.rmSync(profileDir, { recursive: true, force: true });
+      try {
+        await launched.cleanup();
+      } finally {
+        removeProfile();
+      }
     },
   };
 }
@@ -105,26 +116,33 @@ export function translate(
  * English values that a French screen must never show: values that differ
  * from every French value, with no placeholder or markup (those are never a
  * whole text node as written). Compared against whole text nodes, so short
- * words never match inside a longer French sentence.
+ * words never match inside a longer French sentence. Known limitation:
+ * interpolated values (`{{name}}`, `<count>`) are never matched.
  */
 export function englishOnlyStrings(): Set<string> {
   const en = flattenLocale(loadLocale('en'));
-  const frValues = new Set(flattenLocale(loadLocale('fr')).values());
+  const frValues = new Set(
+    [...flattenLocale(loadLocale('fr')).values()].map((value) => value.trim())
+  );
   const out = new Set<string>();
   for (const value of en.values()) {
     const text = value.trim();
     if (text.length < 2 || /[{}<>]/.test(text)) continue;
     if (!/[a-z]/i.test(text)) continue;
-    if (frValues.has(value)) continue;
+    if (frValues.has(text)) continue;
     out.add(text);
   }
   return out;
 }
 
-/** Visible text nodes under `body` that equal an English-only value. */
+/**
+ * Visible text nodes under `body` that equal an English-only value. `userText`
+ * is text the user brought (e.g. a CSV file's column headers), never copy.
+ */
 export async function englishFallbacks(
   page: Page,
-  englishOnly: ReadonlySet<string>
+  englishOnly: ReadonlySet<string>,
+  userText: ReadonlySet<string> = new Set()
 ): Promise<string[]> {
   const nodes = await page.evaluate(() => {
     const walker = document.createTreeWalker(
@@ -135,15 +153,18 @@ export async function englishFallbacks(
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const parent = node.parentElement;
-      if (!parent || parent.closest('script, style, [hidden]')) continue;
-      const style = getComputedStyle(parent);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (!parent || parent.closest('script, style')) continue;
+      if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const text = node.textContent?.trim();
       if (text) texts.push(text);
     }
     return texts;
   });
-  return [...new Set(nodes.filter((text) => englishOnly.has(text)))];
+  return [
+    ...new Set(
+      nodes.filter((text) => englishOnly.has(text) && !userText.has(text))
+    ),
+  ];
 }
 
 // ─── The CSV fixture ──────────────────────────────────────────────
@@ -250,6 +271,15 @@ function emailPart(value: string): string {
     .replaceAll(/[^a-z]/g, '');
 }
 
+/** The fixture's column headers (user data on the mapping screen). */
+export const CSV_HEADERS = [
+  'First Name',
+  'Last Name',
+  'Email',
+  'Company',
+  'Job Title',
+] as const;
+
 /**
  * `count` contacts (at most 500) with distinct names and emails, spread over
  * the 25 companies. Every name pairs a first name with a different last name,
@@ -258,7 +288,7 @@ function emailPart(value: string): string {
 export function contactsCsv(count: number, name = 'contacts.csv'): CsvFile {
   const max = FIRST_NAMES.length * LAST_NAMES.length;
   if (count > max) throw new Error(`contactsCsv: at most ${max} rows`);
-  const rows = ['First Name,Last Name,Email,Company,Job Title'];
+  const rows = [CSV_HEADERS.join(',')];
   for (let index = 0; index < count; index += 1) {
     const first = FIRST_NAMES[index % FIRST_NAMES.length];
     const last = LAST_NAMES[Math.floor(index / FIRST_NAMES.length)];
@@ -287,8 +317,13 @@ export interface ImportThroughDialogOptions {
   file: CsvFile;
   /** English only: the validation banner's exact row count. */
   expectAllPassed?: number;
-  /** Called while the dialog is open on its first screen (e.g. axe). */
-  onDialogOpen?: () => Promise<void>;
+  /**
+   * Called on each screen of the dialog (e.g. axe, the fr check): `upload`,
+   * `mapping`, `validation`, `options` and `report` (before Close).
+   */
+  onScreen?: (screen: string) => Promise<void>;
+  /** Opens the dialog instead of a click on the row's button. */
+  open?: () => Promise<void>;
   /** How long the import itself may take. */
   importTimeout?: number;
 }
@@ -301,16 +336,19 @@ export async function importCsvThroughDialog(
   page: Page,
   options: ImportThroughDialogOptions
 ): Promise<void> {
-  const { rowName, file, expectAllPassed, onDialogOpen } = options;
-  await page.getByRole('button', { name: rowName }).click();
+  const { rowName, file, expectAllPassed } = options;
+  const onScreen = options.onScreen ?? (async () => {});
+  if (options.open) await options.open();
+  else await page.getByRole('button', { name: rowName }).click();
   const dialog = page.getByTestId('import-file-dialog');
   await expect(dialog).toBeVisible();
-  if (onDialogOpen) await onDialogOpen();
+  await onScreen('upload');
 
   await dialog.getByTestId('csv-upload-zone-input').setInputFiles(file);
 
   const mappingNext = dialog.getByTestId('column-mapping-interface-next');
   await expect(mappingNext).toBeEnabled({ timeout: 15_000 });
+  await onScreen('mapping');
   await mappingNext.click();
 
   await dialog.getByTestId('validation-results-start').click();
@@ -322,13 +360,18 @@ export async function importCsvThroughDialog(
       `All ${expectAllPassed} rows passed validation`
     );
   }
+  await onScreen('validation');
   await dialog.getByTestId('validation-results-proceed').click();
 
-  await dialog.getByTestId('import-options-panel-submit').click();
+  const submit = dialog.getByTestId('import-options-panel-submit');
+  await expect(submit).toBeVisible();
+  await onScreen('options');
+  await submit.click();
 
   await expect(
     dialog.getByTestId('import-execution-complete-header')
   ).toBeVisible({ timeout: options.importTimeout ?? 180_000 });
+  await onScreen('report');
   await dialog.getByTestId('import-execution-complete-close').click();
   await expect(dialog).toBeHidden();
 }
@@ -400,19 +443,28 @@ export const SM_L1_BUDGET_ENV = 'PF_SM_L1_BUDGET_MS';
  * (both land in `results.json`), and a `::notice` on GitHub Actions. Asserts
  * against a budget only when `PF_SM_L1_BUDGET_MS` is set — the PRD bound is
  * still to set, and wall-clock budgets flake on shared runners.
+ *
+ * The time includes the automated driver stepping through the import wizard
+ * (upload, mapping, validation, options) at machine speed: a person is slower.
+ * `time_to_welcome_ms` is the launch → step 1 visible split.
  */
 export async function emitSmL1(
   testInfo: TestInfo,
-  measurement: { timeToFilledGraphMs: number; contacts: number }
+  measurement: {
+    timeToFilledGraphMs: number;
+    timeToWelcomeMs: number;
+    contacts: number;
+  }
 ): Promise<void> {
-  const { timeToFilledGraphMs: ms, contacts } = measurement;
-  const fields = `time_to_filled_graph_ms=${ms} contacts=${contacts}`;
+  const { timeToFilledGraphMs: ms, timeToWelcomeMs, contacts } = measurement;
+  const fields = `time_to_filled_graph_ms=${ms} contacts=${contacts} time_to_welcome_ms=${timeToWelcomeMs}`;
   console.log(`SM-L1 ${fields}`);
   testInfo.annotations.push({ type: 'SM-L1', description: fields });
   await testInfo.attach('sm-l1', {
     body: JSON.stringify({
       metric: 'SM-L1',
       time_to_filled_graph_ms: ms,
+      time_to_welcome_ms: timeToWelcomeMs,
       contacts,
       platform: process.platform,
       ci: Boolean(process.env.CI),
@@ -467,12 +519,18 @@ async function horizontalScrollers(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) out.push('html');
+    // +1: sub-pixel rounding at 200% is not a scrollbar.
+    if (root.scrollWidth > root.clientWidth + 1) out.push('html');
     const candidates = document.querySelectorAll<HTMLElement>(
       '[data-onboarding-pane], [data-testid="import-file-dialog"], [data-testid="import-file-dialog-body"]'
     );
     for (const el of Array.from(candidates)) {
-      // +1: sub-pixel rounding at 200% is not a scrollbar.
+      // WCAG 1.4.10 (Reflow) exempts data tables: a table wider than its
+      // scroller may scroll sideways. Nothing else is exempt.
+      const wideTable = Array.from(el.querySelectorAll('table')).some(
+        (table) => table.scrollWidth > el.clientWidth
+      );
+      if (wideTable) continue;
       if (el.scrollWidth > el.clientWidth + 1) {
         out.push(
           `${el.getAttribute('data-testid') ?? el.tagName} (${el.scrollWidth} > ${el.clientWidth})`
@@ -512,7 +570,15 @@ export async function auditAtBothSizes(
     await sizeWindow(app, page, { ...NARROW, zoom });
     if (zoom === 2) {
       // Under 800 CSS px the pane is not drawn; its text closes the left column.
-      await expect(page.getByTestId('onboarding-graph-pane')).toHaveCount(0);
+      await expect
+        .soft(page.getByTestId('onboarding-graph-pane'), `${label}: pane drawn`)
+        .toHaveCount(0);
+      await expect
+        .soft(
+          page.getByTestId('onboarding-graph-text-inline'),
+          `${label}: graph text in the left column`
+        )
+        .toBeVisible();
       expect
         .soft(await horizontalScrollers(page), `${label}: horizontal scroll`)
         .toEqual([]);
@@ -532,24 +598,65 @@ export async function auditAtBothSizes(
 
 // ─── No sign-in ───────────────────────────────────────────────────
 
-const OAUTH_HOSTS = [
+/** OAuth sign-in hosts; `www.linkedin.com` counts only under `/oauth`. */
+const OAUTH_HOSTS = new Set([
   'accounts.google.com',
   'oauth2.googleapis.com',
-  'www.linkedin.com/oauth',
   'login.microsoftonline.com',
   'login.live.com',
   'appleid.apple.com',
-];
+]);
+
+export function isOAuthUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (OAUTH_HOSTS.has(parsed.hostname)) return true;
+  return (
+    parsed.hostname === 'www.linkedin.com' &&
+    parsed.pathname.startsWith('/oauth')
+  );
+}
+
+export interface OAuthRecorder {
+  /** Every OAuth URL requested by a page or handed to the system browser. */
+  hits: () => Promise<string[]>;
+}
 
 /**
- * Record every request to an OAuth host from any renderer page of the app
- * (the main window and any window opened later).
+ * Record sign-in attempts two ways: requests from any renderer page of the
+ * app (the main window and any window opened later), and URLs main hands to
+ * the system browser — a sign-in here opens it through `shell.openExternal`,
+ * which is wrapped right after launch to record the URL and resolve without
+ * opening anything. (No `session.webRequest` listener: Electron keeps one per
+ * event, so it would replace the app's own.)
  */
-export function recordOAuthRequests(app: ElectronApplication): string[] {
-  const hits: string[] = [];
+export async function recordOAuthRequests(
+  app: ElectronApplication
+): Promise<OAuthRecorder> {
+  const rendererHits: string[] = [];
   app.context().on('request', (request) => {
     const url = request.url();
-    if (OAUTH_HOSTS.some((host) => url.includes(host))) hits.push(url);
+    if (isOAuthUrl(url)) rendererHits.push(url);
   });
-  return hits;
+  await app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { __pfOpenedExternal?: string[] };
+    g.__pfOpenedExternal = [];
+    shell.openExternal = async (url: string) => {
+      g.__pfOpenedExternal?.push(url);
+    };
+  });
+  return {
+    hits: async () => {
+      const opened = await app.evaluate(
+        () =>
+          (globalThis as unknown as { __pfOpenedExternal?: string[] })
+            .__pfOpenedExternal ?? []
+      );
+      return [...rendererHits, ...opened.filter(isOAuthUrl)];
+    },
+  };
 }

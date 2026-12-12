@@ -3073,6 +3073,11 @@
       "title": "The import did not finish",
       "unknown": "An unknown error stopped the import.",
       "tryAgain": "Try again"
+    },
+    "mapping": {
+      "editFor": "Edit the mapping for {{column}}",
+      "doneFor": "Done editing {{column}}",
+      "fieldFor": "Field for {{column}}"
     }
   },
   "import": {

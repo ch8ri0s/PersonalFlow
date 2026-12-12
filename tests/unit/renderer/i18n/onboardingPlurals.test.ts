@@ -91,7 +91,9 @@ describe('onboarding count strings are plural-aware', () => {
 
   it('en and fr hold the same plural keys', () => {
     const plural = (language: 'en' | 'fr') =>
-      [...onboarding(language).keys()].filter((k) => PLURAL_SUFFIX.test(k));
+      [...onboarding(language).keys()]
+        .filter((k) => PLURAL_SUFFIX.test(k))
+        .sort((a, b) => a.localeCompare(b));
     expect(plural('fr')).toEqual(plural('en'));
   });
 });
@@ -155,10 +157,14 @@ describe('voice rules on the three-step flow', () => {
         if (/skip for now|passer pour l['’]instant/i.test(value)) {
           breaks.push(`${key}: "Skip for now" → "Skip"`);
         }
-        // Lowercase `personalflow` is the MCP config entry the user pastes
-        // (a code identifier, not the product name).
+        // Lowercase `personalflow` is allowed only as the MCP config entry
+        // the user pastes (a code identifier), in the strings about mcpServers.
         const brand = value.match(/personal\s?flow/gi) ?? [];
-        if (brand.some((n) => n !== 'PersonalFLOW' && n !== 'personalflow')) {
+        const configEntry = value.includes('mcpServers');
+        const wrong = brand.filter(
+          (n) => n !== 'PersonalFLOW' && !(configEntry && n === 'personalflow')
+        );
+        if (wrong.length > 0) {
           breaks.push(`${key}: write "PersonalFLOW"`);
         }
         if (value.includes('!')) breaks.push(`${key}: exclamation mark`);

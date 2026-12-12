@@ -61,6 +61,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'kg:privacy:updateAgentHostGrant',
     'kg:privacy:setTelemetryEnabled',
     'kg:privacy:exportAuditLog',
+    'kg:settings:exportDatabase',
     'export:toVCard',
     'export:toCsv',
     'bulk-import:execute',

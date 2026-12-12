@@ -72,6 +72,10 @@ export function settingsCases(): ContractCase[] {
       settingsClient.getEncryptionStatus
     ),
     viaClient(
+      s('exportDatabase', 'src/renderer/src/hooks/useDatabaseBackup.ts:28'),
+      settingsClient.exportDatabase
+    ),
+    viaClient(
       s('getAssistantRepairs', `${PANELS}/agentHostRepairs.tsx:55`),
       settingsClient.getAssistantRepairs
     ),

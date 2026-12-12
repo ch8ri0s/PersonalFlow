@@ -117,7 +117,11 @@ afterEach(async () => {
   mockApp.getAppPath.mockReturnValue('/repo');
 });
 
-describe('repairAssistantEntry', () => {
+// Real tmpdir file I/O: under load on the shared self-hosted runners these
+// exceeded the 5 s default (PR #1220, after #1210 covered the sibling files).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('repairAssistantEntry', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('Claude Desktop: a stale entry is rewritten with a backup; neighbours keep their bytes', async () => {
     await put(claudePath(), STALE_CLAUDE);
     const result = await repairAssistantEntry('claude-desktop', env());

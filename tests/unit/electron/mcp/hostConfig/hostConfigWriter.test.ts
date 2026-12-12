@@ -59,7 +59,11 @@ async function backupsOf(path: string): Promise<string[]> {
     .sort();
 }
 
-describe('placeHostEntry', () => {
+// Real tmpdir file I/O: under load on the shared self-hosted runners these
+// exceeded the 5 s default (PR #1220, after #1210 covered the sibling files).
+const HOST_FS_TEST_TIMEOUT_MS = 20_000;
+
+describe('placeHostEntry', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
   it('creates the folder and file with only the entry (fresh), mode 0600', async () => {
     const path = join(root, '.codex', 'config.toml');
     const fs = recordingFs();

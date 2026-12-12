@@ -5,7 +5,7 @@
  * trigger lives here.
  */
 
-import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 import type {
   GraphModeState,
   GraphSlice,
@@ -19,7 +19,6 @@ export const initialGraphMode: GraphModeState = {
   selectedNodeLabel: null,
   selectedNodeEntityType: null,
   zoom: 1,
-  searchOverlayOpen: false,
   nodeDetailOpen: false,
   graphViewMode: 'workRelationships',
   graphStats: {
@@ -49,24 +48,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       }),
       false,
       'setGraphSelectedNode'
-    ),
-
-  openGraphSearch: () =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, searchOverlayOpen: true },
-      }),
-      false,
-      'openGraphSearch'
-    ),
-
-  closeGraphSearch: () =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, searchOverlayOpen: false },
-      }),
-      false,
-      'closeGraphSearch'
     ),
 
   openNodeDetail: (

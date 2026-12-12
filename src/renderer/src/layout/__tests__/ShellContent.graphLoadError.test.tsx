@@ -59,7 +59,7 @@ describe('ShellContent — the graph fails to load (Story 86.7)', () => {
   beforeEach(() => {
     resetShellState({
       viewMode: 'graph',
-      graphMode: { ...initialGraphMode, searchOverlayOpen: true },
+      graphMode: { ...initialGraphMode, nodeDetailOpen: true },
     });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
@@ -92,7 +92,7 @@ describe('ShellContent — the graph fails to load (Story 86.7)', () => {
       '/contacts'
     );
     expect(useUIStore.getState().viewMode).toBe('classic');
-    expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
+    expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(false);
     expect(screen.getByRole('main')).toBe(main);
   });
 });

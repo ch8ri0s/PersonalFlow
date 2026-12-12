@@ -13,8 +13,8 @@ import {
   countVisibleNodes,
   runForceLayoutOnVisibleNodesChunked,
 } from './useGraphModel.helpers';
+import type { GraphNodeMode } from './graphNodeMode';
 import {
-  type GraphNodeMode,
   type GraphPositionCache,
   applyCachedPositions,
   readCachedPositions,

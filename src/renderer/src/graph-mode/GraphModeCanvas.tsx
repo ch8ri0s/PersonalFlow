@@ -5,7 +5,7 @@
  * Renders KnowledgeGraphView at full viewport height minus toolbar.
  * Derives `filterByRelationType` from the active node mode through the shared
  * `relationsForMode` leaf — the same producer the classic `/network` host uses.
- * Manages floating overlays: search, node detail. If Sigma fails to
+ * Manages the node detail overlay. If Sigma fails to
  * initialise, the graph area shows Graph mode's load error with Back to
  * Classic (Story 86.7).
  */
@@ -27,7 +27,6 @@ import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 import { GraphLoadError } from './GraphLoadError';
 import { NoContactsChoices } from '../pages/contacts/NoContactsChoices';
 
-const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 
 /** Shown in the graph area when Sigma fails to initialise. */
@@ -37,7 +36,6 @@ export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
@@ -54,19 +52,10 @@ export const GraphModeCanvas: React.FC = () => {
   // Register keyboard shortcuts
   useGraphModeKeyboard();
 
-  // The graph's Escape closes the search overlay alone (Story 86.10); node
-  // detail closes with the focus and isolation, inside the graph.
-  const searchOverlayOpen = graphMode.searchOverlayOpen;
-  const handleEscapeOverlays = useCallback((): boolean => {
-    if (!searchOverlayOpen) return false;
-    closeGraphSearch();
-    return true;
-  }, [searchOverlayOpen, closeGraphSearch]);
-
   // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
-  // This component is the common parent of the graph, the search overlay and
-  // the node detail overlay, so a plain ref reaches all three — no store-held
-  // callables needed. `graphRevision` re-keys the overlays' annotation memos,
+  // This component is the common parent of the graph and the node detail
+  // overlay, so a plain ref reaches both — no store-held callables needed.
+  // `graphRevision` re-keys the overlay's annotation memo,
   // since visibility is pulled through a ref and refs do not re-render.
   const graphFocusRef = useRef<GraphFocusHandle | null>(null);
   const [graphRevision, setGraphRevision] = useState(0);
@@ -116,7 +105,6 @@ export const GraphModeCanvas: React.FC = () => {
           graphFocusRef={graphFocusRef}
           onGraphRevisionChange={setGraphRevision}
           canvasErrorFallback={sigmaErrorFallback}
-          onEscapeOverlays={handleEscapeOverlays}
           noContactsContent={
             <NoContactsChoices onCreateContact={openGlobalAddModal} />
           }
@@ -124,16 +112,6 @@ export const GraphModeCanvas: React.FC = () => {
       </div>
 
       {/* Overlay compositor */}
-      <Suspense fallback={null}>
-        {graphMode.searchOverlayOpen && (
-          <GraphSearchOverlay
-            onFocusEntity={focusEntity}
-            isEntityVisible={isEntityVisible}
-            graphRevision={graphRevision}
-          />
-        )}
-      </Suspense>
-
       <Suspense fallback={null}>
         {graphMode.nodeDetailOpen && graphMode.selectedNodeId && (
           <NodeDetailOverlay

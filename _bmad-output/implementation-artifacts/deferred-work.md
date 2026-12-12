@@ -1835,9 +1835,10 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivier; sprint-status status open)
-status: open
+status: done 2026-12-11
 triaged: 2026-11-19 still open — Decision (delete) not executed: GraphSearchOverlay.tsx, its lazy import in GraphModeCanvas.tsx:29/115, openGraphSearch/searchOverlayOpen in graphSlice.ts:22,54 and types.ts:34,134 all remain.
 decision: 2026-10-06 Delete GraphSearchOverlay and its wiring — Delete GraphSearchOverlay.tsx, its lazy import/render in GraphModeCanvas.tsx, openGraphSearch/closeGraphSearch and searchOverlayOpen in graphSlice/types/viewModeSlice, the useGraphModeKeyboard branch, unused i18n keys and their tests.
+resolution: 2026-12-11 feature/dw-187-337-graph-search-cleanup — deleted `GraphSearchOverlay.tsx` and its Escape test, the lazy import/render in `GraphModeCanvas.tsx`, `openGraphSearch`/`closeGraphSearch` and `graphMode.searchOverlayOpen` (graphSlice, types, viewModeSlice `enterClassic`), and the six `graphMode.search.*` i18n keys only the overlay used (en + fr; `notInView`/`notInViewHint` stay, the Network search and node detail member list use them). `useGraphModeKeyboard` already had no search branch; its test and the store/shell tests that opened the overlay now drive node detail instead. The `onEscapeOverlays` seam (`useGraphEscape`, `KnowledgeGraphView`) existed only to close this overlay and is removed with its tests; the DW-247 focus-fallback tests now close node detail. Cmd-K global search (command palette) never referenced the overlay and is unchanged. Also settles DW-132 (its unreachable focus path is gone with the overlay).
 
 ### DW-188: Run graph e2e (or a smoke subset) on epic-branch PRs so an epic merge is never the suite first CI execution; consider folding tests/e2e into lint+typecheck
 
@@ -3687,7 +3688,8 @@ location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importer
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
 severity: low
 reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
-status: open
+status: done 2026-12-11
+resolution: 2026-12-11 feature/dw-187-337-graph-search-cleanup — `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` now live in the import-free leaf `src/renderer/src/hooks/domain/graphNodeMode.ts`; `useGraphModel.positionCache.ts` imports the type from it and no longer exports either, with no re-export shim. All 25 importers (stores, graph components, graph hooks and their tests) import from the leaf. No behaviour change.
 
 ### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)
 

@@ -18,17 +18,7 @@
  */
 
 import type { MultiGraph } from 'graphology';
-
-/**
- * The two graph node modes Epic 61 exposes. Since Story 61.6e this is also
- * the store's `graphMode.graphViewMode` type — the legacy 3-value
- * `GraphViewMode` is gone. Stale persisted values of the retired third mode
- * never reach the cache (see `normalizeGraphNodeMode`).
- */
-export type GraphNodeMode = 'workRelationships' | 'tagLinked';
-
-/** Mode used when nothing is persisted, or when a stored value is unusable. */
-export const DEFAULT_GRAPH_NODE_MODE: GraphNodeMode = 'workRelationships';
+import type { GraphNodeMode } from './graphNodeMode';
 
 export interface CachedNodePosition {
   x: number;

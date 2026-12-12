@@ -13,8 +13,8 @@ import { useUIStore } from '../../../stores/uiStore';
  *   owns it (Story 86.10)
  * - Input guard: keys are ignored while in editable elements
  *
- * Store probes are live `graphMode` members (`searchOverlayOpen`,
- * `nodeDetailOpen`, `centerEntityId`) — the retired filter panel state
+ * Store probes are live `graphMode` members (`nodeDetailOpen`,
+ * `centerEntityId`) — the retired filter panel state
  * (Story 61.6f) is gone and must not be reintroduced as a canary.
  */
 
@@ -64,7 +64,6 @@ const resetStore = () => {
       centerEntityId: null,
       selectedNodeId: null,
       zoom: 1,
-      searchOverlayOpen: false,
       nodeDetailOpen: false,
     },
   });
@@ -84,8 +83,7 @@ describe('useGraphModeKeyboard', () => {
   // ---------------------------------------------------------------------------
 
   describe('Escape key', () => {
-    it('is not handled here: overlays stay open and the event is not consumed', () => {
-      useUIStore.getState().openGraphSearch();
+    it('is not handled here: node detail stays open and the event is not consumed', () => {
       useUIStore.getState().openNodeDetail('node-1');
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
@@ -96,7 +94,6 @@ describe('useGraphModeKeyboard', () => {
       });
 
       const gm = useUIStore.getState().graphMode;
-      expect(gm.searchOverlayOpen).toBe(true);
       expect(gm.nodeDetailOpen).toBe(true);
       expect(event?.defaultPrevented).toBe(false);
 
@@ -341,7 +338,7 @@ describe('useGraphModeKeyboard', () => {
   describe('unhandled keys', () => {
     it('should not affect store state when pressing an unbound key', () => {
       useUIStore.getState().setGraphCenterEntity('entity-1');
-      useUIStore.getState().openGraphSearch();
+      useUIStore.getState().openNodeDetail('node-1');
 
       const stateBefore = useUIStore.getState().graphMode;
 
@@ -360,7 +357,6 @@ describe('useGraphModeKeyboard', () => {
       expect(events.some((event) => event.defaultPrevented)).toBe(false);
       const stateAfter = useUIStore.getState().graphMode;
       expect(stateAfter.centerEntityId).toBe(stateBefore.centerEntityId);
-      expect(stateAfter.searchOverlayOpen).toBe(stateBefore.searchOverlayOpen);
       expect(stateAfter.nodeDetailOpen).toBe(stateBefore.nodeDetailOpen);
 
       unmount();

@@ -410,9 +410,8 @@ test.describe('Graph view interactions @regression @graph', () => {
 
   // ── Story 61.4: focus from anywhere ───────────────────────────────────────
   //
-  // The search ACs drive the CLASSIC Network page: graph mode's own overlay
-  // has no production trigger (`openGraphSearch` has no caller), so it is
-  // unreachable end-to-end — see deferred-work.md.
+  // The search ACs drive the CLASSIC Network page: graph mode has no search
+  // overlay of its own (deleted by DW-187).
 
   test('classic search: a visible match focuses through the click path, with no graph remount (Story 61.4)', async ({
     mainWindow,

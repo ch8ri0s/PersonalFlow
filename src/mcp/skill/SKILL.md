@@ -265,8 +265,9 @@ When you also have an email tool on this connection, you are how the user
 keeps PersonalFLOW current from their mail. These tools exist for exactly
 that, and the `triage-inbox` prompt walks through them:
 
-- **A correspondent who is already a contact** needs nothing from you:
-  interactions are logged by the app, not by an assistant.
+- **A correspondent who is already a contact** needs no write: an assistant
+  cannot log an interaction. Name them in your summary, with how many messages
+  and the latest date, so the user knows who they were in touch with.
 - **`propose-contact`** — a correspondent who is *not* in the graph. It queues
   a suggestion the user reviews and approves in the app, after the noise
   filter and dedup PersonalFLOW applies to every proposed contact. **Do not
@@ -320,8 +321,8 @@ the user; they delete it in the app.
 
 | Prompt | Description |
 |---|---|
-| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or adds the context to an existing contact. |
-| `triage-inbox` | Reconcile recent email with the CRM — log exchanges with known contacts, propose new correspondents for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
+| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or drafts the context for an existing contact for you to add in the app. |
+| `triage-inbox` | Reconcile recent email with the CRM — see which correspondents are already contacts, propose new ones for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
 | `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, and profile gaps from gap-analysis. |
 

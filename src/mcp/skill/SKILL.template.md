@@ -245,8 +245,9 @@ When you also have an email tool on this connection, you are how the user
 keeps PersonalFLOW current from their mail. These tools exist for exactly
 that, and the `triage-inbox` prompt walks through them:
 
-- **A correspondent who is already a contact** needs nothing from you:
-  interactions are logged by the app, not by an assistant.
+- **A correspondent who is already a contact** needs no write: an assistant
+  cannot log an interaction. Name them in your summary, with how many messages
+  and the latest date, so the user knows who they were in touch with.
 - **`propose-contact`** — a correspondent who is *not* in the graph. It queues
   a suggestion the user reviews and approves in the app, after the noise
   filter and dedup PersonalFLOW applies to every proposed contact. **Do not

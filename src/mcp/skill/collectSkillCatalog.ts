@@ -11,25 +11,18 @@
  *   `NOT_AVAILABLE_TO_HOSTS`. Name, title, description and class come
  *   straight from the entry; there is no fallback class, so a tool cannot be
  *   documented without being catalogued.
- * - Prompts — not agent tools, so not in the catalog. They are collected by
- *   letting the real plugins register against a recording stand-in for
- *   `McpServer`. Prompt registration reads no services, which is why no
- *   database and no `initialize()` is needed here.
+ * - Prompts — not agent tools, so not in the catalog: the one definition
+ *   in `src/mcp/prompts/definitions.ts`, which the headless plugins register
+ *   and the stdio proxy serves.
  * - Refusals — the answers the proxy gives when PersonalFLOW cannot serve a
  *   call (`PROXY_REFUSAL_MESSAGES`, Story 70.5), so the skill explains every
  *   code with the exact message the assistant receives (Story 92.2).
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { servedEntries } from '../catalog/served';
 import type { AgentProfile, AgentToolClass } from '../catalog/types';
-import type { MCPPlugin } from '../types';
 import { PROXY_REFUSAL_MESSAGES } from '../proxy/toolRelay';
-
-import { ContactsPlugin } from '../plugins/contacts/contacts.plugin';
-import { RelationshipsPlugin } from '../plugins/relationships/relationships.plugin';
-import { MaintenancePlugin } from '../plugins/maintenance/maintenance.plugin';
-import { GraphPlugin } from '../plugins/graph/graph.plugin';
+import { PROMPT_DEFINITIONS } from '../prompts/definitions';
 
 /** One agent tool as it should appear in the skill document. */
 export interface SkillTool {
@@ -60,39 +53,14 @@ export interface SkillCatalog {
   refusals: SkillRefusal[];
 }
 
-/** Shape of the config object `registerPrompt` takes. */
-interface RegistrationConfig {
-  title?: string;
-  description?: string;
-}
-
-/** The plugins the server loads, in `src/mcp/headlessServer.ts` order. */
-function createPlugins(): MCPPlugin[] {
-  return [
-    new ContactsPlugin(),
-    new RelationshipsPlugin(),
-    new MaintenancePlugin(),
-    new GraphPlugin(),
-  ];
-}
-
+/** Every prompt, from the one definition the proxy serves too. */
 function collectPrompts(): SkillPrompt[] {
-  const prompts = new Map<string, SkillPrompt>();
-  for (const plugin of createPlugins()) {
-    const recorder = {
-      // Keyed by name so a repeated registration collapses.
-      registerPrompt(name: string, config: RegistrationConfig): void {
-        prompts.set(name, {
-          name,
-          title: config.title,
-          description: config.description,
-          plugin: plugin.name,
-        });
-      },
-    };
-    plugin.register(recorder as unknown as McpServer);
-  }
-  return [...prompts.values()];
+  return PROMPT_DEFINITIONS.map((prompt) => ({
+    name: prompt.name,
+    title: prompt.title,
+    description: prompt.description,
+    plugin: prompt.plugin,
+  }));
 }
 
 function collectRefusals(): SkillRefusal[] {

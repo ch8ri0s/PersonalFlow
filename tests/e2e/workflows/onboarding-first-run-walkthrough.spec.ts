@@ -136,6 +136,49 @@ test.describe('Onboarding first-run walkthrough @regression @workflows @onboardi
         translate(en, 'onboarding.summary.title')
       );
 
+      // Step 3 (Story 93.9) reports what the walk did: 500 contacts from a
+      // file, no assistant (step 2 was skipped), the privacy line.
+      const contactsTile = page.getByTestId('summary-tile-contacts');
+      await expect(contactsTile).toContainText(
+        translate(en, 'onboarding.summary.contacts.count_other', {
+          count: SM_L1_CONTACTS,
+        }),
+        { timeout: 15_000 }
+      );
+      await expect(contactsTile).toContainText(
+        translate(en, 'onboarding.summary.status.done')
+      );
+      await expect(contactsTile).toContainText(
+        translate(en, 'onboarding.summary.contacts.from.importFile')
+      );
+      await expect(page.getByTestId('summary-tile-assistant')).toContainText(
+        translate(en, 'onboarding.summary.assistant.notSetUpTitle')
+      );
+      await expect(page.getByTestId('onboarding-privacy')).toHaveText(
+        translate(en, 'onboarding.summary.privacy')
+      );
+
+      // "Open the graph" completes onboarding and lands on the graph, never
+      // on /dashboard (DW-1205).
+      await page
+        .getByRole('button', {
+          name: translate(en, 'onboarding.summary.openGraph'),
+        })
+        .click();
+      await expect(page).toHaveURL(/\/network/, { timeout: 15_000 });
+      await expect
+        .poll(
+          async () =>
+            (
+              await page.evaluate(async () =>
+                globalThis.kg.user.getOnboarding()
+              )
+            ).data?.state,
+          { timeout: 10_000 }
+        )
+        .toBe('completed');
+      await expect(page).toHaveURL(/\/network/);
+
       expect(await oauth.hits()).toEqual([]);
     } finally {
       await cleanup();
@@ -385,7 +428,36 @@ test.describe('Onboarding first-run walkthrough @regression @workflows @onboardi
           `${escapeRegExp(translate(fr, 'onboarding.summary.title'))} — PersonalFLOW$`
         )
       );
+      // The contacts tile counts both ways in, in French plural form.
+      const contactsTile = page.getByTestId('summary-tile-contacts');
+      await expect(contactsTile).toContainText(
+        translate(fr, 'onboarding.summary.contacts.count_other', { count: 6 }),
+        { timeout: 15_000 }
+      );
+      await expect(contactsTile).toContainText(
+        translate(fr, 'onboarding.summary.status.done')
+      );
       await expectFrench('step 3');
+
+      // "Ouvrir les contacts" completes onboarding on /contacts (DW-1205).
+      await page
+        .getByRole('button', {
+          name: translate(fr, 'onboarding.summary.openContacts'),
+        })
+        .click();
+      await expect(page).toHaveURL(/\/contacts/, { timeout: 15_000 });
+      await expect
+        .poll(
+          async () =>
+            (
+              await page.evaluate(async () =>
+                globalThis.kg.user.getOnboarding()
+              )
+            ).data?.state,
+          { timeout: 10_000 }
+        )
+        .toBe('completed');
+      await expect(page).not.toHaveURL(/\/dashboard/);
 
       expect(await oauth.hits()).toEqual([]);
     } finally {

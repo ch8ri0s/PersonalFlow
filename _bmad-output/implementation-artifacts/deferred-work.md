@@ -4433,7 +4433,8 @@ location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
 reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed. Update 2026-12-11 (Story 93.4): the Apple Contacts entry is gone; the row syncs in place through `useAppleContactsRow` (consent gate, TCC permission, `macContacts:import`) and the `appleSync.ts` runner. Import a file and Create a contact remain interim. Update 2026-12-11 (Story 93.5): the Import a file entry is gone; the row opens the import dialog over step 1 (`useImportFileRow`, `ImportFileDialog`, the shared `ContactImportFlow`) and writes its own state through `setWayInState`. Only Create a contact remains interim (Story 93.6).
-status: open
+status: done 2026-12-11
+resolution: Story 93.6. Create a contact no longer navigates: `useCreateContactRow` swaps step 1's rows for the in-step `contact-form` (`ContactForm`, saving through the existing `workflowContactClient.createContact`) and writes its own row state through `setWayInState`. The activation map (`useWayInActions.ts`) is deleted, as is the legacy `ManualOnboarding` page (and with it the Skip that completed onboarding from step 1); `/onboarding/manual` stays registered and redirects to step 1 (dashboard once completed). All three ways in now act in place.
 
 ### DW-761: Step 1's footer count and the graph legend count come from two reads
 
@@ -5256,4 +5257,49 @@ location: src/renderer/src/ui/shadcn/dialog.tsx (`DialogContent`, `closeLabel` d
 source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
 severity: low
 reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
+status: open
+
+### DW-1240: Step 1's contact form requires a last name (decided without the owner)
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/contactFormModel.ts (`REQUIRED_CONTACT_FIELDS`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: The old `/onboarding/manual` page marked only First name required, but `kg:workflow:createContact` runs `createContactFormSchema` without `allowPartialData`, which rejects a blank last name, so a first-name-only save always failed there. The step-1 form requires both names, as the main app's contact form does, so the rule is stated up front instead of surfacing as a failed save. Single-name contacts ("Mom", "Dentist") would need the handler schema to accept and forward `allow_partial_name` (today it strips it), then this form to drop the last-name rule. Ask the owner whether onboarding should accept a single name.
+status: open
+
+### DW-1241: A failed contact save never says why
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/ContactForm.tsx (`createContact`, `saveFailed`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: EXPERIENCE › Create a contact asks for "an alert above Save with the reason in plain words". The create workflow returns `error` as a technical string (joined Zod messages, `DatabaseError` text, or the IPC factory's rate-limit refusal: the handler allows 10 creates a minute, so a fast run of "Add another" can hit it) and no stable `code` for these cases. The form therefore shows one generic sentence (not saved, what you typed is kept, try Save again) and logs only the `code` (never `result.error`, which is free text that can echo typed values: PR #1213 security review). Client-side validation already covers the name, length and email rules, so the remaining failures are rare. Fix when the workflow returns a code per cause (validation, rate limit, storage): map each to its own plain sentence.
+status: open
+
+### DW-1242: The saved line carries the outcome instead of a live-region announcement, and Save's weight follows the count (decision record)
+
+origin: Story 93.6 build, 2026-12-11 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/ContactForm.parts.tsx (`ContactSavedView`), src/renderer/src/pages/onboarding/step1/useCreateContactRow.tsx (`primarySave`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Two choices the spines leave open. (1) The "contact added" line takes focus (story AC), so it is what a screen reader speaks; it ends with an sr-only "Continue is available." and the frame's polite region announces nothing, so the outcome is spoken once (one message per outcome) rather than twice. (2) DESIGN › contact-form makes Save the form's primary button, but the screen allows one orange button and the footer's Continue becomes primary once a contact is stored; Save is orange only while the stored count is zero, then outline. Revisit if the owner wants the frame region to carry the outcome as for the import and Apple rows.
+status: open
+
+### DW-1243: The unreachable Gmail onboarding page still links to the removed manual page
+
+origin: Story 93.6 build, 2026-12-11
+location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx (`handleTryManual`), tests/unit/pages/GmailOnboarding.test.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Story 93.6 removed `ManualOnboarding` and made `/onboarding/manual` a redirect to step 1. `GmailOnboarding` (hidden source, unreachable since Story 93.3, AD-31) still navigates to `/onboarding/manual` from its "Try manual instead" button, which now lands on step 1 through the redirect; its test pins that path. Left untouched (out of scope, dead page). Settle it when the hidden Gmail/LinkedIn onboarding pages are deleted: drop the link with the page, then drop the redirect once nothing links to it.
+status: open
+
+### DW-1244: Planning artifacts still name the deleted manual onboarding page as a screen to walk
+
+origin: Story 93.6 review, 2026-12-11
+location: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md:9, _bmad-output/planning-artifacts/epics/epic-89-only-supported-sources.md:154, _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md:217 (UX-DR124)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-6-create-a-contact-in-step-1.md`
+severity: low
+reason: Story 93.6 moved the manual form into step 1 and deleted `pages/onboarding/ManualOnboarding.tsx`; `/onboarding/manual` now only redirects. The PRD addendum's FR-L9 release-time inventory says it "must walk" that file, Epic 89 names `ManualOnboarding` among the three reused screens, and UX-DR124 lists `/onboarding/manual` as a shell-less route. A release walkthrough (Story 93.10, Epic 89's inventory) built from these would look for a screen that no longer exists. Planning artifacts belong to their owners, so they are not edited from a build. Fix: point the addendum and Epic 89 at step 1's `contact-form` (`pages/onboarding/step1/ContactForm.tsx`) and mark the route a redirect in UX-DR124.
 status: open

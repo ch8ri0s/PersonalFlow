@@ -5,9 +5,10 @@
  * Windows/Linux: Import a file, Create a contact). The Apple Contacts row
  * takes its props from `useAppleContactsRow` (Story 93.4: consent, permission
  * and sync states in place); the Import a file row from `useImportFileRow`
- * (Story 93.5: the import dialog over the step); Create a contact reads its
- * `{state, status}` from the session store and activates through the
- * activation map (93.6).
+ * (Story 93.5: the import dialog over the step); Create a contact from
+ * `useCreateContactRow` (Story 93.6: `contact-form` replaces the rows in this
+ * column). The rows' hooks stay mounted while the form is open, so an Apple
+ * sync still running keeps its state and announcement.
  */
 import React, { useCallback, useMemo } from 'react';
 import { BookUser, FileUp, UserPlus } from 'lucide-react';
@@ -15,10 +16,9 @@ import { useTranslation } from '../../../hooks/app/useTranslation';
 import { ChoiceList, ChoiceRow } from '../../../components/setup/ChoiceRow';
 import { isMac } from '../../../utils/platform';
 import { visibleWaysIn, type WayInId } from './waysIn';
-import { useWayInStates } from './waysInSession';
-import { useWayInActions } from './useWayInActions';
 import { useAppleContactsRow } from './useAppleContactsRow';
 import { useImportFileRow } from './useImportFileRow';
+import { useCreateContactRow } from './useCreateContactRow';
 import { useOnboardingFrame } from '../frame/onboardingFrameContext';
 
 const ICON_CLASS = 'size-[22px]';
@@ -32,7 +32,7 @@ const WAY_IN_ICONS: Readonly<Record<WayInId, React.ReactNode>> = {
 export interface WaysInListProps {
   /** Id of the step `h1` that names the list. */
   labelledBy: string;
-  /** The live stored contact count (Apple's running count, the import dialog's CSV progress, the Continue hint). */
+  /** The live stored contact count (Apple's running count, the import dialog's CSV progress, the Continue hint, the form's Save weight). */
   storedCount: number | null;
 }
 
@@ -43,8 +43,6 @@ export const WaysInList: React.FC<WaysInListProps> = ({
   const { t } = useTranslation();
   const mac = isMac();
   const ways = useMemo(() => visibleWaysIn({ mac }), [mac]);
-  const states = useWayInStates();
-  const actions = useWayInActions();
   const { announce: frameAnnounce } = useOnboardingFrame();
   const announce = useCallback(
     (key: string, params?: Record<string, string | number>) =>
@@ -60,6 +58,9 @@ export const WaysInList: React.FC<WaysInListProps> = ({
     storedCount,
     announce,
   });
+  const { formOpen, contactForm, ...createContact } = useCreateContactRow({
+    storedCount,
+  });
 
   // The import row's note points non-mac users at exporting first; it names
   // no app (the per-app export steps are Story 93.5's).
@@ -71,27 +72,28 @@ export const WaysInList: React.FC<WaysInListProps> = ({
   const rowProps = (id: WayInId) => {
     if (id === 'appleContacts') return apple;
     if (id === 'importFile') return importFile;
-    // eslint-disable-next-line security/detect-object-injection -- id is the closed WayInId union
-    const { state, status } = states[id];
-    // eslint-disable-next-line security/detect-object-injection -- id is the closed WayInId union
-    return { state, status, onActivate: actions[id] };
+    return createContact;
   };
 
   return (
     <>
-      <ChoiceList labelledBy={labelledBy}>
-        {ways.map((way) => (
-          <ChoiceRow
-            key={way.id}
-            id={`way-in-${way.id}`}
-            title={t(`onboarding.contacts.${way.id}.title`)}
-            detail={t(`onboarding.contacts.${way.id}.detail`)}
-            icon={WAY_IN_ICONS[way.id]}
-            note={noteFor(way.id)}
-            {...rowProps(way.id)}
-          />
-        ))}
-      </ChoiceList>
+      {formOpen ? (
+        contactForm
+      ) : (
+        <ChoiceList labelledBy={labelledBy}>
+          {ways.map((way) => (
+            <ChoiceRow
+              key={way.id}
+              id={`way-in-${way.id}`}
+              title={t(`onboarding.contacts.${way.id}.title`)}
+              detail={t(`onboarding.contacts.${way.id}.detail`)}
+              icon={WAY_IN_ICONS[way.id]}
+              note={noteFor(way.id)}
+              {...rowProps(way.id)}
+            />
+          ))}
+        </ChoiceList>
+      )}
       {consentDialog}
       {importDialog}
     </>

@@ -3852,42 +3852,6 @@
     }
   },
   "onboarding": {
-    "manual": {
-      "title": "Add Your First Contact",
-      "subtitle": "Enter the details of someone you'd like to keep in touch with.",
-      "fields": {
-        "firstName": "First Name",
-        "lastName": "Last Name",
-        "email": "Email",
-        "company": "Company",
-        "jobTitle": "Job Title",
-        "firstNamePlaceholder": "e.g. John",
-        "lastNamePlaceholder": "e.g. Doe",
-        "emailPlaceholder": "e.g. john@example.com",
-        "companyPlaceholder": "e.g. Acme Corp",
-        "jobTitlePlaceholder": "e.g. Product Manager"
-      },
-      "saveButton": "Save Contact",
-      "saving": "Saving...",
-      "success": {
-        "title": "Contact Created!",
-        "message": "Your contact has been saved to your PersonalFLOW database.",
-        "contactSummary": "{{name}} ({{count}} contact(s) added so far)"
-      },
-      "addAnother": "Add Another Contact",
-      "continue": "Continue to App",
-      "validation": {
-        "nameRequired": "First name is required",
-        "emailInvalid": "Please enter a valid email address"
-      },
-      "error": {
-        "title": "Something Went Wrong",
-        "message": "We couldn't save the contact. Please try again.",
-        "retry": "Try Again"
-      },
-      "skip": "Skip for now",
-      "backToWelcome": "Back to Welcome"
-    },
     "gmail": {
       "title": "Connect Your Gmail",
       "explanation": "PersonalFLOW can scan your Gmail to automatically discover your contacts and build your network. No emails are stored — only contact names and email addresses are extracted.",
@@ -4046,7 +4010,39 @@
       },
       "createContact": {
         "title": "Create a contact",
-        "detail": "Type in one person's details."
+        "detail": "Type in one person's details.",
+        "added_one": "Done: {{count}} contact added",
+        "added_other": "Done: {{count}} contacts added",
+        "noneAdded": "Done: no new contacts",
+        "backToChoices": "Back to choices",
+        "required": "required",
+        "fields": {
+          "firstName": "First name",
+          "lastName": "Last name",
+          "email": "Email",
+          "company": "Company",
+          "jobTitle": "Job title"
+        },
+        "errors": {
+          "firstName": {
+            "required": "Enter a first name."
+          },
+          "lastName": {
+            "required": "Enter a last name."
+          },
+          "email": {
+            "emailInvalid": "Enter an email address like name@example.com, or leave it empty."
+          }
+        },
+        "save": "Save",
+        "saving": "Saving…",
+        "saveFailed": "The contact was not saved. What you typed is still here; try Save again.",
+        "saved": {
+          "added": "{{name}} was added.",
+          "merged": "{{name}} was already in your contacts. The details were added to it.",
+          "continueAvailable": "Continue is available."
+        },
+        "addAnother": "Add another"
       }
     },
     "ai": {

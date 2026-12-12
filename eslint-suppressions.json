@@ -2190,11 +2190,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/pages/onboarding/ManualOnboarding.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/renderer/src/pages/onboarding/__stories__/OnboardingComplete.stories.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3

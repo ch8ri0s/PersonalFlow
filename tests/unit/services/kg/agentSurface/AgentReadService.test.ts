@@ -191,6 +191,25 @@ describe('AgentReadService (Story 72.5)', () => {
     });
   });
 
+  // A free-form title can name the hidden employer ("CTO at Acme"): it is
+  // stripped with the company keys, so the job_title fallback shows nothing.
+  it('a hidden employer named in title or current_position never reaches job_title', async () => {
+    const [vera] = await service.getEntities(scope, ['vera']);
+    const titled = {
+      ...vera,
+      properties: {
+        ...vera.properties,
+        job_title: '',
+        title: 'CTO at Acme',
+        current_position: 'CTO at Acme',
+      },
+    };
+    const stripped = service['applyCompanyRule'](scope, [titled])[0];
+    expect(stripped.properties).not.toHaveProperty('title');
+    expect(stripped.properties).not.toHaveProperty('current_position');
+    expect(mapEntityToContact(stripped).job_title).toBeNull();
+  });
+
   it('searchContacts never returns a private contact nor matches a hidden company', async () => {
     const carl = await service.searchContacts(scope, {
       ...SEES_ALL,

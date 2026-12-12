@@ -2864,7 +2864,7 @@
   },
   "src/services/kg/UserService.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 6
     }
   },
   "src/services/kg/UserService.types.ts": {
@@ -3022,7 +3022,7 @@
   },
   "src/services/kg/helpers/UserServiceHelpers.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     }
   },
   "src/services/kg/helpers/UserSessionCRUDHelper.ts": {

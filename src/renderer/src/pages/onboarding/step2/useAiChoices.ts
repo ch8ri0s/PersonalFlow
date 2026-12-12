@@ -7,6 +7,7 @@
  * online state (owner ruling 3).
  */
 import { useLocalAIStatus } from '../../../hooks/ai/useLocalAIStatus';
+import type { LocalAIStatus } from '../../../ipc/events/aiEvents';
 import {
   useHostGrantState,
   type HostGrantState,
@@ -20,6 +21,8 @@ export interface AiChoices {
   /** The watched grant, or `null` (nothing to watch, or not read yet). */
   grant: HostGrantState | null;
   reloadGrant: () => void;
+  /** The one AD-29 status, or `null` (not read yet, or the read failed): step 3 reads it here too. */
+  localAiStatus: LocalAIStatus | null;
 }
 
 export function useAiChoices(): AiChoices {
@@ -33,5 +36,5 @@ export function useAiChoices(): AiChoices {
   const { state: grant, reload: reloadGrant } =
     useHostGrantState(watchedHostId);
   const rows = deriveAiRows({ session, localAiStatus: status, grant });
-  return { session, rows, grant, reloadGrant };
+  return { session, rows, grant, reloadGrant, localAiStatus: status };
 }

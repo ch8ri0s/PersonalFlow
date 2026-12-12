@@ -10,6 +10,7 @@ story_key: '89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded'
 context:
   - '{project-root}/src/database/CLAUDE.md'
   - '{project-root}/src/services/kg/CLAUDE.md'
+final_revision: '0d9afb27aa810ca986f7f602ea3bf2a8ef09d3e0'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -23,6 +24,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - Runtime code derives the excluded sources from `HIDDEN_SOURCES` (no second list). The migration is self-contained native ESM, so it inlines a frozen, commented snapshot (`gmail`, `linkedin`, `calendar`, `outlook`).
 - Same newest-row pick as the 55.5 backfill: `ORDER BY occurred_at DESC, source DESC, id DESC`.
 - Hidden-source rows are still INSERTed (history, idempotency); only the `entities` bump is skipped.
@@ -30,21 +32,22 @@ context:
 - Migration recomputes every contact row with `last_interaction_at IS NOT NULL` or a non-hidden row, regardless of `is_current` (a restored contact must not resurrect a Gmail date). `down()` is a documented no-op.
 
 **Never:**
+
 - Edit the catalog vocabulary, tool descriptions, Skill or prompt text (Story 89.4; 92.7 is in that area), or a shipped migration.
 - Filter `RecordTimelineRepository.listInteractions` (AC3).
 - Touch relationship-strength scoring (shows only a score/band, not a date) — logged as DW-1121.
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Only hidden rows | contact has gmail + calendar rows | migration → both columns null | N/A |
-| Mixed | newer gmail row, older agent row | columns = agent row's date/type | N/A |
-| No rows | contact with no interactions | stays null | N/A |
-| Non-current contact | soft-deleted contact with gmail row + stale column | recomputed to null | N/A |
-| Assistant gmail write | `record-interaction` `source:'gmail'` | row stored as `agent`, column bumped, response `recorded.source:'agent'` | N/A |
-| Hidden ingest write | calendar sync records a meeting | row inserted, column unchanged | N/A |
-| History | contact with gmail row | timeline still lists it with its date | N/A |
+| Scenario              | Input / State                                      | Expected Output / Behavior                                               | Error Handling |
+| --------------------- | -------------------------------------------------- | ------------------------------------------------------------------------ | -------------- |
+| Only hidden rows      | contact has gmail + calendar rows                  | migration → both columns null                                            | N/A            |
+| Mixed                 | newer gmail row, older agent row                   | columns = agent row's date/type                                          | N/A            |
+| No rows               | contact with no interactions                       | stays null                                                               | N/A            |
+| Non-current contact   | soft-deleted contact with gmail row + stale column | recomputed to null                                                       | N/A            |
+| Assistant gmail write | `record-interaction` `source:'gmail'`              | row stored as `agent`, column bumped, response `recorded.source:'agent'` | N/A            |
+| Hidden ingest write   | calendar sync records a meeting                    | row inserted, column unchanged                                           | N/A            |
+| History               | contact with gmail row                             | timeline still lists it with its date                                    | N/A            |
 
 </frozen-after-approval>
 
@@ -64,6 +67,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/repositories/ContactInteractionRepository.ts` -- add a `RECORDED_SOURCE_FILTER` SQL fragment `source NOT IN (SELECT value FROM json_each(?))` bound to `JSON.stringify(HIDDEN_SOURCES)`; skip bump when `isHiddenSource(source)`; filter recompute and `getLatestInteraction` -- one choke point.
 - [x] `src/repositories/GapRollupRepository.ts` -- same filter in `getLatestInteractions`.
 - [x] `src/mcp/plugins/contacts/tools/recordInteraction.ts` -- store hidden source as `'agent'`.
@@ -73,6 +77,7 @@ context:
 - [x] `deferred-work.md` -- DW-1120 (historical assistant `gmail` rows), DW-1121 (relationship strength recency still counts hidden rows).
 
 **Acceptance Criteria:**
+
 - Given gmail/calendar rows, when the migration runs, then both columns come only from non-hidden rows and are null where none exist.
 - Given `record-interaction` by an assistant, when saved, then "Last contacted", engagement suggestions, gap-analysis recency, the NL filter `last_interaction_before_days` and suggestion recency use it.
 - Given a contact's history, when it renders, then hidden-source interactions still show with dates.
@@ -90,31 +95,32 @@ context:
 
 ## Review Triage Log
 
-| Finding | Verdict | Evidence / route |
-|---|---|---|
-| JS `isHiddenSource` trims/lowercases, SQL filter compared exact strings (blind + edge) | low | Real split; no writer emits mixed case today. Direct fix: `lower(trim())` in the helper and the migration, plus a test. patch |
-| Single-helper claim vs two predicates (edge, claim) | low | Same root cause as above; resolved by the patch. |
-| Gmail-only contacts drop out of engagement suggestions (blind) | false | Intended: FR-L11 says these signals are empty where only hidden-source interactions exist. |
-| NL filter excludes never-contacted contacts (blind) | low | Pre-existing rule kept; product decision. defer DW-1122 |
-| Requested hidden source discarded on remap (blind) | low | Rejected: low, fix adds a provenance field; DW-1120 covers the ambiguity. |
-| Retry of a pre-89.5 `gmail` ref adds a duplicate history row (blind + edge) | low | Real, cosmetic (MAX unaffected). Header comment corrected (patch); fix defer DW-1123 |
-| `gmail` then `calendar` same ref collapse to one `agent` row (edge) | low | Rare; fix adds branches. Rejected. |
-| `HIDDEN_SOURCES` change needs recompute (edge) | low | Future trap, not this change's defect. defer DW-1124 |
-| No end-to-end handler + real repo test (blind) | low | Covered compositionally (handler mapping unit + repo bump on `agent`). Rejected. |
-| AC2 readers engagement/sort untested on SQLite (blind) | low | They read the column whose writes are tested. Rejected. |
-| Merge suite lost hidden-row cases (blind) | false | Recompute with hidden rows is tested in `ContactInteractionRepository.test.ts`. |
-| `manual` placeholder fixture (blind) | low | Documented in the test header. Rejected (cosmetic). |
-| Filter helper lived in a repository, imported by another repository (blind) | low | Moved to `src/repositories/helpers/recordedSources.ts`. patch |
-| `mapRowToEntity` exposes the column more widely (blind + verification) | false | `Entity` already declares it; no strict output schema; gap analysis reads it filtered. |
-| Code Map does not match changed mappers (blind) | low | Spec edit; rejected, noted in Implementation Notes. |
-| Tracking status mismatch / empty notes (blind) | false | Row and spec set to done in this PR; notes filled. |
-| Migration OR-scan over all entities (blind) | low | One-off migration. Rejected. |
-| Migration idempotency / snapshot-direction tests (blind) | low | Rejected (cosmetic). |
-| Semantic NL path: `mapRowToEntity` change untested (verification) | medium | Added `batchGetByIds` assertion in `EntityRepository.test.ts`. patch |
+| Finding                                                                                | Verdict | Evidence / route                                                                                                              |
+| -------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| JS `isHiddenSource` trims/lowercases, SQL filter compared exact strings (blind + edge) | low     | Real split; no writer emits mixed case today. Direct fix: `lower(trim())` in the helper and the migration, plus a test. patch |
+| Single-helper claim vs two predicates (edge, claim)                                    | low     | Same root cause as above; resolved by the patch.                                                                              |
+| Gmail-only contacts drop out of engagement suggestions (blind)                         | false   | Intended: FR-L11 says these signals are empty where only hidden-source interactions exist.                                    |
+| NL filter excludes never-contacted contacts (blind)                                    | low     | Pre-existing rule kept; product decision. defer DW-1122                                                                       |
+| Requested hidden source discarded on remap (blind)                                     | low     | Rejected: low, fix adds a provenance field; DW-1120 covers the ambiguity.                                                     |
+| Retry of a pre-89.5 `gmail` ref adds a duplicate history row (blind + edge)            | low     | Real, cosmetic (MAX unaffected). Header comment corrected (patch); fix defer DW-1123                                          |
+| `gmail` then `calendar` same ref collapse to one `agent` row (edge)                    | low     | Rare; fix adds branches. Rejected.                                                                                            |
+| `HIDDEN_SOURCES` change needs recompute (edge)                                         | low     | Future trap, not this change's defect. defer DW-1124                                                                          |
+| No end-to-end handler + real repo test (blind)                                         | low     | Covered compositionally (handler mapping unit + repo bump on `agent`). Rejected.                                              |
+| AC2 readers engagement/sort untested on SQLite (blind)                                 | low     | They read the column whose writes are tested. Rejected.                                                                       |
+| Merge suite lost hidden-row cases (blind)                                              | false   | Recompute with hidden rows is tested in `ContactInteractionRepository.test.ts`.                                               |
+| `manual` placeholder fixture (blind)                                                   | low     | Documented in the test header. Rejected (cosmetic).                                                                           |
+| Filter helper lived in a repository, imported by another repository (blind)            | low     | Moved to `src/repositories/helpers/recordedSources.ts`. patch                                                                 |
+| `mapRowToEntity` exposes the column more widely (blind + verification)                 | false   | `Entity` already declares it; no strict output schema; gap analysis reads it filtered.                                        |
+| Code Map does not match changed mappers (blind)                                        | low     | Spec edit; rejected, noted in Implementation Notes.                                                                           |
+| Tracking status mismatch / empty notes (blind)                                         | false   | Row and spec set to done in this PR; notes filled.                                                                            |
+| Migration OR-scan over all entities (blind)                                            | low     | One-off migration. Rejected.                                                                                                  |
+| Migration idempotency / snapshot-direction tests (blind)                               | low     | Rejected (cosmetic).                                                                                                          |
+| Semantic NL path: `mapRowToEntity` change untested (verification)                      | medium  | Added `batchGetByIds` assertion in `EntityRepository.test.ts`. patch                                                          |
 
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck` -- no errors
 - `npm run lint` -- no errors
 - `npx vitest run <touched unit tests>` and the integration project for repository/migration/NL tests -- pass

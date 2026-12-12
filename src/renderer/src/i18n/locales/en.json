@@ -4074,10 +4074,61 @@
     },
     "summary": {
       "title": "Setup complete",
-      "lede": "Your contacts are ready to explore.",
-      "privacy": "Your contacts are stored on this computer.",
+      "lede": "Here is what PersonalFLOW now holds on this computer.",
+      "privacy": "Your contacts stay on this computer.",
+      "privacyConnected": "Your contacts are stored on this computer. {{name}} can read them when you ask it to; what it reads goes to its provider.",
       "openGraph": "Open the graph",
-      "openContacts": "Open contacts"
+      "openContacts": "Open contacts",
+      "announce": "{{title}}: {{status}}",
+      "connectAssistant": "Connect an assistant",
+      "setUpLocalAi": "Set up local AI",
+      "notConnectedYet": "Not connected yet",
+      "notConnectedHint": "It has not connected yet. Once it connects, you can approve it in Settings, in \"What assistants may do\".",
+      "needsApproval": "Needs your approval",
+      "approve": "Approve",
+      "approveLabel": "Approve {{name}}",
+      "status": {
+        "done": "Done",
+        "ready": "Ready",
+        "connected": "Connected",
+        "notSetUp": "Not set up",
+        "inProgress": "In progress",
+        "needsAttention": "Needs attention",
+        "notAvailable": "Not available"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "count_one": "{{count}} contact",
+        "count_other": "{{count}} contacts",
+        "noneTitle": "No contacts yet",
+        "noneDetail": "You can add them from the contacts page.",
+        "appleSyncing": "Apple Contacts is still syncing.",
+        "adding": "Contacts are still being added.",
+        "several": "Added in more than one way.",
+        "stored": "Stored on this computer.",
+        "from": {
+          "appleContacts": "From Apple Contacts.",
+          "importFile": "Imported from a file.",
+          "createContact": "Created in PersonalFLOW."
+        }
+      },
+      "assistant": {
+        "connectedTitle": "{{name}} is connected",
+        "askIn": "Ask about your contacts in {{name}}.",
+        "skillsNotAdded": "Connected; skills not added.",
+        "notSetUpTitle": "Assistant not set up",
+        "notSetUpDetail": "An assistant you already have can answer from your contacts.",
+        "handSetupTitle": "{{name}} was set up by hand",
+        "needsApprovalDetail": "It has connected. It has no access to your contacts until you approve it."
+      },
+      "localAi": {
+        "readyTitle": "Local AI ready",
+        "readyDetail": "Using {{model}}. Ask in the chat inside PersonalFLOW.",
+        "inProgressTitle": "Local AI not finished",
+        "notSetUpTitle": "Local AI not set up",
+        "notSetUpDetail": "Ollama can answer on this computer. Contacts and the graph work without it.",
+        "notAvailableTitle": "Local AI not available"
+      }
     },
     "localAi": {
       "title": "Set up local AI",

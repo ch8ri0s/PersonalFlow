@@ -9,6 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-91-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md'
+final_revision: 'bd7a4b5a97f68c9e6db7b31b09d4938b0e42d7a8'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -1,7 +1,7 @@
 ---
 epicNumber: 91
 title: 'Local AI through Ollama'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: [90] # Story 91.5 needs 90.4; 91.9 needs 90.7

@@ -10,6 +10,7 @@ story_key: '89-4-assistants-are-never-pointed-to-a-hidden-source'
 context:
   - '{project-root}/src/services/kg/CLAUDE.md'
   - '{project-root}/tests/CLAUDE.md'
+final_revision: '341d1c13ce75c91ceb9eef1d5df9334c0b1b2480'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

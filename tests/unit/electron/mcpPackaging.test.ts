@@ -129,8 +129,9 @@ describe('MCP packaging', () => {
   it('pins the 2.x MCP server SDK exactly, as a build-only dependency (Story 70.5)', () => {
     // esbuild inlines it into dist-mcp/mcp/server.js, so the packaged app
     // never loads it from node_modules and electron-builder need not ship it.
-    expect(packageJson.devDependencies['@modelcontextprotocol/server']).toBe(
-      '2.4.0'
+    // An exact 2.x version (no range), so routine SDK bumps stay deliberate.
+    expect(packageJson.devDependencies['@modelcontextprotocol/server']).toMatch(
+      /^2\.\d+\.\d+$/
     );
     expect(packageJson.dependencies['@modelcontextprotocol/server']).toBe(
       undefined

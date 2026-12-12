@@ -43,6 +43,29 @@ export function isHiddenGapType(gapType: GapType): boolean {
 export const HIDDEN_GAP_TYPES: readonly GapType[] =
   GAP_ORDER.filter(isHiddenGapType);
 
+/**
+ * The gap types an assistant may receive, and so filter on: every gap type
+ * but {@link HIDDEN_GAP_TYPES}, in {@link GAP_ORDER}. A non-empty tuple, so
+ * the `gap-analysis` schema can enumerate it.
+ */
+export const AGENT_GAP_TYPES = GAP_ORDER.filter(
+  (gapType) => !HIDDEN_GAP_TYPES.includes(gapType)
+) as [GapType, ...GapType[]];
+
+/**
+ * The `exclude_gap_types` of a gap review that lists only `gapType`: every
+ * other gap type, plus the hidden ones (already in that list unless
+ * `gapType` is hidden itself, which then lists nothing).
+ */
+export function excludeAllBut(gapType: GapType): GapType[] {
+  return [
+    ...new Set([
+      ...GAP_ORDER.filter((other) => other !== gapType),
+      ...HIDDEN_GAP_TYPES,
+    ]),
+  ];
+}
+
 /** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
 const SQLITE_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
 

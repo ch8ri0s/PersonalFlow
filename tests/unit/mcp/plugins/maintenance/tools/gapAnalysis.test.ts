@@ -144,6 +144,46 @@ describe('gap-analysis tool', () => {
     );
   });
 
+  describe('gap_type filter', () => {
+    it('passes gap_type to the review and echoes it; counts stay whole', async () => {
+      const result = await ok({ gap_type: 'missing_company_relation' });
+
+      expect(insights.gapReview).toHaveBeenCalledWith({
+        page: 1,
+        page_size: 25,
+        gap_type: 'missing_company_relation',
+      });
+      expect(result).toMatchObject({
+        gap_type: 'missing_company_relation',
+        counts: rollup().counts,
+      });
+    });
+
+    it('echoes no gap_type when none was asked for', async () => {
+      expect(await ok({})).not.toHaveProperty('gap_type');
+    });
+
+    it('with contact_id keeps only that gap type', async () => {
+      const result = await ok({ contact_id: 'c-1', gap_type: 'missing_email' });
+
+      expect(result).toEqual({
+        gap_type: 'missing_email',
+        contact_id: 'c-1',
+        gaps: [signal('c-1', 'missing_email')],
+      });
+    });
+
+    it('accepts every visible gap type and refuses a hidden or unknown one', () => {
+      const schema = tool_config.inputSchema as z.ZodType;
+      for (const type of GAP_TYPES) {
+        expect(schema.safeParse({ gap_type: type }).success).toBe(
+          !HIDDEN_GAP_TYPES.includes(type)
+        );
+      }
+      expect(schema.safeParse({ gap_type: 'nope' }).success).toBe(false);
+    });
+  });
+
   describe('per contact', () => {
     it('returns the contact gaps in service order, passing no options', async () => {
       const result = await ok({ contact_id: 'c-1' });
@@ -369,7 +409,12 @@ describe('gap-analysis tool', () => {
 
     it('offers no staleness, dismissal or focus override', () => {
       const keys = Object.keys((tool_config.inputSchema as any).shape);
-      expect(keys.sort()).toEqual(['contact_id', 'page', 'page_size']);
+      expect(keys.sort()).toEqual([
+        'contact_id',
+        'gap_type',
+        'page',
+        'page_size',
+      ]);
     });
   });
 

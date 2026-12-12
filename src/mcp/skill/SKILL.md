@@ -33,6 +33,11 @@ should search.
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
 `contact_id` it lists that contact's gaps, without one it returns the counts
 and the prioritized list of contacts with gaps, for the records you may see.
+To work on one kind of gap, pass `gap_type` (for example
+`missing_company_relation`): the list then holds only the contacts with that
+gap, and `total_contacts` counts them, so you never page through the whole
+list to find them. Each page you read counts against this assistant's read
+limit, so filter rather than scan.
 It is the only definition of missing data; do not invent your own.
 
 ## Access levels
@@ -155,7 +160,7 @@ is closed.
 | `find-contacts` | read | Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
+| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
 | `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |

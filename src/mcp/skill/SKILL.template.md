@@ -33,6 +33,11 @@ should search.
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
 `contact_id` it lists that contact's gaps, without one it returns the counts
 and the prioritized list of contacts with gaps, for the records you may see.
+To work on one kind of gap, pass `gap_type` (for example
+`missing_company_relation`): the list then holds only the contacts with that
+gap, and `total_contacts` counts them, so you never page through the whole
+list to find them. Each page you read counts against this assistant's read
+limit, so filter rather than scan.
 It is the only definition of missing data; do not invent your own.
 
 ## Access levels

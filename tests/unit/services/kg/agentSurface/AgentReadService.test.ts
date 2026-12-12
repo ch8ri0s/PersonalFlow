@@ -416,6 +416,37 @@ describe('AgentReadService (Story 72.5)', () => {
     }
   });
 
+  it('gapReview with gap_type lists only the contacts with that gap, counted alone', async () => {
+    const all = await service.gapReview(scope, { page: 1, page_size: 50 });
+    const withOrphan = (all.data?.items ?? [])
+      .filter((i) => i.gaps.some((g) => g.gap_type === 'orphan'))
+      .map((i) => i.entity_id);
+    expect(withOrphan.length).toBeGreaterThan(0);
+
+    const only = await service.gapReview(scope, {
+      page: 1,
+      page_size: 50,
+      gap_type: 'orphan',
+    });
+    const items = only.data?.items ?? [];
+    expect(items.map((i) => i.entity_id).sort()).toEqual(
+      [...withOrphan].sort()
+    );
+    expect(only.data?.total_contacts).toBe(withOrphan.length);
+    for (const item of items) {
+      expect(item.gaps.map((g) => g.gap_type)).toEqual(['orphan']);
+    }
+
+    // A hidden gap type lists nothing rather than leaking it.
+    const hidden = await service.gapReview(scope, {
+      page: 1,
+      page_size: 50,
+      gap_type: 'missing_linkedin',
+    });
+    expect(hidden.data?.items).toEqual([]);
+    expect(hidden.data?.total_contacts).toBe(0);
+  });
+
   it('never reports a gap tied to a hidden source (Story 89.4)', async () => {
     const insights = service['deps'].insightsService!;
     // Since Story 89.6 the app does not report vera's missing LinkedIn

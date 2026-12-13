@@ -121,14 +121,7 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
   });
 
   // Ann exists with an email only. Row 1 is Ann (same email) and adds her
-  // phone; row 2 is Ann by name and that phone alone — a duplicate only of
-  // the UPDATED Ann (name-only against the stored Ann is the review band).
-  const annBefore = () =>
-    contact('c-ann', {
-      first_name: 'Ann',
-      last_name: 'Lee',
-      email: 'ann@example.com',
-    });
+  // phone; row 2 is Ann by name and that phone alone.
   const annRows = [
     row({
       first_name: 'Ann',
@@ -139,36 +132,50 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
     row({ first_name: 'Ann', last_name: 'Lee', phone: '+41 79 000 00 01' }),
   ];
 
-  it('commit (update): a committed update re-keys the contact for later rows', async () => {
-    pool = [annBefore()];
+  it('commit (update): an update is not re-indexed, so commit sees what the preview sees', async () => {
+    pool = [
+      contact('c-ann', {
+        first_name: 'Ann',
+        last_name: 'Lee',
+        email: 'ann@example.com',
+      }),
+    ];
+    const forecast = await service.previewDuplicates(annRows);
     const result = await service.bulkImport({
       items: annRows,
       batch_size: 1,
       auto_deduplicate: true,
       duplicate_handling: 'update',
     });
-    expect(result.data!.merged.map((e) => e.id)).toEqual(['c-ann', 'c-ann']);
-    expect(entityService.createEntity).not.toHaveBeenCalled();
+
+    // Row 2 is name-only against Ann as she was: review band, a new contact.
+    expect(forecast.data!.map((r) => r.match?.id ?? null)).toEqual([
+      'c-ann',
+      null,
+    ]);
+    expect(result.data!.merged.map((e) => e.id)).toEqual(['c-ann']);
+    expect(result.data!.created).toHaveLength(1);
   });
 
-  it('commit (update): a rolled-back update puts the old contact back', async () => {
-    pool = [annBefore()];
-    transactionManager.withTransaction
-      .mockImplementationOnce(async (fn: any) => {
-        await fn();
-        throw new Error('commit failed');
-      })
-      .mockImplementation(async (fn: any) => fn());
-
-    await service.bulkImport({
-      items: annRows,
-      batch_size: 1,
+  it('commit: a created row is indexed from the row, with its real id', async () => {
+    // The stored entity comes back reshaped (no phone in properties); the
+    // index still keys it by the row's phone, as the preview does.
+    entityService.createEntity.mockImplementation(async ({ source }: any) => ({
+      success: true,
+      data: { ...contact(`new-${++created}`, {}), source },
+    }));
+    const bo2 = {
+      first_name: 'Bo',
+      last_name: 'Ek',
+      phone: '+41 79 000 00 02',
+    };
+    const result = await service.bulkImport({
+      items: [row(bo2), row({ ...bo2 })],
       auto_deduplicate: true,
-      duplicate_handling: 'update',
+      duplicate_handling: 'skip',
     });
-    // The phone never reached Ann: row 2 (name + phone) is a new contact.
-    expect(entityService.updateEntity).toHaveBeenCalledTimes(1);
-    expect(entityService.createEntity).toHaveBeenCalledTimes(1);
+    expect(result.data!.created.map((e) => e.id)).toEqual(['new-1']);
+    expect(result.data!.skipped.map((e) => e.id)).toEqual(['new-1']);
   });
 
   it('preview: names the earlier row a repeat is, and matches existing contacts first', async () => {

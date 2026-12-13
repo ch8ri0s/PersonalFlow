@@ -32,6 +32,12 @@ import { UnifiedDedupMatcher } from '../../src/services/kg/workflows/deduplicati
 import { scoreBestMatchCandidate } from '../../src/services/kg/workflows/contactWorkflow/creation/creationTimeDedupRouting';
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
 import type { Entity } from '../../src/services/kg/EntityService.types';
+import { AggregationRuleRepository } from '../../src/repositories/AggregationRuleRepository';
+import { AggregationRuleService } from '../../src/services/kg/workflows/deduplication/AggregationRuleService';
+import { AggregateRecomputeService } from '../../src/services/kg/workflows/deduplication/AggregateRecomputeService';
+import { createStoredStateBlockingKeyService } from '../../src/services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
+import { up as upAggregationRules } from '../../src/database/migrations/20260708000000-add-aggregation-rules';
+import { importVCardFiles } from '../../src/services/kg/workflows/vcard/VCardImportService';
 import type { BulkImportItem } from '../../src/services/kg/workflows/helpers/types';
 
 type Row = Record<string, unknown>;
@@ -167,14 +173,44 @@ const CASES: Array<{ name: string; row: Row; expected: string | null }> = [
 describe('DW-1294: import dedup agrees with the canonical decision', () => {
   let env: KGTestEnvironment;
   let reference: UnifiedDedupMatcher;
+  let rules: AggregationRuleService;
   const ids: Record<string, string> = {};
 
   beforeEach(async () => {
     env = await setupKGTestEnvironment();
-    const sourceRecordRepo = new ContactSourceRecordRepository(
-      rawDatabaseAccess(env.db)
-    );
-    reference = new UnifiedDedupMatcher({ sourceRecordRepo });
+    const dbAccess = rawDatabaseAccess(env.db);
+    const sourceRecordRepo = new ContactSourceRecordRepository(dbAccess);
+    // Production wiring (`initializeCSVImportServices`), keep-separate rules
+    // included, for the import under test and for the reference alike.
+    await upAggregationRules(env.db);
+    const ruleRepo = new AggregationRuleRepository(dbAccess);
+    rules = new AggregationRuleService({
+      ruleRepo,
+      recomputeService: new AggregateRecomputeService({
+        ruleRepo,
+        sourceRecordRepo,
+      }),
+    });
+    reference = new UnifiedDedupMatcher({
+      sourceRecordRepo,
+      aggregationRuleService: rules,
+    });
+    env.bulkImportService.setContactDuplicateMatching({
+      unifiedMatcher: new UnifiedDedupMatcher({
+        sourceRecordRepo,
+        aggregationRuleService: rules,
+      }),
+      blockingKeys: createStoredStateBlockingKeyService(
+        dbAccess,
+        sourceRecordRepo
+      ),
+      loadContacts: async () => {
+        const result = await env.entityService.searchEntities({
+          type: 'Contact',
+        });
+        return result.data ?? [];
+      },
+    });
     for (const [key, properties] of Object.entries(EXISTING)) {
       const created = await env.entityService.createEntity('Contact', {
         ...properties,
@@ -308,7 +344,11 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
   it('keep-separate: an unsaved row has no id to look a rule up by, on both paths', async () => {
     // A keep-separate rule binds two saved contacts. The creation-time check
     // cannot resolve one for a contact not yet saved; neither can import.
-    // Both therefore still match Katherine's exact email.
+    // With a real rule on Katherine, both still match her exact email.
+    rules.writeRule(ids.katherine!, ids.dorothy!, 'keep_separate', {
+      source: 'dismiss',
+    });
+    expect(rules.isKeepSeparate(ids.katherine!, ids.dorothy!)).toBe(true);
     const row = CASES[0]!.row;
     const [first] = await preview([row]);
     expect(first!.match?.id).toBe(ids.katherine);
@@ -387,6 +427,72 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
     });
     expect(result.data!.created).toHaveLength(1);
     expect(result.data!.skipped.map((e) => e.id)).toEqual([ids.katherine]);
+  });
+});
+
+describe('DW-1294: re-importing the same file adds nobody', () => {
+  let env: KGTestEnvironment;
+
+  beforeEach(async () => {
+    env = await setupKGTestEnvironment();
+  });
+
+  afterEach(async () => {
+    await teardownKGTestEnvironment(env);
+  });
+
+  const people: Row[] = [
+    { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' },
+    { first_name: 'Alan', last_name: 'Turing', phone: '+44 20 7946 0001' },
+    {
+      first_name: 'Grace',
+      last_name: 'Hopper',
+      email: 'grace@navy.example',
+      phone: '+1 202 555 0100',
+    },
+  ];
+
+  it('CSV: the same rows in a new session are all skipped', async () => {
+    for (const session of ['s1', 's2']) {
+      const source = `csv_import_${session}`;
+      const result = await env.bulkImportService.bulkImport({
+        items: people.map((data) => ({
+          entity_type: 'Contact',
+          data: { ...data },
+          source,
+        })),
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+        source,
+      });
+      expect(result.data!.created).toHaveLength(session === 's1' ? 3 : 0);
+    }
+    expect(getAllEntitiesByType(env.db, 'Contact')).toHaveLength(3);
+  });
+
+  it('vCard: the same file twice (same source string every time) is all skipped the second time', async () => {
+    const b64 = (text: string) => Buffer.from(text, 'utf8').toString('base64');
+    const card = (...lines: string[]) =>
+      ['BEGIN:VCARD', 'VERSION:3.0', ...lines, 'END:VCARD'].join('\r\n') +
+      '\r\n';
+    const file = {
+      name: 'people.vcf',
+      content_base64: b64(
+        card('N:Lovelace;Ada;;;', 'FN:Ada Lovelace', 'EMAIL:ada@example.com') +
+          card('N:Turing;Alan;;;', 'FN:Alan Turing', 'TEL:+44 20 7946 0001')
+      ),
+    };
+    const first = await importVCardFiles(env.bulkImportService, {
+      files: [file],
+      duplicate_handling: 'skip',
+    });
+    const second = await importVCardFiles(env.bulkImportService, {
+      files: [file],
+      duplicate_handling: 'skip',
+    });
+    expect(first.added).toBe(2);
+    expect(second).toMatchObject({ added: 0, skipped: 2 });
+    expect(getAllEntitiesByType(env.db, 'Contact')).toHaveLength(2);
   });
 });
 

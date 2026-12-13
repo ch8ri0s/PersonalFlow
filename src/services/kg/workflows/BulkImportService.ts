@@ -16,7 +16,10 @@ import type { Entity } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { BulkImportDuplication } from './helpers/BulkImportDuplication';
-import type { ImportContactMatcherDeps } from './helpers/ImportContactMatcher';
+import {
+  importRowContact,
+  type ImportContactMatcherDeps,
+} from './helpers/ImportContactMatcher';
 import { BulkImportCSV, type CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
@@ -48,24 +51,6 @@ function isImportableItem(item: BulkImportItem, index: number): boolean {
   } catch {
     return false;
   }
-}
-
-/** The contact commit would create for a row, as the matcher sees it. */
-function previewEntity(id: string, item: BulkImportItem): Entity {
-  const data = item.data as Record<string, unknown>;
-  const name = [data.first_name, data.last_name]
-    .filter((part) => typeof part === 'string' && part.trim() !== '')
-    .join(' ');
-  return {
-    id,
-    type: item.entity_type,
-    name,
-    properties: data,
-    source: item.source,
-    confidence: 1,
-    is_current: 1,
-    deleted_at: null,
-  };
 }
 
 export class BulkImportService extends BaseService {
@@ -239,7 +224,7 @@ export class BulkImportService extends BaseService {
           if (!match && isImportableItem(normalized, index)) {
             const id = `${PREVIEW_ROW_ID_PREFIX}${index}`;
             rowIndexById.set(id, index);
-            run.remember(previewEntity(id, normalized));
+            run.remember(importRowContact(id, normalized));
           }
         }
         return matches;

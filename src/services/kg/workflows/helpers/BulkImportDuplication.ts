@@ -29,7 +29,7 @@ export interface ImportDuplicateRun {
     item: BulkImportItem,
     threshold?: number
   ): Promise<ServiceResult<Entity | null>>;
-  /** A contact this run created or updated. */
+  /** A contact this run created (see `importRowContact`). */
   remember(entity: Entity): void;
   /** A contact of a rolled-back batch. */
   forget(id: string): void;

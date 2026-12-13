@@ -29,6 +29,7 @@ import type { ActivityRegistryService } from '../../orchestration/ActivityRegist
 import type { BulkImportResult, BulkImportProgress } from './BulkImportTypes';
 import { normalizeMappedContactData } from '../../../../types/bulkImport';
 import { validateItem } from './BulkImportValidation';
+import { importRowContact } from '../helpers/ImportContactMatcher';
 
 /**
  * Collaborators and side-effect hooks the engine needs. The service
@@ -67,8 +68,8 @@ interface RunState {
 export class BulkImportEngine {
   /**
    * DW-1294: this run's duplicate check (one contact index for the run).
-   * Contacts the run writes are put back into it so later rows match them;
-   * a rolled-back batch takes its writes back out.
+   * Contacts the run creates are added so later rows match them; a
+   * rolled-back batch takes them back out.
    */
   private readonly duplicates: ImportDuplicateRun;
   /** Index changes of the batch in flight, undone if it rolls back. */
@@ -229,7 +230,7 @@ export class BulkImportEngine {
 
       result.created.push(entityResult.data);
       batchEntities.push(entityResult.data);
-      this.rememberCreated(entityResult.data);
+      this.rememberCreated(entityResult.data.id, item, options);
 
       await this.maybeCreateRelations(entityResult.data, item, options, result);
     } catch (error) {
@@ -278,7 +279,6 @@ export class BulkImportEngine {
 
     if (updateResult.data) {
       result.merged.push(updateResult.data);
-      this.rememberUpdated(duplicateResult.data, updateResult.data);
       return updateResult.data;
     }
     return null;
@@ -293,14 +293,20 @@ export class BulkImportEngine {
     return source ? { ...item, source } : item;
   }
 
-  private rememberCreated(entity: Entity): void {
-    this.duplicates.remember(entity);
-    this.batchUndo.push(() => this.duplicates.forget(entity.id));
-  }
-
-  private rememberUpdated(previous: Entity, updated: Entity): void {
-    this.duplicates.remember(updated);
-    this.batchUndo.push(() => this.duplicates.remember(previous));
+  /**
+   * Index the contact just created, built from its row exactly as the
+   * preview builds it (`importRowContact`), so both key it alike. Updates
+   * are not re-indexed: the preview cannot model them (DW-1294).
+   */
+  private rememberCreated(
+    id: string,
+    item: BulkImportItem,
+    options: BulkImportOptions
+  ): void {
+    this.duplicates.remember(
+      importRowContact(id, this.withRunSource(item, options))
+    );
+    this.batchUndo.push(() => this.duplicates.forget(id));
   }
 
   /** The batch rolled back: its writes leave the index (newest first). */

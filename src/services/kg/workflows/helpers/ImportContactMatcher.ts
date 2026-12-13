@@ -8,15 +8,19 @@
  * the canonical thresholds of `DEFAULT_DEDUP_CONFIG` (auto-merge 0.93,
  * review 0.65). Only the `auto` band is a duplicate (skip or update); a
  * `review`-band row is created as a new contact and left to the review queue
- * (Story 90.1, creation-time AC5). The band carries the rules a bare score
+ * (Story 90.1, creation-time AC5) until a duplicate scan or the sweep pairs
+ * it (DW-1301). The band carries the rules a bare score
  * does not: the identity-key evidence gate, the same-source and keep-separate
  * downgrades.
  *
  * Recall: the contact pool is read ONCE per run and indexed in memory by the
  * sweep's own blocking keys (`BlockingKeyService.computeKeys`: email, phone,
  * name metaphone, company, LinkedIn URL); a row is scored against the
- * contacts that share any key with it. A contact the run creates or updates
- * is put back into the index, so a later row of the same file matches it.
+ * contacts that share any key with it. A contact the run creates is added
+ * to the index (built from its row, `importRowContact`), so a later row of
+ * the same file matches it. An UPDATE is not re-indexed: the preview cannot
+ * know the handling, so both paths see existing contacts as they were
+ * before the run.
  *
  * Why not `DeduplicationService.findDuplicates`: it is a batch clustering
  * pipeline. It compares only the candidate list it is given (none = nothing
@@ -27,6 +31,7 @@
  */
 
 import type { Entity } from '../../EntityService.types';
+import type { BulkImportItem } from './types';
 import type { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
 import { extractScoringFields } from '../deduplication/blocking/contactKeyFields';
 import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupMatcher';
@@ -44,22 +49,21 @@ export interface ImportContactMatcherDeps {
 }
 
 /**
- * Most candidates one row is scored against. Identity keys (email, phone,
- * LinkedIn) are taken first, so a broad name or company bucket never crowds
- * out an exact-key match.
+ * Most candidates one row is scored against. Identity-key matches (email,
+ * phone, LinkedIn) are taken first, then name / company matches ranked by
+ * how many of the two they share, so a broad bucket never crowds out a
+ * better-supported candidate.
  */
 export const MAX_CANDIDATES_PER_ROW = 50;
 
 type KeyKind = 'email' | 'phone' | 'linkedin' | 'name' | 'company';
 
-/** Identity keys first: the order candidates are collected in. */
-const KEY_ORDER: readonly KeyKind[] = [
+/** Keys decisive on their own (FellegiSunterMatcher's identity keys). */
+const IDENTITY_KINDS: ReadonlySet<KeyKind> = new Set([
   'email',
   'phone',
   'linkedin',
-  'name',
-  'company',
-];
+]);
 
 function keysOf(keys: ContactBlockingKeys): string[] {
   const out: string[] = [];
@@ -85,6 +89,29 @@ function keysOf(keys: ContactBlockingKeys): string[] {
 }
 
 const kindOf = (key: string): KeyKind => key.split(':', 1)[0] as KeyKind;
+
+/**
+ * The record the run indexes for a row it creates, built from the row
+ * itself on BOTH paths: the preview (pretend id) and the commit (the new
+ * contact's id). So the two key a created row alike, whatever shape the
+ * stored entity takes.
+ */
+export function importRowContact(id: string, item: BulkImportItem): Entity {
+  const data = item.data as Record<string, unknown>;
+  const name = [data.first_name, data.last_name]
+    .filter((part) => typeof part === 'string' && part.trim() !== '')
+    .join(' ');
+  return {
+    id,
+    type: item.entity_type,
+    name,
+    properties: data,
+    source: item.source,
+    confidence: 1,
+    is_current: 1,
+    deleted_at: null,
+  };
+}
 
 /** One import run's matcher: shared by the preview and the commit. */
 export class ImportContactMatcher {
@@ -121,7 +148,7 @@ export class ImportContactMatcher {
     return best?.entity ?? null;
   }
 
-  /** A contact the run created or updated: later rows see its new state. */
+  /** A contact the run created: later rows match it. Replaces by id. */
   remember(entity: Entity): void {
     if (!this.index || entity.type !== 'Contact') return;
     this.forget(entity.id);
@@ -163,20 +190,33 @@ export class ImportContactMatcher {
     }
   }
 
+  /**
+   * The contacts sharing a key with the row, at most
+   * `MAX_CANDIDATES_PER_ROW`: every identity-key match first (email, phone,
+   * LinkedIn), then name / company matches, those sharing both first.
+   */
   private candidatesFor(data: Record<string, unknown>): Entity[] {
     const keys = keysOf(
       this.deps.blockingKeys.computeKeys(extractScoringFields(data))
     );
     const found = new Map<string, Entity>();
-    for (const kind of KEY_ORDER) {
-      for (const key of keys) {
-        if (kindOf(key) !== kind) continue;
-        for (const [id, entity] of this.index?.get(key) ?? []) {
-          if (found.size >= MAX_CANDIDATES_PER_ROW) return [...found.values()];
+    const weak = new Map<string, { entity: Entity; shared: number }>();
+    for (const key of keys) {
+      const identity = IDENTITY_KINDS.has(kindOf(key));
+      for (const [id, entity] of this.index?.get(key) ?? []) {
+        if (identity) {
           found.set(id, entity);
+          continue;
         }
+        const seen = weak.get(id);
+        if (seen) seen.shared++;
+        else weak.set(id, { entity, shared: 1 });
       }
     }
-    return [...found.values()];
+    const ranked = [...weak.entries()]
+      .filter(([id]) => !found.has(id))
+      .sort(([, a], [, b]) => b.shared - a.shared);
+    for (const [id, { entity }] of ranked) found.set(id, entity);
+    return [...found.values()].slice(0, MAX_CANDIDATES_PER_ROW);
   }
 }

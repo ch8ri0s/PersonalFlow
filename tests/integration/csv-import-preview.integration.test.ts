@@ -497,6 +497,61 @@ describe('CSV import preview on real files (DW-1132)', () => {
   // forecast holds for in-file repeats too. A name-only repeat is the
   // review band of the canonical matcher (no identity key), so both rows
   // are new contacts, as the review queue would treat them.
+  // DW-1294 review: in update mode commit writes row 1 onto Ann (adding
+  // her phone). The preview cannot model that write, so the run's index
+  // holds contacts as they were before the run plus the contacts the run
+  // creates; row 2 (name + that phone) is then the review band on both
+  // paths and is created on both.
+  it('update mode: a row matching only what an earlier row added is forecast and imported alike', async () => {
+    const existing = await env.entityService.createEntity('Contact', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    });
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const { session, rows } = await preview(
+      asRendererReadsIt('update-adds-phone.csv'),
+      'update-adds-phone.csv',
+      mappings,
+      'update'
+    );
+    expect(rows.map((r) => [r.action, r.match?.id ?? null])).toEqual([
+      ['update', existing.data!.id],
+      ['create', null],
+    ]);
+    // `execute` asserts the report's counts equal the forecast.
+    await execute(session.sessionId, mappings, 'update', rows);
+  });
+
+  // A phone-only repeat inside the file: the record commit indexes for a
+  // created row is built like the preview's, so the two key it alike.
+  it('a repeat that shares only name and phone with an earlier row: preview and execute agree', async () => {
+    const content = [
+      'First Name,Last Name,Email,Phone',
+      'Bo,Ek,,+41 79 000 00 02',
+      'Bo,Ek,,+41 (79) 000-00-02',
+    ].join('\n');
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const { session, rows } = await preview(
+      content,
+      'phone-repeat.csv',
+      mappings,
+      'skip'
+    );
+    expect(rows.map((r) => [r.action, r.sameAsRow])).toEqual([
+      ['create', null],
+      ['skip', 1],
+    ]);
+    await execute(session.sessionId, mappings, 'skip', rows);
+    expect(contacts().filter((c) => c.first_name === 'Bo')).toHaveLength(1);
+  });
+
   it('a name-only repeat inside the file: preview and execute agree (two creates, review band)', async () => {
     const { session, rows } = await preview(
       asRendererReadsIt('name-only-repeat.csv'),

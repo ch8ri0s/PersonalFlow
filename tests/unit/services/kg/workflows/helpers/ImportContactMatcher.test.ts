@@ -138,7 +138,7 @@ describe('ImportContactMatcher (DW-1294)', () => {
     await expect(matcher.findDuplicate({ ...row })).resolves.toBe(created);
   });
 
-  it('remember replaces a contact the run updated (its new keys, not the old)', async () => {
+  it('remember replaces a contact by id (its new keys, not the old)', async () => {
     const { matcher } = matcherOver([ann]);
     await matcher.findDuplicate({ email: 'ann@example.com' });
     const moved = contact('c-ann', {
@@ -206,6 +206,27 @@ describe('ImportContactMatcher (DW-1294)', () => {
     ).resolves.toBe(ann);
     expect(scorePair).toHaveBeenCalledTimes(MAX_CANDIDATES_PER_ROW);
     expect(scorePair.mock.calls[0]![2]).toMatchObject({ bId: ann.id });
+  });
+
+  it('among more namesakes than the cap, the one also sharing the company is scored', async () => {
+    const namesakes = Array.from(
+      { length: MAX_CANDIDATES_PER_ROW + 10 },
+      (_, i) => contact(`c-name-${i}`, { first_name: 'Ann', last_name: 'Lee' })
+    );
+    const colleague = contact('c-colleague', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      company: 'Acme',
+    });
+    const { matcher } = matcherOver([...namesakes, colleague]);
+    // Name + company agree: two corroborating fields, the auto band.
+    await expect(
+      matcher.findDuplicate({
+        first_name: 'Ann',
+        last_name: 'Lee',
+        company: 'Acme',
+      })
+    ).resolves.toBe(colleague);
   });
 
   it('a contact with several emails is found by any of them', async () => {

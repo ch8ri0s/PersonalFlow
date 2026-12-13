@@ -218,6 +218,47 @@ describe('refreshCodexSkills', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
     expect(fs.mutated).toEqual([]);
   });
 
+  describe('a pack with a file listed before its SKILL.md', () => {
+    const notes = () => join(dirname(skillFile()), 'notes.md');
+    const PACK = [
+      { path: 'use-personalflow/notes.md', content: 'New notes\n' },
+      CURRENT[0],
+    ];
+    const refreshPack = (fs = recordingFs()) =>
+      refreshCodexSkills(
+        { skillsRoot: join(home, '.agents', 'skills'), files: PACK },
+        { fs, now: steppingClock() }
+      );
+
+    it('writes nothing in a folder whose SKILL.md names another skill', async () => {
+      await mkdir(dirname(skillFile()), { recursive: true });
+      await writeFile(skillFile(), '---\nname: someone-else\n---\n');
+      await writeFile(notes(), 'Their notes\n');
+      const fs = recordingFs();
+      expect((await refreshPack(fs)).status).toBe('not_ours');
+      expect(await readFile(notes(), 'utf8')).toBe('Their notes\n');
+      expect(fs.mutated).toEqual([]);
+    });
+
+    it('writes nothing once our SKILL.md is gone', async () => {
+      await mkdir(dirname(skillFile()), { recursive: true });
+      await writeFile(notes(), 'Old notes\n');
+      const fs = recordingFs();
+      expect((await refreshPack(fs)).status).toBe('absent');
+      expect(await readFile(notes(), 'utf8')).toBe('Old notes\n');
+      expect(fs.mutated).toEqual([]);
+    });
+
+    it('refreshes every file once the folder is ours', async () => {
+      await mkdir(dirname(skillFile()), { recursive: true });
+      await writeFile(skillFile(), OURS);
+      await writeFile(notes(), 'Old notes\n');
+      expect((await refreshPack()).status).toBe('refreshed');
+      expect(await readFile(notes(), 'utf8')).toBe('New notes\n');
+      expect(await readFile(skillFile(), 'utf8')).toBe(CURRENT[0].content);
+    });
+  });
+
   it('refuses a symlinked skill file', async () => {
     await mkdir(dirname(skillFile()), { recursive: true });
     await writeFile(join(home, 'elsewhere.md'), OURS);

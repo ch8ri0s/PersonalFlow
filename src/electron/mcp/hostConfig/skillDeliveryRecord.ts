@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Which skill PersonalFLOW last handed to an assistant that takes its skill
- * by upload (Claude Desktop): the fingerprint (`skillFingerprint`) of the
+ * by upload (Claude Desktop): the fingerprint (`skillPackFingerprint`) of the
  * Skill Pack saved to Downloads, kept as one setting per host.
  *
  * Written each time the ZIP is saved (Connect, "Save the new skill"). The

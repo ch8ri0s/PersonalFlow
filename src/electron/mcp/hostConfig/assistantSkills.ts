@@ -20,7 +20,7 @@
 import { join } from 'node:path';
 import { findHostRow, type HostTableHostId } from '../assistantHostTable';
 import { SKILL_MD } from '../../../mcp/skill/skillContent';
-import { skillFingerprint } from '../../../mcp/skill/skillFingerprint';
+import { skillPackFingerprint } from '../../../mcp/skill/skillFingerprint';
 import {
   SKILL_PACK_FILE_NAME,
   renderSkillPackFiles,
@@ -57,9 +57,9 @@ export function writerDepsFor(env: AssistantSkillsEnv): WriterDeps {
   };
 }
 
-/** The fingerprint of the skill this version of PersonalFLOW hands out. */
+/** The fingerprint of the Skill Pack this version of PersonalFLOW hands out. */
 export function currentSkillFingerprint(): string {
-  return skillFingerprint(SKILL_MD);
+  return skillPackFingerprint(renderSkillPackFiles(SKILL_MD));
 }
 
 /** Codex: copy the current pack's files under the skills folder. */

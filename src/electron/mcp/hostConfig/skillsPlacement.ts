@@ -140,13 +140,39 @@ export function namesSkill(bytes: Buffer, skillName: string): boolean {
     .some((line) => line.trim() === `name: ${skillName}`);
 }
 
+/**
+ * Whether the pack folder under `skillsRoot` is ours to refresh: its
+ * `SKILL.md` is there and names the pack's skill (the folder's name). The
+ * answer to give instead (`absent`, `not_ours` or a refusal), or null.
+ * Without our SKILL.md nothing in the folder is ours to touch, so it runs
+ * before any file is written.
+ */
+async function packRefusal(
+  skillsRoot: string,
+  files: readonly SkillFile[],
+  deps: WriterDeps
+): Promise<SkillsRefreshResult | null> {
+  const skill = files.find((file) => file.path.endsWith('/SKILL.md'));
+  const segments = skill ? safeSegments(skill.path) : null;
+  if (!segments) return failure('WRITE_FAILED', skillsRoot);
+  const target = join(skillsRoot, ...segments);
+  if (!(await guardFolders(skillsRoot, segments, deps.fs))) {
+    return failure('CONFIG_SYMLINK', target);
+  }
+  const read = await readGuardedFile(target, deps.fs);
+  if (read.kind === 'missing') return { status: 'absent', path: skillsRoot };
+  if (read.kind === 'refused') return failure(read.code, target);
+  return namesSkill(read.bytes, segments[0])
+    ? null
+    : { status: 'not_ours', path: target };
+}
+
 /** What refreshing one pack file did, or the refresh's final answer. */
 type FileRefresh = 'missing' | 'current' | 'written' | SkillsRefreshResult;
 
-/** Refresh one pack file at `target`: rewrite it only when there and ours. */
+/** Refresh one pack file at `target`: rewrite it only when there. */
 async function refreshPackFile(
   target: string,
-  segments: readonly string[],
   content: string,
   deps: WriterDeps
 ): Promise<FileRefresh> {
@@ -155,10 +181,6 @@ async function refreshPackFile(
   if (read.kind === 'refused') return failure(read.code, target);
   const bytes = Buffer.from(content, 'utf8');
   if (read.bytes.equals(bytes)) return 'current';
-  const isSkill = segments.at(-1) === 'SKILL.md';
-  if (isSkill && !namesSkill(read.bytes, segments[0])) {
-    return { status: 'not_ours', path: target };
-  }
   const written = await writeFileAtomically(
     { path: target, bytes, original: read, backup: false, now: deps.now() },
     deps.fs
@@ -170,13 +192,15 @@ async function refreshPackFile(
  * Codex, at launch (after an app update): rewrite each pack file that is
  * already under `skillsRoot` and differs from `files`. Like the entry
  * repair, it never adds anything: a missing file or folder stays missing
- * (the user removed it). A `SKILL.md` that does not name the pack's skill
- * is not ours and stops the refresh, with nothing written after it.
+ * (the user removed it). It first checks that the folder is ours (its
+ * `SKILL.md` names the pack's skill); when it is not, nothing is written.
  */
 export async function refreshCodexSkills(
   input: { skillsRoot: string; files: readonly SkillFile[] },
   deps: WriterDeps
 ): Promise<SkillsRefreshResult> {
+  const refusal = await packRefusal(input.skillsRoot, input.files, deps);
+  if (refusal) return refusal;
   const seen = new Set<FileRefresh>();
   for (const file of input.files) {
     const segments = safeSegments(file.path);
@@ -185,7 +209,7 @@ export async function refreshCodexSkills(
     if (!(await guardFolders(input.skillsRoot, segments, deps.fs))) {
       return failure('CONFIG_SYMLINK', target);
     }
-    const outcome = await refreshPackFile(target, segments, file.content, deps);
+    const outcome = await refreshPackFile(target, file.content, deps);
     if (typeof outcome !== 'string') return outcome;
     seen.add(outcome);
   }

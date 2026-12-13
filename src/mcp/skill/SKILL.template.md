@@ -299,8 +299,8 @@ the user; they delete it in the app.
 ## Keeping this skill up to date
 
 This skill was written for PersonalFLOW {{VERSION}} (its `metadata.version`).
-PersonalFLOW refreshes the copy it placed for Codex and Claude Code each time
-it starts. Claude Desktop keeps the copy the user uploaded: after an update
+PersonalFLOW refreshes the copy it placed for Codex (and the ChatGPT desktop
+app) each time it starts. Claude Desktop keeps the copy the user uploaded: after an update
 that changes this skill, PersonalFLOW → Settings → Integrations → AI Agent
 Access shows, under Claude Desktop, that a newer skill is ready, with a button
 that saves it to the Downloads folder for the user to upload under Customize >

@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * DW-1294 — `BulkImportService` with the canonical contact matcher wired, as
+ * production wires it: the commit and the preview each run ONE matcher per
+ * run; the commit puts the contacts it writes into the run's index and takes
+ * them back out when their batch rolls back; the preview pretends the rows it
+ * would create exist, so a repeat names its earlier row.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { BulkImportService } from '../../../../../src/services/kg/workflows/BulkImportService';
+import { UnifiedDedupMatcher } from '../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { BlockingKeyService } from '../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import type { Entity } from '../../../../../src/services/kg/EntityService.types';
+import type { BulkImportItem } from '../../../../../src/services/kg/workflows/helpers/types';
+
+const contact = (id: string, properties: Record<string, unknown>): Entity =>
+  ({
+    id,
+    type: 'Contact',
+    name: '',
+    properties,
+    confidence: 1,
+    is_current: 1,
+    deleted_at: null,
+  }) as Entity;
+
+const row = (data: Record<string, unknown>): BulkImportItem => ({
+  entity_type: 'Contact',
+  data,
+});
+
+const bo = { first_name: 'Bo', last_name: 'Ek', email: 'bo@x.io' };
+
+describe('BulkImportService with the canonical matcher (DW-1294)', () => {
+  let pool: Entity[];
+  let entityService: { createEntity: any; updateEntity: any };
+  let searchService: { findDuplicates: any };
+  let transactionManager: { withTransaction: any };
+  let loadContacts: any;
+  let service: BulkImportService;
+  let created = 0;
+
+  beforeEach(() => {
+    created = 0;
+    pool = [];
+    entityService = {
+      createEntity: vi.fn(async ({ data, source }: any) => ({
+        success: true,
+        data: { ...contact(`new-${++created}`, data), source },
+      })),
+      updateEntity: vi.fn(async ({ id, data }: any) => ({
+        success: true,
+        data: contact(id, data),
+      })),
+    };
+    searchService = { findDuplicates: vi.fn() };
+    transactionManager = { withTransaction: vi.fn(async (fn: any) => fn()) };
+    loadContacts = vi.fn(async () => pool);
+    service = new BulkImportService(
+      {} as never,
+      entityService,
+      {},
+      searchService,
+      transactionManager as never
+    );
+    service.setContactDuplicateMatching({
+      // As in production: a live source-record reader. These contacts have
+      // none, so same-source never applies (DW-361).
+      unifiedMatcher: new UnifiedDedupMatcher({
+        sourceRecordRepo: { getLiveByEntity: () => [] } as never,
+      }),
+      blockingKeys: new BlockingKeyService({ repo: {} as never }),
+      loadContacts,
+    });
+  });
+
+  it('commit: one pool read per run, the legacy search never runs, a repeat matches the contact just created', async () => {
+    const result = await service.bulkImport({
+      items: [row(bo), row({ ...bo, first_name: 'BO' })],
+      auto_deduplicate: true,
+      duplicate_handling: 'skip',
+      source: 'csv_import_s1',
+    });
+
+    expect(result.data!.created.map((e) => e.id)).toEqual(['new-1']);
+    expect(result.data!.skipped.map((e) => e.id)).toEqual(['new-1']);
+    expect(loadContacts).toHaveBeenCalledTimes(1);
+    expect(searchService.findDuplicates).not.toHaveBeenCalled();
+    // The source the rows are written with is the one the matcher saw.
+    expect(entityService.createEntity).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'csv_import_s1' })
+    );
+  });
+
+  it('commit: each run starts from a fresh pool read', async () => {
+    await service.bulkImport({ items: [row(bo)], auto_deduplicate: true });
+    await service.bulkImport({ items: [row(bo)], auto_deduplicate: true });
+    expect(loadContacts).toHaveBeenCalledTimes(2);
+    // The second run's pool (the mock) does not hold the first run's contact.
+    expect(entityService.createEntity).toHaveBeenCalledTimes(2);
+  });
+
+  it('commit: a contact of a rolled-back batch is forgotten', async () => {
+    transactionManager.withTransaction
+      .mockImplementationOnce(async (fn: any) => {
+        await fn();
+        throw new Error('commit failed');
+      })
+      .mockImplementation(async (fn: any) => fn());
+
+    const result = await service.bulkImport({
+      items: [row(bo), row({ ...bo })],
+      batch_size: 1,
+      auto_deduplicate: true,
+      duplicate_handling: 'skip',
+    });
+
+    // Row 2 does not match row 1's contact, which was rolled back.
+    expect(entityService.createEntity).toHaveBeenCalledTimes(2);
+    expect(result.data!.skipped).toEqual([]);
+  });
+
+  // Ann exists with an email only. Row 1 is Ann (same email) and adds her
+  // phone; row 2 is Ann by name and that phone alone — a duplicate only of
+  // the UPDATED Ann (name-only against the stored Ann is the review band).
+  const annBefore = () =>
+    contact('c-ann', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    });
+  const annRows = [
+    row({
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+      phone: '+41 79 000 00 01',
+    }),
+    row({ first_name: 'Ann', last_name: 'Lee', phone: '+41 79 000 00 01' }),
+  ];
+
+  it('commit (update): a committed update re-keys the contact for later rows', async () => {
+    pool = [annBefore()];
+    const result = await service.bulkImport({
+      items: annRows,
+      batch_size: 1,
+      auto_deduplicate: true,
+      duplicate_handling: 'update',
+    });
+    expect(result.data!.merged.map((e) => e.id)).toEqual(['c-ann', 'c-ann']);
+    expect(entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('commit (update): a rolled-back update puts the old contact back', async () => {
+    pool = [annBefore()];
+    transactionManager.withTransaction
+      .mockImplementationOnce(async (fn: any) => {
+        await fn();
+        throw new Error('commit failed');
+      })
+      .mockImplementation(async (fn: any) => fn());
+
+    await service.bulkImport({
+      items: annRows,
+      batch_size: 1,
+      auto_deduplicate: true,
+      duplicate_handling: 'update',
+    });
+    // The phone never reached Ann: row 2 (name + phone) is a new contact.
+    expect(entityService.updateEntity).toHaveBeenCalledTimes(1);
+    expect(entityService.createEntity).toHaveBeenCalledTimes(1);
+  });
+
+  it('preview: names the earlier row a repeat is, and matches existing contacts first', async () => {
+    const ann = contact('c-ann', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    });
+    pool = [ann];
+
+    const result = await service.previewDuplicates([
+      row(bo),
+      row({ first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com' }),
+      row({ ...bo, email: ' BO@x.io ' }),
+      row({ first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com' }),
+    ]);
+
+    expect(result.data).toEqual([
+      { index: 0, match: null, same_as_index: null },
+      { index: 1, match: ann, same_as_index: null },
+      { index: 2, match: null, same_as_index: 0 },
+      { index: 3, match: ann, same_as_index: null },
+    ]);
+    expect(loadContacts).toHaveBeenCalledTimes(1);
+    expect(entityService.createEntity).not.toHaveBeenCalled();
+    expect(entityService.updateEntity).not.toHaveBeenCalled();
+  });
+
+  it('preview: a row the import refuses (no name or email) is not remembered', async () => {
+    const result = await service.previewDuplicates([
+      row({ company: 'Acme', phone: '+41 79 000 00 02' }),
+      row({ company: 'Acme', phone: '+41 79 000 00 02' }),
+    ]);
+    expect(result.data!.map((r) => r.same_as_index)).toEqual([null, null]);
+  });
+
+  it('preview: the pretend contact carries the row source and a joined name', async () => {
+    const unifiedMatcher = new UnifiedDedupMatcher();
+    const scorePair = vi.spyOn(unifiedMatcher, 'scorePair');
+    service.setContactDuplicateMatching({
+      unifiedMatcher,
+      blockingKeys: new BlockingKeyService({ repo: {} as never }),
+      loadContacts,
+    });
+    await service.previewDuplicates([
+      { ...row(bo), source: 'csv_import_s2' },
+      { ...row({ ...bo }), source: 'csv_import_s2' },
+    ]);
+    expect(scorePair).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        bId: 'import-preview-row:0',
+        aSource: 'csv_import_s2',
+        bSource: 'csv_import_s2',
+      })
+    );
+  });
+});

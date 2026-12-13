@@ -442,8 +442,9 @@ export interface CsvDuplicatePreviewRow {
   /** The existing contact the import would match, or null. */
   match: { id: string; name: string | null; email: string | null } | null;
   /**
-   * The first earlier row with the same email, or null. Commit creates that
-   * row first and then matches this one to it.
+   * The earlier row this one is the same person as, by the import matcher
+   * commit runs (DW-1294), or null. Commit creates that row first and then
+   * matches this one to it.
    */
   sameAsRow: number | null;
 }

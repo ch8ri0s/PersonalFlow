@@ -34,13 +34,10 @@ const invalidEmailRow: PreviewRow = {
 };
 
 describe('ImportRowPreview in French (DW-1132 review)', () => {
-  it('shows a known row problem and the in-file note in French', () => {
+  it('shows a known row problem in French', () => {
     render(<ImportRowPreview rows={[invalidEmailRow]} />);
     const outcome = screen.getByTestId('import-preview-outcome-3');
     expect(outcome).toHaveTextContent('l’adresse e-mail n’est pas valide');
     expect(outcome).not.toHaveTextContent('Email must contain');
-    expect(screen.getByTestId('import-preview-in-file-note')).toHaveTextContent(
-      'quasi-doublons'
-    );
   });
 });

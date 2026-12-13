@@ -17,7 +17,6 @@ import { createHash } from 'node:crypto';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
-import { DEFAULT_DEDUP_CONFIG } from '../deduplication/config';
 import { parseVCardBytes, VCardFileRejectedError } from './vcardParser';
 import {
   definedOnly,
@@ -146,7 +145,8 @@ export async function importVCardFiles(
     batch_size: 100,
     auto_deduplicate: options.duplicate_handling !== 'create_anyway',
     duplicate_handling: options.duplicate_handling,
-    duplicate_threshold: DEFAULT_DEDUP_CONFIG.thresholds.autoMerge,
+    // DW-1294: no per-run threshold. Duplicates are decided by the shared
+    // import matcher (UnifiedDedupMatcher `auto` band), as for CSV.
     create_relations: true,
     user_id: options.user_id,
     source: VCARD_SOURCE,

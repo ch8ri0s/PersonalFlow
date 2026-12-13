@@ -17,9 +17,6 @@ import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
 import type { Entity } from '../../../../services/kg/EntityService.types';
-// The normalizer validation's in-file repeat check uses
-// (`normalizeEmailForMatch` is this function).
-import { normalizeForMatch as normalizeEmailForMatch } from '../../../../shared/matching/normalize';
 import {
   applyColumnMappings,
   bulkImportRequirements,
@@ -97,25 +94,42 @@ export function registerBulkImportSessionHandlers(
         row_count: records.length,
       });
 
+      // The same items execute builds (same source), so the one matcher
+      // sees the same rows (DW-1294).
       const result = await bulkImportService.previewDuplicates(
-        records.map((data) => ({ entity_type: 'Contact', data }))
+        records.map((data) => ({
+          entity_type: 'Contact',
+          data,
+          source: `csv_import_${params.session_id}`,
+        }))
       );
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Duplicate detection failed');
       }
 
-      const sameAs = earlierRowWithSameEmail(records);
       return {
         success: true,
         data: {
           session_id: params.session_id,
           total_rows: records.length,
-          rows: result.data.map(({ index, match }) => ({
-            row_number: index + 1,
-            ...previewRowIdentity(records[index]),
-            match: match ? matchSummary(match) : null,
-            same_as_row: sameAs[index],
-          })),
+          rows: result.data.map(
+            ({
+              index,
+              match,
+              same_as_index,
+            }: {
+              index: number;
+              match: Entity | null;
+              same_as_index: number | null;
+            }) => ({
+              row_number: index + 1,
+              ...previewRowIdentity(records[index]),
+              match: match ? matchSummary(match) : null,
+              // The earlier row whose new contact commit will find for this
+              // row: decided by the matcher, not by email alone.
+              same_as_row: same_as_index === null ? null : same_as_index + 1,
+            })
+          ),
         },
       };
     },
@@ -123,30 +137,6 @@ export function registerBulkImportSessionHandlers(
 }
 
 type ImportRecord = Record<string, unknown>;
-
-/**
- * Per row, the 1-based number of the first earlier row with the same email
- * (normalized as validation's in-file repeat check does), or null. Commit
- * creates the earlier row first, so its own duplicate check then finds that
- * contact for the later row; the preview cannot see a contact that does
- * not exist yet, so it is told here.
- */
-function earlierRowWithSameEmail(
-  records: ImportRecord[]
-): Array<number | null> {
-  const firstRowByEmail = new Map<string, number>();
-  return records.map((record, index) => {
-    const email = textOf(record.email);
-    if (!email) return null;
-    const key = normalizeEmailForMatch(email);
-    const first = firstRowByEmail.get(key);
-    if (first === undefined) {
-      firstRowByEmail.set(key, index + 1);
-      return null;
-    }
-    return first;
-  });
-}
 
 const textOf = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;

@@ -20,7 +20,10 @@ import type { Entity } from '../../EntityService.types';
 import { logger } from '../../../../utils/logger';
 import { ValidationError } from '../../../../utils/errors';
 import type { TransactionManager } from '../../TransactionManager';
-import type { BulkImportDuplication } from '../helpers/BulkImportDuplication';
+import type {
+  BulkImportDuplication,
+  ImportDuplicateRun,
+} from '../helpers/BulkImportDuplication';
 import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 import type { BulkImportResult, BulkImportProgress } from './BulkImportTypes';
@@ -62,7 +65,18 @@ interface RunState {
 }
 
 export class BulkImportEngine {
-  constructor(private readonly ctx: BulkImportEngineContext) {}
+  /**
+   * DW-1294: this run's duplicate check (one contact index for the run).
+   * Contacts the run writes are put back into it so later rows match them;
+   * a rolled-back batch takes its writes back out.
+   */
+  private readonly duplicates: ImportDuplicateRun;
+  /** Index changes of the batch in flight, undone if it rolls back. */
+  private batchUndo: Array<() => void> = [];
+
+  constructor(private readonly ctx: BulkImportEngineContext) {
+    this.duplicates = ctx.duplicationHelper.startRun();
+  }
 
   /** Execute the bulk import. Mirrors the monolith's safeExecute body. */
   async run(options: BulkImportOptions): Promise<BulkImportResult> {
@@ -123,6 +137,7 @@ export class BulkImportEngine {
       const batch = importData.slice(i, i + batchSize);
       state.currentBatch++;
 
+      this.batchUndo = [];
       try {
         await this.ctx.transactionManager.withTransaction(async () => {
           const batchEntities: Entity[] = [];
@@ -142,6 +157,7 @@ export class BulkImportEngine {
         this.notifyBatchProgress(state, batch.length === 0 ? 0 : batch.length);
         this.updateActivityProgress(state);
       } catch (error) {
+        this.undoBatchIndexChanges();
         if (this.handleBatchFailure(options, state, batch, i, error)) {
           throw error;
         }
@@ -213,6 +229,7 @@ export class BulkImportEngine {
 
       result.created.push(entityResult.data);
       batchEntities.push(entityResult.data);
+      this.rememberCreated(entityResult.data);
 
       await this.maybeCreateRelations(entityResult.data, item, options, result);
     } catch (error) {
@@ -238,9 +255,9 @@ export class BulkImportEngine {
     // default and its exact call shape.
     const duplicateResult =
       options.duplicate_threshold === undefined
-        ? await this.ctx.duplicationHelper.findDuplicate(item)
-        : await this.ctx.duplicationHelper.findDuplicate(
-            item,
+        ? await this.duplicates.findDuplicate(this.withRunSource(item, options))
+        : await this.duplicates.findDuplicate(
+            this.withRunSource(item, options),
             options.duplicate_threshold
           );
     if (!duplicateResult.success || !duplicateResult.data) return null;
@@ -261,9 +278,35 @@ export class BulkImportEngine {
 
     if (updateResult.data) {
       result.merged.push(updateResult.data);
+      this.rememberUpdated(duplicateResult.data, updateResult.data);
       return updateResult.data;
     }
     return null;
+  }
+
+  /** The source the row is written with: the matcher compares it. */
+  private withRunSource(
+    item: BulkImportItem,
+    options: BulkImportOptions
+  ): BulkImportItem {
+    const source = item.source || options.source;
+    return source ? { ...item, source } : item;
+  }
+
+  private rememberCreated(entity: Entity): void {
+    this.duplicates.remember(entity);
+    this.batchUndo.push(() => this.duplicates.forget(entity.id));
+  }
+
+  private rememberUpdated(previous: Entity, updated: Entity): void {
+    this.duplicates.remember(updated);
+    this.batchUndo.push(() => this.duplicates.remember(previous));
+  }
+
+  /** The batch rolled back: its writes leave the index (newest first). */
+  private undoBatchIndexChanges(): void {
+    for (const undo of this.batchUndo.reverse()) undo();
+    this.batchUndo = [];
   }
 
   /**

@@ -44,6 +44,8 @@ import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scor
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
 import type { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
+import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
 // Re-export initialization modules
 export { initializeCoreKgServices } from './initialization/core-services';
@@ -191,6 +193,23 @@ export async function initializeCSVImportServices(
     transactionManager
   );
   bulkImportService.setValidationService(validationService);
+  // DW-1294: CSV preview, CSV commit and vCard import decide duplicates
+  // with the app's matcher (UnifiedDedupMatcher band, the sweep's blocking
+  // keys), not the legacy SearchService search at 0.7.
+  bulkImportService.setContactDuplicateMatching({
+    unifiedMatcher: unifiedDedupMatcher,
+    blockingKeys: createStoredStateBlockingKeyService(
+      db as unknown as IDatabaseAccess,
+      contactSourceRecordRepo
+    ),
+    loadContacts: async () => {
+      const result = await kgEntityService.searchEntities({ type: 'Contact' });
+      if (!result.success || !result.data) {
+        throw new Error(result.error || 'Could not read contacts');
+      }
+      return result.data;
+    },
+  });
   if (kgContactRelationService) {
     bulkImportService.setContactRelationService(kgContactRelationService);
   }

@@ -16,6 +16,7 @@ import type { Entity } from '../EntityService.types';
 import { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { BulkImportDuplication } from './helpers/BulkImportDuplication';
+import type { ImportContactMatcherDeps } from './helpers/ImportContactMatcher';
 import { BulkImportCSV, type CSVImportSummary } from './helpers/BulkImportCSV';
 import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
@@ -26,12 +27,46 @@ import type {
   BulkImportProgress,
 } from './bulkImport/BulkImportTypes';
 import { BulkImportEngine } from './bulkImport/BulkImportEngine';
-import { validateImportData as validateImportDataPure } from './bulkImport/BulkImportValidation';
+import {
+  validateImportData as validateImportDataPure,
+  validateItem,
+} from './bulkImport/BulkImportValidation';
 import { normalizeMappedContactData } from '../../../types/bulkImport';
 
 // Re-export types for convenience (public surface — importers rely on these)
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
 export type { BulkImportResult, BulkImportProgress };
+
+/** Id of the contact the preview pretends a row creates (never stored). */
+const PREVIEW_ROW_ID_PREFIX = 'import-preview-row:';
+
+/** Whether commit's own item check lets the row through to create. */
+function isImportableItem(item: BulkImportItem, index: number): boolean {
+  try {
+    validateItem(item, index);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The contact commit would create for a row, as the matcher sees it. */
+function previewEntity(id: string, item: BulkImportItem): Entity {
+  const data = item.data as Record<string, unknown>;
+  const name = [data.first_name, data.last_name]
+    .filter((part) => typeof part === 'string' && part.trim() !== '')
+    .join(' ');
+  return {
+    id,
+    type: item.entity_type,
+    name,
+    properties: data,
+    source: item.source,
+    confidence: 1,
+    is_current: 1,
+    deleted_at: null,
+  };
+}
 
 export class BulkImportService extends BaseService {
   private readonly entityService: any;
@@ -76,6 +111,16 @@ export class BulkImportService extends BaseService {
   /** Inject ValidationService for contact validation (A3.1 D2) */
   setValidationService(service: any): void {
     this.validationService = service;
+  }
+
+  /**
+   * DW-1294: wire the app's contact matcher (UnifiedDedupMatcher band, the
+   * sweep's blocking keys). The CSV preview, CSV commit and vCard import all
+   * decide duplicates through it; without it they fall back to the legacy
+   * SearchService search (bare unit-test construction only).
+   */
+  setContactDuplicateMatching(deps: ImportContactMatcherDeps): void {
+    this.duplicationHelper.setContactMatching(deps);
   }
 
   /** Inject ActivityRegistryService (Story 15.3) */
@@ -147,33 +192,55 @@ export class BulkImportService extends BaseService {
   }
 
   /**
-   * Read-only duplicate pre-check for the CSV import preview (DW-1132).
+   * Read-only duplicate pre-check for the CSV import preview (DW-1132,
+   * DW-1294).
    *
-   * Runs the SAME matcher `bulkImport` runs before each create
-   * (`BulkImportDuplication.findDuplicate` with its default threshold, on
-   * the item normalized the same way), so the preview predicts what commit
-   * will match. Writes nothing. One entry per item, in order; `match` is
-   * null when commit would find no existing contact.
-   *
-   * It cannot see rows of the same file that commit creates earlier in the
-   * run (they do not exist yet); in-file duplicates come from validation.
+   * Runs the SAME per-run matcher `bulkImport` runs before each create, on
+   * the item normalized the same way, so the preview predicts what commit
+   * will match. Writes nothing. One entry per item, in order:
+   *  - `match`: the existing contact the row is, else null;
+   *  - `same_as_index`: when the row is instead the contact an earlier row
+   *    of this file creates (commit finds the contact it created a moment
+   *    earlier), that row's index; else null.
+   * A row that matches nothing and passes the import's own item check is
+   * remembered as the contact commit would create for it.
    */
-  async previewDuplicates(
-    items: BulkImportItem[]
-  ): Promise<ServiceResult<Array<{ index: number; match: Entity | null }>>> {
+  async previewDuplicates(items: BulkImportItem[]): Promise<
+    ServiceResult<
+      Array<{
+        index: number;
+        match: Entity | null;
+        same_as_index: number | null;
+      }>
+    >
+  > {
     return safeExecute(
       async () => {
-        const matches: Array<{ index: number; match: Entity | null }> = [];
+        const run = this.duplicationHelper.startRun();
+        const rowIndexById = new Map<string, number>();
+        const matches: Array<{
+          index: number;
+          match: Entity | null;
+          same_as_index: number | null;
+        }> = [];
         for (const [index, item] of items.entries()) {
           const normalized: BulkImportItem = {
             ...item,
             data: normalizeMappedContactData(item.data),
           };
-          const found = await this.duplicationHelper.findDuplicate(normalized);
+          const found = await run.findDuplicate(normalized);
+          const match = found.success && found.data ? found.data : null;
+          const sameAs = match ? rowIndexById.get(match.id) : undefined;
           matches.push({
             index,
-            match: found.success && found.data ? found.data : null,
+            match: sameAs === undefined ? match : null,
+            same_as_index: sameAs ?? null,
           });
+          if (!match && isImportableItem(normalized, index)) {
+            const id = `${PREVIEW_ROW_ID_PREFIX}${index}`;
+            rowIndexById.set(id, index);
+            run.remember(previewEntity(id, normalized));
+          }
         }
         return matches;
       },

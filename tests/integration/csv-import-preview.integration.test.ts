@@ -493,13 +493,11 @@ describe('CSV import preview on real files (DW-1132)', () => {
     ]);
   });
 
-  // DW-1297 (pins today's known gap; superseded by the DW-1294 matcher,
-  // whose per-run index includes earlier file rows): the preview forecasts
-  // in-file repeats by exact email only, so a name-only repeat is forecast
-  // as two new contacts while execute's matcher finds the contact the first
-  // row created and skips the second. The preview shows a note saying so.
-  // When DW-1294 lands, this test must flip to preview == execute.
-  it('known gap (DW-1297): a name-only repeat inside the file is forecast as two creates, execute skips the second', async () => {
+  // DW-1297, closed by DW-1294: preview and execute run one matcher, so the
+  // forecast holds for in-file repeats too. A name-only repeat is the
+  // review band of the canonical matcher (no identity key), so both rows
+  // are new contacts, as the review queue would treat them.
+  it('a name-only repeat inside the file: preview and execute agree (two creates, review band)', async () => {
     const { session, rows } = await preview(
       asRendererReadsIt('name-only-repeat.csv'),
       'name-only-repeat.csv',
@@ -517,9 +515,9 @@ describe('CSV import preview on real files (DW-1132)', () => {
       import_options: { duplicate_handling: 'skip', create_companies: true },
     });
     expect(result.data.total_processed).toBe(2);
-    expect(result.data.created).toHaveLength(1);
+    expect(result.data.created).toHaveLength(2);
     expect(result.data.errors).toEqual([]);
-    expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(1);
+    expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(2);
   });
 
   it('Stop during a real import keeps the batches saved before it and stops the rest', async () => {

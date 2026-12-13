@@ -173,31 +173,6 @@ export interface CompanyOperations {
   }) => Promise<ServiceResult<unknown>>;
 
   /**
-   * Extract companies for review
-   * Channel: company:extractCompaniesForReview
-   */
-  extractCompaniesForReview: () => Promise<
-    ServiceResult<{
-      extractedCompanies: Array<{ id: string; name: string; domain?: string }>;
-      summary: Record<string, unknown>;
-    }>
-  >;
-
-  /**
-   * Batch create companies from extraction results
-   * Channel: company:batchCreateCompanies
-   */
-  batchCreateCompanies: (
-    companies: Array<{ id: string; name: string; domain?: string }>
-  ) => Promise<
-    ServiceResult<{
-      created: number;
-      errors: string[];
-      createdCompanies: unknown[];
-    }>
-  >;
-
-  /**
    * Get progress of an async company job
    * Channel: company:getJobProgress
    */

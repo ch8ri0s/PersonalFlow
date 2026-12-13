@@ -536,6 +536,16 @@ i18n.use(initReactI18next).init({
           title: 'Settings',
           // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
           consentDialog: enLocale.settings.consentDialog,
+          // Story 6-3 AC4: database backup — the real catalog
+          databaseBackup: enLocale.settings.databaseBackup,
+          exportDatabaseBackup: enLocale.settings.exportDatabaseBackup,
+          databaseBackupNote: enLocale.settings.databaseBackupNote,
+          databaseBackupNoteEncrypted:
+            enLocale.settings.databaseBackupNoteEncrypted,
+          databaseBackupNoteUnencrypted:
+            enLocale.settings.databaseBackupNoteUnencrypted,
+          databaseBackupSaved: enLocale.settings.databaseBackupSaved,
+          databaseBackupFailed: enLocale.settings.databaseBackupFailed,
           general: 'General',
           privacy: 'Privacy',
           integrations: {

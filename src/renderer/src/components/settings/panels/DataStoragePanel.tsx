@@ -13,6 +13,7 @@ import {
 import { useTranslation } from '../../../hooks';
 import { useDataStorage } from '../../../hooks/useDataStorage';
 import { useNotesStorage } from '../../../hooks/useNotesStorage';
+import { DatabaseBackupSection } from './DatabaseBackupSection';
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -205,6 +206,9 @@ const DataStoragePanel: React.FC<DataStoragePanelProps> = ({
             </div>
           </>
         )}
+
+        {/* Database backup (Story 6-3 AC4) */}
+        <DatabaseBackupSection testId={testId} />
 
         {/* Notes Storage Section */}
         <div className="border-t pt-4" data-testid={`${testId}-notes-section`}>

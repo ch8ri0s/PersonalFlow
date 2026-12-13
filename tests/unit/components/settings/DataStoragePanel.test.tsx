@@ -38,6 +38,20 @@ describe('DataStoragePanel', () => {
     mockActionError = null;
   });
 
+  it('offers the database backup export (Story 6-3 AC4)', () => {
+    mockDatabaseInfo = {
+      databasePath: '/data/personalflow.db',
+      fileSizeBytes: 1024,
+      lastModified: '2026-12-01T10:00:00Z',
+    };
+
+    render(<DataStoragePanel />);
+
+    expect(
+      screen.getByTestId('data-storage-panel-backup-button')
+    ).toHaveTextContent('Export Database Backup');
+  });
+
   it('should show loading skeleton while fetching', () => {
     mockIsLoading = true;
 

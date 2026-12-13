@@ -68,6 +68,7 @@ describe('Settings IPC Handlers', () => {
         'kg:settings:listAssistants',
         'kg:settings:getHiddenSources',
         'kg:settings:getEncryptionStatus',
+        'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
         'kg:settings:changeNotesPath',
         'kg:settings:showNotesFolder',

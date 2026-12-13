@@ -82,9 +82,9 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 |---------|---------|----------------|---------------|------------|
 | `kg:settings:get` | Get single setting | `{ key: string, user_id?: string }` | `ServiceResult<Setting>` | 500/min |
 | `kg:settings:update` | Update setting | `{ key: string, value: any, user_id?: string }` | `ServiceResult<Setting>` | 100/min |
-| `kg:settings:batch-update` | Batch update settings | `{ settings: Setting[], user_id?: string }` | `ServiceResult<Setting[]>` | 50/min |
 | `kg:settings:delete` | Delete setting | `{ key: string, user_id?: string }` | `ServiceResult<boolean>` | 50/min |
 | `kg:settings:get-all` | Get all settings | `{ user_id?: string }` | `ServiceResult<Setting[]>` | 100/min |
+| `kg:settings:exportDatabase` | Copy the database file (encrypted at rest stays encrypted) to a user-picked path; Settings › Privacy › Data storage (Story 6-3 AC4) | `{}` | `ServiceResult<{ path: string }>` | 5/min |
 | `settings:get` | Legacy get setting | `string` (key) | `ServiceResult<Setting>` | None |
 
 **Note:** Settings handlers use rate limiting to prevent abuse.

@@ -22,6 +22,7 @@
 
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
 import {
@@ -136,6 +137,8 @@ export function registerBulkImportExecutionHandlers(
           user_id: params.import_options.user_id,
           source: `csv_import_${params.session_id}`,
           abort_signal: abortController.signal,
+          // A row the validate step flags for its email never writes.
+          refuse_invalid_email: true,
         });
       } finally {
         endRun(params.session_id);
@@ -215,21 +218,26 @@ export function registerBulkImportExecutionHandlers(
     channel: 'bulk-import:cancel-import',
     schema: schemas.bulkImport.getProgress, // reuses session_id schema
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    handler: async (
+      params
+    ): Promise<ServiceResult<{ cancelled: boolean; queued?: boolean }>> => {
       const controller = inflightImports.get(params.session_id);
       if (!controller) {
         const now = Date.now();
         forgetExpired(earlyStops, now);
         forgetExpired(finishedImports, now);
-        // Not finished a moment ago: execute has not reached main yet.
-        if (!finishedImports.has(params.session_id)) {
-          earlyStops.set(params.session_id, now);
-        }
         logger.info(
           '[bulk-import:cancel-import] No in-flight import for session',
           { session_id: params.session_id }
         );
-        return { success: true, data: { cancelled: false } };
+        if (finishedImports.has(params.session_id)) {
+          return { success: true, data: { cancelled: false } };
+        }
+        // Not finished a moment ago: execute has not reached main yet.
+        // Kept for the run that has not reached main yet: `queued` lets the
+        // renderer keep showing that the stop is on its way.
+        earlyStops.set(params.session_id, now);
+        return { success: true, data: { cancelled: false, queued: true } };
       }
       controller.abort();
       logger.info('[bulk-import:cancel-import] Cancellation signalled', {

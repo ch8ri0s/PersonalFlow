@@ -124,9 +124,9 @@ describe('ImportRowPreview (DW-1132)', () => {
             errors: [
               {
                 rowNumber: 2,
-                fieldName: 'email',
+                fieldName: 'website',
                 errorType: 'something_new',
-                errorMessage: 'Email domain is blocked',
+                errorMessage: 'Website is blocked',
               },
             ],
           }),
@@ -134,12 +134,17 @@ describe('ImportRowPreview (DW-1132)', () => {
       />
     );
     expect(screen.getByTestId('import-preview-outcome-2')).toHaveTextContent(
-      'Error: Email domain is blocked'
+      'Error: Website is blocked'
     );
   });
 
-  it('says that near-duplicates inside the file are not forecast (DW-1297)', () => {
+  it('a one-row file has no in-file repeats, so no note about them', () => {
     render(<ImportRowPreview rows={[row(1)]} />);
+    expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
+  });
+
+  it('says that near-duplicates inside the file are not forecast (DW-1297)', () => {
+    render(<ImportRowPreview rows={[row(1), row(2)]} />);
     expect(screen.getByTestId('import-preview-in-file-note')).toHaveTextContent(
       'Other near-duplicates inside the file'
     );

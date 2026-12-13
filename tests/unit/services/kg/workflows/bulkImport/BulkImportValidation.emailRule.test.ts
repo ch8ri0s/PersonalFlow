@@ -47,9 +47,21 @@ describe('validateItem email check (DW-1132 review)', () => {
           entity_type: 'Contact',
           data: { first_name: 'Katherine', email: 'not-an-email' },
         },
-        0
+        0,
+        { refuse_invalid_email: true }
       )
     ).toThrow('Email must contain an @ symbol: not-an-email');
+  });
+
+  it('leaves the email to createEntity when the run does not ask for the CSV rule (vCard)', () => {
+    for (const email of ['dev@localhost', 'a@b.c', 'a..b@x.com']) {
+      expect(() =>
+        validateItem(
+          { entity_type: 'Contact', data: { first_name: 'Ada', email } },
+          0
+        )
+      ).not.toThrow();
+    }
   });
 
   it('lets a contact with a valid or no email through', () => {

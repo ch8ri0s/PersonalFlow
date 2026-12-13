@@ -417,9 +417,13 @@ export interface BulkImportOperations {
    *
    * Channel: bulk-import:cancel-import
    */
-  'cancel-import': (params: {
-    sessionId: string;
-  }) => Promise<ServiceResult<{ cancelled: boolean }>>;
+  'cancel-import': (params: { sessionId: string }) => Promise<
+    ServiceResult<{
+      cancelled: boolean;
+      /** Kept for a run that has not reached main yet (it starts stopped). */
+      queued?: boolean;
+    }>
+  >;
 
   /**
    * Import one or more vCard files (Story 90.1). Files travel base64-encoded

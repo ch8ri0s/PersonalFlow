@@ -188,6 +188,20 @@ describe('useImportExecution stopImport (DW-1132)', () => {
     expect(result.current.isStopping).toBe(true);
   });
 
+  it('stays "stopping" when main kept the stop for a run that has not reached it yet', async () => {
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      success: true,
+      data: { cancelled: false, queued: true },
+    });
+    const { result } = renderHook(() => useImportExecution(params));
+
+    await act(async () => {
+      await result.current.stopImport();
+    });
+
+    expect(result.current.isStopping).toBe(true);
+  });
+
   it('a refused stop request lets the user try again', async () => {
     (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       success: false,

@@ -55,27 +55,30 @@ const matchLabel = (row: PreviewRow) =>
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 /**
- * DW-1132 review: the validation problems main reports, by field and type,
- * shown in the UI language. A problem not listed falls back to main's own
- * (English) message.
+ * DW-1132 review: the validation problems main reports, shown in the UI
+ * language. Keyed by field first: the validate step reports a bad email or
+ * phone twice (once as `<field>:missing_required` from its required-field
+ * pass, once as `<field>:invalid_format`), and only the identity problem is
+ * `contact:missing_required`. A field not listed falls back to main's own
+ * (English) message. Equal texts are shown once.
  */
 const REASON_KEYS: Record<string, string> = {
-  'email:invalid_format': 'emailInvalid',
-  'phone:invalid_format': 'phoneInvalid',
-  missing_required: 'missingRequired',
+  'contact:missing_required': 'missingRequired',
+  email: 'emailInvalid',
+  phone: 'phoneInvalid',
 };
 
 type Problem = PreviewRow['errors'][number];
 
+function reasonText(problem: Problem, t: Translate): string {
+  const key =
+    REASON_KEYS[`${problem.fieldName}:${problem.errorType}`] ??
+    REASON_KEYS[problem.fieldName];
+  return key ? t(`bulkImport.preview.reason.${key}`) : problem.errorMessage;
+}
+
 function reasonsText(problems: Problem[], t: Translate): string {
-  return problems
-    .map((problem) => {
-      const key =
-        REASON_KEYS[`${problem.fieldName}:${problem.errorType}`] ??
-        REASON_KEYS[problem.errorType];
-      return key ? t(`bulkImport.preview.reason.${key}`) : problem.errorMessage;
-    })
-    .join('; ');
+  return [...new Set(problems.map((p) => reasonText(p, t)))].join('; ');
 }
 
 /** The outcome of a row matched to a contact an earlier row creates. */
@@ -214,13 +217,16 @@ export const ImportRowPreview: React.FC<ImportRowPreviewProps> = ({ rows }) => {
       <p className="text-xs text-muted-foreground">
         {t('bulkImport.preview.errorRowsNote')}
       </p>
-      {/* DW-1297: only exact email repeats inside the file are forecast. */}
-      <p
-        className="text-xs text-muted-foreground"
-        data-testid="import-preview-in-file-note"
-      >
-        {t('bulkImport.preview.inFileNearDuplicatesNote')}
-      </p>
+      {/* DW-1297: only exact email repeats inside the file are forecast;
+          a one-row file has none, so the note would be noise. */}
+      {rows.length > 1 && (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="import-preview-in-file-note"
+        >
+          {t('bulkImport.preview.inFileNearDuplicatesNote')}
+        </p>
+      )}
 
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input

@@ -5431,3 +5431,12 @@ source_spec: n/a
 severity: low
 reason: The preview treats a row as "same person as row N" only when an earlier row has the same normalized email. Execute's matcher (`BulkImportDuplication.findDuplicate`, legacy name/email/phone search at 0.7, see DW-1294) also finds the contact an earlier row of the same file just created by name, phone or similar name, so a name-only repeat (`Ada,Lovelace,` twice) is forecast as two creates while execute creates one and skips (or updates) the other; the counts line is then off by those rows. Pinned by the "known gap (DW-1297)" test in `tests/integration/csv-import-preview.integration.test.ts`, and the preview says so in a note (en + fr). A rollback dry run of the real engine was rejected (an open transaction on the shared connection would swallow concurrent sync writes), and a second in-memory matcher would diverge. Fix direction: superseded by the DW-1294 fix (one shared per-run matcher whose in-memory index includes earlier file rows, used by preview and execute); when it lands, flip the pinned test to preview == execute, drop `earlierRowWithSameEmail` and the note.
 status: open
+
+### DW-1302: A kept early Stop can cancel a retry when execute is rejected before its handler runs
+
+origin: DW-1132 PR #1239 re-review (N2), 2026-12-13
+location: src/electron/handlers/migrated/bulkImport/executionHandlers.ts (`earlyStops`, `startRun`, `endRun`, `STOP_WINDOW_MS`)
+source_spec: n/a
+severity: low
+reason: When Stop reaches main before execute, cancel-import keeps it in `earlyStops` for the next run of that session (and now answers `queued: true` so the renderer stays on "Stopping…"). If the execute call is then refused by the handler factory before the handler body runs (Zod schema failure or rate limit), neither `startRun` nor `endRun` runs, so the kept stop is never consumed or cleared; a retry of the same session within the 30 s window starts and is cancelled at once. Rare (needs a Stop during a rejected execute plus a quick retry), and the user sees a cancelled run, not data loss. Fix direction: key the kept stop to a run id the renderer sends with both execute and cancel, or have the renderer clear it (a cancel-import with a "forget" flag) when execute returns an error.
+status: open

@@ -136,11 +136,8 @@ export function sigmaSettings(
           labelColor: palette.label,
           labelFont: `500 ${palette.font}`,
           labelSize: 11,
-          labelVisibility: {
-            when: hasNoLabel,
-            then: 'hidden',
-            else: 'auto',
-          },
+          labelVisibility: (attributes) =>
+            hasNoLabel(attributes) ? 'hidden' : 'auto',
         },
       ],
       edges: [

@@ -288,16 +288,12 @@ describe('OnboardingGraphPane', async () => {
       // sigma 4 turns a missing label into '', which still competes in the
       // label grid: unlabelled nodes (the ring) must hide theirs or they take
       // the cell from "You".
-      const labelRule = overrides.labelVisibility as {
-        when: (attrs: Record<string, unknown>) => boolean;
-        then: string;
-        else: string;
-      };
-      expect(labelRule.then).toBe('hidden');
-      expect(labelRule.else).toBe('auto');
-      expect(labelRule.when({})).toBe(true);
-      expect(labelRule.when({ label: '' })).toBe(true);
-      expect(labelRule.when({ label: 'You' })).toBe(false);
+      const labelVisibility = overrides.labelVisibility as (
+        attrs: Record<string, unknown>
+      ) => string;
+      expect(labelVisibility({})).toBe('hidden');
+      expect(labelVisibility({ label: '' })).toBe('hidden');
+      expect(labelVisibility({ label: 'You' })).toBe('auto');
       expect(setCustomBBox).toHaveBeenCalled();
       expect(screen.getByTestId('onboarding-graph-canvas').className).toMatch(
         /pointer-events-none/

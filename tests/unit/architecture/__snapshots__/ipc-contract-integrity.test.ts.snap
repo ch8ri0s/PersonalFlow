@@ -206,6 +206,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:settings:changeNotesPath",
   "kg:settings:connectAssistant",
   "kg:settings:delete",
+  "kg:settings:exportDatabase",
   "kg:settings:get",
   "kg:settings:getAgentSkill",
   "kg:settings:getAll",

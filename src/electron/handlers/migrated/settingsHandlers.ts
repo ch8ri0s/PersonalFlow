@@ -23,6 +23,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
+import { exportDatabaseBackup } from './exportDatabaseBackup';
 import { notifyMcpEnabledChanged } from '../../main/agentLedger';
 import {
   coerceMcpConsentValue,
@@ -524,6 +525,16 @@ export function registerSettingsHandlers(
     handler: async (_params, _event, _context, kgSettingsService) => {
       return await kgSettingsService.getEncryptionStatus();
     },
+  });
+
+  // Export Encrypted Database Backup (Story 6-3 AC4). Reached from
+  // Settings › Privacy › Data storage (DatabaseBackupSection).
+  factory.register({
+    channel: 'kg:settings:exportDatabase',
+    schema: schemas.settings.exportDatabase,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () =>
+      exportDatabaseBackup({ db: services.db ?? null, dbPath: paths.dbPath }),
   });
 
   // Get Notes Storage Path (Story 17.1)

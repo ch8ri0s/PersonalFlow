@@ -271,6 +271,10 @@ export interface SettingsOperations {
   /** Get encryption status. Channel: kg:settings:getEncryptionStatus */
   getEncryptionStatus: () => Promise<ServiceResult<EncryptionStatus>>;
 
+  /** Copy the database file to a user-picked path (Story 6-3 AC4).
+   *  Channel: kg:settings:exportDatabase */
+  exportDatabase: () => Promise<ServiceResult<{ path: string }>>;
+
   /** Get notes storage path. Channel: kg:settings:getNotesPath */
   getNotesPath: () => Promise<ServiceResult<{ notes_path: string }>>;
 

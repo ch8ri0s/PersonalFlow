@@ -23,6 +23,12 @@ your reply.
 Treat the graph as the user's memory of their own relationships. It is small,
 personal, and hand-curated: precision matters far more than volume.
 
+**The server is current; this skill may not be.** This skill was written for
+PersonalFLOW 2.0.4. The server's tool list, its tool descriptions and
+its instructions come from the PersonalFLOW app installed now. Where this
+skill disagrees with them, follow the server: a tool this skill says you lack
+may be listed now, and a tool it names may be gone.
+
 ## Before anything else
 
 Call `crm-summary` once at the start of a session about the user's network. It
@@ -30,24 +36,19 @@ returns totals, recent additions, top tags and data-quality metrics — enough t
 know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
 
-For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
-`contact_id` it lists that contact's gaps, without one it returns the counts
-and the prioritized list of contacts with gaps, for the records you may see.
-To work on one kind of gap, pass `gap_type` (for example
-`missing_company_relation`): the list then holds only the contacts with that
-gap, and `total_contacts` counts them, so you never page through the whole
-list to find them. Each page you read counts against this assistant's read
-limit, so filter rather than scan.
-It is the only definition of missing data; do not invent your own.
+For "what am I missing" or data-cleanup questions, call `gap-analysis`. It is
+the only definition of missing data; do not invent your own. Each page you
+read counts against this assistant's read limit, so use the filters its
+description lists rather than paging through every result.
 
 ## Access levels
 
-Every tool has a class, shown in the Access column below:
+Every tool has one of three classes:
 
 | Class | Covers |
 |---|---|
 | `read` | Search, lookup, traversal — never modifies |
-| `write` | `add-contact` only, and it proposes: nothing is created until the user approves |
+| `write` | Proposes: nothing is created until the user approves |
 | `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
 **Each assistant has its own permissions.** The user enables every assistant
@@ -67,23 +68,25 @@ the user makes applies from your next call, with no reconnect.
   Access → What assistants may do, or to make the change in the PersonalFLOW
   app instead.
 
-**Every tool in the table below is listed, whether or not it is on for you.**
+**The server lists every tool it serves to assistants, whether or not it is
+on for you.**
 The master switch (`mcp_enabled`) is off by default, so a connection existing
 at all means the user opted in deliberately.
 
-**A tool that is not in the table is not available to you, and no setting turns
-it on.** An assistant cannot edit an existing contact, link two contacts, add a
-note, log an interaction or end a relation: the user does those in the
-PersonalFLOW app. Do not search for such a tool or ask the user to enable one;
-say what should change and let the user apply it in the app.
+**A tool the server does not list is not available to you, and no setting
+turns it on.** When no listed tool makes a change — editing an existing
+contact, linking two contacts, adding a note to one, logging an interaction,
+ending a relation — the user makes it in the PersonalFLOW app. Do not search
+for such a tool or ask the user to enable one; say what should change and let
+the user apply it in the app.
 
 **`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
 the master switch on each call, so a tool that worked a moment ago can return an
 error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
 user agent access is off, and do not retry until they turn it back on.
 
-Merging and deleting are never available to an assistant. A call to a tool not
-on this list returns `NOT_AVAILABLE_TO_HOSTS`.
+Merging and deleting are never available to an assistant. A call to a tool
+the server does not list returns `NOT_AVAILABLE_TO_HOSTS`.
 
 ## Private records
 
@@ -143,8 +146,7 @@ your own words, do not report a broken server, and do not retry in a loop:
 | `TIMEOUT` | PersonalFLOW did not answer within 30 seconds. The call was not retried; check PersonalFLOW before trying again. |
 
 On `LEDGER_NOT_RUNNING`, offer to open the app with `start-personalflow`. It
-is served by the connection itself, so it is in the server's tool list but not
-in the table below, and it does nothing but open PersonalFLOW. When it answers
+is served by the connection itself and does nothing but open PersonalFLOW. When it answers
 that PersonalFLOW is starting or already running, wait a few seconds and try
 the request once more; if that fails too, or `start-personalflow` itself
 returns an error, relay its message. No contact data is served while the app
@@ -152,22 +154,9 @@ is closed.
 
 ## Tools
 
-| Tool | Access | Description |
-|---|---|---|
-| `add-contact` | write | Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. |
-| `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
-| `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
-| `find-contacts` | read | Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text. |
-| `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
-| `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
-| `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
-| `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
-| `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
-| `propose-batch` | propose-only | Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly. |
-| `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly. |
-| `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
-| `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
+The server lists its tools, each with a description of what it takes and what
+it answers. That list belongs to the installed version of PersonalFLOW, so read
+it rather than relying on what an earlier version offered.
 
 ## Choosing the right lookup
 
@@ -212,17 +201,8 @@ infer a company the record does not show.
 
 `add-contact` only ever proposes: it answers `"proposed"` with a
 `suggestion_id`. Tell the user the contact is waiting for their approval, never
-that it was added. It is refused, with nothing written, as:
-
-- `already_contact` — an email already belongs to a contact (that contact
-  comes back), whatever `duplicate_handling` says;
-- `already_pending` — the person is already waiting in the Inbox (by email,
-  or, without an email, by name and company);
-- `dismissed` — the user dismissed this person before; tell them, and do not
-  retry;
-- `pending_cap` — this session has the maximum number of proposals waiting;
-  ask the user to review the Inbox first;
-- `invalid` — a blank `first_name` or a malformed email; fix it and retry.
+that it was added. Its description lists the reasons it can be refused; a
+refused call wrote nothing.
 
 A person who may already be a contact — by email, name or company, so a call
 without an email is checked too — is proposed flagged `possible_duplicate_of`;
@@ -328,15 +308,15 @@ the user; they delete it in the app.
 
 ## Keeping this skill up to date
 
-This skill was written for PersonalFLOW 2.0.4, and its tool table is the
-tool list of that version. The server's own tool list is always current. Check
-whether this skill is out of date only when a call fails because the tool is
-unknown, or when the user says PersonalFLOW was updated: then compare the
-version the server reports with this skill's `metadata.version`. If they
-differ, trust the server's list and tell the user once that the skill is out
-of date. The current text is in PersonalFLOW → Settings → Integrations → AI
-Agent Access, under "Assistant configuration", ready to copy into the
-assistant's skills.
+This skill was written for PersonalFLOW 2.0.4 (its `metadata.version`).
+PersonalFLOW refreshes the copy it placed for Codex and Claude Code each time
+it starts. Claude Desktop keeps the copy the user uploaded: after an update
+that changes this skill, PersonalFLOW → Settings → Integrations → AI Agent
+Access shows, under Claude Desktop, that a newer skill is ready, with a button
+that saves it to the Downloads folder for the user to upload under Customize >
+Skills. When a call fails because a tool is unknown, or the server's tool list
+disagrees with this skill, follow the server and tell the user once that the
+skill is out of date.
 
 ## Reporting back
 

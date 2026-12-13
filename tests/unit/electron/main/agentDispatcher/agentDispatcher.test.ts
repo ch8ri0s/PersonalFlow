@@ -28,6 +28,7 @@ import {
   isLedgerServed,
   ledgerCatalog,
 } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
+import { renderServerInstructions } from '../../../../../src/mcp/catalog/serverInstructions';
 import {
   AGENT_CATALOG,
   getCatalogEntry,
@@ -243,7 +244,10 @@ describe('createAgentDispatcher', () => {
 
     it('is empty for the slim profile, and every call is not available', async () => {
       const slim = { ...FULL_CONTEXT, profile: 'slim' as const };
-      expect(await dispatcher.catalog(slim)).toEqual({ tools: [] });
+      expect(await dispatcher.catalog(slim)).toEqual({
+        tools: [],
+        instructions: renderServerInstructions('slim'),
+      });
 
       const result = await dispatcher.call(slim, {
         name: 'find-contacts',

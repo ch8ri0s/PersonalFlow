@@ -1785,8 +1785,9 @@ Alice,Williams,alice@example.com,,Widget Co`;
                 name: 'John Doe',
                 properties: { email: 'john@example.com' },
               },
+              same_as_index: null,
             },
-            { index: 1, match: null },
+            { index: 1, match: null, same_as_index: null },
           ],
         });
     });
@@ -1803,17 +1804,28 @@ Alice,Williams,alice@example.com,,Widget Co`;
       );
       expect(
         mockServices.bulkImportService.previewDuplicates
-      ).toHaveBeenCalledWith([
-        {
-          entity_type: 'Contact',
-          data: {
-            first_name: 'John',
-            last_name: 'Doe',
-            email: 'john@example.com',
+      ).toHaveBeenCalledWith(
+        [
+          // The source execute writes the rows with (DW-1294): the matcher
+          // sees the same items on both paths.
+          {
+            entity_type: 'Contact',
+            data: {
+              first_name: 'John',
+              last_name: 'Doe',
+              email: 'john@example.com',
+            },
+            source: 'csv_import_session-123',
           },
-        },
-        { entity_type: 'Contact', data: { email: 'jane@example.com' } },
-      ]);
+          {
+            entity_type: 'Contact',
+            data: { email: 'jane@example.com' },
+            source: 'csv_import_session-123',
+          },
+        ],
+        // Execute's item rule (#1239): a refused row is not a contact.
+        { refuse_invalid_email: true }
+      );
       expect(result).toEqual({
         success: true,
         data: {
@@ -1843,7 +1855,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
       });
     });
 
-    it('points a later row at the first earlier row with the same email (trimmed, any case)', async () => {
+    it("points a later row at the earlier row the matcher says it is (DW-1294: the matcher's same_as_index, not an email heuristic)", async () => {
       mockServices.csvParserService.parseCSVContent = vi
         .fn()
         .mockResolvedValue({
@@ -1863,7 +1875,12 @@ Alice,Williams,alice@example.com,,Widget Co`;
         .fn()
         .mockImplementation(async (items: unknown[]) => ({
           success: true,
-          data: items.map((_, index) => ({ index, match: null })),
+          // Rows 3 and 5 are the contact row 1 creates (0-based index 0).
+          data: items.map((_, index) => ({
+            index,
+            match: null,
+            same_as_index: index === 2 || index === 4 ? 0 : null,
+          })),
         }));
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;

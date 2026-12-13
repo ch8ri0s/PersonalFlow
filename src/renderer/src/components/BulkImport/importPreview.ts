@@ -8,8 +8,9 @@
  * file) and `bulk-import:detect-duplicates` (the existing contact each row
  * would match, found by the matcher `execute` runs). Both number rows the
  * same way (1-based over the mapped rows), and so does the import report.
- * A row repeating an earlier row's email is forecast as a match of the
- * contact that earlier row creates (`sameAsRow`), as commit will find it.
+ * A row the matcher finds to be an earlier row of the file is forecast as a
+ * match of the contact that earlier row creates (`sameAsRow`), as commit
+ * will find it (DW-1294: the same matcher decides, not the email alone).
  *
  * Pure: no React, no IPC.
  */
@@ -35,8 +36,9 @@ export interface PreviewRow {
   /** The existing contact this row matches, if any. */
   match: { id: string; name: string | null; email: string | null } | null;
   /**
-   * The earlier row of this file that creates the same person (same
-   * email), when that is what this row will match at import; else null.
+   * The earlier row of this file that creates the same person (by the
+   * import matcher), when that is what this row will match at import; else
+   * null.
    */
   sameAsRow: number | null;
   /** Validation errors the import refuses the row for. */
@@ -106,8 +108,8 @@ export function buildImportPreview(
   }
 
   // Commit creates rows in file order and checks each row against the
-  // contacts that exist at that moment, so a later row with the email of an
-  // earlier row that creates a contact matches that new contact.
+  // contacts that exist at that moment, so a later row that is the same
+  // person as an earlier row that creates a contact matches that new contact.
   const actionByRow = new Map<number, PreviewAction>();
   return duplicates.rows.map((row) => {
     const errors = errorsByRow.get(row.rowNumber) ?? [];

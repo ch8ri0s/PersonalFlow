@@ -24,6 +24,10 @@ import { ContactRelationService } from '../../../../src/services/kg/workflows/Co
 import { EntityMergeService } from '../../../../src/services/kg/workflows/EntityMergeService';
 import { DeduplicationService } from '../../../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImportService';
+import { UnifiedDedupMatcher } from '../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { createStoredStateBlockingKeyService } from '../../../../src/services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
+import { ContactSourceRecordRepository } from '../../../../src/repositories/ContactSourceRecordRepository';
+import type { Entity } from '../../../../src/services/kg/EntityService.types';
 import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
 import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
@@ -418,6 +422,30 @@ export async function setupKGTestEnvironment(
     searchService,
     transactionManager
   );
+  // DW-1294: wired like production (`initializeCSVImportServices`): the
+  // app's matcher with the live source-record reader; keys from properties
+  // only, as in production (DW-1299).
+  // Unlike production, no AggregationRuleService: this schema has no
+  // aggregation_rules table. import-dedup-parity re-wires import with it.
+  const importSourceRecordRepo = new ContactSourceRecordRepository(
+    rawDatabaseAccess(db)
+  );
+  bulkImportService.setContactDuplicateMatching({
+    unifiedMatcher: new UnifiedDedupMatcher({
+      sourceRecordRepo: importSourceRecordRepo,
+    }),
+    blockingKeys: createStoredStateBlockingKeyService(
+      rawDatabaseAccess(db),
+      importSourceRecordRepo
+    ),
+    loadContacts: async () => {
+      const result = await entityService.searchEntities({ type: 'Contact' });
+      if (!result.success || !result.data) {
+        throw new Error(result.error || 'Could not read contacts');
+      }
+      return result.data as Entity[];
+    },
+  });
   await bulkImportService.initialize();
 
   const workflowExecutionService = new WorkflowExecutionService(

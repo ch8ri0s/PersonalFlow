@@ -43,7 +43,7 @@ const invalidEmailRow: PreviewRow = {
 };
 
 describe('ImportRowPreview in French (DW-1132 review)', () => {
-  it('shows a known row problem and the in-file note in French', () => {
+  it('shows a known row problem in French, and no in-file note (DW-1297 closed)', () => {
     render(
       <ImportRowPreview
         rows={[
@@ -58,8 +58,6 @@ describe('ImportRowPreview in French (DW-1132 review)', () => {
     );
     expect(outcome).not.toHaveTextContent('prénom');
     expect(outcome).not.toHaveTextContent('Email must contain');
-    expect(screen.getByTestId('import-preview-in-file-note')).toHaveTextContent(
-      'quasi-doublons'
-    );
+    expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
   });
 });

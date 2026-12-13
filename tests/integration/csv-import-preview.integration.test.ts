@@ -512,13 +512,66 @@ describe('CSV import preview on real files (DW-1132)', () => {
     ]);
   });
 
-  // DW-1297 (pins today's known gap; superseded by the DW-1294 matcher,
-  // whose per-run index includes earlier file rows): the preview forecasts
-  // in-file repeats by exact email only, so a name-only repeat is forecast
-  // as two new contacts while execute's matcher finds the contact the first
-  // row created and skips the second. The preview shows a note saying so.
-  // When DW-1294 lands, this test must flip to preview == execute.
-  it('known gap (DW-1297): a name-only repeat inside the file is forecast as two creates, execute skips the second', async () => {
+  // DW-1297, closed by DW-1294: preview and execute run one matcher, so the
+  // forecast holds for in-file repeats too. A name-only repeat is the
+  // review band of the canonical matcher (no identity key), so both rows
+  // are new contacts, as the review queue would treat them.
+  // DW-1294 review: in update mode commit writes row 1 onto Ann (adding
+  // her phone). The preview cannot model that write, so the run's index
+  // holds contacts as they were before the run plus the contacts the run
+  // creates; row 2 (name + that phone) is then the review band on both
+  // paths and is created on both.
+  it('update mode: a row matching only what an earlier row added is forecast and imported alike', async () => {
+    const existing = await env.entityService.createEntity('Contact', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    });
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const { session, rows } = await preview(
+      asRendererReadsIt('update-adds-phone.csv'),
+      'update-adds-phone.csv',
+      mappings,
+      'update'
+    );
+    expect(rows.map((r) => [r.action, r.match?.id ?? null])).toEqual([
+      ['update', existing.data!.id],
+      ['create', null],
+    ]);
+    // `execute` asserts the report's counts equal the forecast.
+    await execute(session.sessionId, mappings, 'update', rows);
+  });
+
+  // A phone-only repeat inside the file: the record commit indexes for a
+  // created row is built like the preview's, so the two key it alike.
+  it('a repeat that shares only name and phone with an earlier row: preview and execute agree', async () => {
+    const content = [
+      'First Name,Last Name,Email,Phone',
+      'Bo,Ek,,+41 79 000 00 02',
+      'Bo,Ek,,+41 (79) 000-00-02',
+    ].join('\n');
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const { session, rows } = await preview(
+      content,
+      'phone-repeat.csv',
+      mappings,
+      'skip'
+    );
+    expect(rows.map((r) => [r.action, r.sameAsRow])).toEqual([
+      ['create', null],
+      ['skip', 1],
+    ]);
+    await execute(session.sessionId, mappings, 'skip', rows);
+    expect(contacts().filter((c) => c.first_name === 'Bo')).toHaveLength(1);
+  });
+
+  it('a name-only repeat inside the file: preview and execute agree (two creates, review band)', async () => {
     const { session, rows } = await preview(
       asRendererReadsIt('name-only-repeat.csv'),
       'name-only-repeat.csv',
@@ -536,9 +589,9 @@ describe('CSV import preview on real files (DW-1132)', () => {
       import_options: { duplicate_handling: 'skip', create_companies: true },
     });
     expect(result.data.total_processed).toBe(2);
-    expect(result.data.created).toHaveLength(1);
+    expect(result.data.created).toHaveLength(2);
     expect(result.data.errors).toEqual([]);
-    expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(1);
+    expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(2);
   });
 
   // DW-1132 re-review: the row problems the preview shows come from the

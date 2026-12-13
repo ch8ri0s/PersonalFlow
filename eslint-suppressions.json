@@ -844,22 +844,7 @@
       "count": 4
     }
   },
-  "src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/AIAssistant/components/AIProcessingDashboard.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/renderer/src/components/AIAssistant/components/ProcessingStepCard.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -869,35 +854,12 @@
       "count": 4
     }
   },
-  "src/renderer/src/components/AIAssistant/components/utils/processingStepsGenerator.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/AIAssistant/hooks/chatMessageBuilders.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 10
     }
   },
   "src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/AIAssistant/hooks/useReportInsights.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/renderer/src/components/AIAssistant/panels/CompanyIntelligencePanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
-    }
-  },
-  "src/renderer/src/components/AIAssistant/ui/AIContextBar.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -930,39 +892,6 @@
   "src/renderer/src/components/CompaniesTable/normalizeCompany.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/renderer/src/components/Company/BulkEnrichmentDialog.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/Company/CompanyExtractionDialog/useCompanyExtraction.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "src/renderer/src/components/Company/FieldComparison.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/Company/MergeStrategySelector.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/Company/SmartMergeDialog.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "src/renderer/src/components/Company/hooks/useBulkEnrichment.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
     }
   },
   "src/renderer/src/components/CompanyDetail/AddNoteDialog.tsx": {
@@ -1024,73 +953,9 @@
       "count": 1
     }
   },
-  "src/renderer/src/components/ContactIntelligence/ContactEnhancementPanel.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/DuplicateMergeModal.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/GmailContactModal.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/ProfileDataPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/__stories__/ContactIntelligence.stories.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
     }
   },
   "src/renderer/src/components/ContactIntelligence/components/ContactOverviewCard.tsx": {
@@ -1103,35 +968,7 @@
       "count": 4
     }
   },
-  "src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/components/GmailPanelAlerts.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/components/LinkedInProfileSection.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/components/MergeContactOverview.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/ContactIntelligence/components/MergeFieldComparison.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 14
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/components/MergeModalContent.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
     }
@@ -1148,64 +985,6 @@
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useContactEnhancement.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useContactIntelligenceAnalytics.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 15
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useContactModalState.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useContactNameParsing.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 7
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactIntelligence/types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 4
     }
   },
   "src/renderer/src/components/ContactIntelligence/types/contactIntelligenceTypes.ts": {
@@ -2266,11 +2045,6 @@
   "src/renderer/src/stores/ui/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    }
-  },
-  "src/renderer/src/types/aiContext.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
     }
   },
   "src/renderer/src/types/kg-api-core.d.ts": {

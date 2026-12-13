@@ -579,14 +579,6 @@ export function appCases(): ContractCase[] {
       connectorClient['test-connection'],
       { name: 'gmail', integrationId: id() }
     ),
-    viaClient(
-      g(
-        'gmail:scan:last-timestamp',
-        'gmailScanClient.last-timestamp',
-        'src/renderer/src/hooks/integrations/useGmailScan.ts:65'
-      ),
-      gmailScanClient['last-timestamp']
-    ),
 
     // ── ai / system / app ─────────────────────────────────────────────
     viaClient(

@@ -52,6 +52,8 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
   'calendar:syncNow':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
+  'company:bulkEnrichment':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose useBulkEnrichment (CompanyIntelligencePanel) was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
   'contact:streamlined:validate':
     'KEEP — e2e tests/e2e/workflows/onboarding-manual-create-contact.spec.ts invokes it; no product renderer caller',
   'datasource:gmail:disconnect':
@@ -70,10 +72,20 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'WIRE-UP NEEDED — pinning is live (duplicatePinClient.pinField) but nothing calls window.kg.duplicate.unpinField, so a pin cannot be undone from the UI',
   'entity:propagateRename':
     'WIRE-UP NEEDED — rewrites [[Old]] wiki links in notes when an entity is renamed (rich notes editor, 2d1a550b8); no rename flow calls it, so backlinks go stale',
+  'gmail:getContactSuggestions':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose useGmailSuggestions (GmailSuggestionsPanel) was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
+  'gmail:getRecentEmails':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose GmailSyncPanel was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
+  'gmail:getUpcomingEvents':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose GmailSyncPanel was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
   'gmail:getUserProfile':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
   'gmail:refreshToken':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
+  'gmail:rejectSuggestion':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose useGmailSuggestions (GmailSuggestionsPanel) was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
+  'gmail:scan:last-timestamp':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose useGmailScan (GmailSuggestionsPanel) was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
   'kg:attribute:option:upsert':
     'KEEP (planned) — typed-records vertical slice contract (docs/05-implementation/2026-10-typed-records-vertical-slice/contract.md); typed records op exists, no UI yet',
   'kg:entity:query':
@@ -104,6 +116,8 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'e2e-only (electron-app.fixture.ts): test-harness channel, no product caller',
   'kg:system:storageStats':
     'KEEP — DevTools diagnostic by design (story 40-4 AC2: window.kg.storageStats() from the console); no UI caller is intended',
+  'kg:workflow:mergeEntities':
+    'DW-151 deleted the stranded AIAssistantPanel tree, whose SmartMergeDialog (CompanyIntelligencePanel) was the only renderer caller; handler kept (backend untouched) — no renderer caller, propose delete',
   'linkedin:completeOAuth':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'linkedin:dmaPullConnections':
@@ -165,13 +179,13 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
   'entity.query':
     'KEEP (planned) — story 21-2 task 3.2 (unchecked) plans the renderer caller for kg:entity:query',
   'gmailScan.getContactSuggestions':
-    'duplicate bridge: the renderer reaches gmail:getContactSuggestions through a typed kg.invoke client (covered by its case); window.kg.gmailScan.getContactSuggestions has no renderer caller — propose delete',
+    'duplicate bridge: neither gmail:getContactSuggestions bridge has a renderer caller since DW-151 deleted useGmailSuggestions; window.kg.gmailScan.getContactSuggestions has no renderer caller — propose delete',
   'gmailScan.getProgress':
     'duplicate bridge: the renderer reaches gmail:scan:progress through a typed kg.invoke client (covered by its case); window.kg.gmailScan.getProgress has no renderer caller — propose delete',
   'gmailScan.onProgress':
     'push-event subscription (main → renderer via ipcRenderer.on), not an invoke channel — outside this request/response contract',
   'gmailScan.rejectSuggestion':
-    'duplicate bridge: the renderer reaches gmail:rejectSuggestion through a typed kg.invoke client (covered by its case); window.kg.gmailScan.rejectSuggestion has no renderer caller — propose delete',
+    'duplicate bridge: neither gmail:rejectSuggestion bridge has a renderer caller since DW-151 deleted useGmailSuggestions; window.kg.gmailScan.rejectSuggestion has no renderer caller — propose delete',
   'intelligence.embeddingBackfill':
     'WIRE-UP NEEDED — Epic 45 Story 5 closeout (59a66aebb) exposed kg:intelligence:embedding:backfill; no UI caller yet',
   'intelligence.embeddingCoverage':
@@ -216,8 +230,6 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
 
 /** Renderer call sites (see rendererSites.ts) with no case. */
 export const SITE_ALLOWLIST: Record<string, string> = {
-  'companyClient.batchCreateCompanies':
-    '#738: CompanyIntelligencePanel is mounted only by AIAssistantPanel, which nothing imports (CompanyExtractionDialog \u2192 useCompanyExtraction); company:batchCreateCompanies is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
   'companyClient.createFromSuggestions':
     '#738: CompanyService.createFromSuggestions has no caller (only CompanyService.create/search are used); company:createFromSuggestions is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
   'companyClient.enhanceWithAI':
@@ -228,8 +240,6 @@ export const SITE_ALLOWLIST: Record<string, string> = {
     '#738: CompanyIntelligencePanel is mounted only by AIAssistantPanel, which nothing imports (useCompanyIntelligence); company:enqueueCompanyExtraction is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
   'companyClient.enqueueDeduplicationScan':
     '#738: CompanyIntelligencePanel is mounted only by AIAssistantPanel, which nothing imports (useCompanyIntelligence); company:enqueueDeduplicationScan is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
-  'companyClient.extractCompaniesForReview':
-    '#738: CompanyIntelligencePanel is mounted only by AIAssistantPanel, which nothing imports (CompanyExtractionDialog \u2192 useCompanyExtraction); company:extractCompaniesForReview is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
   'companyClient.extractFromContacts':
     '#738: CompanyService.extractFromContacts has no caller (only CompanyService.create/search are used); company:extractFromContacts is unserved (ipc-mirror-baseline.json) \u2014 propose delete',
   'companyClient.getJobProgress':
@@ -268,8 +278,6 @@ export const SITE_ALLOWLIST: Record<string, string> = {
     'push-event subscription (main \u2192 renderer via ipcRenderer.on), not an invoke channel \u2014 outside this request/response contract',
   'kg.on':
     'push-event subscription (main \u2192 renderer via ipcRenderer.on), not an invoke channel \u2014 outside this request/response contract',
-  'kg.publicLinkedIn.enhanceContact':
-    'window.kg.publicLinkedIn is not exposed by the preload, so this optional call (useContactEnhancement) is a permanent no-op \u2014 dead, propose delete',
   'kg.removeAllListeners':
     'push-event subscription (main \u2192 renderer via ipcRenderer.on), not an invoke channel \u2014 outside this request/response contract',
 };
@@ -352,15 +360,10 @@ export const HIDDEN_SOURCE_CHANNELS: Record<string, string> = {
   'gmail:completeOAuth': 'gmail',
   'gmail:disconnect': 'gmail',
   'gmail:forceReloadCredentials': 'gmail',
-  'gmail:getContactSuggestions': 'gmail',
-  'gmail:getRecentEmails': 'gmail',
   'gmail:getStatus': 'gmail',
-  'gmail:getUpcomingEvents': 'gmail',
   'gmail:refresh': 'gmail',
-  'gmail:rejectSuggestion': 'gmail',
   'gmail:scan:cancel': 'gmail',
   'gmail:scan:createSuggestions': 'gmail',
-  'gmail:scan:last-timestamp': 'gmail',
   'gmail:scan:progress': 'gmail',
   'gmail:scan:start': 'gmail',
   'gmail:startOAuth': 'gmail',

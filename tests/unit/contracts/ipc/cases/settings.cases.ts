@@ -115,8 +115,7 @@ export function settingsCases(): ContractCase[] {
         channel: 'kg:settings:get',
         label: 'direct',
         site: 'settingsDirectClient.get',
-        source:
-          'src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx:61',
+        source: 'src/renderer/src/hooks/app/useContextualTips.ts:61',
       },
       settingsDirectClient.get,
       'aiAssistantPanelWidth'
@@ -125,8 +124,7 @@ export function settingsCases(): ContractCase[] {
       {
         channel: 'kg:settings:set',
         site: 'settingsDirectClient.set',
-        source:
-          'src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx:83',
+        source: 'src/renderer/src/hooks/app/useContextualTips.ts:103',
       },
       settingsDirectClient.set,
       'aiAssistantPanelWidth',

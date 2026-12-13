@@ -17,8 +17,6 @@ import {
 import { viaClient, viaKg, type ContractCase } from '../contract';
 import { id, isoDate, text } from '../sentinels';
 
-const GMAIL_PANEL =
-  'src/renderer/src/components/AIAssistant/GmailSyncPanel.tsx';
 const CHANNELS = 'src/renderer/src/hooks/app/integrationStatusChannels.ts';
 
 /** A `kg.invoke('<channel>', {})` status / connect call. */
@@ -44,29 +42,11 @@ export function integrationCases(): ContractCase[] {
       { code: text('code'), state: text('state') }
     ),
     viaClient(
-      g('forceReloadCredentials', `${GMAIL_PANEL}:171`),
-      gmailClient.forceReloadCredentials
-    ),
-    viaClient(
       g(
-        'getContactSuggestions',
-        'src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts:64'
+        'getStatus',
+        'src/renderer/src/pages/onboarding/gmailOAuthPolling.ts:31'
       ),
-      gmailClient.getContactSuggestions,
-      { limit: 20, offset: 0 }
-    ),
-    viaClient(
-      g('getRecentEmails', `${GMAIL_PANEL}:80`),
-      gmailClient.getRecentEmails,
-      {
-        limit: 5,
-      }
-    ),
-    viaClient(g('getStatus', `${GMAIL_PANEL}:45`), gmailClient.getStatus),
-    viaClient(
-      g('getUpcomingEvents', `${GMAIL_PANEL}:101`),
-      gmailClient.getUpcomingEvents,
-      { limit: 5 }
+      gmailClient.getStatus
     ),
     viaClient(
       g(
@@ -78,20 +58,10 @@ export function integrationCases(): ContractCase[] {
     ),
     viaClient(
       g(
-        'rejectSuggestion',
-        'src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts:175'
+        'startOAuth',
+        'src/renderer/src/pages/onboarding/GmailOnboarding.tsx:145'
       ),
-      gmailClient.rejectSuggestion,
-      { suggestionId: id(), reason: text('reason') }
-    ),
-    viaClient(g('startOAuth', `${GMAIL_PANEL}:144`), gmailClient.startOAuth),
-    viaClient(
-      {
-        channel: 'gmail:scan:createSuggestions',
-        site: 'gmailScanClient.createSuggestions',
-        source: 'src/renderer/src/hooks/integrations/useGmailScan.ts:48',
-      },
-      gmailScanClient.createSuggestions
+      gmailClient.startOAuth
     ),
     viaKg(
       {

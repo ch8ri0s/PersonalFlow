@@ -35,7 +35,14 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   startAssistantRepair,
@@ -270,6 +277,30 @@ describe('startAssistantRepair', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
     expect(logger.info).toHaveBeenCalledWith(
       'Assistant launch repair: skills checked',
       { host_id: 'codex-cli', result: 'refreshed' }
+    );
+  });
+
+  it('enabled Codex, skill refresh refused: logged with its code, the entry outcome stands', async () => {
+    states = { 'codex-cli': 'enabled' };
+    await put(codexPath(), STALE_CODEX);
+    const elsewhere = join(root, 'elsewhere.md');
+    const older =
+      '---\nname: use-personalflow\nmetadata:\n  version: 0.9.0\n---\nOld\n';
+    await put(elsewhere, older);
+    await mkdir(dirname(codexSkillPath()), { recursive: true });
+    await symlink(elsewhere, codexSkillPath());
+    await startAssistantRepair(options({ hostIds: ['codex-cli'] }));
+    expect(await readFile(elsewhere, 'utf8')).toBe(older);
+    expect(listAssistantRepairOutcomes()).toEqual([
+      { host_id: 'codex-cli', status: 'repaired' },
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant launch repair: skills not refreshed',
+      { host_id: 'codex-cli', code: 'CONFIG_SYMLINK' }
+    );
+    expect(logger.info).not.toHaveBeenCalledWith(
+      'Assistant launch repair: skills checked',
+      expect.anything()
     );
   });
 

@@ -234,4 +234,42 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
       })
     );
   });
+
+  describe('a failed contact-pool read fails the run (DW-1300 review)', () => {
+    beforeEach(() => {
+      loadContacts.mockImplementation(async () => {
+        throw new Error('Could not read contacts');
+      });
+    });
+
+    it('commit: returns an error, creates nothing and reads the pool once', async () => {
+      const result = await service.bulkImport({
+        items: [row(bo), row({ first_name: 'Cy', last_name: 'Bo' })],
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Could not read contacts/);
+      expect(entityService.createEntity).not.toHaveBeenCalled();
+      expect(loadContacts).toHaveBeenCalledTimes(1);
+    });
+
+    it('commit: fails even when the run continues past failed batches', async () => {
+      const result = await service.bulkImport({
+        items: [row(bo)],
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+        fail_on_error: false,
+      });
+      expect(result.success).toBe(false);
+      expect(entityService.createEntity).not.toHaveBeenCalled();
+    });
+
+    it('preview: success:false, so the wizard shows the check-failed state', async () => {
+      const result = await service.previewDuplicates([row(bo), row(bo)]);
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Could not read contacts/);
+      expect(loadContacts).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { BulkImportDuplication } from '../../../../../../src/services/kg/workflows/helpers/BulkImportDuplication';
 import { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { BlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import { ImportContactPoolError } from '../../../../../../src/services/kg/workflows/helpers/ImportContactMatcher';
 
 const item = {
   entity_type: 'Contact' as const,
@@ -68,7 +69,7 @@ describe('BulkImportDuplication threshold', () => {
     expect(searchService.findDuplicates).not.toHaveBeenCalled();
   });
 
-  it('a wired run reports a failed contact read as a failed lookup', async () => {
+  it('a wired run fails the run when the contact pool cannot be read (DW-1300 review)', async () => {
     const helper = new BulkImportDuplication({});
     helper.setContactMatching({
       unifiedMatcher: new UnifiedDedupMatcher(),
@@ -77,8 +78,38 @@ describe('BulkImportDuplication threshold', () => {
         throw new Error('db locked');
       },
     });
+    const lookup = helper.startRun().findDuplicate(item);
+    await expect(lookup).rejects.toBeInstanceOf(ImportContactPoolError);
+    await expect(lookup).rejects.toThrow(/db locked/);
+  });
+
+  it("a wired run reports a failure of one row's lookup as a failed lookup", async () => {
+    const unifiedMatcher = new UnifiedDedupMatcher();
+    vi.spyOn(unifiedMatcher, 'scorePair').mockImplementation(() => {
+      throw new Error('scoring broke');
+    });
+    const helper = new BulkImportDuplication({});
+    helper.setContactMatching({
+      unifiedMatcher,
+      blockingKeys: new BlockingKeyService({ repo: {} as never }),
+      loadContacts: async () => [
+        {
+          id: 'c-1',
+          type: 'Contact',
+          name: '',
+          properties: { ...item.data },
+          confidence: 1,
+          is_current: 1,
+          deleted_at: null,
+        } as never,
+      ],
+    });
     const result = await helper.startRun().findDuplicate(item);
-    expect(result).toEqual({ success: false, error: 'db locked', data: null });
+    expect(result).toEqual({
+      success: false,
+      error: 'scoring broke',
+      data: null,
+    });
   });
 
   it('a run without the matcher falls back to the legacy search (and keeps remember/forget inert)', async () => {

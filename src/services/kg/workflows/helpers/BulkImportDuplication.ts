@@ -9,6 +9,7 @@ import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
 import {
   ImportContactMatcher,
+  ImportContactPoolError,
   type ImportContactMatcherDeps,
 } from './ImportContactMatcher';
 import { logger } from '../../../../utils/logger';
@@ -48,7 +49,11 @@ export class BulkImportDuplication {
     this.contactMatching = deps;
   }
 
-  /** Start one run: its contact index lives as long as the run. */
+  /**
+   * Start one run: its contact index lives as long as the run. Its
+   * `findDuplicate` throws `ImportContactPoolError` when the contact pool
+   * cannot be read; the caller fails the run.
+   */
   startRun(): ImportDuplicateRun {
     const matcher = this.contactMatching
       ? new ImportContactMatcher(this.contactMatching)
@@ -76,6 +81,9 @@ export class BulkImportDuplication {
       const data = await matcher.findDuplicate(item.data, item.source);
       return { success: true, data };
     } catch (error) {
+      // No pool, no check for any row: the run fails (DW-1300 review). A
+      // failure of one row's lookup stays a per-row result.
+      if (error instanceof ImportContactPoolError) throw error;
       return { success: false, error: (error as Error).message, data: null };
     }
   }

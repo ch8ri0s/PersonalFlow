@@ -204,11 +204,15 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
         dbAccess,
         sourceRecordRepo
       ),
+      // As production: a failed read throws (it is not an empty pool).
       loadContacts: async () => {
         const result = await env.entityService.searchEntities({
           type: 'Contact',
         });
-        return result.data ?? [];
+        if (!result.success || !result.data) {
+          throw new Error(result.error || 'Could not read contacts');
+        }
+        return result.data;
       },
     });
     for (const [key, properties] of Object.entries(EXISTING)) {
@@ -496,6 +500,78 @@ describe('DW-1294: re-importing the same file adds nobody', () => {
   });
 });
 
+describe('DW-1300 review: a failed contact-pool read fails the run', () => {
+  let env: KGTestEnvironment;
+
+  beforeEach(async () => {
+    env = await setupKGTestEnvironment();
+    await env.entityService.createEntity('Contact', {
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      email: 'ada@example.com',
+    });
+  });
+
+  afterEach(async () => {
+    await teardownKGTestEnvironment(env);
+  });
+
+  const rows: BulkImportItem[] = [
+    {
+      entity_type: 'Contact',
+      data: {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@example.com',
+      },
+      source: CSV_SOURCE,
+    },
+    {
+      entity_type: 'Contact',
+      data: {
+        first_name: 'Hedy',
+        last_name: 'Lamarr',
+        email: 'hedy@example.com',
+      },
+      source: CSV_SOURCE,
+    },
+  ];
+
+  async function expectRunFails(): Promise<void> {
+    const before = getAllEntitiesByType(env.db, 'Contact').length;
+    const forecast = await env.bulkImportService.previewDuplicates(rows);
+    expect(forecast.success).toBe(false);
+
+    const result = await env.bulkImportService.bulkImport({
+      items: rows.map((item) => ({ ...item, data: { ...item.data } })),
+      auto_deduplicate: true,
+      duplicate_handling: 'skip',
+      source: CSV_SOURCE,
+    });
+    expect(result.success).toBe(false);
+    expect(getAllEntitiesByType(env.db, 'Contact')).toHaveLength(before);
+  }
+
+  it('a contact row with corrupt properties JSON: preview and commit both fail, nothing is created', async () => {
+    env.db
+      .prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES ('00000000-0000-4000-8000-0000000000ff', 'Contact', 'Broken', '{not json', 1)`
+      )
+      .run();
+    await expectRunFails();
+  });
+
+  it('a throwing pool read: preview and commit both fail, the pool is read once per run', async () => {
+    const searchEntities = vi
+      .spyOn(env.entityService, 'searchEntities')
+      .mockRejectedValue(new Error('disk I/O error'));
+    await expectRunFails();
+    // One read for the preview run, one for the commit run.
+    expect(searchEntities).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('DW-1294: large pool — the in-memory index keeps import linear', () => {
   let env: KGTestEnvironment;
 
@@ -504,46 +580,72 @@ describe('DW-1294: large pool — the in-memory index keeps import linear', () =
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await teardownKGTestEnvironment(env);
   });
 
-  it('previews 2,000 rows against 10,000 existing contacts within the bound', async () => {
+  /**
+   * Names spelled in letters: the name key is a metaphone, which drops
+   * digits, so "First12 Last3" would put every contact in one name bucket.
+   * Ten consonants with distinct metaphone codes, one per decimal digit.
+   */
+  const SYLLABLES = [
+    'Bo',
+    'Do',
+    'Fo',
+    'Ko',
+    'Lo',
+    'Mo',
+    'No',
+    'Ro',
+    'So',
+    'Jo',
+  ];
+  const spelled = (n: number, width: number) =>
+    String(n)
+      .padStart(width, '0')
+      .split('')
+      .map((digit) => SYLLABLES[Number(digit)])
+      .join('')
+      .toLowerCase()
+      .replace(/^./, (c) => c.toUpperCase());
+
+  it('previews 2,000 rows against 10,000 existing contacts: one pool read, few candidates per row, within the bound', async () => {
     const insert = env.db.prepare(
       `INSERT INTO entities (id, type, name, properties, is_current)
        VALUES (?, 'Contact', ?, ?, 1)`
     );
+    const person = (i: number) => ({
+      first_name: spelled(i, 5),
+      last_name: spelled(i % 500, 3),
+      email: `person${i}@example.com`,
+    });
     const seed = env.db.transaction(() => {
       for (let i = 0; i < 10_000; i++) {
-        const properties = {
-          first_name: `First${i}`,
-          last_name: `Last${i % 500}`,
-          email: `person${i}@example.com`,
-          company: `Company ${i % 50}`,
-        };
+        const properties = { ...person(i), company: `Company ${i % 50}` };
         insert.run(
           `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
-          `First${i} Last${i % 500}`,
+          `${properties.first_name} ${properties.last_name}`,
           JSON.stringify(properties)
         );
       }
     });
     seed();
 
-    // Every 4th row is an existing person (same email and name).
+    // Every 4th row is an existing person (same email and name); the rest
+    // are new people with their own names.
     const rows: Row[] = Array.from({ length: 2_000 }, (_, i) =>
       i % 4 === 0
-        ? {
-            first_name: `First${i * 5}`,
-            last_name: `Last${(i * 5) % 500}`,
-            email: `person${i * 5}@example.com`,
-          }
+        ? person(i * 5)
         : {
-            first_name: `New${i}`,
-            last_name: `Row${i}`,
+            first_name: spelled(i, 4),
+            last_name: 'Newcomer',
             email: `new${i}@import.example`,
           }
     );
 
+    const poolReads = vi.spyOn(env.entityService, 'searchEntities');
+    const scored = vi.spyOn(UnifiedDedupMatcher.prototype, 'scorePair');
     const started = performance.now();
     const result = await env.bulkImportService.previewDuplicates(
       rows.map((data) => ({ entity_type: 'Contact', data, source: CSV_SOURCE }))
@@ -554,7 +656,13 @@ describe('DW-1294: large pool — the in-memory index keeps import linear', () =
     const matched = result.data!.filter((r) => r.match !== null);
     expect(matched).toHaveLength(500);
     expect(matched[0]!.match!.properties?.email).toBe('person0@example.com');
-    // Generous for CI machines; a per-row scan of the pool is far above it.
-    expect(elapsed).toBeLessThan(20_000);
-  }, 60_000);
+    // The index, not a scan: the pool is read once, and a row is scored
+    // against the few contacts sharing a key with it (a scan would score
+    // 2,000 x 10,000 pairs).
+    expect(poolReads).toHaveBeenCalledTimes(1);
+    expect(scored.mock.calls.length).toBeGreaterThanOrEqual(matched.length);
+    expect(scored.mock.calls.length).toBeLessThan(rows.length * 10);
+    // Generous for CI machines; the structural checks above carry the proof.
+    expect(elapsed).toBeLessThan(45_000);
+  }, 120_000);
 });

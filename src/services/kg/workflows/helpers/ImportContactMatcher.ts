@@ -13,14 +13,19 @@
  * does not: the identity-key evidence gate, the same-source and keep-separate
  * downgrades.
  *
- * Recall: the contact pool is read ONCE per run and indexed in memory by the
- * sweep's own blocking keys (`BlockingKeyService.computeKeys`: email, phone,
- * name metaphone, company, LinkedIn URL); a row is scored against the
- * contacts that share any key with it. A contact the run creates is added
- * to the index (built from its row, `importRowContact`), so a later row of
- * the same file matches it. An UPDATE is not re-indexed: the preview cannot
- * know the handling, so both paths see existing contacts as they were
- * before the run.
+ * Recall: the contact pool is read ONCE per run and indexed in memory by
+ * the sweep's key computation (`BlockingKeyService.computeKeys`: email,
+ * phone, name metaphone, company, LinkedIn URL) applied to each contact's
+ * PROPERTIES only; the stored Email/Phone entities and source records the
+ * sweep also reads are not consulted (DW-1299). A row is scored against the
+ * contacts that share any key with it. If the pool cannot be read, every
+ * lookup of the run throws `ImportContactPoolError` and the run fails: a
+ * run without the pool would create every row unchecked (DW-1300).
+ *
+ * A contact the run creates is added to the index (built from its row,
+ * `importRowContact`), so a later row of the same file matches it. An
+ * UPDATE is not re-indexed: the preview cannot know the handling, so both
+ * paths see existing contacts as they were before the run (DW-1304).
  *
  * Why not `DeduplicationService.findDuplicates`: it is a batch clustering
  * pipeline. It compares only the candidate list it is given (none = nothing
@@ -38,11 +43,28 @@ import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupM
 import { scoreBestMatchCandidate } from '../contactWorkflow/creation/creationTimeDedupRouting';
 import type { ContactBlockingKeys } from '../../../../types/contact-blocking-key';
 
+/**
+ * The run could not read the contact pool. Unlike a failed lookup of one
+ * row, this fails the whole run: without the pool every row would be
+ * "new" (DW-1300 review). Thrown by every lookup of the run.
+ */
+export class ImportContactPoolError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `Could not read existing contacts for the duplicate check: ${
+        cause instanceof Error ? cause.message : String(cause)
+      }`,
+      { cause }
+    );
+    this.name = 'ImportContactPoolError';
+  }
+}
+
 /** What a run needs; production wires the app's own instances. */
 export interface ImportContactMatcherDeps {
   /** The app's matcher (same source-record repo and keep-separate rules). */
   unifiedMatcher: UnifiedDedupMatcher;
-  /** The sweep's key computation (pure; no repository read). */
+  /** The sweep's key computation, used on properties only (pure). */
   blockingKeys: Pick<BlockingKeyService, 'computeKeys'>;
   /** Every current Contact, read once per run. */
   loadContacts: () => Promise<Entity[]>;
@@ -52,7 +74,7 @@ export interface ImportContactMatcherDeps {
  * Most candidates one row is scored against. Identity-key matches (email,
  * phone, LinkedIn) are taken first, then name / company matches ranked by
  * how many of the two they share, so a broad bucket never crowds out a
- * better-supported candidate.
+ * better-supported candidate. Identity matches keep index order (DW-1303).
  */
 export const MAX_CANDIDATES_PER_ROW = 50;
 
@@ -117,6 +139,8 @@ export function importRowContact(id: string, item: BulkImportItem): Entity {
 export class ImportContactMatcher {
   private index: Map<string, Map<string, Entity>> | null = null;
   private loading: Promise<void> | null = null;
+  /** A failed pool read, kept for the run: it is not retried per row. */
+  private loadFailure: ImportContactPoolError | null = null;
   private readonly keysById = new Map<string, string[]>();
 
   constructor(private readonly deps: ImportContactMatcherDeps) {}
@@ -178,8 +202,15 @@ export class ImportContactMatcher {
 
   private async ensureIndex(): Promise<void> {
     if (this.index) return;
+    if (this.loadFailure) throw this.loadFailure;
     this.loading ??= (async () => {
-      const contacts = await this.deps.loadContacts();
+      let contacts: Entity[];
+      try {
+        contacts = await this.deps.loadContacts();
+      } catch (error) {
+        this.loadFailure = new ImportContactPoolError(error);
+        throw this.loadFailure;
+      }
       this.index = new Map();
       for (const contact of contacts) this.remember(contact);
     })();

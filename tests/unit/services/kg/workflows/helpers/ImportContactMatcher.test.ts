@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   ImportContactMatcher,
+  ImportContactPoolError,
   MAX_CANDIDATES_PER_ROW,
 } from '../../../../../../src/services/kg/workflows/helpers/ImportContactMatcher';
 import { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
@@ -244,5 +245,26 @@ describe('ImportContactMatcher (DW-1294)', () => {
         email: 'cy@home.example',
       })
     ).resolves.toBe(multi);
+  });
+
+  it('a failed pool read fails every lookup of the run with one typed error, read once', async () => {
+    const loadContacts = vi.fn(async () => {
+      throw new Error('Unexpected token in JSON');
+    });
+    const matcher = new ImportContactMatcher({
+      unifiedMatcher: new UnifiedDedupMatcher(),
+      blockingKeys: new BlockingKeyService({ repo: {} as never }),
+      loadContacts,
+    });
+    const first = matcher.findDuplicate({
+      first_name: 'Ann',
+      last_name: 'Lee',
+    });
+    await expect(first).rejects.toBeInstanceOf(ImportContactPoolError);
+    await expect(first).rejects.toThrow(/Unexpected token in JSON/);
+    await expect(
+      matcher.findDuplicate({ email: 'ann@example.com' })
+    ).rejects.toBeInstanceOf(ImportContactPoolError);
+    expect(loadContacts).toHaveBeenCalledTimes(1);
   });
 });

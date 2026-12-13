@@ -29,7 +29,10 @@ import type { ActivityRegistryService } from '../../orchestration/ActivityRegist
 import type { BulkImportResult, BulkImportProgress } from './BulkImportTypes';
 import { normalizeMappedContactData } from '../../../../types/bulkImport';
 import { validateItem } from './BulkImportValidation';
-import { importRowContact } from '../helpers/ImportContactMatcher';
+import {
+  importRowContact,
+  ImportContactPoolError,
+} from '../helpers/ImportContactMatcher';
 
 /**
  * Collaborators and side-effect hooks the engine needs. The service
@@ -234,6 +237,9 @@ export class BulkImportEngine {
 
       await this.maybeCreateRelations(entityResult.data, item, options, result);
     } catch (error) {
+      // The contact pool could not be read: every row would be created
+      // unchecked, so the run stops (DW-1300 review).
+      if (error instanceof ImportContactPoolError) throw error;
       result.errors.push({
         index: globalIndex,
         item,
@@ -421,7 +427,8 @@ export class BulkImportEngine {
 
   /**
    * Handle a batch-level (transaction) failure. Returns true when the
-   * error must propagate (fail_on_error); otherwise records every item
+   * error must propagate (fail_on_error, or an unreadable contact pool);
+   * otherwise records every item
    * in the batch as failed and returns false to continue.
    */
   private handleBatchFailure(
@@ -431,7 +438,7 @@ export class BulkImportEngine {
     offset: number,
     error: unknown
   ): boolean {
-    if (options.fail_on_error) {
+    if (options.fail_on_error || error instanceof ImportContactPoolError) {
       this.failActivity(
         state.activityId,
         error instanceof Error ? error.message : 'Batch failed'

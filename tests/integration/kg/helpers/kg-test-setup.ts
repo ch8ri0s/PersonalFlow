@@ -423,7 +423,8 @@ export async function setupKGTestEnvironment(
     transactionManager
   );
   // DW-1294: wired like production (`initializeCSVImportServices`): the
-  // app's matcher with the live source-record reader, the sweep's keys.
+  // app's matcher with the live source-record reader; keys from properties
+  // only, as in production (DW-1299).
   // Unlike production, no AggregationRuleService: this schema has no
   // aggregation_rules table. import-dedup-parity re-wires import with it.
   const importSourceRecordRepo = new ContactSourceRecordRepository(

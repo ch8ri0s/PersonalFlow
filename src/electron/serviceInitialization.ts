@@ -194,10 +194,14 @@ export async function initializeCSVImportServices(
   );
   bulkImportService.setValidationService(validationService);
   // DW-1294: CSV preview, CSV commit and vCard import decide duplicates
-  // with the app's matcher (UnifiedDedupMatcher band, the sweep's blocking
-  // keys), not the legacy SearchService search at 0.7.
+  // with the app's matcher (UnifiedDedupMatcher band), not the legacy
+  // SearchService search at 0.7.
   bulkImportService.setContactDuplicateMatching({
     unifiedMatcher: unifiedDedupMatcher,
+    // Only the pure `computeKeys` is used, on each contact's PROPERTIES:
+    // the stored-state readers (Email/Phone entities, source records) are
+    // not consulted, so a contact whose email lives only there is not
+    // found by it (DW-1299).
     blockingKeys: createStoredStateBlockingKeyService(
       db as unknown as IDatabaseAccess,
       contactSourceRecordRepo

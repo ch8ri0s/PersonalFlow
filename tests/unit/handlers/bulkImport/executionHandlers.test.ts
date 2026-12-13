@@ -570,6 +570,101 @@ describe('executionHandlers', () => {
       expect(result.data.cancelled).toBe(false);
     });
 
+    /** bulkImport resolves at once, recording the signal it was given. */
+    function recordSignal() {
+      const signals: AbortSignal[] = [];
+      (services.bulkImportService.bulkImport as any).mockImplementation(
+        async (options: any) => {
+          signals.push(options.abort_signal);
+          return {
+            success: true,
+            data: {
+              total_processed: options.abort_signal.aborted ? 0 : 1,
+              created: [],
+              errors: [],
+            },
+          };
+        }
+      );
+      return signals;
+    }
+
+    it('DW-1132 review: Stop while execute is still re-reading the file stops the import', async () => {
+      setupParsableSession();
+      let releaseSession!: () => void;
+      (services.entityService.getEntity as any).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            releaseSession = () => resolve(sessionEntity);
+          })
+      );
+      const signals = recordSignal();
+
+      const executePromise = registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: 'session-early-stop',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+      await vi.waitFor(() => expect(releaseSession).toBeDefined());
+
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-early-stop' });
+      releaseSession();
+
+      const result = await executePromise;
+      expect(signals[0].aborted).toBe(true);
+      expect(result.data.cancelled).toBe(true);
+    });
+
+    it('DW-1132 review: Stop that reaches main before execute starts still stops it', async () => {
+      setupParsableSession();
+      const signals = recordSignal();
+
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-stop-first' });
+      const result = await registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: 'session-stop-first',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+
+      expect(signals[0].aborted).toBe(true);
+      expect(result.data.cancelled).toBe(true);
+
+      // The early stop is used up: the next run is not stopped.
+      await registeredHandlers.get('bulk-import:execute')!.handler({
+        session_id: 'session-stop-first',
+        mappings: sampleMappings,
+        import_options: {},
+      });
+      expect(signals[1].aborted).toBe(false);
+    });
+
+    it('DW-1132 review: a Stop that arrives after the import finished does not stop a later run', async () => {
+      setupParsableSession();
+      const signals = recordSignal();
+      const run = () =>
+        registeredHandlers.get('bulk-import:execute')!.handler({
+          session_id: 'session-after',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+
+      await run();
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-after' });
+      await run();
+
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
+    });
+
     it('cleans up the inflight map even when bulkImport throws (finally block)', async () => {
       setupParsableSession();
       (services.bulkImportService.bulkImport as any).mockRejectedValue(

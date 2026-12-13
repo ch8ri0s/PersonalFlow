@@ -5,7 +5,7 @@
  * DW-1132) that feeds the options step's row preview. Both read the
  * session's rows in main; nothing is written to contacts.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { useToast } from '../../../hooks/app/useToast';
 import { logger } from '../../../utils/logger';
@@ -60,8 +60,16 @@ export function useCsvValidationStep() {
   const [duplicatePreview, setDuplicatePreview] =
     useState<CsvDuplicatePreview | null>(null);
   const [duplicateCheckFailed, setDuplicateCheckFailed] = useState(false);
+  // DW-1132 review: each run (and each clear) takes a new number; an answer
+  // whose run is no longer the latest is dropped, so a late answer for a
+  // cancelled file or an earlier run never lands on the current step.
+  const latestRun = useRef(0);
 
   const run = async (sessionId: string, mappings: CsvColumnMapping[]) => {
+    const thisRun = ++latestRun.current;
+    setValidationResult(null);
+    setDuplicatePreview(null);
+    setDuplicateCheckFailed(false);
     setIsValidating(true);
     // A failed duplicate check does not block the import (execute still
     // runs its own duplicate check before each create); the preview says it
@@ -70,6 +78,7 @@ export function useCsvValidationStep() {
       validateCsv(sessionId, mappings),
       detectDuplicates(sessionId, mappings),
     ]);
+    if (thisRun !== latestRun.current) return;
     if (duplicates.status === 'fulfilled') {
       setDuplicatePreview(duplicates.value);
       setDuplicateCheckFailed(false);
@@ -97,6 +106,8 @@ export function useCsvValidationStep() {
 
   /** Drop the results: they belong to one file and one mapping. */
   const clear = () => {
+    latestRun.current += 1;
+    setIsValidating(false);
     setValidationResult(null);
     setDuplicatePreview(null);
     setDuplicateCheckFailed(false);

@@ -3120,7 +3120,14 @@
       "repeatedInFile": "Cet e-mail apparaît plusieurs fois dans le fichier.",
       "truncated": "Affichage des {{shown}} premières lignes sur {{total}}.",
       "checkFailed": "Le fichier n’a pas pu être comparé à vos contacts. L’import ignore ou met quand même à jour les contacts existants, selon votre choix ci-dessus.",
-      "savedAsWritten": "Enregistré tel quel : {{reasons}}"
+      "savedAsWritten": "Enregistré tel quel : {{reasons}}",
+      "tableLabel": "Lignes et ce que l’import fait de chacune",
+      "inFileNearDuplicatesNote": "Les lignes qui répètent l’e-mail d’une autre ligne sont présentées comme la même personne. Les autres quasi-doublons du fichier, par exemple le même nom sans e-mail, ne sont pas prévus ici : l’import peut quand même les ignorer ou les mettre à jour.",
+      "reason": {
+        "emailInvalid": "l’adresse e-mail n’est pas valide",
+        "phoneInvalid": "le numéro de téléphone n’est pas valide",
+        "missingRequired": "un prénom, un nom ou un e-mail est nécessaire"
+      }
     },
     "stop": {
       "button": "Arrêter l’import",

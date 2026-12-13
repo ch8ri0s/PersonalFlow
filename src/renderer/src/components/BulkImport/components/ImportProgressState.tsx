@@ -101,17 +101,25 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
       <ImportSettingsInfo importOptions={importOptions} />
 
       {onStop && (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          {/* Announced once when a stop is asked (DW-1132 review). */}
+          <span
+            role="status"
+            className="text-sm text-muted-foreground"
+            data-testid="import-execution-stop-status"
+          >
+            {isStopping ? t('bulkImport.stop.stopping') : ''}
+          </span>
           <button
             type="button"
             data-testid="import-execution-stop"
-            onClick={onStop}
-            disabled={isStopping}
-            className="px-4 py-2 border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50 disabled:opacity-50 disabled:cursor-not-allowed"
+            // aria-disabled, not disabled: the button keeps keyboard focus
+            // after the click instead of dropping it to the page.
+            aria-disabled={isStopping}
+            onClick={isStopping ? undefined : onStop}
+            className="px-4 py-2 border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
           >
-            {isStopping
-              ? t('bulkImport.stop.stopping')
-              : t('bulkImport.stop.button')}
+            {t('bulkImport.stop.button')}
           </button>
         </div>
       )}

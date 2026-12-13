@@ -9,13 +9,20 @@
  *   );
  */
 export async function realEnI18nModule() {
+  return realI18nModule('en');
+}
+
+/** Same, in another shipped locale (French UI checks). */
+export async function realI18nModule(lng: 'en' | 'fr') {
   const i18next = (await import('i18next')).default;
-  const en = (await import('../../src/renderer/src/i18n/locales/en.json'))
-    .default;
+  const resources =
+    lng === 'fr'
+      ? (await import('../../src/renderer/src/i18n/locales/fr.json')).default
+      : (await import('../../src/renderer/src/i18n/locales/en.json')).default;
   const i18n = i18next.createInstance();
   await i18n.init({
-    lng: 'en',
-    resources: { en: { translation: en } },
+    lng,
+    resources: { [lng]: { translation: resources } },
     interpolation: { escapeValue: false },
   });
   const t = i18n.t.bind(i18n);

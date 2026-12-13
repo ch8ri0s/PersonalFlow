@@ -54,6 +54,30 @@ const matchLabel = (row: PreviewRow) =>
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
+/**
+ * DW-1132 review: the validation problems main reports, by field and type,
+ * shown in the UI language. A problem not listed falls back to main's own
+ * (English) message.
+ */
+const REASON_KEYS: Record<string, string> = {
+  'email:invalid_format': 'emailInvalid',
+  'phone:invalid_format': 'phoneInvalid',
+  missing_required: 'missingRequired',
+};
+
+type Problem = PreviewRow['errors'][number];
+
+function reasonsText(problems: Problem[], t: Translate): string {
+  return problems
+    .map((problem) => {
+      const key =
+        REASON_KEYS[`${problem.fieldName}:${problem.errorType}`] ??
+        REASON_KEYS[problem.errorType];
+      return key ? t(`bulkImport.preview.reason.${key}`) : problem.errorMessage;
+    })
+    .join('; ');
+}
+
 /** The outcome of a row matched to a contact an earlier row creates. */
 function sameAsRowText(row: PreviewRow, t: Translate): string {
   const values = { row: row.sameAsRow };
@@ -67,7 +91,7 @@ function sameAsRowText(row: PreviewRow, t: Translate): string {
 function outcomeText(row: PreviewRow, t: Translate): string {
   if (row.action === 'error') {
     return t('bulkImport.preview.outcome.error', {
-      reasons: row.errors.map((e) => e.errorMessage).join('; '),
+      reasons: reasonsText(row.errors, t),
     });
   }
   if (row.sameAsRow !== null) return sameAsRowText(row, t);
@@ -95,7 +119,7 @@ const OutcomeCell: React.FC<{ row: PreviewRow }> = ({ row }) => {
           data-testid={`import-preview-warning-${row.rowNumber}`}
         >
           {t('bulkImport.preview.savedAsWritten', {
-            reasons: row.warnings.map((w) => w.errorMessage).join('; '),
+            reasons: reasonsText(row.warnings, t),
           })}
         </span>
       )}
@@ -105,6 +129,60 @@ const OutcomeCell: React.FC<{ row: PreviewRow }> = ({ row }) => {
         </span>
       )}
     </td>
+  );
+};
+
+/** The listed rows, in a scrolling, keyboard-reachable region. */
+const PreviewTable: React.FC<{ rows: PreviewRow[] }> = ({ rows }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      // DW-1132 review: a scrolling region must take keyboard focus
+      // (axe scrollable-region-focusable) and say what it holds.
+      role="region"
+      tabIndex={0}
+      aria-label={t('bulkImport.preview.tableLabel')}
+      className="max-h-80 overflow-auto rounded-lg border focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      data-testid="import-preview-table-region"
+    >
+      <table className="w-full text-sm" data-testid="import-preview-table">
+        <thead className="bg-muted/50 text-left">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {t('bulkImport.preview.rowColumn')}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {t('bulkImport.preview.contactColumn')}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {t('bulkImport.preview.outcomeColumn')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.rowNumber}
+              className="border-t"
+              data-testid={`import-preview-row-${row.rowNumber}`}
+            >
+              <td className="px-3 py-2 align-top tabular-nums">
+                {row.rowNumber}
+              </td>
+              <td className="px-3 py-2 align-top">
+                {row.name ?? row.email ?? t('bulkImport.preview.noName')}
+                {row.name && row.email && (
+                  <span className="block text-xs text-muted-foreground">
+                    {row.email}
+                  </span>
+                )}
+              </td>
+              <OutcomeCell row={row} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 };
 
@@ -136,6 +214,13 @@ export const ImportRowPreview: React.FC<ImportRowPreviewProps> = ({ rows }) => {
       <p className="text-xs text-muted-foreground">
         {t('bulkImport.preview.errorRowsNote')}
       </p>
+      {/* DW-1297: only exact email repeats inside the file are forecast. */}
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid="import-preview-in-file-note"
+      >
+        {t('bulkImport.preview.inFileNearDuplicatesNote')}
+      </p>
 
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input
@@ -155,45 +240,7 @@ export const ImportRowPreview: React.FC<ImportRowPreviewProps> = ({ rows }) => {
           {t('bulkImport.preview.allNew')}
         </p>
       ) : (
-        <div className="max-h-80 overflow-auto rounded-lg border">
-          <table className="w-full text-sm" data-testid="import-preview-table">
-            <thead className="bg-muted/50 text-left">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  {t('bulkImport.preview.rowColumn')}
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  {t('bulkImport.preview.contactColumn')}
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  {t('bulkImport.preview.outcomeColumn')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((row) => (
-                <tr
-                  key={row.rowNumber}
-                  className="border-t"
-                  data-testid={`import-preview-row-${row.rowNumber}`}
-                >
-                  <td className="px-3 py-2 align-top tabular-nums">
-                    {row.rowNumber}
-                  </td>
-                  <td className="px-3 py-2 align-top">
-                    {row.name ?? row.email ?? t('bulkImport.preview.noName')}
-                    {row.name && row.email && (
-                      <span className="block text-xs text-muted-foreground">
-                        {row.email}
-                      </span>
-                    )}
-                  </td>
-                  <OutcomeCell row={row} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PreviewTable rows={shown} />
       )}
       {listed.length > shown.length && (
         <p className="text-xs text-muted-foreground">

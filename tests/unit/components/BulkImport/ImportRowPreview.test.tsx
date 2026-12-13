@@ -109,8 +109,47 @@ describe('ImportRowPreview (DW-1132)', () => {
         screen.getByTestId(`import-preview-outcome-${n}`)
       ).toHaveTextContent(/row 1/);
     }
+    // Known problems read in the UI language, not main's English text.
     expect(screen.getByTestId('import-preview-warning-6')).toHaveTextContent(
-      /Invalid phone number format/
+      'Saved as written: the phone number is not valid'
     );
+  });
+
+  it("falls back to main's message for a problem it has no wording for", () => {
+    render(
+      <ImportRowPreview
+        rows={[
+          row(2, {
+            action: 'error',
+            errors: [
+              {
+                rowNumber: 2,
+                fieldName: 'email',
+                errorType: 'something_new',
+                errorMessage: 'Email domain is blocked',
+              },
+            ],
+          }),
+        ]}
+      />
+    );
+    expect(screen.getByTestId('import-preview-outcome-2')).toHaveTextContent(
+      'Error: Email domain is blocked'
+    );
+  });
+
+  it('says that near-duplicates inside the file are not forecast (DW-1297)', () => {
+    render(<ImportRowPreview rows={[row(1)]} />);
+    expect(screen.getByTestId('import-preview-in-file-note')).toHaveTextContent(
+      'Other near-duplicates inside the file'
+    );
+  });
+
+  it('the scrolling table is a labelled region that takes keyboard focus', () => {
+    render(<ImportRowPreview rows={[row(1, { action: 'skip' })]} />);
+    const region = screen.getByRole('region', {
+      name: 'Rows and what the import does with each',
+    });
+    expect(region).toHaveAttribute('tabindex', '0');
   });
 });

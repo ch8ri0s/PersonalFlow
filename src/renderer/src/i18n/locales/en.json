@@ -3125,7 +3125,14 @@
       "repeatedInFile": "This email appears more than once in the file.",
       "truncated": "Showing the first {{shown}} of {{total}} rows.",
       "checkFailed": "The file could not be checked against your contacts. The import still skips or updates contacts that already exist, as chosen above.",
-      "savedAsWritten": "Saved as written: {{reasons}}"
+      "savedAsWritten": "Saved as written: {{reasons}}",
+      "tableLabel": "Rows and what the import does with each",
+      "inFileNearDuplicatesNote": "Rows that repeat another row's email are shown as the same person. Other near-duplicates inside the file, such as the same name without an email, are not predicted here: the import may still skip or update them.",
+      "reason": {
+        "emailInvalid": "the email address is not valid",
+        "phoneInvalid": "the phone number is not valid",
+        "missingRequired": "a first name, last name or email is needed"
+      }
     },
     "stop": {
       "button": "Stop import",

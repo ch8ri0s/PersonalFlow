@@ -42,6 +42,41 @@ import {
  */
 const inflightImports = new Map<string, AbortController>();
 
+/**
+ * DW-1132 review: a Stop can reach main before execute's handler has run
+ * (both invokes pass through the factory's async checks). It is kept here
+ * and used up by the next execute of that session, which then starts
+ * aborted. A Stop for a session whose run just finished is not kept, so it
+ * cannot stop a later run. Entries expire after STOP_WINDOW_MS.
+ */
+const STOP_WINDOW_MS = 30_000;
+const earlyStops = new Map<string, number>();
+const finishedImports = new Map<string, number>();
+
+function forgetExpired(entries: Map<string, number>, now: number): void {
+  for (const [sessionId, at] of entries) {
+    if (now - at > STOP_WINDOW_MS) entries.delete(sessionId);
+  }
+}
+
+/** Registers the run's controller, already aborted after an early Stop. */
+function startRun(sessionId: string): AbortController {
+  const controller = new AbortController();
+  inflightImports.set(sessionId, controller);
+  finishedImports.delete(sessionId);
+  const stoppedAt = earlyStops.get(sessionId);
+  earlyStops.delete(sessionId);
+  if (stoppedAt !== undefined && Date.now() - stoppedAt <= STOP_WINDOW_MS) {
+    controller.abort();
+  }
+  return controller;
+}
+
+function endRun(sessionId: string): void {
+  inflightImports.delete(sessionId);
+  finishedImports.set(sessionId, Date.now());
+}
+
 export function registerBulkImportExecutionHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
@@ -65,30 +100,32 @@ export function registerBulkImportExecutionHandlers(
         session_id: params.session_id,
       });
 
-      // 1. Load session + re-parse full CSV (execute is strict — no
-      //    fallback filename; helper throws if missing).
-      const { rows } = await parseCsvFromSession(services, params.session_id);
-
-      // 2. Apply column mappings → contact records
-      const transformedData = applyColumnMappings(rows, params.mappings);
-
-      // 3. Transform to BulkImportItem[] format
-      const items = transformedData.map((data) => ({
-        entity_type: 'Contact',
-        data,
-        source: `csv_import_${params.session_id}`,
-      }));
-
-      // 4. Execute bulk import with cancellation wiring (W3).
-      //    Register an AbortController keyed by session_id so the
-      //    `bulk-import:cancel-import` handler can abort us between
-      //    batches. The finally-block guarantees cleanup whether the
-      //    import succeeds, fails, or is cancelled.
-      const abortController = new AbortController();
-      inflightImports.set(params.session_id, abortController);
+      // Register the AbortController keyed by session_id FIRST (W3,
+      // DW-1132 review), so a Stop during the re-parse below already
+      // reaches it; the engine checks it before the first batch. The
+      // finally-block guarantees cleanup whether the import succeeds,
+      // fails, or is cancelled.
+      const abortController = startRun(params.session_id);
 
       let result;
+      let items: Array<{
+        entity_type: string;
+        data: Record<string, unknown>;
+        source: string;
+      }>;
       try {
+        // 1. Load session + re-parse full CSV (execute is strict — no
+        //    fallback filename; helper throws if missing).
+        const { rows } = await parseCsvFromSession(services, params.session_id);
+
+        // 2. Apply column mappings → contact records, as BulkImportItem[]
+        items = applyColumnMappings(rows, params.mappings).map((data) => ({
+          entity_type: 'Contact',
+          data,
+          source: `csv_import_${params.session_id}`,
+        }));
+
+        // 3. Execute the bulk import; it stops between batches on abort.
         result = await bulkImportService.bulkImport({
           items,
           batch_size: params.import_options.batch_size || 100,
@@ -101,7 +138,7 @@ export function registerBulkImportExecutionHandlers(
           abort_signal: abortController.signal,
         });
       } finally {
-        inflightImports.delete(params.session_id);
+        endRun(params.session_id);
       }
 
       if (!result.success) {
@@ -181,6 +218,13 @@ export function registerBulkImportExecutionHandlers(
     handler: async (params) => {
       const controller = inflightImports.get(params.session_id);
       if (!controller) {
+        const now = Date.now();
+        forgetExpired(earlyStops, now);
+        forgetExpired(finishedImports, now);
+        // Not finished a moment ago: execute has not reached main yet.
+        if (!finishedImports.has(params.session_id)) {
+          earlyStops.set(params.session_id, now);
+        }
         logger.info(
           '[bulk-import:cancel-import] No in-flight import for session',
           { session_id: params.session_id }

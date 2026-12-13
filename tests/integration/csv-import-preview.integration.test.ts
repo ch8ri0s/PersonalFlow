@@ -493,6 +493,35 @@ describe('CSV import preview on real files (DW-1132)', () => {
     ]);
   });
 
+  // DW-1297 (pins today's known gap; superseded by the DW-1294 matcher,
+  // whose per-run index includes earlier file rows): the preview forecasts
+  // in-file repeats by exact email only, so a name-only repeat is forecast
+  // as two new contacts while execute's matcher finds the contact the first
+  // row created and skips the second. The preview shows a note saying so.
+  // When DW-1294 lands, this test must flip to preview == execute.
+  it('known gap (DW-1297): a name-only repeat inside the file is forecast as two creates, execute skips the second', async () => {
+    const { session, rows } = await preview(
+      asRendererReadsIt('name-only-repeat.csv'),
+      'name-only-repeat.csv',
+      STANDARD_MAPPINGS,
+      'skip'
+    );
+    expect(rows.map((r) => [r.rowNumber, r.action, r.sameAsRow])).toEqual([
+      [1, 'create', null],
+      [2, 'create', null],
+    ]);
+
+    const result = await call('bulk-import:execute', 'execute', {
+      session_id: session.sessionId,
+      mappings: STANDARD_MAPPINGS,
+      import_options: { duplicate_handling: 'skip', create_companies: true },
+    });
+    expect(result.data.total_processed).toBe(2);
+    expect(result.data.created).toHaveLength(1);
+    expect(result.data.errors).toEqual([]);
+    expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(1);
+  });
+
   it('Stop during a real import keeps the batches saved before it and stops the rest', async () => {
     const lines = ['First Name,Last Name,Email'];
     for (let i = 1; i <= 2000; i++) {

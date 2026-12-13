@@ -191,7 +191,7 @@ describe('ContactImportFlow — duplicate preview, cancel, stop (DW-1132)', () =
     ).toBe('Skipped: Ada King already exists');
     expect(
       within(preview).getByTestId('import-preview-outcome-4').textContent
-    ).toBe('Error: Invalid email format');
+    ).toBe('Error: the email address is not valid');
     // Plain new rows are listed only on "Show all rows".
     expect(within(preview).queryByTestId('import-preview-row-2')).toBeNull();
     expect(
@@ -290,10 +290,25 @@ describe('ContactImportFlow — duplicate preview, cancel, stop (DW-1132)', () =
         session_id: 'session-1',
       })
     );
-    expect(screen.getByTestId('import-execution-stop')).toBeDisabled();
-    expect(screen.getByTestId('import-execution-stop')).toHaveTextContent(
-      'Stopping…'
+    // The button stays focusable (aria-disabled, not disabled) and the
+    // stop is announced in a status region; a second press sends nothing.
+    const stopButton = screen.getByTestId('import-execution-stop');
+    expect(stopButton).toHaveAttribute('aria-disabled', 'true');
+    expect(stopButton).toBeEnabled();
+    expect(
+      screen.getByTestId('import-execution-stop-status')
+    ).toHaveTextContent('Stopping…');
+    expect(screen.getByTestId('import-execution-stop-status')).toHaveAttribute(
+      'role',
+      'status'
     );
+    const cancelCalls = () =>
+      invoke().mock.calls.filter(
+        ([channel]) => channel === 'bulk-import:cancel-import'
+      ).length;
+    const before = cancelCalls();
+    fireEvent.click(stopButton);
+    expect(cancelCalls()).toBe(before);
 
     finishImport({
       success: true,
@@ -334,7 +349,10 @@ describe('ContactImportFlow — duplicate preview, cancel, stop (DW-1132)', () =
     fireEvent.click(await screen.findByTestId('import-execution-stop'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('import-execution-stop')).toBeEnabled()
+      expect(screen.getByTestId('import-execution-stop')).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
     );
   });
 });

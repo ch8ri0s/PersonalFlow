@@ -198,8 +198,6 @@ export const IPC_EVENT_CHANNELS = [
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',
-  'ai:hardware-recommendation',
-  'ai:localModelDownloadProgress',
   LOCAL_AI_STATUS_CHANGED_EVENT,
   'company:bulkEnrichmentProgress',
 ] as const;

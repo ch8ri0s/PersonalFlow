@@ -111,21 +111,6 @@ export const ALLOWED_DOMAINS: readonly AllowedDomain[] = Object.freeze([
     'privacy.allowlist.microsoftOAuth'
   ),
   integration(
-    'api.anthropic.com',
-    'Anthropic provider (only with a user-supplied API key)',
-    'privacy.allowlist.anthropic'
-  ),
-  integration(
-    'api.openai.com',
-    'OpenAI provider (only with a user-supplied API key)',
-    'privacy.allowlist.openai'
-  ),
-  integration(
-    'api.mistral.ai',
-    'Mistral provider (only with a user-supplied API key)',
-    'privacy.allowlist.mistral'
-  ),
-  integration(
     '*.posthog.com',
     'Anonymous usage telemetry (off by default, opt-in only)',
     'privacy.allowlist.posthog'

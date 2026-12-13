@@ -42,6 +42,12 @@ export const settingsGetHiddenSourcesSchema = z.object({}).strict();
 export const settingsGetAssistantRepairsSchema = z.object({}).strict();
 
 /**
+ * `kg:settings:revealSkillPack` takes no parameters: main shows its own
+ * Skill Pack ZIP in the Downloads folder, never a path the renderer sends.
+ */
+export const settingsRevealSkillPackSchema = z.object({}).strict();
+
+/**
  * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
  * host-table row ids only. `chatgpt-desktop` is a label id with no row.
  * A test keeps this list equal to `ASSISTANT_HOST_TABLE`.
@@ -92,4 +98,5 @@ export const settingsSchemas = {
   approveAssistant: settingsApproveAssistantSchema,
   revokeAssistant: settingsRevokeAssistantSchema,
   getAssistantRepairs: settingsGetAssistantRepairsSchema,
+  revealSkillPack: settingsRevealSkillPackSchema,
 };

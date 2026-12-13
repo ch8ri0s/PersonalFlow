@@ -33,7 +33,7 @@ import {
   hiddenSourceAsAgent,
   INTERACTION_TYPES,
 } from './vocabularies';
-import { AGENT_GAP_TYPE_LIST } from './gapAnalysisText';
+import { AGENT_GAP_TYPE_LIST, GAP_TYPE_FILTER } from './gapAnalysisText';
 
 export * from './vocabularies';
 
@@ -505,7 +505,7 @@ export const CRM_SUMMARY = defineAgentTool({
 export const GAP_ANALYSIS = defineAgentTool({
   name: 'gap-analysis',
   title: 'Gap Analysis',
-  description: `Report what PersonalFLOW does not know. Gap types: ${AGENT_GAP_TYPE_LIST}. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.`,
+  description: `Report what PersonalFLOW does not know. Gap types: ${AGENT_GAP_TYPE_LIST}. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.`,
   input: z.object({
     contact_id: z
       .string()
@@ -528,6 +528,7 @@ export const GAP_ANALYSIS = defineAgentTool({
       .describe(
         `Contacts per graph-wide page (default ${GAP_ANALYSIS_DEFAULT_PAGE_SIZE}, max ${GAP_ANALYSIS_MAX_PAGE_SIZE})`
       ),
+    gap_type: GAP_TYPE_FILTER,
   }),
   class: 'read',
   profiles: FULL,

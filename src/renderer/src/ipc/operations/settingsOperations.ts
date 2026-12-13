@@ -314,6 +314,11 @@ export interface SettingsOperations {
    * entry, one that could not be repaired, or a revoked host's leftover.
    * Channel: kg:settings:getAssistantRepairs */
   getAssistantRepairs: () => Promise<ServiceResult<AssistantRepairOutcome[]>>;
+
+  /** Show Claude Desktop's Skill Pack ZIP (saved in Downloads) in the system
+   * file manager; `NOT_FOUND` when it was moved. Channel:
+   * kg:settings:revealSkillPack */
+  revealSkillPack: () => Promise<ServiceResult<boolean>>;
 }
 
 /**

@@ -45,7 +45,7 @@ import type {
   GapSignal,
   GapType,
 } from '../IntelligenceService.types';
-import { HIDDEN_GAP_TYPES } from '../intelligence/gapPrimitives';
+import { excludeAllBut, HIDDEN_GAP_TYPES } from '../intelligence/gapPrimitives';
 import type { CrmSummaryCounts } from '../intelligence/CrmSummaryService';
 import type {
   DuplicateScanOptions,
@@ -406,15 +406,27 @@ export class AgentReadService {
     return { ...result, data: { ...result.data, counts } };
   }
 
+  /**
+   * One page of the prioritized gap list. With `gap_type`, only contacts with
+   * that gap are listed, each with that gap only: every other type is
+   * excluded inside the same pass, so `total_contacts` and paging count that
+   * type alone.
+   */
   async gapReview(
     scope: AgentReadScope,
-    options: { page: number; page_size: number }
+    options: { page: number; page_size: number; gap_type?: GapType }
   ): Promise<ServiceResult<GapReviewPage>> {
     const insights = this.deps.insightsService;
     if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
+    const { gap_type, ...paging } = options;
     // Story 89.4: excluded inside the pass, so total_contacts stays exact.
     return insights.gapReview(
-      { ...options, exclude_gap_types: HIDDEN_GAP_TYPES },
+      {
+        ...paging,
+        exclude_gap_types: gap_type
+          ? excludeAllBut(gap_type)
+          : HIDDEN_GAP_TYPES,
+      },
       scope
     );
   }

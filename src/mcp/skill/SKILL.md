@@ -33,6 +33,11 @@ should search.
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
 `contact_id` it lists that contact's gaps, without one it returns the counts
 and the prioritized list of contacts with gaps, for the records you may see.
+To work on one kind of gap, pass `gap_type` (for example
+`missing_company_relation`): the list then holds only the contacts with that
+gap, and `total_contacts` counts them, so you never page through the whole
+list to find them. Each page you read counts against this assistant's read
+limit, so filter rather than scan.
 It is the only definition of missing data; do not invent your own.
 
 ## Access levels
@@ -42,7 +47,7 @@ Every tool has a class, shown in the Access column below:
 | Class | Covers |
 |---|---|
 | `read` | Search, lookup, traversal — never modifies |
-| `write` | Create and update contacts, notes and relations; end a relation |
+| `write` | `add-contact` only, and it proposes: nothing is created until the user approves |
 | `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
 **Each assistant has its own permissions.** The user enables every assistant
@@ -62,18 +67,20 @@ the user makes applies from your next call, with no reconnect.
   Access → What assistants may do, or to make the change in the PersonalFLOW
   app instead.
 
-**Every tool is listed, whether or not it is on for you.** The master switch
-(`mcp_enabled`) is off by default, so a connection existing at all means the
-user opted in deliberately.
+**Every tool in the table below is listed, whether or not it is on for you.**
+The master switch (`mcp_enabled`) is off by default, so a connection existing
+at all means the user opted in deliberately.
+
+**A tool that is not in the table is not available to you, and no setting turns
+it on.** An assistant cannot edit an existing contact, link two contacts, add a
+note, log an interaction or end a relation: the user does those in the
+PersonalFLOW app. Do not search for such a tool or ask the user to enable one;
+say what should change and let the user apply it in the app.
 
 **`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
 the master switch on each call, so a tool that worked a moment ago can return an
 error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
 user agent access is off, and do not retry until they turn it back on.
-
-**Ending a relationship (`remove-relation`) has its own switch.** When it
-answers `TOOL_OFF`, say so, and offer to end the relationship in the
-PersonalFLOW app instead.
 
 Merging and deleting are never available to an assistant. A call to a tool not
 on this list returns `NOT_AVAILABLE_TO_HOSTS`.
@@ -148,24 +155,19 @@ is closed.
 | Tool | Access | Description |
 |---|---|---|
 | `add-contact` | write | Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. |
-| `add-note` | write | Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
 | `find-contacts` | read | Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
+| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
 | `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
-| `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
 | `propose-batch` | propose-only | Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly. |
 | `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly. |
 | `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
-| `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
-| `remove-relation` | write | End a relationship between entities on the date it ended (ended_on, required). History is preserved for point-in-time queries. Deleting a relation is done in the PersonalFLOW app. |
 | `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
-| `update-contact` | write | Update one or more fields on an existing PersonalFLOW contact. |
 
 ## Choosing the right lookup
 
@@ -199,8 +201,14 @@ person in one call — emails, phones, company, job title, tags, LinkedIn URL an
 a note — and nothing is created until the user approves the proposal in the
 Suggestions Inbox. Approving it creates the contact with every field you sent,
 links the company (an existing one when it matches) and writes the note.
-Adding a contact by hand through `link-contacts` and `update-contact` skips
-those protections.
+
+**An existing contact's company is changed in the PersonalFLOW app.**
+`add-contact`'s `company` field is for a new contact only. To fix an existing
+contact's company, list each contact with the Company it should be linked to,
+for the user to apply in the app. Name the Company exactly as stored (look it
+up first): a name matches an existing Company only when it is the same apart
+from spacing and letter case, so "Acme" and "Acme SA" are two companies. Never
+infer a company the record does not show.
 
 `add-contact` only ever proposes: it answers `"proposed"` with a
 `suggestion_id`. Tell the user the contact is waiting for their approval, never
@@ -225,9 +233,10 @@ Never invent field values. If you do not know someone's company or title, leave
 it out — an empty field is recoverable, a wrong one propagates into every
 future lookup and looks exactly like a fact the user recorded themselves.
 
-`add-note` writes a real markdown file to disk alongside the Note entity, so
-notes are durable and readable outside the app. Prefer one substantive note over
-several fragments.
+Context about a new contact goes in `add-contact`'s `note` (and
+`how_we_met`): on approval it becomes one markdown note, durable and readable
+outside the app. Prefer one substantive note over several fragments. A note on
+an existing contact is added in the app.
 
 **Every write answers with a `result`.** Read it before you tell the user
 anything was saved:
@@ -256,11 +265,9 @@ When you also have an email tool on this connection, you are how the user
 keeps PersonalFLOW current from their mail. These tools exist for exactly
 that, and the `triage-inbox` prompt walks through them:
 
-- **`record-interaction`** — the user exchanged mail (or met, or called) with a
-  contact who is already in the graph. Pass the message date and the message
-  id as `source_ref`; the call is idempotent, so logging the same message twice
-  is harmless, and it stores no subject, body or address. This is what keeps
-  "last contacted" honest in the app.
+- **A correspondent who is already a contact** needs no write: an assistant
+  cannot log an interaction. Name them in your summary, with how many messages
+  and the latest date, so the user knows who they were in touch with.
 - **`propose-contact`** — a correspondent who is *not* in the graph. It queues
   a suggestion the user reviews and approves in the app, after the noise
   filter and dedup PersonalFLOW applies to every proposed contact. **Do not
@@ -298,29 +305,24 @@ comment, and never pass a company you inferred from a domain as fact.
 
 ## Relations end; they are not deleted
 
-When someone leaves a job or a relationship lapses, call **`remove-relation`
-with `ended_on`**: it marks the relation ended on that date and keeps the
-history — the user can still see that Ada worked at Bletchley from 1939 to
-1945. `ended_on` is required; a call without it returns `INVALID_INPUT`.
-Ending relationships has its own switch (see Access levels): a `TOOL_OFF`
-answer means the user has not allowed it, not that the call was wrong.
-
-If a relation was simply wrong, it is removed in the PersonalFLOW app, not by
-you. Say so and let the user do it.
+When someone leaves a job or a relationship lapses, the user ends the relation
+in the PersonalFLOW app on the date it ended, and the history is kept: they can
+still see that Ada worked at Bletchley from 1939 to 1945. Tell them which
+relation ended and when; you cannot end or delete one yourself.
 
 ## Merging and deleting happen in the app
 
 There is no merge tool and no delete tool. When you spot duplicates, present
 the candidates and let the user merge them in PersonalFLOW's duplicate review —
-do not imitate a merge with `update-contact`. When a contact should go, tell
+do not imitate a merge by proposing a new contact. When a contact should go, tell
 the user; they delete it in the app.
 
 ## Prompts
 
 | Prompt | Description |
 |---|---|
-| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or adds the context to an existing contact. |
-| `triage-inbox` | Reconcile recent email with the CRM — log exchanges with known contacts, propose new correspondents for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
+| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or drafts the context for an existing contact for you to add in the app. |
+| `triage-inbox` | Reconcile recent email with the CRM — see which correspondents are already contacts, propose new ones for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
 | `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, and profile gaps from gap-analysis. |
 

@@ -9,6 +9,10 @@
  * passes `staleness_days`, `include_dismissed` or `focus_entity_ids`: product
  * surfaces use the shared window and the shared suppression.
  *
+ * `gap_type` narrows either answer to one gap type. Graph-wide it is applied
+ * inside the review pass (`AgentReadService.gapReview`), so `total_contacts`
+ * and paging count that type alone; the counts stay whole.
+ *
  * Registered in the maintenance plugin, not behind an AI provider (Epic 49
  * Principle 6): the gap engine is deterministic and on-device.
  */
@@ -24,6 +28,7 @@ import type {
 import type {
   GapReviewItem,
   GapSignal,
+  GapType,
 } from '../../../../services/kg/IntelligenceService.types';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { textResponse, errorResponse } from '../../../utils';
@@ -46,26 +51,35 @@ function toListedContact(item: GapReviewItem) {
 
 type Reads = AgentHandlerServices['agentReadService'];
 
+/** The filter, echoed only when the caller set one. */
+function filterEcho(gap_type: GapType | undefined) {
+  return gap_type ? { gap_type } : {};
+}
+
 async function contactGaps(
   reads: Reads,
   scope: AgentReadScope,
-  contact_id: string
+  input: { contact_id: string; gap_type?: GapType }
 ) {
+  const { contact_id, gap_type } = input;
   const result = await reads.gapAnalysis(scope, contact_id);
   if (!result.success || !result.data) {
     return errorResponse(
       `Gap analysis failed for contact ${contact_id}: ${result.error || 'not a current contact'}`
     );
   }
-  return textResponse({ contact_id, gaps: result.data });
+  const gaps = gap_type
+    ? result.data.filter((gap) => gap.gap_type === gap_type)
+    : result.data;
+  return textResponse({ ...filterEcho(gap_type), contact_id, gaps });
 }
 
 async function graphGaps(
   reads: Reads,
   scope: AgentReadScope,
-  paging: { page: number; page_size: number }
+  paging: { page: number; page_size: number; gap_type?: GapType }
 ) {
-  const { page } = paging;
+  const { page, gap_type } = paging;
   // Story 70.4: two sequential passes with an event-loop turn between them,
   // not one `Promise.all` that runs both whole-graph reads back to back.
   // The counts and the page can therefore see consecutive graph states.
@@ -90,6 +104,7 @@ async function graphGaps(
     );
   }
   return textResponse({
+    ...filterEcho(gap_type),
     counts: rollup.data.counts,
     contacts: listed.items.map(toListedContact),
     total_contacts: listed.total_contacts,
@@ -114,12 +129,16 @@ export function createGapAnalysisHandler(
             'page and page_size apply only without contact_id'
           );
         }
-        return await contactGaps(reads, scope, args.contact_id);
+        return await contactGaps(reads, scope, {
+          contact_id: args.contact_id,
+          gap_type: args.gap_type,
+        });
       }
       // Story 72.5: counts and the list cover in-scope contacts only.
       return await graphGaps(reads, scope, {
         page: args.page ?? 1,
         page_size: args.page_size ?? GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
+        ...filterEcho(args.gap_type),
       });
     } catch (error: any) {
       return errorResponse(`Error: ${error.message || 'Gap analysis failed'}`);

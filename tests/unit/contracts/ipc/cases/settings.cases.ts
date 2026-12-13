@@ -91,6 +91,10 @@ export function settingsCases(): ContractCase[] {
       settingsClient.listAssistants
     ),
     viaClient(
+      s('revealSkillPack', `${ASSISTANT}/AssistantConnectResults.tsx:48`),
+      settingsClient.revealSkillPack
+    ),
+    viaClient(
       s('showDatabaseFolder', 'src/renderer/src/hooks/useDataStorage.ts:64'),
       settingsClient.showDatabaseFolder
     ),

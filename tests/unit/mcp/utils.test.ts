@@ -73,6 +73,34 @@ describe('MCP Utils', () => {
       expect(result.emails).toEqual(['marie@acme.com']);
     });
 
+    // The keys the app's contact view and the gap engine read too, so a
+    // contact the gap analysis says has a role or company shows it.
+    it.each([
+      [{ company_name: 'Bulle SA' }, 'Bulle SA', null],
+      [{ current_position: 'Agent' }, null, 'Agent'],
+      [{ title: 'Broker' }, null, 'Broker'],
+      [{ current_position: 'Agent', title: 'Broker' }, null, 'Agent'],
+      [
+        {
+          company: 'Acme',
+          company_name: 'Other',
+          job_title: 'CTO',
+          title: 'X',
+        },
+        'Acme',
+        'CTO',
+      ],
+      [
+        { company: '', company_name: 'Bulle SA', job_title: '' },
+        'Bulle SA',
+        null,
+      ],
+    ])('falls back for %o', (properties, company, job_title) => {
+      const result = mapEntityToContact({ id: 'c', properties });
+      expect(result.company).toBe(company);
+      expect(result.job_title).toBe(job_title);
+    });
+
     it('does not include phones by default', () => {
       const result = mapEntityToContact(entity);
       expect(result).not.toHaveProperty('phones');

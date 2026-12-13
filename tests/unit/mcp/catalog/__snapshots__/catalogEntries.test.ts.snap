@@ -238,13 +238,25 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
     "annotations": {
       "readOnlyHint": true,
     },
-    "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.",
+    "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "contact_id": {
           "description": "One contact's gaps (omit for graph-wide counts and the list)",
           "minLength": 1,
+          "type": "string",
+        },
+        "gap_type": {
+          "description": "Only this gap type: the list holds just the contacts that have it (e.g. missing_company_relation)",
+          "enum": [
+            "orphan",
+            "missing_email",
+            "missing_company_relation",
+            "incomplete_role",
+            "stale_interaction",
+            "missing_phone",
+          ],
           "type": "string",
         },
         "page": {

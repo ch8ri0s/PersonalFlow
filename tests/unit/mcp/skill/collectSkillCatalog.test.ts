@@ -9,20 +9,38 @@
 import { describe, it, expect } from 'vitest';
 import { collectSkillCatalog } from '../../../../src/mcp/skill/collectSkillCatalog';
 import { AGENT_CATALOG } from '../../../../src/mcp/catalog';
+import { isLedgerServed } from '../../../../src/mcp/catalog/served';
+
+/** What an assistant is given: the skill documents exactly these. */
+const SERVED = AGENT_CATALOG.filter(isLedgerServed);
 
 describe('collectSkillCatalog', () => {
-  it('collects every catalog tool of the full profile', () => {
+  it('collects every tool the app serves to assistants on the full profile', () => {
     const { tools } = collectSkillCatalog();
     const names = tools.map((t) => t.name).sort();
 
-    expect(names).toEqual(AGENT_CATALOG.map((e) => e.name).sort());
+    expect(names).toEqual(SERVED.map((e) => e.name).sort());
+  });
+
+  it('documents no tool an assistant cannot call', () => {
+    const names = collectSkillCatalog().tools.map((t) => t.name);
+
+    for (const unserved of [
+      'update-contact',
+      'link-contacts',
+      'add-note',
+      'remove-relation',
+      'record-interaction',
+    ]) {
+      expect(names).not.toContain(unserved);
+    }
   });
 
   it('labels each tool with its catalog class', () => {
     const { tools } = collectSkillCatalog();
     const byName = new Map(tools.map((t) => [t.name, t.class]));
 
-    for (const entry of AGENT_CATALOG) {
+    for (const entry of SERVED) {
       expect(byName.get(entry.name)).toBe(entry.class);
     }
     expect(byName.get('find-contacts')).toBe('read');

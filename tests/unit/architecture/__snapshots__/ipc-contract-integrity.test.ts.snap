@@ -230,6 +230,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:settings:getNotesPath",
   "kg:settings:listAssistants",
   "kg:settings:registerAssistant",
+  "kg:settings:revealSkillPack",
   "kg:settings:revokeAssistant",
   "kg:settings:set",
   "kg:settings:showDatabaseFolder",

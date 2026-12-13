@@ -12,7 +12,9 @@
  * - Ceilings: per host, over a rolling 24-hour window (user decision
  *   2026-11-25): distinct entity ids returned, UTF-8 bytes of the filtered
  *   responses, and traversal calls. The store is in memory, so every count
- *   also clears on app restart.
+ *   also clears on app restart. Raised 2026-12-12 (user decision) from 500
+ *   entities / 2 MiB, which stopped a graph-wide gap-analysis scan (~925
+ *   contacts plus their profiles) a third of the way through.
  */
 
 export interface AgentRateLimits {
@@ -36,8 +38,8 @@ export const AGENT_RATE_LIMITS: Readonly<AgentRateLimits> = Object.freeze({
   read_per_window: 60,
   write_per_window: 20,
   budget_window_ms: 60_000,
-  max_distinct_entities: 500,
-  max_response_bytes: 2 * 1024 * 1024,
+  max_distinct_entities: 2000,
+  max_response_bytes: 8 * 1024 * 1024,
   max_traversals: 50,
   ceiling_window_ms: 24 * 60 * 60 * 1000,
 });

@@ -398,6 +398,38 @@ describe('CSV import preview on real files (DW-1132)', () => {
       ).toHaveLength(2);
     });
 
+    it.each(['skip', 'update', 'create_anyway'] as const)(
+      '%s: a row with an invalid email is an error and never writes, even when its name matches a contact',
+      async (handling) => {
+        const { session, rows } = await preview(
+          asRendererReadsIt('invalid-email-match.csv'),
+          'invalid-email-match.csv',
+          STANDARD_MAPPINGS,
+          handling
+        );
+        expect(rows[0]).toMatchObject({ rowNumber: 1, action: 'error' });
+
+        const report = await execute(
+          session.sessionId,
+          STANDARD_MAPPINGS,
+          handling,
+          rows
+        );
+        expect(report.errors.map((e: { index: number }) => e.index)).toEqual([
+          0,
+        ]);
+        // The live contact keeps its valid email and is not duplicated.
+        const katherine = contacts().filter(
+          (c) => c.first_name === 'Katherine'
+        );
+        expect(katherine).toHaveLength(1);
+        expect(katherine[0]).toMatchObject({
+          id: existingId,
+          email: 'k.johnson@nasa.example',
+        });
+      }
+    );
+
     it('stopping before commit writes no contact: preview is read-only', async () => {
       const before = contacts().length;
       await preview(
@@ -448,7 +480,8 @@ describe('CSV import preview on real files (DW-1132)', () => {
       ])
     ).toEqual([
       [1, 'Contact must have at least first_name, last_name, or email'],
-      [2, 'Invalid email format: not-an-email'],
+      // Same rule and wording as the validate step (one shared predicate).
+      [2, 'Email must contain an @ symbol: not-an-email'],
     ]);
     expect(
       contacts()

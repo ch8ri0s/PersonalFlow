@@ -115,6 +115,7 @@ describe('useImportExecution', () => {
       skipped: 4,
       failed: 1,
       errors: [{ rowNumber: 7, error: 'Missing first name' }],
+      cancelled: false,
     };
     expect(defaultParams.onStatusChange.mock.calls).toEqual([
       [{ status: 'importing' }],
@@ -160,6 +161,58 @@ describe('useImportExecution', () => {
   });
 });
 
+describe('useImportExecution stopImport (DW-1132)', () => {
+  const params = {
+    sessionId: 'session-9',
+    mappings: [],
+    importOptions: {
+      duplicate_handling: 'skip' as const,
+      create_companies: false,
+    },
+  };
+
+  it('asks main to stop this session and stays "stopping" while the stop holds', async () => {
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      success: true,
+      data: { cancelled: true },
+    });
+    const { result } = renderHook(() => useImportExecution(params));
+
+    await act(async () => {
+      await result.current.stopImport();
+    });
+
+    expect(window.kg.invoke).toHaveBeenCalledWith('bulk-import:cancel-import', {
+      session_id: 'session-9',
+    });
+    expect(result.current.isStopping).toBe(true);
+  });
+
+  it('a refused stop request lets the user try again', async () => {
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      success: false,
+      error: 'Rate limited',
+    });
+    const { result } = renderHook(() => useImportExecution(params));
+
+    await act(async () => {
+      await result.current.stopImport();
+    });
+
+    expect(result.current.isStopping).toBe(false);
+  });
+
+  it('reads cancelled:true from the execute answer into the report', () => {
+    expect(
+      normalizeCsvImportResult({
+        totalProcessed: 1,
+        created: [{}],
+        cancelled: true,
+      }).cancelled
+    ).toBe(true);
+  });
+});
+
 describe('normalizeCsvImportResult (Story 93.5)', () => {
   it('derives counts from the arrays; skipped never goes below 0', () => {
     expect(
@@ -182,6 +235,7 @@ describe('normalizeCsvImportResult (Story 93.5)', () => {
       skipped: 0,
       failed: 0,
       errors: [],
+      cancelled: false,
     });
   });
 

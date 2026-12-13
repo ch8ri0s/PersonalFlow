@@ -28,6 +28,10 @@ interface ImportProgressStateProps {
   percentage: number | null;
   estimatedTimeRemaining: string;
   importOptions: ImportOptions;
+  /** Stop between batches (DW-1132); omitted, no Stop button shows. */
+  onStop?: () => void;
+  /** A stop was asked and the import has not answered yet. */
+  isStopping?: boolean;
   'data-testid'?: string;
 }
 
@@ -36,6 +40,8 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
   percentage,
   estimatedTimeRemaining,
   importOptions,
+  onStop,
+  isStopping = false,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
@@ -93,6 +99,22 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
 
       {/* Import options info */}
       <ImportSettingsInfo importOptions={importOptions} />
+
+      {onStop && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="import-execution-stop"
+            onClick={onStop}
+            disabled={isStopping}
+            className="px-4 py-2 border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isStopping
+              ? t('bulkImport.stop.stopping')
+              : t('bulkImport.stop.button')}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

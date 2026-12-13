@@ -166,9 +166,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
         validateBatchContacts: vi.fn(),
         generateErrorReport: vi.fn(),
       },
-      duplicateDetectionService: {
-        batchDetectDuplicates: vi.fn(),
-      },
       entityService: {
         getEntity: vi.fn(),
         createEntity: vi.fn(),
@@ -1744,99 +1741,236 @@ Alice,Williams,alice@example.com,,Widget Co`;
   // Duplicate Detection Tests (T134)
   // ============================================================================
 
-  describe('bulk-import:detect-duplicates Handler', () => {
-    it('should detect duplicates successfully', async () => {
-      const rows = [
-        { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
-        { first_name: 'Jane', last_name: 'Smith', email: 'jane@example.com' },
-        { first_name: 'John', last_name: 'Doe', email: 'john@example.com' }, // Duplicate
-      ];
+  describe('bulk-import:detect-duplicates Handler (DW-1132)', () => {
+    const session = {
+      success: true,
+      data: {
+        id: 'session-123',
+        type: 'ImportSession',
+        properties: { filename: 'contacts.csv', csv_content: sampleCSVContent },
+      },
+    };
+    const mappings = [
+      { csv_column_name: 'First', mapped_to_field: 'first_name' },
+      { csv_column_name: 'Last', mapped_to_field: 'last_name' },
+      { csv_column_name: 'Mail', mapped_to_field: 'email' },
+      { csv_column_name: 'Notes', mapped_to_field: null },
+    ];
 
-      mockServices.duplicateDetectionService.batchDetectDuplicates = vi
+    beforeEach(() => {
+      mockServices.entityService.getEntity = vi.fn().mockResolvedValue(session);
+      mockServices.csvParserService.parseCSVContent = vi
         .fn()
         .mockResolvedValue({
           success: true,
           data: {
-            duplicates: [
-              {
-                row_index: 2,
-                matched_contacts: [
-                  { id: 'contact-1', similarity: 1.0, match_type: 'exact' },
-                ],
-              },
+            ...sampleParsedData,
+            preview_rows: [
+              { First: 'John', Last: 'Doe', Mail: 'john@example.com' },
+              // No mapped value: dropped, like validate and execute do.
+              { First: '', Last: '', Mail: '', Notes: 'only notes' },
+              { First: '', Last: '', Mail: 'jane@example.com' },
             ],
-            duplicate_count: 1,
           },
         });
+      mockServices.bulkImportService.previewDuplicates = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              index: 0,
+              match: {
+                id: 'contact-1',
+                name: 'John Doe',
+                properties: { email: 'john@example.com' },
+              },
+            },
+            { index: 1, match: null },
+          ],
+        });
+    });
+
+    it("checks the session rows, mapped like validate/execute, with execute's matcher", async () => {
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings,
+      });
+
+      expect(mockServices.entityService.getEntity).toHaveBeenCalledWith(
+        'session-123'
+      );
+      expect(
+        mockServices.bulkImportService.previewDuplicates
+      ).toHaveBeenCalledWith([
+        {
+          entity_type: 'Contact',
+          data: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
+        },
+        { entity_type: 'Contact', data: { email: 'jane@example.com' } },
+      ]);
+      expect(result).toEqual({
+        success: true,
+        data: {
+          session_id: 'session-123',
+          total_rows: 2,
+          rows: [
+            {
+              row_number: 1,
+              name: 'John Doe',
+              email: 'john@example.com',
+              match: {
+                id: 'contact-1',
+                name: 'John Doe',
+                email: 'john@example.com',
+              },
+              same_as_row: null,
+            },
+            {
+              row_number: 2,
+              name: null,
+              email: 'jane@example.com',
+              match: null,
+              same_as_row: null,
+            },
+          ],
+        },
+      });
+    });
+
+    it('points a later row at the first earlier row with the same email (trimmed, any case)', async () => {
+      mockServices.csvParserService.parseCSVContent = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            ...sampleParsedData,
+            preview_rows: [
+              { First: 'Ann', Mail: 'ann@x.io' },
+              { First: 'Bob', Mail: 'bob@x.io' },
+              { First: 'Ann B', Mail: ' ANN@x.io ' },
+              { First: 'No mail', Mail: '' },
+              { First: 'Ann C', Mail: 'ann@X.IO' },
+            ],
+          },
+        });
+      mockServices.bulkImportService.previewDuplicates = vi
+        .fn()
+        .mockImplementation(async (items: unknown[]) => ({
+          success: true,
+          data: items.map((_, index) => ({ index, match: null })),
+        }));
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
       const result = await config.handler({
-        rows,
+        session_id: 'session-123',
+        mappings,
       });
-
-      expect(result.success).toBe(true);
-      expect(result.data.duplicate_count).toBe(1);
-      expect(result.data.duplicates[0].row_index).toBe(2);
 
       expect(
-        mockServices.duplicateDetectionService.batchDetectDuplicates
-      ).toHaveBeenCalledWith(rows);
+        result.data.rows.map(
+          (r: { row_number: number; same_as_row: number | null }) => [
+            r.row_number,
+            r.same_as_row,
+          ]
+        )
+      ).toEqual([
+        [1, null],
+        [2, null],
+        [3, 1],
+        [4, null],
+        [5, 1],
+      ]);
     });
 
-    it('should handle no duplicates found', async () => {
-      const rows = [
-        { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
-        { first_name: 'Jane', last_name: 'Smith', email: 'jane@example.com' },
-      ];
-
-      mockServices.duplicateDetectionService.batchDetectDuplicates = vi
+    it('names a match from its properties when the entity has no name', async () => {
+      mockServices.bulkImportService.previewDuplicates = vi
         .fn()
         .mockResolvedValue({
           success: true,
-          data: {
-            duplicates: [],
-            duplicate_count: 0,
-          },
+          data: [
+            {
+              index: 0,
+              match: {
+                id: 'contact-2',
+                name: '  ',
+                properties: { first_name: 'Ann', last_name: 'Lee' },
+              },
+            },
+          ],
         });
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
       const result = await config.handler({
-        rows,
+        session_id: 'session-123',
+        mappings,
       });
 
-      expect(result.success).toBe(true);
-      expect(result.data.duplicate_count).toBe(0);
-      expect(result.data.duplicates).toHaveLength(0);
+      expect(result.data.rows[0].match).toEqual({
+        id: 'contact-2',
+        name: 'Ann Lee',
+        email: null,
+      });
     });
 
-    it('should throw error when duplicate detection fails', async () => {
-      mockServices.duplicateDetectionService.batchDetectDuplicates = vi
+    it('fails when the preview check fails', async () => {
+      mockServices.bulkImportService.previewDuplicates = vi
         .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'Detection service unavailable',
-        });
+        .mockResolvedValue({ success: false, error: 'Search unavailable' });
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
       await expect(
-        config.handler({
-          rows: [],
-        })
-      ).rejects.toThrow('Detection service unavailable');
+        config.handler({ session_id: 'session-123', mappings })
+      ).rejects.toThrow('Search unavailable');
     });
 
-    it('should throw error when duplicate detection service not available', async () => {
-      mockServices.duplicateDetectionService = undefined;
+    it('fails when the session is unknown', async () => {
+      mockServices.entityService.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false });
+
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      await expect(
+        config.handler({ session_id: 'nope', mappings })
+      ).rejects.toThrow('Session not found');
+    });
+
+    it('answers SERVICE_UNAVAILABLE without the bulk import service', async () => {
+      mockServices.bulkImportService = undefined;
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
       const result = await config.handler({
-        rows: [],
+        session_id: 'session-123',
+        mappings,
       });
       expect(result).toMatchObject({
         success: false,
-        error: 'Duplicate Detection service not available',
+        error: 'Bulk Import service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
+    });
+
+    it('takes the session and mappings, never renderer-parsed rows', async () => {
+      // This file mocks the schemas module; check the real one.
+      const { bulkImportDetectDuplicatesSchema } = await vi.importActual<
+        typeof import('../../../src/electron/validation/featureSchemas')
+      >('../../../src/electron/validation/featureSchemas');
+      expect(
+        bulkImportDetectDuplicatesSchema.safeParse({
+          session_id: 'session-123',
+          mappings,
+        }).success
+      ).toBe(true);
+      expect(
+        bulkImportDetectDuplicatesSchema.safeParse({
+          rows: [{ first_name: 'A' }],
+        }).success
+      ).toBe(false);
     });
   });
 

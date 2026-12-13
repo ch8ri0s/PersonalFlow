@@ -138,6 +138,7 @@ describe('executionHandlers', () => {
           created: [],
           errors: [],
           session_id: 'session-123',
+          cancelled: false,
         },
       });
 
@@ -175,7 +176,12 @@ describe('executionHandlers', () => {
 
       expect(result).toEqual({
         success: true,
-        data: { total_processed: 1, created: [], session_id: 'session-123' },
+        data: {
+          total_processed: 1,
+          created: [],
+          session_id: 'session-123',
+          cancelled: false,
+        },
       });
     });
 
@@ -498,6 +504,70 @@ describe('executionHandlers', () => {
         success: true,
         data: { cancelled: false },
       });
+    });
+
+    /** Start an execute whose bulkImport waits; resolves it on demand. */
+    async function pendingExecute(sessionId: string) {
+      setupParsableSession();
+      let capturedSignal: AbortSignal | undefined;
+      let resolveImport!: (value: any) => void;
+      (services.bulkImportService.bulkImport as any).mockImplementation(
+        (options: any) => {
+          capturedSignal = options.abort_signal;
+          return new Promise((resolve) => {
+            resolveImport = resolve;
+          });
+        }
+      );
+      const executePromise = registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: sessionId,
+          mappings: sampleMappings,
+          import_options: {},
+        });
+      await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+      return { executePromise, resolve: (value: any) => resolveImport(value) };
+    }
+
+    it('DW-1132: a stop before every row ran answers cancelled:true with the partial counts', async () => {
+      const run = await pendingExecute('session-stop');
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-stop' });
+
+      // The engine stops between batches and resolves with what it saved:
+      // the one parsed row was never processed.
+      run.resolve({
+        success: true,
+        data: { total_processed: 0, created: [], errors: [] },
+      });
+
+      await expect(run.executePromise).resolves.toEqual({
+        success: true,
+        data: {
+          total_processed: 0,
+          created: [],
+          errors: [],
+          session_id: 'session-stop',
+          cancelled: true,
+        },
+      });
+    });
+
+    it('DW-1132: a stop that lands after the last row is not reported as a stop', async () => {
+      const run = await pendingExecute('session-late-stop');
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-late-stop' });
+
+      run.resolve({
+        success: true,
+        data: { total_processed: 1, created: [{ id: 'c1' }], errors: [] },
+      });
+
+      const result = await run.executePromise;
+      expect(result.data.cancelled).toBe(false);
     });
 
     it('cleans up the inflight map even when bulkImport throws (finally block)', async () => {

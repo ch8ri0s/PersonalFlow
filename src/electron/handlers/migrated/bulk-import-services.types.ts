@@ -32,7 +32,9 @@ export interface BulkImportHandlerServices {
    * Backs `bulk-import:upload-csv` (createImportSession),
    * `bulk-import:configure-mapping` (saveColumnMappings),
    * `bulk-import:validate` (saveValidationResult),
-   * `bulk-import:execute` (bulkImport with abort_signal), and
+   * `bulk-import:execute` (bulkImport with abort_signal),
+   * `bulk-import:detect-duplicates` (previewDuplicates, the import
+   * preview's read-only run of execute's matcher; DW-1132), and
    * `bulk-import:get-history` (getImportHistory).
    *
    * Kept as `any | null` (matching the legacy `Services` field): tightening
@@ -78,21 +80,6 @@ export interface BulkImportHandlerServices {
    * schema is tracked separately.
    */
   validationService: any;
-
-  /**
-   * Workflow-flavoured DuplicateDetectionService — backs the
-   * `bulk-import:detect-duplicates` channel via batchDetectDuplicates().
-   *
-   * Typed as `any | null` (matching the legacy `Services.duplicateDetectionService`
-   * field) rather than the concrete class. The workflows-flavoured
-   * `DuplicateDetectionService` (src/services/kg/workflows/DuplicateDetectionService.ts)
-   * is distinct from the Story 4.1 `DuplicateDetectionServiceInterface` used
-   * by `kgDuplicateDetectionService` and exposes a different surface; pulling
-   * in the concrete class would also drag `BaseService` plumbing this handler
-   * does not need. Tightening it is a separate cleanup tracked under the
-   * workflow-services typing thread.
-   */
-  duplicateDetectionService: any;
 
   /**
    * EntityService facade alias (`Services.entityService`, distinct from

@@ -340,6 +340,15 @@ vi.mock('../../../src/renderer/src/utils/platform', () => ({
 // Import the component after mocks
 import ImportContacts from '../../../src/renderer/src/pages/ImportContacts';
 
+/**
+ * DW-1132: validation runs `bulk-import:detect-duplicates` right after
+ * `bulk-import:validate`; this answers it with no existing-contact match.
+ */
+const NO_EXISTING_MATCHES = {
+  success: true,
+  data: { session_id: 'test-session-123', total_rows: 0, rows: [] },
+};
+
 describe('ImportContacts Page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -667,7 +676,8 @@ describe('ImportContacts Page', () => {
             errors: [],
             validated_at: new Date().toISOString(),
           },
-        });
+        })
+        .mockResolvedValueOnce(NO_EXISTING_MATCHES);
 
       renderImportContacts();
 
@@ -730,6 +740,7 @@ describe('ImportContacts Page', () => {
         })
         .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } })
         .mockResolvedValueOnce({ success: true, data: validationWithErrors })
+        .mockResolvedValueOnce(NO_EXISTING_MATCHES)
         .mockResolvedValueOnce(reportAnswer);
 
       renderImportContacts();
@@ -819,7 +830,8 @@ describe('ImportContacts Page', () => {
             errors: [],
             validated_at: new Date().toISOString(),
           },
-        });
+        })
+        .mockResolvedValueOnce(NO_EXISTING_MATCHES);
 
       renderImportContacts();
 
@@ -829,7 +841,8 @@ describe('ImportContacts Page', () => {
       fireEvent.click(screen.getByTestId('confirm-mappings'));
       await waitFor(() => screen.getByTestId('validation-results'));
       fireEvent.click(screen.getByTestId('start-validation'));
-      await waitFor(() => expect(window.kg.invoke).toHaveBeenCalledTimes(3));
+      // upload, configure-mapping, validate + detect-duplicates (DW-1132)
+      await waitFor(() => expect(window.kg.invoke).toHaveBeenCalledTimes(4));
       fireEvent.click(screen.getByTestId('proceed-to-import'));
       await waitFor(() => screen.getByTestId('import-options-panel'));
 
@@ -866,6 +879,7 @@ describe('ImportContacts Page', () => {
             validated_at: new Date().toISOString(),
           },
         })
+        .mockResolvedValueOnce(NO_EXISTING_MATCHES)
         .mockResolvedValueOnce(upload)
         .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } });
 

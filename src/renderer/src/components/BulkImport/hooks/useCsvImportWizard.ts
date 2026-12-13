@@ -3,6 +3,8 @@
  * The CSV import wizard's state machine (upload → mapping → validation →
  * options → execution), lifted out of `/import-contacts` (Story 93.5) so the
  * page and the onboarding import dialog share it through `ContactImportFlow`.
+ * The validation step also checks the rows against existing contacts
+ * (DW-1132) so the options step can preview each row's outcome.
  * Feature: 001-csv-bulk-import (T033-T036); Story 10.1.
  */
 import { useState } from 'react';
@@ -13,6 +15,7 @@ import { bulkImportClient } from '../../../ipc/clients';
 import { requestErrorReport } from './requestErrorReport';
 import type { ImportStep } from '../components/ImportStepsProgress';
 import type { ImportOptions } from '../ImportOptionsPanel';
+import { useCsvValidationStep } from './useCsvValidationStep';
 
 export interface CsvImportSession {
   sessionId: string;
@@ -106,43 +109,25 @@ async function saveMappings(
   }
 }
 
-/** Validates the whole file against the mappings; throws on failure. */
-async function validateCsv(
-  sessionId: string,
-  mappings: CsvColumnMapping[]
-): Promise<CsvValidationResult> {
-  // Let backend handle full CSV validation with mappings
-  const result = await bulkImportClient.validate({
-    sessionId,
-    mappings,
-    checkDuplicates: true,
-  });
-  if (!result.success) {
-    throw new Error(result.error || 'Validation failed');
-  }
-  return result.data as CsvValidationResult;
-}
-
 export function useCsvImportWizard() {
   const toast = useToast();
   const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
   const [session, setSession] = useState<CsvImportSession | null>(null);
   const [mappings, setMappings] = useState<CsvColumnMapping[]>([]);
-  const [validationResult, setValidationResult] =
-    useState<CsvValidationResult | null>(null);
   const [importOptions, setImportOptions] = useState<ImportOptions | null>(
     null
   );
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isValidating, setIsValidating] = useState(false);
+  const validation = useCsvValidationStep();
+  const { validationResult } = validation;
 
   // A validation result and import options belong to one file and one
   // mapping: drop them whenever either changes, so the next file is never
   // imported on the previous file's validation.
   const clearValidation = () => {
-    setValidationResult(null);
+    validation.clear();
     setImportOptions(null);
   };
 
@@ -175,17 +160,7 @@ export function useCsvImportWizard() {
 
   const handleStartValidation = async () => {
     if (!session) return;
-    setIsValidating(true);
-    try {
-      setValidationResult(await validateCsv(session.sessionId, mappings));
-    } catch (error) {
-      logger.error('Validation failed', { error: messageOf(error) });
-      toast.error(
-        t('bulkImport.validationFailed', { message: messageOf(error) })
-      );
-    } finally {
-      setIsValidating(false);
-    }
+    await validation.run(session.sessionId, mappings);
   };
 
   const handleDownloadErrorReport = async () => {
@@ -219,10 +194,12 @@ export function useCsvImportWizard() {
     session,
     mappings,
     validationResult,
+    duplicatePreview: validation.duplicatePreview,
+    duplicateCheckFailed: validation.duplicateCheckFailed,
     importOptions,
     isUploading,
     uploadError,
-    isValidating,
+    isValidating: validation.isValidating,
     /** A CSV upload error must not resurface after the vCard path. */
     clearUploadError: () => setUploadError(null),
     handleFileSelected,
@@ -230,6 +207,8 @@ export function useCsvImportWizard() {
     handleStartValidation,
     handleDownloadErrorReport,
     handleBackToUpload,
+    /** Leave the wizard before the import starts: no contact is written. */
+    handleCancel: handleBackToUpload,
     handleOptionsConfigured,
     goTo: setCurrentStep,
   };

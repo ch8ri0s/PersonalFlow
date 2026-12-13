@@ -119,6 +119,12 @@ export function registerBulkImportExecutionHandlers(
         data: {
           ...csvResult,
           session_id: params.session_id,
+          // DW-1132: the user stopped the run before every row was
+          // processed. Batches committed before the stop stay; the report
+          // says so. A stop that lands after the last batch is no stop.
+          cancelled:
+            abortController.signal.aborted &&
+            csvResult.total_processed < items.length,
         },
       };
     },

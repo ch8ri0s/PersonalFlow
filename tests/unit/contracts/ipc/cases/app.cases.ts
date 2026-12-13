@@ -284,7 +284,7 @@ export function appCases(): ContractCase[] {
       g(
         'bulk-import:upload-csv',
         'bulkImportClient.upload-csv',
-        `${BI}/useCsvImportWizard.ts:74`
+        `${BI}/useCsvImportWizard.ts:48`
       ),
       bulkImportClient['upload-csv'],
       { fileContent: text('csv'), fileName: text('file'), maxPreviewRows: 5 }
@@ -294,7 +294,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:configure-mapping',
           'bulkImportClient.configure-mapping',
-          `${BI}/useCsvImportWizard.ts:103`
+          `${BI}/useCsvImportWizard.ts:77`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -307,7 +307,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:validate',
           'bulkImportClient.validate',
-          `${BI}/useCsvValidationStep.ts:27`
+          `${BI}/useCsvValidationStep.ts:24`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -341,7 +341,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:detect-duplicates',
           'bulkImportClient.detect-duplicates',
-          `${BI}/useCsvValidationStep.ts:47`
+          `${BI}/useCsvValidationStep.ts:44`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },

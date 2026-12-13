@@ -11,10 +11,7 @@ import { useToast } from '../../../hooks/app/useToast';
 import { logger } from '../../../utils/logger';
 import { bulkImportClient } from '../../../ipc/clients';
 import type { CsvDuplicatePreview } from '../../../ipc/operations/miscOperations';
-import type {
-  CsvColumnMapping,
-  CsvValidationResult,
-} from './useCsvImportWizard';
+import type { CsvColumnMapping, CsvValidationResult } from './csvImportTypes';
 
 const messageOf = (error: unknown): string => (error as Error).message;
 

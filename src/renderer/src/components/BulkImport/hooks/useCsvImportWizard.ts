@@ -16,39 +16,13 @@ import { requestErrorReport } from './requestErrorReport';
 import type { ImportStep } from '../components/ImportStepsProgress';
 import type { ImportOptions } from '../ImportOptionsPanel';
 import { useCsvValidationStep } from './useCsvValidationStep';
+import type { CsvImportSession, CsvColumnMapping } from './csvImportTypes';
 
-export interface CsvImportSession {
-  sessionId: string;
-  filename: string;
-  /** Data rows in the uploaded file (the CSV progress denominator). */
-  totalRows: number;
-  csvColumns: string[];
-  previewRows: Array<Record<string, string>>;
-  filePath?: string;
-}
-
-export interface CsvColumnMapping {
-  csvColumnName: string;
-  mappedToField: string | null;
-  confidence: number;
-  sampleValues: string[];
-}
-
-interface CsvValidationError {
-  rowNumber: number;
-  fieldName: string;
-  errorType: string;
-  errorMessage: string;
-}
-
-export interface CsvValidationResult {
-  sessionId: string;
-  validCount: number;
-  errorCount: number;
-  duplicateCount: number;
-  errors: CsvValidationError[];
-  validatedAt: string;
-}
+export type {
+  CsvImportSession,
+  CsvColumnMapping,
+  CsvValidationResult,
+} from './csvImportTypes';
 
 const messageOf = (error: unknown): string => (error as Error).message;
 

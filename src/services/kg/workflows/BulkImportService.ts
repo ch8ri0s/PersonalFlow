@@ -27,6 +27,7 @@ import type {
 } from './bulkImport/BulkImportTypes';
 import { BulkImportEngine } from './bulkImport/BulkImportEngine';
 import { validateImportData as validateImportDataPure } from './bulkImport/BulkImportValidation';
+import { normalizeMappedContactData } from '../../../types/bulkImport';
 
 // Re-export types for convenience (public surface — importers rely on these)
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
@@ -141,6 +142,44 @@ export class BulkImportService extends BaseService {
       {
         service: this.serviceName,
         operation: 'bulkImport',
+      }
+    );
+  }
+
+  /**
+   * Read-only duplicate pre-check for the CSV import preview (DW-1132).
+   *
+   * Runs the SAME matcher `bulkImport` runs before each create
+   * (`BulkImportDuplication.findDuplicate` with its default threshold, on
+   * the item normalized the same way), so the preview predicts what commit
+   * will match. Writes nothing. One entry per item, in order; `match` is
+   * null when commit would find no existing contact.
+   *
+   * It cannot see rows of the same file that commit creates earlier in the
+   * run (they do not exist yet); in-file duplicates come from validation.
+   */
+  async previewDuplicates(
+    items: BulkImportItem[]
+  ): Promise<ServiceResult<Array<{ index: number; match: Entity | null }>>> {
+    return safeExecute(
+      async () => {
+        const matches: Array<{ index: number; match: Entity | null }> = [];
+        for (const [index, item] of items.entries()) {
+          const normalized: BulkImportItem = {
+            ...item,
+            data: normalizeMappedContactData(item.data),
+          };
+          const found = await this.duplicationHelper.findDuplicate(normalized);
+          matches.push({
+            index,
+            match: found.success && found.data ? found.data : null,
+          });
+        }
+        return matches;
+      },
+      {
+        service: this.serviceName,
+        operation: 'previewDuplicates',
       }
     );
   }

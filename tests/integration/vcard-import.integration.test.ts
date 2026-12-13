@@ -157,4 +157,34 @@ describe('vCard import (real SQLite)', () => {
     expect(JSON.parse(contacts[0].properties).job_title).toBe('Rear Admiral');
     expect(contacts[0].id).toBe(existing.id);
   });
+
+  // DW-1132 re-review: the CSV import's strict email rule (the validate
+  // step's) must not reach vCard, which has no validate step. These cards
+  // imported before that rule and still must, each as a whole contact.
+  it('imports cards whose email only the CSV rule would refuse', async () => {
+    const emails = [
+      'a..b@x.com',
+      'ada@x_y.org',
+      'dev@localhost',
+      'a@b.c',
+      'ok@example.org',
+    ];
+    const report = await importVCardFiles(env.bulkImportService, {
+      files: emails.map((email, i) => ({
+        name: `card-${i}.vcf`,
+        content_base64: b64(
+          card(`N:Person${i};Card;;;`, `FN:Card Person${i}`, `EMAIL:${email}`)
+        ),
+      })),
+      duplicate_handling: 'skip',
+    });
+
+    expect(report).toMatchObject({ added: 5, merged: 0, skipped: 0 });
+    expect(report.not_imported).toEqual([]);
+    expect(
+      getAllEntitiesByType(env.db, 'Contact')
+        .map((c) => JSON.parse(c.properties).email)
+        .sort()
+    ).toEqual([...emails].sort());
+  });
 });

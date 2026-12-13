@@ -2,6 +2,9 @@
 /**
  * The contact file import flow (Story 93.5): file chooser → CSV wizard
  * (mapping → validation → options → execution) or the vCard flow → report.
+ * DW-1132: validation also checks the rows against existing contacts, the
+ * options step previews each row's outcome, Cancel leaves the wizard before
+ * anything is imported, and Stop ends a running import between batches.
  * Shared by `/import-contacts` (Stories 10.1, 90.1, 90.2) and the onboarding
  * import dialog (`pages/onboarding/step1/ImportFileDialog.tsx`).
  *
@@ -65,6 +68,15 @@ interface CsvStepContentProps {
   csvPercentage?: number | null;
 }
 
+/** Rows of the duplicate check that match an existing contact. */
+const matchedCountOf = (wizard: CsvImportWizard): number | null =>
+  wizard.duplicatePreview
+    ? wizard.duplicatePreview.rows.filter((row) => row.match !== null).length
+    : null;
+
+/** Steps before the import starts: leaving them writes no contact. */
+const CANCELLABLE_STEPS = new Set(['mapping', 'validation', 'options']);
+
 const CsvStepContent: React.FC<CsvStepContentProps> = ({
   wizard,
   onVCardsSelected,
@@ -107,6 +119,7 @@ const CsvStepContent: React.FC<CsvStepContentProps> = ({
           onDownloadErrorReport={wizard.handleDownloadErrorReport}
           onProceedToImport={() => wizard.goTo('options')}
           onBack={() => wizard.goTo('mapping')}
+          matchedCount={matchedCountOf(wizard)}
         />
       )}
       {currentStep === 'options' && session && validationResult && (
@@ -115,6 +128,9 @@ const CsvStepContent: React.FC<CsvStepContentProps> = ({
           onBack={() => wizard.goTo('validation')}
           validRowCount={validationResult.validCount}
           duplicateCount={validationResult.duplicateCount}
+          duplicatePreview={wizard.duplicatePreview}
+          duplicateCheckFailed={wizard.duplicateCheckFailed}
+          validationErrors={validationResult.errors}
         />
       )}
       {currentStep === 'execution' && session && importOptions && (
@@ -129,6 +145,18 @@ const CsvStepContent: React.FC<CsvStepContentProps> = ({
           onImportAnother={onViewContacts && wizard.handleBackToUpload}
           onClose={onClose}
         />
+      )}
+      {CANCELLABLE_STEPS.has(currentStep) && (
+        <div className="mt-6 flex justify-end border-t pt-4">
+          <button
+            type="button"
+            data-testid="csv-import-cancel"
+            onClick={wizard.handleCancel}
+            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:underline"
+          >
+            {t('bulkImport.cancelImport')}
+          </button>
+        </div>
       )}
     </>
   );

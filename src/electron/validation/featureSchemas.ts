@@ -341,8 +341,14 @@ export const bulkImportGetSessionSchema = z.object({
   session_id: z.string().min(1),
 });
 
+/**
+ * DW-1132: the import preview checks the session's own rows (re-parsed in
+ * main with the mappings, like validate and execute), never rows the
+ * renderer parsed itself — one parser, one row numbering.
+ */
 export const bulkImportDetectDuplicatesSchema = z.object({
-  rows: z.array(z.record(z.string(), z.any())).min(1),
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
 });
 
 // ===== EXPORT SCHEMAS (Story 6-7) =====

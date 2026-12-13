@@ -400,6 +400,32 @@ export interface BulkImportOperations {
   }) => Promise<ServiceResult<unknown>>;
 
   /**
+   * The import preview's check against existing contacts (DW-1132): main
+   * re-parses the session's rows with the mappings and runs the matcher
+   * `execute` uses. Read-only.
+   *
+   * Channel: bulk-import:detect-duplicates
+   */
+  'detect-duplicates': (params: {
+    sessionId: string;
+    mappings: unknown[];
+  }) => Promise<ServiceResult<CsvDuplicatePreview>>;
+
+  /**
+   * Stop a running `execute` between batches (DW-1132). Batches already
+   * committed stay. `cancelled` is false when no import was running.
+   *
+   * Channel: bulk-import:cancel-import
+   */
+  'cancel-import': (params: { sessionId: string }) => Promise<
+    ServiceResult<{
+      cancelled: boolean;
+      /** Kept for a run that has not reached main yet (it starts stopped). */
+      queued?: boolean;
+    }>
+  >;
+
+  /**
    * Import one or more vCard files (Story 90.1). Files travel base64-encoded
    * so the main process can decode each value's CHARSET from the raw bytes.
    *
@@ -409,6 +435,28 @@ export interface BulkImportOperations {
     files: Array<{ name: string; contentBase64: string }>;
     duplicateHandling: 'skip' | 'update' | 'create_anyway';
   }) => Promise<ServiceResult<VCardImportReport>>;
+}
+
+/** One mapped CSV row of `bulk-import:detect-duplicates`, camelCased. */
+export interface CsvDuplicatePreviewRow {
+  /** 1-based, numbered like the validation errors and the import report. */
+  rowNumber: number;
+  name: string | null;
+  email: string | null;
+  /** The existing contact the import would match, or null. */
+  match: { id: string; name: string | null; email: string | null } | null;
+  /**
+   * The first earlier row with the same email, or null. Commit creates that
+   * row first and then matches this one to it.
+   */
+  sameAsRow: number | null;
+}
+
+/** Result of `bulk-import:detect-duplicates`, camelCased at the bridge. */
+export interface CsvDuplicatePreview {
+  sessionId: string;
+  totalRows: number;
+  rows: CsvDuplicatePreviewRow[];
 }
 
 /** Report of `bulk-import:import-vcard`, camelCased at the bridge. */

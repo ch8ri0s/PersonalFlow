@@ -2,6 +2,8 @@
 /**
  * useImportExecution Hook
  * Runs `bulk-import:execute` and normalizes its result into report counts.
+ * `stopImport` asks main to stop between batches (`bulk-import:cancel-import`,
+ * DW-1132); execute then resolves with what was saved before the stop.
  *
  * The wire (camelCased at the bridge) is the bulk-import service result:
  * `{totalProcessed, created[], updated[], merged[], errors[{index, error}],
@@ -32,6 +34,11 @@ export interface CsvImportReport {
   skipped: number;
   failed: number;
   errors: CsvImportFailedRow[];
+  /**
+   * DW-1132: the user stopped the import before every row was processed.
+   * Rows committed before the stop are counted above and stay saved.
+   */
+  cancelled: boolean;
 }
 
 const lengthOf = (value: unknown): number =>
@@ -64,6 +71,7 @@ export function normalizeCsvImportResult(raw: unknown): CsvImportReport {
     skipped: Math.max(0, totalProcessed - added - merged - errors.length),
     failed: errors.length,
     errors,
+    cancelled: data.cancelled === true,
   };
 }
 
@@ -94,9 +102,11 @@ export const useImportExecution = ({
   const [result, setResult] = useState<CsvImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [startTime, setStartTime] = useState<number | null>(null);
+  const [isStopping, setIsStopping] = useState(false);
 
   const startImport = useCallback(async () => {
     setIsImporting(true);
+    setIsStopping(false);
     setError(null);
     setStartTime(Date.now());
     onStatusChange?.({ status: 'importing' });
@@ -125,12 +135,36 @@ export const useImportExecution = ({
     }
   }, [sessionId, mappings, importOptions, onStatusChange]);
 
+  /**
+   * Stop the running import between batches. The execute call still
+   * resolves (with `cancelled`), so the report shows what was saved.
+   */
+  const stopImport = useCallback(async () => {
+    setIsStopping(true);
+    try {
+      const stop = await bulkImportClient['cancel-import']({ sessionId });
+      if (!stop.success) {
+        throw new Error(stop.error || '');
+      }
+      // Not running any more (finished meanwhile): execute's result stands.
+      // A stop main kept for a run not yet started still holds.
+      if (!stop.data?.cancelled && !stop.data?.queued) setIsStopping(false);
+    } catch (err) {
+      logger.error('Stopping the CSV import failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      setIsStopping(false);
+    }
+  }, [sessionId]);
+
   return {
     isImporting,
     result,
     error,
     startTime,
     startImport,
+    stopImport,
+    isStopping,
     setIsImporting,
   };
 };

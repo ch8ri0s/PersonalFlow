@@ -3,7 +3,8 @@
 /**
  * Import Complete State Component
  * The CSV import report (Story 93.5): added, merged, skipped and the rows
- * that failed, from the normalized `bulk-import:execute` result. The page
+ * that failed, from the normalized `bulk-import:execute` result, and that the
+ * user stopped it early when they did (DW-1132). The page
  * offers "View contacts" and "Import another file"; the onboarding dialog
  * offers Close only (it must not mount the shell).
  */
@@ -19,7 +20,8 @@ interface ImportCompleteStateProps {
   result: Pick<
     CsvImportReport,
     'totalProcessed' | 'added' | 'merged' | 'skipped' | 'failed' | 'errors'
-  >;
+  > &
+    Partial<Pick<CsvImportReport, 'cancelled'>>;
   onViewContacts?: () => void;
   onImportAnother?: () => void;
   onClose?: () => void;
@@ -114,6 +116,26 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
       </div>
 
       <ImportResultSummary result={result} />
+      {result.cancelled && (
+        <div
+          role="status"
+          data-testid="import-execution-complete-stopped"
+          className="flex items-start space-x-2 p-4 bg-warning-600/10 border border-warning-600/30 rounded-lg"
+        >
+          <AlertCircle
+            aria-hidden="true"
+            className="w-5 h-5 text-warning-600 dark:text-warning-400 flex-shrink-0 mt-0.5"
+          />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-foreground">
+              {t('bulkImport.report.stoppedTitle')}
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {t('bulkImport.report.stoppedDetail')}
+            </p>
+          </div>
+        </div>
+      )}
       <ReportOutcome result={result} />
       {result.errors.length > 0 && <ErrorTable errors={result.errors} />}
 

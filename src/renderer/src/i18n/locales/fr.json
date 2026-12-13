@@ -3054,7 +3054,9 @@
       "viewContacts": "Voir les contacts",
       "importAnother": "Importer un autre fichier",
       "close": "Fermer",
-      "noneImported": "Elles sont listées ci-dessous avec la raison. Aucune ligne n'a été importée."
+      "noneImported": "Elles sont listées ci-dessous avec la raison. Aucune ligne n'a été importée.",
+      "stoppedTitle": "Vous avez arrêté l’import",
+      "stoppedDetail": "Les contacts enregistrés avant l’arrêt sont conservés. Les lignes restantes n’ont pas été importées."
     },
     "csvFailed": {
       "title": "L'importation n'a pas abouti",
@@ -3065,6 +3067,65 @@
       "editFor": "Modifier la correspondance de {{column}}",
       "doneFor": "Terminer la modification de {{column}}",
       "fieldFor": "Champ pour {{column}}"
+    },
+    "cancelImport": "Annuler l’import",
+    "validation": {
+      "successTitle": "Validation réussie",
+      "successDetail_one": "{{count}} ligne a passé la validation. Prêt pour l’import !",
+      "successDetail_other": "Les {{count}} lignes ont passé la validation. Prêt pour l’import !",
+      "issuesTitle": "Problèmes de validation",
+      "issuesDetail_one": "{{count}} ligne contient des erreurs. Vous pouvez continuer avec {{valid}} lignes valides, ou corriger les erreurs et recharger le fichier.",
+      "issuesDetail_other": "{{count}} lignes contiennent des erreurs. Vous pouvez continuer avec {{valid}} lignes valides, ou corriger les erreurs et recharger le fichier.",
+      "proceed": "Suivant : configurer l’import",
+      "proceedWithValid_one": "Configurer l’import ({{count}} ligne valide)",
+      "proceedWithValid_other": "Configurer l’import ({{count}} lignes valides)",
+      "existingMatches_one": "{{count}} ligne correspond à un contact existant. Vous choisissez ce qu’il en advient à l’étape suivante.",
+      "existingMatches_other": "{{count}} lignes correspondent à des contacts existants. Vous choisissez ce qu’il en advient à l’étape suivante."
+    },
+    "preview": {
+      "title": "Ce que fera l’import",
+      "counts": {
+        "create_one": "{{count}} nouveau contact",
+        "create_other": "{{count}} nouveaux contacts",
+        "update_one": "{{count}} contact mis à jour",
+        "update_other": "{{count}} contacts mis à jour",
+        "skip_one": "{{count}} ligne ignorée",
+        "skip_other": "{{count}} lignes ignorées",
+        "error_one": "{{count}} ligne avec erreurs",
+        "error_other": "{{count}} lignes avec erreurs"
+      },
+      "errorRowsNote": "Les lignes avec erreurs ne sont pas enregistrées. Le rapport après l’import les liste à nouveau.",
+      "showAll": "Afficher toutes les lignes",
+      "allNew": "Chaque ligne crée un nouveau contact.",
+      "rowColumn": "Ligne",
+      "contactColumn": "Contact",
+      "outcomeColumn": "Résultat",
+      "noName": "(sans nom)",
+      "outcome": {
+        "create": "Nouveau contact",
+        "createDespiteMatch": "Nouveau contact, bien que {{existing}} existe déjà",
+        "update": "Met à jour {{existing}}",
+        "skip": "Ignorée : {{existing}} existe déjà",
+        "error": "Erreur : {{reasons}}",
+        "skipSameAsRow": "Ignorée : même personne que la ligne {{row}}",
+        "updateSameAsRow": "Met à jour le contact ajouté par la ligne {{row}}",
+        "createDespiteSameAsRow": "Nouveau contact, bien que la ligne {{row}} ajoute la même personne"
+      },
+      "repeatedInFile": "Cet e-mail apparaît plusieurs fois dans le fichier.",
+      "truncated": "Affichage des {{shown}} premières lignes sur {{total}}.",
+      "checkFailed": "Le fichier n’a pas pu être comparé à vos contacts. L’import ignore ou met quand même à jour les contacts existants, selon votre choix ci-dessus.",
+      "savedAsWritten": "Enregistré tel quel : {{reasons}}",
+      "tableLabel": "Lignes et ce que l’import fait de chacune",
+      "inFileNearDuplicatesNote": "Les lignes qui répètent l’e-mail d’une autre ligne sont présentées comme la même personne. Les autres quasi-doublons du fichier, par exemple le même nom sans e-mail, ne sont pas prévus ici : l’import peut quand même les ignorer ou les mettre à jour.",
+      "reason": {
+        "emailInvalid": "l’adresse e-mail n’est pas valide",
+        "phoneInvalid": "le numéro de téléphone n’est pas valide",
+        "missingRequired": "un prénom, un nom ou un e-mail est nécessaire"
+      }
+    },
+    "stop": {
+      "button": "Arrêter l’import",
+      "stopping": "Arrêt en cours…"
     }
   },
   "import": {

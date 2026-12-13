@@ -70,13 +70,14 @@ function viewConfig(): ViewConfigInput {
 /** Display-only mapping fields the import schemas don't need. */
 /**
  * Mapping-row keys the bulk-import schemas strip, each checked against the
- * handlers that receive the rows (configure-mapping, validate, execute).
+ * handlers that receive the rows (configure-mapping, validate, execute,
+ * detect-duplicates).
  */
 const MAPPING_UNREAD_KEYS = {
   'mappings[].confidence':
     'auto-detect score for the mapping table. validate/execute never read it; configure-mapping hands it to BulkImportCSV.saveColumnMappings, which copies it onto a ColumnMapping entity, so the strip stores it as undefined. Nothing reads ColumnMapping entities back (write-only), so no user-visible effect',
   'mappings[].sample_values':
-    'preview cells for the mapping table. No handler reads them: validate and execute re-parse the rows from the session CSV, and saveColumnMappings does not copy them',
+    'preview cells for the mapping table. No handler reads them: validate, execute and detect-duplicates re-parse the rows from the session CSV, and saveColumnMappings does not copy them',
 };
 
 /** Mapping rows exactly as ImportContacts holds them (ColumnMapping[]); the
@@ -283,7 +284,7 @@ export function appCases(): ContractCase[] {
       g(
         'bulk-import:upload-csv',
         'bulkImportClient.upload-csv',
-        `${BI}/useCsvImportWizard.ts:71`
+        `${BI}/useCsvImportWizard.ts:48`
       ),
       bulkImportClient['upload-csv'],
       { fileContent: text('csv'), fileName: text('file'), maxPreviewRows: 5 }
@@ -293,7 +294,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:configure-mapping',
           'bulkImportClient.configure-mapping',
-          `${BI}/useCsvImportWizard.ts:100`
+          `${BI}/useCsvImportWizard.ts:77`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -306,7 +307,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:validate',
           'bulkImportClient.validate',
-          `${BI}/useCsvImportWizard.ts:115`
+          `${BI}/useCsvValidationStep.ts:24`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -319,7 +320,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:execute',
           'bulkImportClient.execute',
-          `${BI}/useImportExecution.ts:104`
+          `${BI}/useImportExecution.ts:115`
         ),
         allowStripped: MAPPING_UNREAD_KEYS,
       },
@@ -334,6 +335,27 @@ export function appCases(): ContractCase[] {
           user_id: id(),
         },
       }
+    ),
+    viaClient(
+      {
+        ...g(
+          'bulk-import:detect-duplicates',
+          'bulkImportClient.detect-duplicates',
+          `${BI}/useCsvValidationStep.ts:44`
+        ),
+        allowStripped: MAPPING_UNREAD_KEYS,
+      },
+      bulkImportClient['detect-duplicates'],
+      { sessionId: id(), mappings: columnMappings() }
+    ),
+    viaClient(
+      g(
+        'bulk-import:cancel-import',
+        'bulkImportClient.cancel-import',
+        `${BI}/useImportExecution.ts:145`
+      ),
+      bulkImportClient['cancel-import'],
+      { sessionId: id() }
     ),
     viaClient(
       {

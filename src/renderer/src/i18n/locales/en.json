@@ -3059,7 +3059,9 @@
       "viewContacts": "View contacts",
       "importAnother": "Import another file",
       "close": "Close",
-      "noneImported": "They are listed below with the reason. No row was imported."
+      "noneImported": "They are listed below with the reason. No row was imported.",
+      "stoppedTitle": "You stopped the import",
+      "stoppedDetail": "Contacts saved before the stop are kept. The remaining rows were not imported."
     },
     "csvFailed": {
       "title": "The import did not finish",
@@ -3070,6 +3072,65 @@
       "editFor": "Edit the mapping for {{column}}",
       "doneFor": "Done editing {{column}}",
       "fieldFor": "Field for {{column}}"
+    },
+    "cancelImport": "Cancel import",
+    "validation": {
+      "successTitle": "Validation Successful",
+      "successDetail_one": "{{count}} row passed validation. Ready to import!",
+      "successDetail_other": "All {{count}} rows passed validation. Ready to import!",
+      "issuesTitle": "Validation Issues Found",
+      "issuesDetail_one": "{{count}} row has errors. You can proceed with {{valid}} valid rows, or fix the errors and re-upload.",
+      "issuesDetail_other": "{{count}} rows have errors. You can proceed with {{valid}} valid rows, or fix the errors and re-upload.",
+      "proceed": "Next: Configure Import",
+      "proceedWithValid_one": "Configure Import ({{count}} Valid Row)",
+      "proceedWithValid_other": "Configure Import ({{count}} Valid Rows)",
+      "existingMatches_one": "{{count}} row matches a contact you already have. You choose what happens to it in the next step.",
+      "existingMatches_other": "{{count}} rows match contacts you already have. You choose what happens to them in the next step."
+    },
+    "preview": {
+      "title": "What the import will do",
+      "counts": {
+        "create_one": "{{count}} new contact",
+        "create_other": "{{count}} new contacts",
+        "update_one": "{{count}} contact updated",
+        "update_other": "{{count}} contacts updated",
+        "skip_one": "{{count}} row skipped",
+        "skip_other": "{{count}} rows skipped",
+        "error_one": "{{count}} row with errors",
+        "error_other": "{{count}} rows with errors"
+      },
+      "errorRowsNote": "Rows with errors are not saved. The report after the import lists them again.",
+      "showAll": "Show all rows",
+      "allNew": "Every row creates a new contact.",
+      "rowColumn": "Row",
+      "contactColumn": "Contact",
+      "outcomeColumn": "What happens",
+      "noName": "(no name)",
+      "outcome": {
+        "create": "New contact",
+        "createDespiteMatch": "New contact, although {{existing}} already exists",
+        "update": "Updates {{existing}}",
+        "skip": "Skipped: {{existing}} already exists",
+        "error": "Error: {{reasons}}",
+        "skipSameAsRow": "Skipped: same person as row {{row}}",
+        "updateSameAsRow": "Updates the contact row {{row}} adds",
+        "createDespiteSameAsRow": "New contact, although row {{row}} adds the same person"
+      },
+      "repeatedInFile": "This email appears more than once in the file.",
+      "truncated": "Showing the first {{shown}} of {{total}} rows.",
+      "checkFailed": "The file could not be checked against your contacts. The import still skips or updates contacts that already exist, as chosen above.",
+      "savedAsWritten": "Saved as written: {{reasons}}",
+      "tableLabel": "Rows and what the import does with each",
+      "inFileNearDuplicatesNote": "Rows that repeat another row's email are shown as the same person. Other near-duplicates inside the file, such as the same name without an email, are not predicted here: the import may still skip or update them.",
+      "reason": {
+        "emailInvalid": "the email address is not valid",
+        "phoneInvalid": "the phone number is not valid",
+        "missingRequired": "a first name, last name or email is needed"
+      }
+    },
+    "stop": {
+      "button": "Stop import",
+      "stopping": "Stopping…"
     }
   },
   "import": {

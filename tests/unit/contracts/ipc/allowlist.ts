@@ -12,14 +12,10 @@
 
 /** Registered main channels with no renderer contract case. */
 export const CHANNEL_ALLOWLIST: Record<string, string> = {
-  'bulk-import:cancel-import':
-    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
-  'bulk-import:detect-duplicates':
-    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
   'bulk-import:get-preview':
-    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, still unreached after the DW-1132 wire-up (cancel-import and detect-duplicates are wired): path-based preview (`file_path`) of the old file-picker upload; the shared import flow (ContactImportFlow, page + onboarding) uploads content through upload-csv, which already returns the preview rows. Removal candidate, owner call pending (DW-1132)',
   'bulk-import:get-session':
-    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, built but still not reached by the current import page (it uses upload/execute/history); stays for a later wire-up (DW-1132)',
+    'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, still unreached after the DW-1132 wire-up (cancel-import and detect-duplicates are wired): reads one ImportSession entity; the shared import flow gets the session id and preview from upload-csv and progress from get-progress, so nothing needs it. Removal candidate, owner call pending (DW-1132)',
   'calendar:listCalendars':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
   'calendar:syncNow':

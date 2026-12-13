@@ -60,13 +60,21 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
   onClose,
   'data-testid': dataTestId,
 }) => {
-  const { isImporting, result, error, startTime, startImport, setIsImporting } =
-    useImportExecution({
-      sessionId,
-      mappings,
-      importOptions,
-      onStatusChange,
-    });
+  const {
+    isImporting,
+    result,
+    error,
+    startTime,
+    startImport,
+    stopImport,
+    isStopping,
+    setIsImporting,
+  } = useImportExecution({
+    sessionId,
+    mappings,
+    importOptions,
+    onStatusChange,
+  });
 
   const { progress } = useImportProgress(
     sessionId,
@@ -107,6 +115,8 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
         percentage={percentage}
         estimatedTimeRemaining={estimatedTimeRemaining}
         importOptions={importOptions}
+        onStop={stopImport}
+        isStopping={isStopping}
         data-testid={dataTestId}
       />
     );

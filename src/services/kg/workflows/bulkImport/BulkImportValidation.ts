@@ -10,15 +10,32 @@
  */
 
 import { ValidationError } from '../../../../utils/errors';
+import { Email } from '../../../../shared/validation/field';
 import type { BulkImportItem } from '../helpers/types';
+
+/**
+ * The email rule an import applies: the one the CSV validate step reports
+ * (`ValidationService.validateEmailAddress`) and the one the engine
+ * enforces before any write (`validateItem`). Returns the problem, or null
+ * for an absent/blank email or a valid one.
+ */
+export function emailFormatProblem(email: unknown): string | null {
+  if (email === null || email === undefined) return null;
+  if (typeof email === 'string' && email.trim().length === 0) return null;
+  const r = Email.check(email, { required: true });
+  if (r.ok && r.value !== null) return null;
+  return r.ok
+    ? 'Invalid email format'
+    : (r.issues[0]?.message ?? 'Invalid email format');
+}
 
 function hasContactIdentity(data: Record<string, unknown>): boolean {
   return Boolean(
     data.first_name ||
-      data.last_name ||
-      data.email ||
-      data.firstName ||
-      data.lastName
+    data.last_name ||
+    data.email ||
+    data.firstName ||
+    data.lastName
   );
 }
 
@@ -34,7 +51,11 @@ export interface ImportDataValidation {
  * structurally invalid. Mirrors the inline checks the monolith ran
  * inside the batch transaction loop.
  */
-export function validateItem(item: BulkImportItem, globalIndex: number): void {
+export function validateItem(
+  item: BulkImportItem,
+  globalIndex: number,
+  rules: { refuse_invalid_email?: boolean } = {}
+): void {
   if (!item.entity_type || (item.entity_type as string).trim() === '') {
     throw new ValidationError('Entity type is required', {
       index: globalIndex,
@@ -50,6 +71,20 @@ export function validateItem(item: BulkImportItem, globalIndex: number): void {
   }
 
   if (item.entity_type === 'Contact') {
+    // DW-1132 review (CSV only, `refuse_invalid_email`): checked before the
+    // duplicate check, so an invalid email is refused in every mode. Before,
+    // a row whose name matched a contact skipped silently, or in update mode
+    // wrote the invalid email over the contact's valid one; only a create
+    // was refused.
+    const emailProblem = rules.refuse_invalid_email
+      ? emailFormatProblem(item.data.email)
+      : null;
+    if (emailProblem) {
+      throw new ValidationError(`${emailProblem}: ${String(item.data.email)}`, {
+        index: globalIndex,
+        operation: 'bulkImport',
+      });
+    }
     if (!hasContactIdentity(item.data)) {
       throw new ValidationError(
         'Contact must have at least first_name, last_name, or email',

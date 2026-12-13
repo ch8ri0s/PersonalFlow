@@ -67,11 +67,17 @@ export function proxyGetPrompt(name: string, rawArgs: unknown): PromptResult {
   return promptMessages(prompt, checked.args);
 }
 
-/** One MCP server instance over the shared relay. */
+/**
+ * One MCP server instance over the shared relay. `initialize` carries the
+ * profile's `instructions`: guidance as current as the installed app.
+ */
 export function createProxyServer(relay: ToolRelay): Server {
   const server = new Server(
     { ...MCP_SERVER_INFO },
-    { capabilities: { tools: {}, prompts: {} } }
+    {
+      capabilities: { tools: {}, prompts: {} },
+      instructions: relay.instructions(),
+    }
   );
   server.setRequestHandler('prompts/list', () => ({
     prompts: proxyPromptList(),

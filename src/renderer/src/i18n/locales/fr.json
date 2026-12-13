@@ -1288,7 +1288,10 @@
               "WRITE_FAILED": "le fichier n'a pas pu être enregistré",
               "ENTRY_LOST_RESTART": "l'assistant a réécrit le fichier au même moment ; redémarrez PersonalFLOW pour réessayer"
             },
-            "codexHost": "ChatGPT desktop et Codex"
+            "codexHost": "ChatGPT desktop et Codex",
+            "skillOutdated": "Une compétence PersonalFLOW plus récente est prête pour {{host}}. Enregistrez-la, puis importez-la dans {{host}} sous Personnaliser > Compétences.",
+            "saveSkill": "Enregistrer la nouvelle compétence",
+            "skillNotSaved": "PersonalFLOW n'a pas pu enregistrer la compétence dans votre dossier Téléchargements. Réessayez."
           }
         },
         "consent": {
@@ -4202,7 +4205,7 @@
         "oneStepLeft": "Encore une étape",
         "skillsOneStepLeftDetail": "Dans Claude Desktop, ouvrez Personnaliser > Compétences, activez l'exécution de code, puis importez {{file}} depuis votre dossier Téléchargements.",
         "revealSkillPack": "Afficher le fichier ZIP",
-        "skillPackMissing": "Le fichier ZIP n'est plus dans votre dossier Téléchargements. Connectez à nouveau {{name}} pour l'enregistrer.",
+        "skillPackNotSaved": "PersonalFLOW n'a pas pu enregistrer le fichier ZIP dans votre dossier Téléchargements. Réessayez.",
         "skillsFailed": "Compétences non ajoutées",
         "failed": "{{name}} n'a pas pu être connecté",
         "tryAgain": "Réessayer",

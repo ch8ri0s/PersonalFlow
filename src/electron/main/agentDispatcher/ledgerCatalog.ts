@@ -15,6 +15,7 @@
  */
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { servedEntries } from '../../../mcp/catalog/served';
+import { renderServerInstructions } from '../../../mcp/catalog/serverInstructions';
 export {
   LEDGER_SERVED_CLASSES,
   LEDGER_SERVED_WRITE_TOOLS,
@@ -38,6 +39,8 @@ export interface LedgerCatalogTool {
 
 export interface LedgerCatalogResult {
   tools: LedgerCatalogTool[];
+  /** The MCP `instructions` the proxy sends at `initialize`. */
+  instructions: string;
 }
 
 /** The served entry called `name` for `profile`, or null. */
@@ -72,5 +75,6 @@ export function ledgerCatalog(profile: AgentProfile): LedgerCatalogResult {
       inputSchema: entryInputSchema(entry),
       annotations: { ...entry.annotations },
     })),
+    instructions: renderServerInstructions(profile),
   };
 }

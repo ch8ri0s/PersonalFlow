@@ -51,14 +51,17 @@
  * `kg:settings:getAssistantRepairs` reads the store (codes and paths only).
  *
  * `kg:settings:revealSkillPack`: Claude Desktop's skills step leaves the
- * Skill Pack ZIP in Downloads for the user to upload. This shows that file
- * in the system file manager. Main builds the path itself (no renderer
- * path is ever opened); a missing ZIP answers `NOT_FOUND`.
+ * Skill Pack ZIP in Downloads for the user to upload. This saves the
+ * current Skill Pack there again (the user may have moved it, or an update
+ * changed the skill), then shows it in the system file manager. Main builds
+ * the path itself (no renderer path is ever opened); a save that fails
+ * answers its writer code. In Claude Desktop's write chain.
+ *
+ * Each save of the ZIP (Connect, this channel) records the skill as handed
+ * over (`skillDeliveryRecord`) and clears the host's `skill_outdated` flag,
+ * which the launch repair sets when the current skill differs.
  */
-import { access } from 'node:fs/promises';
-import { join } from 'node:path';
 import { shell } from 'electron';
-import { SKILL_PACK_FILE_NAME } from '../../../mcp/skill/skillPack';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
@@ -79,7 +82,9 @@ import {
   clearAssistantRepairOutcome,
   listAssistantRepairOutcomes,
   recordRemovalOutcome,
+  setSkillOutdated,
 } from '../../mcp/hostConfig/assistantRepairStore';
+import { recordDeliveredSkill } from '../../mcp/hostConfig/skillDeliveryRecord';
 import {
   resolveAssistantRegistrationEnv,
   type AssistantRegistrationEnvProvider,
@@ -293,6 +298,28 @@ async function runRemoval(
   }
 }
 
+/**
+ * After the Skill Pack ZIP was saved for `hostId`: the skill is handed over,
+ * so its `skill_outdated` flag clears and its fingerprint is recorded for
+ * the next launch's check (a failed record is logged).
+ */
+async function markSkillDelivered(
+  services: SettingsHandlerServices,
+  hostId: AssistantHostId
+): Promise<void> {
+  setSkillOutdated(hostId, false);
+  const settings = services.kgSettingsService;
+  if (!settings) {
+    logger.warn('Delivered skill not recorded: settings unavailable', {
+      host_id: hostId,
+    });
+    return;
+  }
+  const { currentSkillFingerprint } =
+    await import('../../mcp/hostConfig/assistantSkills');
+  await recordDeliveredSkill(settings, hostId, currentSkillFingerprint());
+}
+
 /** Grant → switch → writer (Story 92.5), inside the host's write chain. */
 async function connectAssistant(
   services: SettingsHandlerServices,
@@ -317,6 +344,9 @@ async function connectAssistant(
   const { registerAssistant } =
     await import('../../mcp/hostConfig/registerAssistant');
   const registration = await registerAssistant(hostId, resolveEnv());
+  if (registration.skills.status === 'one_step_left') {
+    await markSkillDelivered(services, hostId);
+  }
   return { success: true, data: { consent, access, registration } };
 }
 
@@ -380,20 +410,22 @@ export function registerAssistantConnectHandlers(
     channel: 'kg:settings:revealSkillPack',
     schema: schemas.settings.revealSkillPack,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      const zipPath = join(resolveEnv().downloadsDir, SKILL_PACK_FILE_NAME);
-      try {
-        await access(zipPath);
-      } catch {
-        return {
-          success: false,
-          error: 'The Skill Pack is no longer in Downloads',
-          code: 'NOT_FOUND',
-        };
-      }
-      shell.showItemInFolder(zipPath);
-      return { success: true, data: true };
-    },
+    handler: () =>
+      runForHost('claude-desktop', async () => {
+        const { saveClaudeDesktopSkillPack } =
+          await import('../../mcp/hostConfig/assistantSkills');
+        const saved = await saveClaudeDesktopSkillPack(resolveEnv());
+        if (saved.status !== 'one_step_left') {
+          return {
+            success: false,
+            error: 'The Skill Pack could not be saved to Downloads',
+            code: saved.status === 'failed' ? saved.code : 'WRITE_FAILED',
+          };
+        }
+        await markSkillDelivered(services, 'claude-desktop');
+        shell.showItemInFolder(saved.path);
+        return { success: true, data: true };
+      }),
   });
 
   factory.register({

@@ -42,11 +42,11 @@ export const AssistantConnectResults = ({
   const { t, tSettings } = useTranslation();
   const firstTitleRef = useRef<HTMLParagraphElement>(null);
   const [skillOpen, setSkillOpen] = useState(false);
-  const [zipMissing, setZipMissing] = useState(false);
+  const [zipNotSaved, setZipNotSaved] = useState(false);
 
   const revealSkillPack = async () => {
     const result = await settingsClient.revealSkillPack();
-    setZipMissing(!result.success);
+    setZipNotSaved(!result.success);
   };
 
   useEffect(() => {
@@ -104,8 +104,8 @@ export const AssistantConnectResults = ({
               ...row.details.map((detail) =>
                 t(detail.key, { name, ...detail.values })
               ),
-              ...(row.action === 'revealSkillPack' && zipMissing
-                ? [t('onboarding.assistant.result.skillPackMissing', { name })]
+              ...(row.action === 'revealSkillPack' && zipNotSaved
+                ? [t('onboarding.assistant.result.skillPackNotSaved')]
                 : []),
             ].join(' ')}
             action={actionOf(row)}

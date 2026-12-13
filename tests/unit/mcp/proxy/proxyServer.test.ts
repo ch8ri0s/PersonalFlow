@@ -17,7 +17,10 @@ import {
   createProxyServer,
   runProxy,
 } from '../../../../src/mcp/proxy/proxyServer';
-import { proxyToolList } from '../../../../src/mcp/proxy/toolRelay';
+import {
+  proxyInstructions,
+  proxyToolList,
+} from '../../../../src/mcp/proxy/toolRelay';
 import { PROMPT_DEFINITIONS } from '../../../../src/mcp/prompts/definitions';
 import { readAgentErrorCode } from '../../../../src/shared/agentSurface/agentSurfaceTypes';
 
@@ -70,6 +73,9 @@ describe('createProxyServer', () => {
     });
     expect(init.result.protocolVersion).toBe('2025-11-25');
     expect(init.result.serverInfo.name).toBe('personalflow');
+    // The profile's instructions, current with the installed app.
+    expect(init.result.instructions).toBe(proxyInstructions('full'));
+    expect(init.result.instructions).toContain('follow the server');
     await clientSide.send({
       jsonrpc: '2.0',
       method: 'notifications/initialized',

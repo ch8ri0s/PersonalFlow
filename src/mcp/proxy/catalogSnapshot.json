@@ -54,7 +54,7 @@
       {
         "name": "add-contact",
         "title": "Add Contact",
-        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly.",
+        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, a link to another person, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -488,9 +488,11 @@
           "readOnlyHint": true
         }
       }
-    ]
+    ],
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nRead tools: find-contacts, get-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network.\nProposing a contact: add-contact.\nQueueing suggestions: propose-contact, propose-batch.\n\nAssistants are not given Update Contact, Add Note, Record Interaction, Link Contacts or End Relation, and never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
   },
   "slim": {
-    "tools": []
+    "tools": [],
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nAssistants never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
   }
 }

@@ -5,7 +5,9 @@
  * none / unreadable hosts get nothing; unpackaged and E2E runs touch no
  * file; a revoke queued around the repair never brings the entry back; the
  * outcomes reach the store, then the broadcast; nothing ever throws.
- * Real writer modules on `mkdtemp` folders.
+ * After an entry that is ours, Codex's copied skill is refreshed (never
+ * added) and Claude Desktop's uploaded skill is checked against the one
+ * last handed over. Real writer modules on `mkdtemp` folders.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -33,7 +35,14 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   startAssistantRepair,
@@ -42,6 +51,11 @@ import {
 } from '../../../../../src/electron/main/assistantRepair/startAssistantRepair';
 import { repairAssistantEntry } from '../../../../../src/electron/mcp/hostConfig/repairAssistantEntry';
 import { unregisterAssistant } from '../../../../../src/electron/mcp/hostConfig/unregisterAssistant';
+import {
+  currentSkillFingerprint,
+  refreshAssistantSkills,
+} from '../../../../../src/electron/mcp/hostConfig/assistantSkills';
+import { SKILL_MD } from '../../../../../src/mcp/skill/skillContent';
 import { runForHost } from '../../../../../src/electron/mcp/hostConfig/hostWriteQueue';
 import {
   listAssistantRepairOutcomes,
@@ -98,7 +112,21 @@ const grantService = {
 const realWriter: AssistantRepairWriter = {
   repairAssistantEntry,
   unregisterAssistant,
+  refreshAssistantSkills,
+  currentSkillFingerprint,
 };
+const codexSkillPath = () =>
+  join(root, 'home', '.agents', 'skills', 'use-personalflow', 'SKILL.md');
+/** Settings whose delivered-skill read answers `answer` (an Error throws). */
+function skillSettings(answer: unknown) {
+  return {
+    getSetting: vi.fn(async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    }),
+    setSetting: vi.fn(),
+  };
+}
 
 function options(
   overrides: Partial<StartAssistantRepairOptions> = {}
@@ -231,6 +259,155 @@ describe('startAssistantRepair', { timeout: HOST_FS_TEST_TIMEOUT_MS }, () => {
     expect(opts.notify).not.toHaveBeenCalled();
     expect(fs.mutated).toEqual([]);
     expect(listAssistantRepairOutcomes()).toEqual([]);
+  });
+
+  it('enabled Codex: refreshes the skill copy it placed, with one notice for the entry only', async () => {
+    states = { 'codex-cli': 'enabled' };
+    await put(codexPath(), STALE_CODEX);
+    const older =
+      '---\nname: use-personalflow\nmetadata:\n  version: 0.9.0\n---\nOld\n';
+    await put(codexSkillPath(), older);
+    const opts = options({ hostIds: ['codex-cli'] });
+    await startAssistantRepair(opts);
+    expect(await readFile(codexSkillPath(), 'utf8')).toBe(SKILL_MD);
+    expect(opts.notify).toHaveBeenCalledTimes(1);
+    expect(listAssistantRepairOutcomes()).toEqual([
+      { host_id: 'codex-cli', status: 'repaired' },
+    ]);
+    expect(logger.info).toHaveBeenCalledWith(
+      'Assistant launch repair: skills checked',
+      { host_id: 'codex-cli', result: 'refreshed' }
+    );
+  });
+
+  it('enabled Codex, skill refresh refused: logged with its code, the entry outcome stands', async () => {
+    states = { 'codex-cli': 'enabled' };
+    await put(codexPath(), STALE_CODEX);
+    const elsewhere = join(root, 'elsewhere.md');
+    const older =
+      '---\nname: use-personalflow\nmetadata:\n  version: 0.9.0\n---\nOld\n';
+    await put(elsewhere, older);
+    await mkdir(dirname(codexSkillPath()), { recursive: true });
+    await symlink(elsewhere, codexSkillPath());
+    await startAssistantRepair(options({ hostIds: ['codex-cli'] }));
+    expect(await readFile(elsewhere, 'utf8')).toBe(older);
+    expect(listAssistantRepairOutcomes()).toEqual([
+      { host_id: 'codex-cli', status: 'repaired' },
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant launch repair: skills not refreshed',
+      { host_id: 'codex-cli', code: 'CONFIG_SYMLINK' }
+    );
+    expect(logger.info).not.toHaveBeenCalledWith(
+      'Assistant launch repair: skills checked',
+      expect.anything()
+    );
+  });
+
+  it('enabled Codex without its skill copy: adds nothing', async () => {
+    states = { 'codex-cli': 'enabled' };
+    await put(codexPath(), STALE_CODEX);
+    await startAssistantRepair(options({ hostIds: ['codex-cli'] }));
+    await expect(readFile(codexSkillPath(), 'utf8')).rejects.toThrow();
+    expect(logger.info).toHaveBeenCalledWith(
+      'Assistant launch repair: skills checked',
+      { host_id: 'codex-cli', result: 'absent' }
+    );
+  });
+
+  it.each([
+    ['none recorded', { success: true, data: null }, true],
+    ['an older skill', { success: true, data: 'older' }, true],
+    ['the current skill', 'current', false],
+  ])(
+    'enabled Claude Desktop, %s handed over: skill_outdated is %s',
+    async (_label, answer, outdated) => {
+      states = { 'claude-desktop': 'enabled' };
+      await put(claudePath(), STALE_CLAUDE);
+      const settings = skillSettings(
+        answer === 'current'
+          ? { success: true, data: currentSkillFingerprint() }
+          : answer
+      );
+      await startAssistantRepair(
+        options({
+          hostIds: ['claude-desktop'],
+          getSkillSettings: () => settings as never,
+        })
+      );
+      expect(settings.getSetting).toHaveBeenCalledWith(
+        'assistant_skill_delivered.claude-desktop'
+      );
+      expect(listAssistantRepairOutcomes()).toEqual([
+        { host_id: 'claude-desktop', status: 'repaired' },
+        ...(outdated
+          ? [{ host_id: 'claude-desktop', status: 'skill_outdated' }]
+          : []),
+      ]);
+      // The uploaded skill is never written: the Downloads folder is untouched.
+      expect(
+        fs.mutated.some((path) => path.startsWith(join(root, 'Downloads')))
+      ).toBe(false);
+    }
+  );
+
+  it('Claude Desktop: an unreadable record or no settings flags nothing', async () => {
+    states = { 'claude-desktop': 'enabled' };
+    await put(claudePath(), STALE_CLAUDE);
+    await startAssistantRepair(
+      options({
+        hostIds: ['claude-desktop'],
+        getSkillSettings: () => skillSettings(new Error('io')) as never,
+      })
+    );
+    expect(listAssistantRepairOutcomes()).toEqual([
+      { host_id: 'claude-desktop', status: 'repaired' },
+    ]);
+    // The entry is current now; no settings at all still flags nothing.
+    await startAssistantRepair(
+      options({ hostIds: ['claude-desktop'], getSkillSettings: () => null })
+    );
+    expect(listAssistantRepairOutcomes()).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant launch repair: delivered skill unknown',
+      { host_id: 'claude-desktop' }
+    );
+  });
+
+  it('Claude Desktop without our entry: its skill is not checked', async () => {
+    states = { 'claude-desktop': 'enabled' };
+    const settings = skillSettings({ success: true, data: null });
+    await startAssistantRepair(
+      options({
+        hostIds: ['claude-desktop'],
+        getSkillSettings: () => settings as never,
+      })
+    );
+    expect(settings.getSetting).not.toHaveBeenCalled();
+    expect(listAssistantRepairOutcomes()).toEqual([]);
+  });
+
+  it('a skills step that throws is logged and the entry outcome stands', async () => {
+    states = { 'codex-cli': 'enabled' };
+    await put(codexPath(), STALE_CODEX);
+    const writer = {
+      ...realWriter,
+      refreshAssistantSkills: vi.fn(async () => {
+        throw new TypeError('boom');
+      }),
+    };
+    const opts = options({
+      hostIds: ['codex-cli'],
+      loadWriter: vi.fn(async () => writer),
+    });
+    expect(await startAssistantRepair(opts)).toEqual({
+      status: 'ran',
+      hosts: { 'codex-cli': 'repaired' },
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant launch repair: skills not checked',
+      { host_id: 'codex-cli', error: 'TypeError' }
+    );
   });
 
   it('enabled + malformed: repair_failed with code and path; the log has the code, never the path', async () => {

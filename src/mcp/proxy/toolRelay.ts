@@ -4,7 +4,8 @@
  *
  * - `tools/list` is the build-time snapshot of the ledger `catalog` for the
  *   declared profile, plus the proxy-side `start-personalflow`. It is served
- *   whether or not the app runs.
+ *   whether or not the app runs. The snapshot's `instructions` for the
+ *   profile go out with `initialize`.
  * - `tools/call` is relayed as one ledger `call`, whatever the name: an
  *   unknown name is forwarded so the ledger refuses and audits it. The proxy
  *   adds no rights; the ledger re-validates and gates every call.
@@ -39,7 +40,10 @@ export interface ProxyToolDefinition {
   annotations?: Record<string, unknown>;
 }
 
-type CatalogSnapshot = Record<AgentProfile, { tools: ProxyToolDefinition[] }>;
+type CatalogSnapshot = Record<
+  AgentProfile,
+  { tools: ProxyToolDefinition[]; instructions: string }
+>;
 
 const SNAPSHOT = catalogSnapshot as unknown as CatalogSnapshot;
 
@@ -47,6 +51,11 @@ const SNAPSHOT = catalogSnapshot as unknown as CatalogSnapshot;
 export function proxyToolList(profile: AgentProfile): ProxyToolDefinition[] {
   const entry = profile === 'slim' ? SNAPSHOT.slim : SNAPSHOT.full;
   return [...entry.tools, START_PERSONALFLOW_TOOL];
+}
+
+/** The proxy's MCP `instructions` for `profile` (from the snapshot). */
+export function proxyInstructions(profile: AgentProfile): string {
+  return (profile === 'slim' ? SNAPSHOT.slim : SNAPSHOT.full).instructions;
 }
 
 /** Messages of the refusals the proxy creates itself. */
@@ -81,6 +90,8 @@ export interface ToolRelayDeps {
 }
 
 export interface ToolRelay {
+  /** The MCP `instructions` for the declared profile. */
+  instructions(): string;
   listTools(): ProxyToolDefinition[];
   callTool(name: string, args: unknown): Promise<Record<string, unknown>>;
 }
@@ -97,6 +108,7 @@ export function createToolRelay(deps: ToolRelayDeps): ToolRelay {
     known.has(name) ? name : 'unknown tool';
 
   return {
+    instructions: () => proxyInstructions(deps.profile),
     listTools: () => proxyToolList(deps.profile),
 
     async callTool(name, args) {

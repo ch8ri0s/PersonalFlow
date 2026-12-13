@@ -1612,7 +1612,10 @@
               "WRITE_FAILED": "the file could not be saved",
               "ENTRY_LOST_RESTART": "the assistant rewrote the file at the same time; restart PersonalFLOW to try again"
             },
-            "codexHost": "ChatGPT desktop and Codex"
+            "codexHost": "ChatGPT desktop and Codex",
+            "skillOutdated": "A newer PersonalFLOW skill is ready for {{host}}. Save it, then upload it in {{host}} under Customize > Skills.",
+            "saveSkill": "Save the new skill",
+            "skillNotSaved": "PersonalFLOW could not save the skill to your Downloads folder. Try again."
           }
         },
         "consent": {
@@ -4202,7 +4205,7 @@
         "oneStepLeft": "One step left",
         "skillsOneStepLeftDetail": "In Claude Desktop, open Customize > Skills, turn on code execution, then upload {{file}} from your Downloads folder.",
         "revealSkillPack": "Show the ZIP file",
-        "skillPackMissing": "The ZIP file is no longer in your Downloads folder. Connect {{name}} again to save it.",
+        "skillPackNotSaved": "PersonalFLOW could not save the ZIP file to your Downloads folder. Try again.",
         "skillsFailed": "Skills not added",
         "failed": "{{name}} could not be connected",
         "tryAgain": "Try again",

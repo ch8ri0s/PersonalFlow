@@ -5366,3 +5366,12 @@ source_spec: n/a
 severity: low-medium
 reason: The main window's `setWindowOpenHandler` passes any URL starting with `http://` or `https://` to `shell.openExternal` (and always denies the new window). `ALLOWED_EXTERNAL_HOSTNAMES` guards only the `system:openExternal` IPC path, so `window.open` and `target="_blank"` links reach the user's browser for any host. The reach is limited to http(s) (no `file:`, custom scheme or `javascript:`), and the renderer is sandboxed with context isolation, so this is an open redirect to the browser, not code execution: a renderer-side injection or a rendered untrusted link could open an arbitrary phishing or tracking site. The path is load-bearing: company website links (`CompaniesTable/cells/WebsiteCell.tsx`, `CompanyDetail/tabs/CompanyInfoTab.tsx`) open user-data domains through it, so applying the product allowlist as is would break them. Fix direction: route the handler through an exact-host check (the product allowlist, plus a separate user-data link policy: https only, no userinfo, optionally a confirm) and deny everything else, with a contract test on the handler.
 status: open
+
+### DW-1292: 26 typed-client methods declare a channel main never registers, with no renderer caller
+
+origin: removal of the dead `contactBatchClient` (follow-up to PR #1214), 2026-12-12
+location: src/renderer/src/ipc/clients.ts (companyClient, contactQuickClient, contactStreamlinedClient, duplicateClient, gmailScanClient, linkedinClient, mergeClient) and their `*Operations` interfaces under src/renderer/src/ipc/operations/; listed in `DECLARED_CLIENT_ALLOWLIST` (tests/unit/contracts/ipc/allowlist.ts)
+source_spec: n/a
+severity: low
+reason: The new IPC contract guard "every typed client method names a channel main registers, or has a reason" reads every method declared on a `createIPCClient<Ops>('ns')` client and checks `ns:method` against the main boot. 49 declared methods name an unregistered channel. 22 have a renderer caller on a dead path and are already explained in `SITE_ALLOWLIST` (#738, #743, #747). `contactBatchClient.create` was deleted with this entry. The other 26 are declared only: nothing calls them, and calling one would fail at runtime with no handler. `contactQuickClient` is dead as a whole. Fix direction: delete the 26 method declarations (and `contactQuickClient`), then drop their `DECLARED_CLIENT_ALLOWLIST` entries; the guard's stale check enforces the second step.
+status: open

@@ -360,17 +360,6 @@ export interface ContactQuickOperations {
 }
 
 /**
- * Batch contact operations.
- * Channel: contact:batch:METHOD
- */
-export interface ContactBatchOperations {
-  create: (params: {
-    contacts: unknown[];
-    options?: Record<string, unknown>;
-  }) => Promise<ServiceResult<unknown>>;
-}
-
-/**
  * Workflow operations used by contact hooks.
  * Channel: kg:workflow:METHOD
  */

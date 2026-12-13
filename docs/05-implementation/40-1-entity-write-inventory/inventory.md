@@ -28,6 +28,7 @@ Emit = whether Story 40.2 routes the site through `writeEntityWithAudit`.
 | `src/database/migrations/20260222000000-normalize-tag-entities.ts:7` | `up` | migration runner | N | Migration script: one-time data repair before the log exists ("fresh start" policy). |
 | `src/database/migrations/20260424120000-normalize-phone-entities.ts:49` | `up` | migration runner | N | Migration script: one-time phone normalisation, before the log exists. |
 | `src/database/migrations/20260709000100-backfill-linkedin-url-dedupe-keys.ts:133` | `up` | migration runner | N | Migration script: backfills derived `dedupe_keys`, before the log exists. |
+| `src/database/migrations/20261213000000-repair-string-encoded-entity-tags.ts:25` | `up` | migration runner | N | Migration script: re-encodes `properties.tags` stored as a JSON string into the same array (SQLite 3.54 subtype loss in 20260222). Shape-only repair at startup, no value changes. |
 
 Inserts (`INSERT INTO entities`) are not in the table: a create has no previous value, and the entity's `created_at` already records it. 40.2 audits changes to existing entities.
 

@@ -10,6 +10,7 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { up } from '../../../src/database/migrations/20260222000000-normalize-tag-entities';
+import { up as repairTags } from '../../../src/database/migrations/20261213000000-repair-string-encoded-entity-tags';
 
 function createSchema(db: Database.Database): void {
   db.exec(`
@@ -141,7 +142,10 @@ describe('normalize-tag-entities migration', () => {
       VALUES ('c1', 'Contact', 'Alice', '{"first_name":"Alice","tags":["VIP","","  ","Sales"]}', 1);
     `);
 
+    // On SQLite >= 3.54 the shipped migration stores the cleaned array as a
+    // JSON string; the repair migration that follows it in the chain decodes it.
     await up(db);
+    repairTags(db);
 
     const entity = db
       .prepare('SELECT properties FROM entities WHERE id = ?')
@@ -150,6 +154,31 @@ describe('normalize-tag-entities migration', () => {
     };
     const props = JSON.parse(entity.properties);
     expect(props.tags).toEqual(['VIP', 'Sales']);
+  });
+
+  it('repair decodes string-encoded tag arrays, is idempotent, and leaves other values alone', () => {
+    db.exec(`
+      INSERT INTO entities (id, type, name, properties, is_current)
+      VALUES
+        ('c1', 'Contact', 'Alice', '{"tags":"[\\"VIP\\",\\"Sales\\"]"}', 1),
+        ('c2', 'Company', 'Acme', '{"tags":["Partner"]}', 1),
+        ('c3', 'Contact', 'Bob', '{"tags":"not json"}', 1),
+        ('c4', 'Contact', 'Carol', '{"first_name":"Carol"}', 1);
+    `);
+
+    repairTags(db);
+    repairTags(db);
+
+    const tagsOf = (id: string): unknown => {
+      const row = db
+        .prepare('SELECT properties FROM entities WHERE id = ?')
+        .get(id) as { properties: string };
+      return JSON.parse(row.properties).tags;
+    };
+    expect(tagsOf('c1')).toEqual(['VIP', 'Sales']);
+    expect(tagsOf('c2')).toEqual(['Partner']);
+    expect(tagsOf('c3')).toBe('not json');
+    expect(tagsOf('c4')).toBeUndefined();
   });
 
   it('migrates has_tag relations to tagged_with', async () => {

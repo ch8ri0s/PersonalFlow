@@ -38,6 +38,7 @@ import {
   scheduleResetView,
 } from './sigmaFocusControls';
 import { createCameraCarryOver } from './sigmaCameraCarryOver';
+import { createSigmaRendererOptions } from './sigmaRendererOptions';
 
 /**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
@@ -272,21 +273,20 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       .catch(() => {});
   }, []);
 
-  // WebGL availability check — run once on mount. If WebGL is unavailable the
-  // Sigma constructor below will throw and the error boundary shows the
-  // fallback message; this check just makes the root cause explicit in logs.
+  // WebGL 2 availability check — run once on mount. Sigma 4 renders with
+  // WebGL 2 only: if it is unavailable the Sigma constructor below will throw
+  // and the error boundary shows the fallback message; this check just makes
+  // the root cause explicit in logs.
   useEffect(() => {
     if (webglChecked.current) return;
     webglChecked.current = true;
 
     const canvas = document.createElement('canvas');
-    const gl =
-      canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-    if (gl) {
-      logger.info('SigmaGraphCanvas: WebGL availability check passed');
+    if (canvas.getContext('webgl2')) {
+      logger.info('SigmaGraphCanvas: WebGL 2 availability check passed');
     } else {
       logger.error(
-        'SigmaGraphCanvas: WebGL context not available in this Chromium renderer'
+        'SigmaGraphCanvas: WebGL 2 context not available in this Chromium renderer'
       );
     }
   }, []);
@@ -438,19 +438,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
     // Detect dark mode for WebGL label color (CSS classes don't reach canvas)
     const isDark = document.documentElement.classList.contains('dark');
-    const labelColor = isDark ? '#e2e8f0' : '#1e293b';
 
-    const renderer = new Sigma(graph, containerRef.current, {
-      minCameraRatio: 0.05,
-      maxCameraRatio: 20,
-      renderEdgeLabels: false,
-      defaultEdgeColor: '#94a3b8',
-      defaultNodeColor: '#3b82f6',
-      labelColor: { color: labelColor },
-      // Frame-time appearance rules live in ./sigmaReducers.
-      nodeReducer: createNodeReducer(reducerContext),
-      edgeReducer: createEdgeReducer(reducerContext),
-    });
+    const renderer = new Sigma(
+      graph,
+      containerRef.current,
+      createSigmaRendererOptions({
+        isDark,
+        nodeReducer: createNodeReducer(reducerContext),
+        edgeReducer: createEdgeReducer(reducerContext),
+      })
+    );
 
     sigmaRef.current = renderer;
     // A refresh keeps the outgoing renderer's camera (Story 86.5).
@@ -490,9 +487,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     };
     if (cameraRef) {
       cameraRef.current = {
-        zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
-        zoomOut: () => renderer.getCamera().animatedUnzoom({ duration: 200 }),
-        reset: () => renderer.getCamera().animatedReset({ duration: 300 }),
+        zoomIn: () => renderer.getCamera().zoomIn({ duration: 200 }),
+        zoomOut: () => renderer.getCamera().zoomOut({ duration: 200 }),
+        reset: () => renderer.getCamera().reset({ duration: 300 }),
         focusNode: focusOps.focusNode,
         // Full extent ⇒ no isolation (Epic 61 retro item 1): every caller
         // (Reset button, clearFocus, resetGraphView, mode handoff) inherits
@@ -574,7 +571,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             (_: string, attrs: Record<string, unknown>) => !attrs.hidden
           ).length;
           if (visibleCount > 0) {
-            sigma.getCamera().animatedReset({ duration: 300 });
+            void sigma.getCamera().reset({ duration: 300 });
           }
         });
       }

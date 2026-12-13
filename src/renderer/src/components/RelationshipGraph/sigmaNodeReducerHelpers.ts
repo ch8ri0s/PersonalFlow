@@ -47,7 +47,8 @@ export function applyIsolateOverride(
   res: Partial<NodeDisplayData>
 ): boolean {
   if (isolateState !== 'in' && isolateState !== 'out') return false;
-  res.hidden = isHiddenUnderIsolate(isolateState, false);
-  if (res.hidden) res.label = '';
+  const hidden = isHiddenUnderIsolate(isolateState, false);
+  res.visibility = hidden ? 'hidden' : 'visible';
+  if (hidden) res.label = '';
   return true;
 }

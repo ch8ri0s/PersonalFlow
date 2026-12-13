@@ -202,7 +202,7 @@ export default defineConfig({
           manualChunks: {
             'vendor-react': ['react', 'react-dom', 'react-router-dom'],
             'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react'],
-            'vendor-graph': ['sigma', 'graphology', '@react-sigma/core'],
+            'vendor-graph': ['sigma', 'graphology'],
             'vendor-table': ['@tanstack/react-table', '@tanstack/react-virtual'],
           },
         },

@@ -16,7 +16,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Graph from 'graphology';
-import Sigma from 'sigma';
+import Sigma, { DEFAULT_STYLES } from 'sigma';
 import { animateNodes } from 'sigma/utils';
 import { useContainerWidthReady } from '../../RelationshipGraph/hooks/useContainerWidthReady';
 import { useTranslation } from '../../../hooks/app/useTranslation';
@@ -96,7 +96,11 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
     const palette = readPalette(document.documentElement);
     let sigma: Sigma;
     try {
-      sigma = new Sigma(graph, container, sigmaSettings(palette));
+      sigma = new Sigma(
+        graph,
+        container,
+        sigmaSettings(palette, DEFAULT_STYLES)
+      );
     } catch (error) {
       logger.warn('Onboarding graph: sigma could not start', {
         error: error instanceof Error ? error.message : String(error),

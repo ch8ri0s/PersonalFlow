@@ -35,14 +35,16 @@ function makeRenderer(options: {
   display: Record<string, DisplayEntry | undefined>;
   camera?: { x: number; y: number; ratio: number };
   dimensions?: { width: number; height: number };
-  isAnimated?: boolean;
+  isAnimating?: boolean;
 }) {
   const state = options.camera ?? { x: 0, y: 0, ratio: 1 };
   const animate = vi.fn();
+  const cancelAnimation = vi.fn();
   const camera = {
     getState: vi.fn(() => state),
     animate,
-    isAnimated: vi.fn(() => options.isAnimated ?? false),
+    isAnimating: vi.fn(() => options.isAnimating ?? false),
+    cancelAnimation,
   };
   const captor = {
     isMouseDown: false,
@@ -58,13 +60,23 @@ function makeRenderer(options: {
       x: x - 100,
       y: 100 - y,
     }),
-    getNodeDisplayData: (id: string) => options.display[id],
+    // sigma 4 display data: `hidden` fixtures map onto `visibility`.
+    getNodeDisplayData: (id: string) => {
+      const entry = options.display[id];
+      if (entry === undefined) return undefined;
+      return {
+        x: entry.x,
+        y: entry.y,
+        visibility: entry.hidden === true ? 'hidden' : 'visible',
+      };
+    },
   };
   return {
     renderer: renderer as unknown as Sigma,
     camera,
     captor,
     animate,
+    cancelAnimation,
   };
 }
 
@@ -487,33 +499,35 @@ describe('scheduleResetView', () => {
 });
 
 describe('cancelCameraAnimation', () => {
-  it('stops an in-flight animation with a zero-duration animate', () => {
-    const { renderer, camera, animate } = makeRenderer({
+  it('stops an in-flight animation where it is', () => {
+    const { renderer, animate, cancelAnimation } = makeRenderer({
       display: {},
       camera: { x: 3, y: 4, ratio: 0.5 },
-      isAnimated: true,
+      isAnimating: true,
     });
 
     cancelCameraAnimation(renderer);
 
-    expect(animate).toHaveBeenCalledWith(camera.getState(), { duration: 0 });
+    expect(cancelAnimation).toHaveBeenCalledTimes(1);
+    expect(animate).not.toHaveBeenCalled();
   });
 
   it('is a no-op when no animation is running', () => {
-    const { renderer, animate } = makeRenderer({
+    const { renderer, animate, cancelAnimation } = makeRenderer({
       display: {},
-      isAnimated: false,
+      isAnimating: false,
     });
 
     cancelCameraAnimation(renderer);
 
+    expect(cancelAnimation).not.toHaveBeenCalled();
     expect(animate).not.toHaveBeenCalled();
   });
 });
 
 describe('attachCameraGestureCancellation', () => {
   function setup(isNodeDragging = () => false) {
-    const parts = makeRenderer({ display: {}, isAnimated: true });
+    const parts = makeRenderer({ display: {}, isAnimating: true });
     const detach = attachCameraGestureCancellation(
       parts.renderer,
       isNodeDragging
@@ -525,37 +539,37 @@ describe('attachCameraGestureCancellation', () => {
   }
 
   it('cancels on wheel', () => {
-    const { handlers, animate } = setup();
+    const { handlers, cancelAnimation } = setup();
 
     handlers.wheel();
 
-    expect(animate).toHaveBeenCalledTimes(1);
+    expect(cancelAnimation).toHaveBeenCalledTimes(1);
   });
 
   it('cancels on a stage drag', () => {
-    const { handlers, captor, animate } = setup();
+    const { handlers, captor, cancelAnimation } = setup();
     captor.isMouseDown = true;
 
     handlers.mousemovebody();
 
-    expect(animate).toHaveBeenCalledTimes(1);
+    expect(cancelAnimation).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a plain hover (mousemovebody without a button down)', () => {
-    const { handlers, animate } = setup();
+    const { handlers, cancelAnimation } = setup();
 
     handlers.mousemovebody();
 
-    expect(animate).not.toHaveBeenCalled();
+    expect(cancelAnimation).not.toHaveBeenCalled();
   });
 
   it('ignores a node drag — that is not a camera gesture', () => {
-    const { handlers, captor, animate } = setup(() => true);
+    const { handlers, captor, cancelAnimation } = setup(() => true);
     captor.isMouseDown = true;
 
     handlers.mousemovebody();
 
-    expect(animate).not.toHaveBeenCalled();
+    expect(cancelAnimation).not.toHaveBeenCalled();
   });
 
   it('detaches both listeners', () => {

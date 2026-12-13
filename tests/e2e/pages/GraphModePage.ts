@@ -173,7 +173,8 @@ export class GraphModePage extends BasePage {
    * IDs of every node Sigma is actually PAINTING, read from the post-`nodeReducer`
    * display cache — NOT the graphology `hidden` attribute. Click-to-isolate hides
    * non-neighborhood nodes by setting `isolateState: 'out'`, which the reducer
-   * turns into `hidden` at render time WITHOUT touching the graphology attribute;
+   * turns into `visibility: 'hidden'` at render time WITHOUT touching the
+   * graphology attribute;
    * `getVisibleNodes()` (which reads that attribute) is therefore blind to isolate,
    * so isolate assertions must read the same cache the canvas paints from.
    */
@@ -186,7 +187,8 @@ export class GraphModePage extends BasePage {
       const ids: string[] = [];
       if (!graph?.forEachNode || !sigma?.getNodeDisplayData) return ids;
       graph.forEachNode((id: string) => {
-        if (sigma.getNodeDisplayData(id)?.hidden !== true) ids.push(id);
+        // sigma 4 reports hiding through `visibility` (no `hidden` field).
+        if (sigma.getNodeDisplayData(id)?.visibility !== 'hidden') ids.push(id);
       });
       // Code-unit compare (not localeCompare) — deterministic across
       // machines/ICU builds; see waitForStableLayout.

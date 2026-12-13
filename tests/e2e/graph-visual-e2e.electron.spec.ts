@@ -726,7 +726,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
               // The graph `hidden` attribute is not the whole story — the
               // nodeReducer can hide a node the camera would then frame blank.
               if (attrs.hidden) return;
-              if (sigma.getNodeDisplayData?.(id)?.hidden) return;
+              if (sigma.getNodeDisplayData?.(id)?.visibility === 'hidden')
+                return;
               drawn.push(id);
             });
             const target = drawn[0];

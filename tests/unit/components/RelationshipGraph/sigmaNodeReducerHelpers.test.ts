@@ -65,24 +65,33 @@ describe('hasVisibleNonFormerEmploymentEdge', () => {
 
 describe('applyIsolateOverride', () => {
   it("'in' applies: forces visible and keeps the label", () => {
-    const res: Partial<NodeDisplayData> = { hidden: true, label: 'Keep me' };
+    const res: Partial<NodeDisplayData> = {
+      visibility: 'hidden',
+      label: 'Keep me',
+    };
     expect(applyIsolateOverride('in', res)).toBe(true);
-    expect(res.hidden).toBe(false);
+    expect(res.visibility).toBe('visible');
     expect(res.label).toBe('Keep me');
   });
 
   it("'out' applies: forces hidden and blanks the label", () => {
-    const res: Partial<NodeDisplayData> = { hidden: false, label: 'Drop me' };
+    const res: Partial<NodeDisplayData> = {
+      visibility: 'visible',
+      label: 'Drop me',
+    };
     expect(applyIsolateOverride('out', res)).toBe(true);
-    expect(res.hidden).toBe(true);
+    expect(res.visibility).toBe('hidden');
     expect(res.label).toBe('');
   });
 
   it('an absent isolateState does not apply and mutates nothing', () => {
     for (const state of [null, undefined] as IsolateState[]) {
-      const res: Partial<NodeDisplayData> = { hidden: false, label: 'Stay' };
+      const res: Partial<NodeDisplayData> = {
+        visibility: 'visible',
+        label: 'Stay',
+      };
       expect(applyIsolateOverride(state, res)).toBe(false);
-      expect(res).toEqual({ hidden: false, label: 'Stay' });
+      expect(res).toEqual({ visibility: 'visible', label: 'Stay' });
     }
   });
 });

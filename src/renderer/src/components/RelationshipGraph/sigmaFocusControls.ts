@@ -69,7 +69,7 @@ function readViewport(renderer: Sigma): FrameViewport | null {
 /**
  * Post-`nodeReducer` display points for `ids`, skipping anything hidden.
  *
- * `getNodeDisplayData` is the single visibility source: its `hidden` collapses
+ * `getNodeDisplayData` is the single visibility source: its `visibility` collapses
  * graphology's own flag, the reducer's filter/past-employment/tag hides and
  * the seed exemptions into one boolean, and its coordinates are already
  * normalized into framed-graph (camera) space.
@@ -79,15 +79,15 @@ function readViewport(renderer: Sigma): FrameViewport | null {
  * when it is not on screen.
  *
  * An absent cache entry means the node is not in the graph at all — that is
- * "not visible", not "unknown". Writing it as `display?.hidden !== true` would
- * invert exactly that case.
+ * "not visible", not "unknown". Writing it as
+ * `display?.visibility !== 'hidden'` would invert exactly that case.
  */
 function visibleDisplayPoint(
   renderer: Sigma,
   nodeId: string
 ): FramePoint | null {
   const display = renderer.getNodeDisplayData(nodeId);
-  if (display === undefined || display.hidden === true) return null;
+  if (display === undefined || display.visibility === 'hidden') return null;
   return { x: display.x, y: display.y };
 }
 
@@ -198,21 +198,21 @@ export function scheduleResetView(
  * Stop an in-flight camera animation.
  *
  * `camera.setState()` does NOT cancel a running animation — the animation's
- * next frame simply overwrites it. A zero-duration `animate` re-enters
- * `animate`'s own `cancelAnimationFrame` branch, which is a clean stop.
+ * next frame simply overwrites it. `cancelAnimation()` stops it where it is,
+ * leaving the camera at its current state.
  */
 export function cancelCameraAnimation(renderer: Sigma): void {
   const camera = renderer.getCamera();
-  if (!camera.isAnimated()) return;
-  void camera.animate(camera.getState(), { duration: 0 });
+  if (!camera.isAnimating()) return;
+  camera.cancelAnimation();
 }
 
 /**
  * Bind the manual-gesture hooks that must always beat the focus animation.
  *
- * Only wheel and stage-drag need explicit listeners: `animatedZoom` /
- * `animatedUnzoom` (the zoom buttons and Sigma's own wheel zoom) re-enter
- * `animate` and therefore self-cancel. Node drag is not a camera gesture —
+ * Only wheel and stage-drag need explicit listeners: `zoomIn` / `zoomOut`
+ * (the zoom buttons and Sigma's own wheel zoom) re-enter `animate`, which
+ * interrupts whatever was running, and therefore self-cancel. Node drag is not a camera gesture —
  * it sets `sigmaDefaultPrevented`, which `isNodeDragging` reports.
  *
  * @returns a detach function.

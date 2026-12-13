@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { MultiGraph } from 'graphology';
+import type { NodeDisplayData } from 'sigma/types';
 import { isNodeVisible } from '../../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
 import { createNodeReducer } from '../../../../src/renderer/src/components/RelationshipGraph/sigmaReducers';
 import type { GraphFilterOptions } from '../../../../src/renderer/src/hooks/domain/useGraphModel';
@@ -54,7 +55,9 @@ describe('isNodeVisible ⇔ nodeReducer parity', () => {
         filterOptionsRef: { current: filterOptions },
       });
       graph.forEachNode((id, attrs) => {
-        const reducerHidden = reducer(id, { ...attrs }).hidden === true;
+        // sigma 4: display data and raw attributes are separate arguments.
+        const reducerHidden =
+          reducer(id, {} as NodeDisplayData, attrs).visibility === 'hidden';
         expect(
           isNodeVisible(graph, id, filterOptions ?? {}),
           `${id} under ${JSON.stringify(filterOptions)}`

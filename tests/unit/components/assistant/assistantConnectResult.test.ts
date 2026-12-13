@@ -131,7 +131,17 @@ describe('toConnectResultView', () => {
     }
   );
 
-  it("skills one_step_left (Claude) → its guided step with the ZIP's path", () => {
+  it.each([
+    ['C:\\Users\\me\\Downloads\\use-personalflow.zip', 'use-personalflow.zip'],
+    ['/Users/me/Downloads/use-personalflow.zip', 'use-personalflow.zip'],
+  ])('names only the ZIP file of %s', (path, file) => {
+    const view = toConnectResultView(
+      ok(registration({ skills: { status: 'one_step_left', path } }))
+    );
+    expect(view.rows[1].details[0].values).toEqual({ file });
+  });
+
+  it('skills one_step_left (Claude) → its guided step with Show the ZIP file', () => {
     const view = toConnectResultView(
       ok(
         registration({
@@ -145,11 +155,11 @@ describe('toConnectResultView', () => {
       state: 'needsAttention',
       titleKey: `${R}.skillsOneStepLeft`,
       chipKey: `${R}.oneStepLeft`,
-      action: 'skillsLink',
+      action: 'revealSkillPack',
       details: [
         {
           key: `${R}.skillsOneStepLeftDetail`,
-          values: { path: '/d/PersonalFLOW.zip' },
+          values: { file: 'PersonalFLOW.zip' },
         },
       ],
     });

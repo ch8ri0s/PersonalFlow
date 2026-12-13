@@ -12,16 +12,6 @@ export function companyCases(): ContractCase[] {
   return [
     viaClient(
       {
-        channel: 'company:bulkEnrichment',
-        site: 'companyClient.bulkEnrichment',
-        source:
-          'src/renderer/src/components/Company/hooks/useBulkEnrichment.ts:114',
-      },
-      companyClient.bulkEnrichment,
-      { selectedCompanyIds: [id(), id()] }
-    ),
-    viaClient(
-      {
         channel: 'company:deleteOrphans',
         site: 'companyClient.deleteOrphans',
         source: 'src/renderer/src/pages/companies/useCompaniesLogic.ts:107',

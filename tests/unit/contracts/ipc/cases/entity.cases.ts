@@ -44,7 +44,7 @@ export function entityCases(): ContractCase[] {
       e(
         'kg:entity:get',
         'get',
-        'src/renderer/src/components/ContactIntelligence/hooks/useContactEnhancement.ts:168'
+        'src/renderer/src/hooks/domain/useCompanyDetail.ts:126'
       ),
       entityDirectClient.get,
       { id: id() }

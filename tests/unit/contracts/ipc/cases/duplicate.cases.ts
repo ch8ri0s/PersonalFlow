@@ -17,8 +17,7 @@ export function duplicateCases(): ContractCase[] {
       {
         channel: 'duplicate:cancel-scan',
         site: 'duplicateDirectClient.cancelScan',
-        source:
-          'src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts:158',
+        source: 'src/renderer/src/hooks/domain/useDuplicateDetection.ts:31',
       },
       duplicateDirectClient.cancelScan
     ),
@@ -46,7 +45,7 @@ export function duplicateCases(): ContractCase[] {
         channel: 'duplicate:find-all',
         site: 'duplicateDirectClient.findAll',
         source:
-          'src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts:79',
+          'src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:295',
       },
       duplicateDirectClient.findAll,
       { entityType: 'Company', similarityThreshold: 0.6 }

@@ -49,7 +49,16 @@
  * a failed step as the host's leftover in the repair store (anything else
  * clears it), a granted connect clears the host's outcome, and
  * `kg:settings:getAssistantRepairs` reads the store (codes and paths only).
+ *
+ * `kg:settings:revealSkillPack`: Claude Desktop's skills step leaves the
+ * Skill Pack ZIP in Downloads for the user to upload. This shows that file
+ * in the system file manager. Main builds the path itself (no renderer
+ * path is ever opened); a missing ZIP answers `NOT_FOUND`.
  */
+import { access } from 'node:fs/promises';
+import { join } from 'node:path';
+import { shell } from 'electron';
+import { SKILL_PACK_FILE_NAME } from '../../../mcp/skill/skillPack';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
@@ -365,6 +374,26 @@ export function registerAssistantConnectHandlers(
         const data: AssistantRevokeResult = { consent, removal };
         return { success: true, data };
       }),
+  });
+
+  factory.register({
+    channel: 'kg:settings:revealSkillPack',
+    schema: schemas.settings.revealSkillPack,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async () => {
+      const zipPath = join(resolveEnv().downloadsDir, SKILL_PACK_FILE_NAME);
+      try {
+        await access(zipPath);
+      } catch {
+        return {
+          success: false,
+          error: 'The Skill Pack is no longer in Downloads',
+          code: 'NOT_FOUND',
+        };
+      }
+      shell.showItemInFolder(zipPath);
+      return { success: true, data: true };
+    },
   });
 
   factory.register({

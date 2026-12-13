@@ -17,12 +17,10 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { setupI18n } from '../../setup/i18n-setup';
 
 // Components
 import { LoadingSpinner } from '../../../src/renderer/src/components/LoadingSpinner';
-import GmailSuggestionsPanel from '../../../src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel';
 import { Button } from '../../../src/renderer/src/ui/shadcn/button';
 
 // Setup i18n
@@ -36,38 +34,8 @@ const mockOn = vi.fn(() => vi.fn()); // returns unsubscribe fn
   kg: {
     invoke: mockInvoke,
     on: mockOn,
-    gmailScan: {
-      onProgress: vi.fn(() => vi.fn()),
-      createSuggestions: vi.fn().mockResolvedValue({ success: true, data: { total_discovered: 0, suggestions_created: 0 } }),
-    },
   },
 };
-
-// Mock Image constructor for Radix UI Avatar (happy-dom compatibility)
-class ImageMock extends EventTarget {
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  src: string = '';
-  alt: string = '';
-  width: number = 0;
-  height: number = 0;
-
-  constructor(width?: number, height?: number) {
-    super();
-    if (width !== undefined) this.width = width;
-    if (height !== undefined) this.height = height;
-    // Simulate async image loading
-    setTimeout(() => {
-      if (this.onload) this.onload();
-    }, 0);
-  }
-}
-
-// Set Image on both window and global
-if (typeof window !== 'undefined') {
-  (window as any).Image = ImageMock;
-}
-(global as any).Image = ImageMock;
 
 describe('Accessibility Tests', () => {
   beforeEach(() => {
@@ -93,126 +61,6 @@ describe('Accessibility Tests', () => {
     });
   });
 
-  describe('GmailSuggestionsPanel Accessibility', () => {
-    const mockSuggestions = [
-      {
-        id: '1',
-        name: 'John Doe',
-        email: 'john@example.com',
-        source: 'gmail' as const,
-        frequency: 5,
-        lastContact: new Date(),
-        relevanceScore: 0.8,
-      },
-    ];
-
-    const defaultProps = {
-      suggestions: [],
-      isLoading: false,
-      loadingMore: false,
-      hasMore: false,
-      offset: 0,
-      blacklistedIds: new Set<string>(),
-      recentlyRejected: null,
-      successMessage: null,
-      error: null,
-      onLoadSuggestions: vi.fn(),
-      onLoadMore: vi.fn(),
-      onContactClick: vi.fn(),
-      onAddContact: vi.fn(),
-      onRejectSuggestion: vi.fn(),
-      onUndoRejection: vi.fn(),
-      onResetBlacklist: vi.fn(),
-    };
-
-    it('should have properly labeled action buttons', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@example.com' },
-      });
-
-      render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} suggestions={mockSuggestions} />
-        </MemoryRouter>
-      );
-
-      // Check that reject button has aria-label
-      const rejectButton = await screen.findByTestId('gmail-suggestion-1-reject-button');
-      expect(rejectButton).toHaveAttribute('aria-label', 'Reject suggestion');
-    });
-
-    it('should use semantic button elements for actions', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@example.com' },
-      });
-
-      render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} suggestions={mockSuggestions} />
-        </MemoryRouter>
-      );
-
-      // Verify semantic buttons are used
-      const addButton = await screen.findByTestId('gmail-suggestion-1-add-button');
-      expect(addButton.tagName).toBe('BUTTON');
-
-      const rejectButton = await screen.findByTestId('gmail-suggestion-1-reject-button');
-      expect(rejectButton.tagName).toBe('BUTTON');
-    });
-
-    it('should have keyboard accessible connect button when not connected', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: false },
-      });
-
-      render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} />
-        </MemoryRouter>
-      );
-
-      // Wait for async connection check to complete
-      const connectButton = await screen.findByTestId('gmail-suggestions-panel-connect-button');
-      expect(connectButton.tagName).toBe('BUTTON');
-    });
-
-    it('should show loading state with proper indicators', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@example.com' },
-      });
-
-      render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} isLoading={true} />
-        </MemoryRouter>
-      );
-
-      // Wait for component to render with loading state
-      const loadingIndicator = await screen.findByTestId('gmail-suggestions-panel-loading');
-      expect(loadingIndicator).toBeInTheDocument();
-    });
-
-    it('should show error messages accessibly', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@example.com' },
-      });
-
-      render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} error="Test error message" />
-        </MemoryRouter>
-      );
-
-      // Wait for component to render with error state
-      const errorAlert = await screen.findByTestId('gmail-suggestions-panel-error-alert');
-      expect(errorAlert).toBeInTheDocument();
-    });
-  });
 
   describe('Button Accessibility', () => {
     it('should be keyboard accessible (semantic button element)', () => {

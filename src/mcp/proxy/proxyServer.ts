@@ -8,7 +8,11 @@
  * Kept apart from `main.ts` so it is importable (and testable) without
  * starting the process.
  */
-import { Server } from '@modelcontextprotocol/server';
+import {
+  ProtocolError,
+  ProtocolErrorCode,
+  Server,
+} from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { MCP_SERVER_INFO } from '../serverInfo';
 import { parseSkillCommand, runSkillCommand } from '../skill/skillCli';
@@ -16,18 +20,66 @@ import { LedgerClient } from './ledgerClient';
 import { parseProxyArgs, type ProxyArgs } from './proxyArgs';
 import { startPersonalflow } from './startPersonalflow';
 import { createToolRelay, type ToolRelay } from './toolRelay';
+import {
+  checkPromptArguments,
+  findPromptDefinition,
+  PROMPT_DEFINITIONS,
+  promptMessages,
+  type PromptResult,
+} from '../prompts/definitions';
 
 /** Writes one diagnostic line to stderr (never stdout: it carries JSON-RPC). */
 export function logLine(line: string): void {
   process.stderr.write(`${line}\n`);
 }
 
+/** The `prompts/list` entries: every prompt, served from the proxy itself. */
+export function proxyPromptList() {
+  return PROMPT_DEFINITIONS.map((prompt) => ({
+    name: prompt.name,
+    title: prompt.title,
+    description: prompt.description,
+    arguments: prompt.arguments.map(({ name, description, required }) => ({
+      name,
+      description,
+      required,
+    })),
+  }));
+}
+
+/**
+ * The `prompts/get` result. A prompt renders text and reads no data, so it
+ * is answered here, without the ledger, whether or not PersonalFLOW runs.
+ * An unknown name or a bad argument is an Invalid Params error.
+ */
+export function proxyGetPrompt(name: string, rawArgs: unknown): PromptResult {
+  const prompt = findPromptDefinition(name);
+  if (!prompt) {
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
+      `Unknown prompt: ${name}`
+    );
+  }
+  const checked = checkPromptArguments(prompt, rawArgs);
+  if (!checked.ok) {
+    throw new ProtocolError(ProtocolErrorCode.InvalidParams, checked.message);
+  }
+  return promptMessages(prompt, checked.args);
+}
+
 /** One MCP server instance over the shared relay. */
 export function createProxyServer(relay: ToolRelay): Server {
   const server = new Server(
     { ...MCP_SERVER_INFO },
-    { capabilities: { tools: {} } }
+    { capabilities: { tools: {}, prompts: {} } }
   );
+  server.setRequestHandler('prompts/list', () => ({
+    prompts: proxyPromptList(),
+  }));
+  server.setRequestHandler('prompts/get', (request) => {
+    const { name, arguments: args } = request.params;
+    return proxyGetPrompt(name, args);
+  });
   server.setRequestHandler('tools/list', () => ({
     tools: relay.listTools() as never,
   }));

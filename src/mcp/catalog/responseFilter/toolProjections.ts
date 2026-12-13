@@ -106,6 +106,7 @@ export const TOOL_PROJECTIONS: {
     contacts_missing_info: v,
   }),
   'gap-analysis': obj({
+    gap_type: v,
     contact_id: ref('Contact'),
     gaps: arr(gapSignal),
     counts: v,

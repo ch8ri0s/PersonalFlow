@@ -72,15 +72,22 @@ export function typedErrorResponse(
   return errorResponse(JSON.stringify({ error: { code, message } }));
 }
 
-/** Extract base contact fields from an entity. */
+/**
+ * Extract base contact fields from an entity. `company` and `job_title` fall
+ * back to the keys the app's contact view (`entityToContact`) and the gap
+ * engine (`gapPresence`) also read — `company_name`; `current_position`, then
+ * `title` — so an assistant sees the role or company a gap says is there
+ * (user decision 2026-12-12). The hidden-company rule strips every company
+ * key, `company_name` included, before this runs (`AgentReadService`).
+ */
 function baseContact(entity: any): Record<string, any> {
   const props = entity.properties || {};
   return {
     id: entity.id,
     first_name: props.first_name || '',
     last_name: props.last_name || '',
-    company: props.company || null,
-    job_title: props.job_title || null,
+    company: props.company || props.company_name || null,
+    job_title: props.job_title || props.current_position || props.title || null,
     tags: props.tags || [],
     emails: props.emails?.map((e: any) => e.address || e) || [],
   };

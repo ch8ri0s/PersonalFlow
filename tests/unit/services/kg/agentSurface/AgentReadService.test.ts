@@ -6,6 +6,7 @@
  * applies the D2 company rule.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mapEntityToContact } from '../../../../../src/mcp/utils';
 
 vi.unmock('better-sqlite3');
 vi.mock('../../../../../src/utils/logger', () => ({
@@ -173,6 +174,40 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(loaded[2].properties?.company).toBe('Open Co');
     expect(await service.getEntity(scope, 'audit')).toBeNull();
     expect(await service.getEntities(scope, [])).toEqual([]);
+  });
+
+  // get-contact's company falls back to company_name (user decision
+  // 2026-12-12): lea's only company key names a hidden company, and it is
+  // stripped before the mapping, so the fallback shows nothing.
+  it('a hidden employer named only in company_name never reaches the mapped contact', async () => {
+    const [vera, lea] = await service.getEntities(scope, ['vera', 'lea']);
+    expect(mapEntityToContact(lea)).toMatchObject({
+      company: null,
+      job_title: null,
+    });
+    expect(mapEntityToContact(vera)).toMatchObject({
+      company: null,
+      job_title: 'Engineer',
+    });
+  });
+
+  // A free-form title can name the hidden employer ("CTO at Acme"): it is
+  // stripped with the company keys, so the job_title fallback shows nothing.
+  it('a hidden employer named in title or current_position never reaches job_title', async () => {
+    const [vera] = await service.getEntities(scope, ['vera']);
+    const titled = {
+      ...vera,
+      properties: {
+        ...vera.properties,
+        job_title: '',
+        title: 'CTO at Acme',
+        current_position: 'CTO at Acme',
+      },
+    };
+    const stripped = service['applyCompanyRule'](scope, [titled])[0];
+    expect(stripped.properties).not.toHaveProperty('title');
+    expect(stripped.properties).not.toHaveProperty('current_position');
+    expect(mapEntityToContact(stripped).job_title).toBeNull();
   });
 
   it('searchContacts never returns a private contact nor matches a hidden company', async () => {
@@ -395,7 +430,7 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(service.hasGapEngine(scope)).toBe(true);
     const rollup = await service.gapRollup(scope);
     expect(rollup.error).toBeUndefined();
-    expect(rollup.data?.counts.orphan.total).toBe(4);
+    expect(rollup.data?.counts.orphan?.total).toBe(4);
     const review = await service.gapReview(scope, { page: 1, page_size: 50 });
     const listed = review.data?.items.map((i) => i.entity_id) ?? [];
     expect(listed).not.toContain('carl');
@@ -414,6 +449,37 @@ describe('AgentReadService (Story 72.5)', () => {
         error: 'Gap analysis is unavailable on this server',
       });
     }
+  });
+
+  it('gapReview with gap_type lists only the contacts with that gap, counted alone', async () => {
+    const all = await service.gapReview(scope, { page: 1, page_size: 50 });
+    const withOrphan = (all.data?.items ?? [])
+      .filter((i) => i.gaps.some((g) => g.gap_type === 'orphan'))
+      .map((i) => i.entity_id);
+    expect(withOrphan.length).toBeGreaterThan(0);
+
+    const only = await service.gapReview(scope, {
+      page: 1,
+      page_size: 50,
+      gap_type: 'orphan',
+    });
+    const items = only.data?.items ?? [];
+    expect(items.map((i) => i.entity_id).sort()).toEqual(
+      [...withOrphan].sort()
+    );
+    expect(only.data?.total_contacts).toBe(withOrphan.length);
+    for (const item of items) {
+      expect(item.gaps.map((g) => g.gap_type)).toEqual(['orphan']);
+    }
+
+    // A hidden gap type lists nothing rather than leaking it.
+    const hidden = await service.gapReview(scope, {
+      page: 1,
+      page_size: 50,
+      gap_type: 'missing_linkedin',
+    });
+    expect(hidden.data?.items).toEqual([]);
+    expect(hidden.data?.total_contacts).toBe(0);
   });
 
   it('never reports a gap tied to a hidden source (Story 89.4)', async () => {
@@ -482,6 +548,26 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(itemTypes).not.toContain('missing_company_relation');
 
     // The app's own (unscoped) reading is unchanged.
+    const appView = await service['deps'].insightsService!.gapAnalysis('lea');
+    expect(appView.data?.map((g) => g.gap_type)).toContain(
+      'missing_company_relation'
+    );
+  });
+
+  it('a hidden employer’s title or current_position does not count as a role', async () => {
+    // A free-form title can name the hidden employer ("CTO at Acme"): it is
+    // stripped like a company key, so to an agent `lea` still has no role.
+    raw.exec(
+      `UPDATE entities SET properties = json_set(properties,
+         '$.title', 'CTO at Acme', '$.current_position', 'CTO at Acme')
+       WHERE id = 'lea'`
+    );
+    const lea = await service.gapAnalysis(scope, 'lea');
+    const leaTypes = lea.data?.map((g) => g.gap_type) ?? [];
+    expect(leaTypes).toContain('incomplete_role');
+    expect(leaTypes).not.toContain('missing_company_relation');
+
+    // The app reads the title as a role and asks for the company link.
     const appView = await service['deps'].insightsService!.gapAnalysis('lea');
     expect(appView.data?.map((g) => g.gap_type)).toContain(
       'missing_company_relation'

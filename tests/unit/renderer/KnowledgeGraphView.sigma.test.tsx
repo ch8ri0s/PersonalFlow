@@ -208,11 +208,34 @@ vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
   formatRelationLabel: (t: string) => t.replace(/_/g, ' '),
 }));
 
+// DW-155: the inferred (suggested co-attendance) connections a selected
+// contact gets. Only the fetch is faked — the overlay sync into the real
+// graphology graph and every clear path run for real. Off (no suggestions)
+// unless a test fills `mockInferred.byContact`.
+const { mockInferred } = vi.hoisted(() => ({
+  mockInferred: {
+    byContact: {} as Record<string, unknown[]>,
+    refetch: () => {},
+  },
+}));
+vi.mock(
+  '../../../src/renderer/src/components/RelationshipGraph/hooks/useInferredConnections',
+  async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    useInferredConnections: (contactId: string | undefined) => ({
+      connections: contactId ? mockInferred.byContact[contactId] : undefined,
+      loading: false,
+      refetch: mockInferred.refetch,
+    }),
+  })
+);
+
 // Import after mocks
 import { useGraphModel } from '../../../src/renderer/src/hooks/domain/useGraphModel';
 import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useGraphModel';
 import type { SigmaCameraControls } from '../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas';
 import { dataService } from '../../../src/renderer/src/services/UnifiedDataService';
+import { inferredEdgeKey } from '../../../src/renderer/src/components/RelationshipGraph/inferredSigmaEdges';
 
 // ── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -2212,6 +2235,145 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
         .slice(onceCallsBefore)
         .find(([e]) => e === 'afterRender')
     ).toBeUndefined();
+  });
+});
+
+// ── DW-155 — Escape and Reset clear the inferred-edges overlay ──────────────
+// Pane-click already dropped a selected contact's suggested co-attendance
+// edges; Escape (`cameraRef.clearIsolation`) and Reset (`resetView`,
+// `resetToSeedRef`) left them overlaid on the restored full extent. These
+// assert the REAL graph: the dashed inferred edge is in it, then it is not.
+describe('Escape and Reset clear the inferred-edges overlay (DW-155)', () => {
+  const INFERRED_KEY = inferredEdgeKey(SEED_NODE_ID, NEIGHBOR_NODE_ID);
+  const TWO_CONTACTS = [
+    ...FOCUS_SEED_NODES,
+    {
+      ...FOCUS_SEED_NODES[0],
+      id: NEIGHBOR_NODE_ID,
+      label: 'Other Contact',
+      x: 80,
+      y: 80,
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    mockInferred.byContact = {
+      [SEED_NODE_ID]: [
+        {
+          fromEntityId: SEED_NODE_ID,
+          toEntityId: NEIGHBOR_NODE_ID,
+          signalType: 'co_attendance',
+          confidence: 0.8,
+          evidence: '3 shared meetings',
+          breakdown: {
+            coAttendance: {
+              sharedMeetingCount: 3,
+              mostRecentMeeting: { title: 'Sync', at: '2026-11-01' },
+              organizerLink: false,
+              recurringLink: true,
+            },
+          },
+        },
+      ],
+    };
+  });
+
+  afterEach(() => {
+    mockInferred.byContact = {};
+  });
+
+  async function mountAndSelect(isFocusedNetwork = false) {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const cameraRef: React.MutableRefObject<SigmaCameraControls | null> = {
+      current: null,
+    };
+    const resetToSeedRef: React.MutableRefObject<(() => void) | null> = {
+      current: null,
+    };
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={TWO_CONTACTS}
+        isFocusedNetwork={isFocusedNetwork}
+        cameraRef={cameraRef}
+        resetToSeedRef={resetToSeedRef}
+      />
+    );
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+    await act(async () => {});
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph!;
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    // Precondition: the selected contact's suggestion is overlaid.
+    await waitFor(() => expect(graph.hasEdge(INFERRED_KEY)).toBe(true));
+    return { cameraRef, resetToSeedRef, graph };
+  }
+
+  it('Escape (cameraRef.clearIsolation) drops the overlay with the isolation', async () => {
+    const { cameraRef, graph } = await mountAndSelect();
+
+    let cleared: boolean | undefined;
+    await act(async () => {
+      cleared = cameraRef.current?.clearIsolation();
+    });
+
+    expect(cleared).toBe(true);
+    expect(graph.hasEdge(INFERRED_KEY)).toBe(false);
+  });
+
+  it('Escape drops the overlay in a focused network, where a click selects without isolating', async () => {
+    const { cameraRef, graph } = await mountAndSelect(true);
+
+    let cleared: boolean | undefined;
+    await act(async () => {
+      cleared = cameraRef.current?.clearIsolation();
+    });
+
+    // No isolation was active, so Escape still reports nothing cleared…
+    expect(cleared).toBe(false);
+    // …but the overlay is gone all the same.
+    expect(graph.hasEdge(INFERRED_KEY)).toBe(false);
+  });
+
+  it('Reset (cameraRef.resetView) drops the overlay', async () => {
+    const { cameraRef, graph } = await mountAndSelect();
+
+    await act(async () => {
+      cameraRef.current?.resetView();
+    });
+
+    expect(graph.hasEdge(INFERRED_KEY)).toBe(false);
+  });
+
+  it('reset to seed view drops the overlay', async () => {
+    const { resetToSeedRef, graph } = await mountAndSelect();
+
+    await act(async () => {
+      resetToSeedRef.current?.();
+    });
+
+    expect(graph.hasEdge(INFERRED_KEY)).toBe(false);
   });
 });
 

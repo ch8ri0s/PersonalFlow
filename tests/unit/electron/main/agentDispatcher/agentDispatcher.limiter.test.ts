@@ -21,6 +21,7 @@ import {
   type AgentRateLimitStore,
 } from '../../../../../src/electron/main/agentDispatcher/agentRateLimiter';
 import { AGENT_RATE_LIMITS } from '../../../../../src/electron/main/agentDispatcher/agentRateLimits';
+import { MAX_RETURNED_ENTITY_IDS } from '../../../../../src/electron/main/agentDispatcher/returnedEntityIds';
 import { createHostGrantGate } from '../../../../../src/electron/main/agentDispatcher/hostGrantGate';
 import type { AgentLedgerCallContext } from '../../../../../src/electron/main/agentLedger';
 import type { AgentLedgerCallHandler } from '../../../../../src/electron/main/agentLedger';
@@ -104,6 +105,26 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
       results.push(await dispatcher.call(context, params));
     }
     return results;
+  }
+
+  /**
+   * Make `ids` the next reads' results, at most
+   * {@link MAX_RETURNED_ENTITY_IDS} per response (the most one is counted
+   * for), and run those reads. Returns the last one.
+   */
+  async function readAll(
+    context: AgentLedgerCallContext,
+    ids: string[]
+  ): Promise<AgentToolResult> {
+    let last: AgentToolResult = text({ contacts: [] });
+    for (let i = 0; i < ids.length; i += MAX_RETURNED_ENTITY_IDS) {
+      const page = ids.slice(i, i + MAX_RETURNED_ENTITY_IDS);
+      handler.mockResolvedValueOnce(
+        text({ contacts: page.map((id) => ({ id })) })
+      );
+      last = await dispatcher.call(context, FIND);
+    }
+    return last;
   }
 
   const refusedRows = () =>
@@ -206,18 +227,19 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
   });
 
   it('entity ceiling: the crossing call completes; after a reconnect the next call is session_ceiling', async () => {
-    const ids = Array.from({ length: 500 }, (_, i) => uuid(i));
-    handler.mockResolvedValueOnce(
-      text({ contacts: ids.map((id) => ({ id })) })
-    );
-    const crossing = await dispatcher.call(A1, FIND);
+    const max = AGENT_RATE_LIMITS.max_distinct_entities;
+    const ids = Array.from({ length: max }, (_, i) => uuid(i));
+    const crossing = await readAll(A1, ids);
     expect(crossing.isError).toBeUndefined();
-    expect(audit.records.at(-1)!.meta.entity_ids_returned).toHaveLength(500);
+    const pages = Math.ceil(max / MAX_RETURNED_ENTITY_IDS);
+    expect(audit.records.at(-1)!.meta.entity_ids_returned).toHaveLength(
+      MAX_RETURNED_ENTITY_IDS
+    );
 
     const reconnected = session('claude-code', 'after-reconnect');
     const refused = await dispatcher.call(reconnected, { name: 'crm-summary' });
     expect(readAgentErrorCode(refused)).toBe('RATE_LIMITED');
-    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledTimes(pages);
     expect(audit.records.at(-1)!.meta).toMatchObject({
       outcome: 'refused',
       reason: 'session_ceiling',
@@ -372,12 +394,12 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
   });
 
   it('ceiling window: 24 h after the earliest counted entities, calls run again', async () => {
-    handler.mockResolvedValueOnce(
-      text({
-        contacts: Array.from({ length: 500 }, (_, i) => ({ id: uuid(i) })),
-      })
+    await readAll(
+      A1,
+      Array.from({ length: AGENT_RATE_LIMITS.max_distinct_entities }, (_, i) =>
+        uuid(i)
+      )
     );
-    await dispatcher.call(A1, FIND);
     expect(readAgentErrorCode(await dispatcher.call(A1, FIND))).toBe(
       'RATE_LIMITED'
     );

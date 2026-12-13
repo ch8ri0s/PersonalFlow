@@ -150,15 +150,20 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // every full-extent reset handed out via the refs below clears the isolate
   // overlay first — the same transition pane-click performs. Escape clears
   // through here too, via `cameraRef.clearIsolation()` (Story 86.10).
-  // Guarded on `isolateActiveRef` so the common no-isolation path performs
-  // no graph writes; returns whether isolation was actually cleared.
+  // The inferred-edges (suggested co-attendance) overlay is dropped here too,
+  // so pane-click, Escape and Reset clear it alike (DW-155) — also in a
+  // focused network, where a click selects without isolating.
+  // The isolation clear is guarded on `isolateActiveRef` so the common
+  // no-isolation path performs no graph writes; returns whether isolation was
+  // actually cleared (the overlay alone does not count).
   const clearIsolationForReset = useCallback((): boolean => {
+    clearInferred();
     if (!isolateActiveRef.current) return false;
     isolateActiveRef.current = false;
     setIsolateActive(false);
     clearIsolation();
     return true;
-  }, [clearIsolation]);
+  }, [clearIsolation, clearInferred]);
 
   // Expose resetToSeedView to parent via ref. Reset-to-seed is a full-extent
   // reset too: clear isolation BEFORE the re-layout so declutter + layout run

@@ -32,5 +32,7 @@ export function up(db: Database.Database): void {
   `);
 }
 
-/** No-op: re-encoding the arrays as strings would only bring the bug back. */
-export function down(_db: Database.Database): void {}
+export function down(): void {
+  // Intentionally empty: re-encoding the arrays as strings would only bring
+  // the bug back.
+}

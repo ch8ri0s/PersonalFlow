@@ -316,8 +316,11 @@ test.describe('Graph view interactions @regression @graph', () => {
   test('double-click on a tag stays in the graph and opens its detail card; Escape closes it', async () => {
     await graph.selectViewMode('tagLinked');
     await graph.waitForNodeVisible(seed.tagVip);
-    // Let the layout settle before computing click coordinates.
     await graph.waitForNodeVisible(seed.contact);
+    // Let the layout settle before computing click coordinates: the camera
+    // re-fits once the layout settles, and a re-fit after centering moves the
+    // tag out from under the pointer (seen on Linux CI's software WebGL).
+    await graph.waitForStableLayout();
 
     await graph.doubleClickNode(seed.tagVip);
 

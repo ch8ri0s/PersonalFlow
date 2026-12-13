@@ -173,7 +173,8 @@ export class GraphModePage extends BasePage {
    * IDs of every node Sigma is actually PAINTING, read from the post-`nodeReducer`
    * display cache — NOT the graphology `hidden` attribute. Click-to-isolate hides
    * non-neighborhood nodes by setting `isolateState: 'out'`, which the reducer
-   * turns into `hidden` at render time WITHOUT touching the graphology attribute;
+   * turns into `visibility: 'hidden'` at render time WITHOUT touching the
+   * graphology attribute;
    * `getVisibleNodes()` (which reads that attribute) is therefore blind to isolate,
    * so isolate assertions must read the same cache the canvas paints from.
    */
@@ -186,7 +187,8 @@ export class GraphModePage extends BasePage {
       const ids: string[] = [];
       if (!graph?.forEachNode || !sigma?.getNodeDisplayData) return ids;
       graph.forEachNode((id: string) => {
-        if (sigma.getNodeDisplayData(id)?.hidden !== true) ids.push(id);
+        // sigma 4 reports hiding through `visibility` (no `hidden` field).
+        if (sigma.getNodeDisplayData(id)?.visibility !== 'hidden') ids.push(id);
       });
       // Code-unit compare (not localeCompare) — deterministic across
       // machines/ICU builds; see waitForStableLayout.
@@ -485,8 +487,38 @@ export class GraphModePage extends BasePage {
    * click focuses the node, which animates the camera and can move it under
    * the pointer, so the second click must land before that animation runs. */
   async doubleClickNode(nodeId: string): Promise<void> {
-    const pos = await this.nodeScreenPosition(nodeId);
-    await this.page.mouse.dblclick(pos.x, pos.y);
+    // sigma 4 hit-tests a click by reading its GPU picking buffer, so a click
+    // lands on whatever the last frame drew. A late camera re-fit (layout
+    // settling after the centering) can move the node away in between —
+    // common on CI's software WebGL — so re-center until sigma itself reports
+    // the node under the pointer.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const pos = await this.nodeScreenPosition(nodeId);
+      await this.page.mouse.move(pos.x, pos.y);
+      await this.page.waitForTimeout(250);
+      const underPointer = await this.page.evaluate(
+        ({ id, x, y }) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const sigma = (window as any).__pfSigma;
+          const rect = document
+            .querySelector('[data-testid="sigma-canvas-container"]')!
+            .getBoundingClientRect();
+          const hit = sigma.getHitAtPosition({
+            x: x - rect.left,
+            y: y - rect.top,
+          });
+          return hit?.kind === 'node' && hit.key === id;
+        },
+        { id: nodeId, x: pos.x, y: pos.y }
+      );
+      if (underPointer) {
+        await this.page.mouse.dblclick(pos.x, pos.y);
+        return;
+      }
+    }
+    throw new Error(
+      `doubleClickNode(${nodeId}): sigma never reported the node under the pointer`
+    );
   }
 
   /** Close the node detail overlay via its X button — the realistic user

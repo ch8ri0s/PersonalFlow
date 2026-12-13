@@ -14,8 +14,15 @@
  * The reducers run on every render frame -- keep them allocation-light and free
  * of React state reads. `filterOptionsRef` is a ref precisely so a filter change
  * does not force the Sigma instance to be rebuilt.
+ *
+ * Sigma 4 contract: a reducer receives the style-computed display data and the
+ * raw graphology attributes as separate arguments, and its result is merged
+ * onto the display data. Every rule below therefore reads the raw attributes,
+ * and hides through `visibility` (v4 dropped the `hidden` display field and no
+ * longer honours a graphology `hidden` attribute on its own).
  */
 import type { MultiGraph } from 'graphology';
+import type { Attributes } from 'graphology-types';
 import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 
 import type { IsolateState } from '../../hooks/domain/useGraphModel.helpers';
@@ -38,13 +45,28 @@ interface ReducerContext {
   filterOptionsRef: { current: GraphFilterOptions | undefined };
 }
 
+/** A graphology `hidden` attribute (declutter, carry-over) hides the item. */
+function baseVisibility(attrs: Attributes): NodeDisplayData['visibility'] {
+  return attrs.hidden === true ? 'hidden' : 'visible';
+}
+
 export const createNodeReducer =
   ({ graph, hoverState, filterOptionsRef }: ReducerContext) =>
   (
     node: string,
-    nodeData: Partial<NodeDisplayData> & Record<string, unknown>
-  ) => {
-    const res: Partial<NodeDisplayData> = { ...nodeData };
+    _data: NodeDisplayData,
+    nodeData: Attributes
+  ): Partial<NodeDisplayData> => {
+    const res: Partial<NodeDisplayData> = {
+      visibility: baseVisibility(nodeData),
+    };
+
+    // A node being dragged (`highlighted`, set by attachNodeDrag) keeps its
+    // label and backdrop on screen, as sigma 3's hover renderer drew it.
+    if (nodeData.highlighted === true) {
+      res.labelVisibility = 'visible';
+      res.backdropVisibility = 'visible';
+    }
 
     // Isolate overlay (click-to-isolate) — takes precedence over every
     // other visibility rule below. 'in' forces visible, 'out' forces
@@ -62,7 +84,7 @@ export const createNodeReducer =
     if (isTagMode) {
       const entityType = nodeData.entityType as string | undefined;
       if (entityType === 'Email' || entityType === 'Phone') {
-        res.hidden = true;
+        res.visibility = 'hidden';
         res.label = '';
         return res;
       }
@@ -79,7 +101,7 @@ export const createNodeReducer =
       nodeData.entityType === 'Contact' &&
       !hasVisibleNonFormerEmploymentEdge(graph, node)
     ) {
-      res.hidden = true;
+      res.visibility = 'hidden';
       res.label = '';
       return res;
     }
@@ -98,7 +120,7 @@ export const createNodeReducer =
         }
       });
       if (!hasVisibleEdge) {
-        res.hidden = true;
+        res.visibility = 'hidden';
         res.label = '';
         return res;
       }
@@ -152,14 +174,14 @@ const OVERLAY_DRAWN_EDGE_TYPES = new Set<string>([
  */
 function applyRelationTypeStyle(
   res: Partial<EdgeDisplayData>,
-  edgeData: Record<string, unknown>
+  edgeData: Attributes
 ): boolean {
   const relationType = edgeData.relationType as string | undefined;
 
   if (relationType === 'works_at') {
     const isCurrent = (edgeData.isCurrent as boolean | undefined) ?? true;
     if (!isCurrent) {
-      res.hidden = true;
+      res.visibility = 'hidden';
       return true;
     }
     res.color = '#10b981'; // teal for current employment
@@ -168,7 +190,7 @@ function applyRelationTypeStyle(
   }
 
   if (relationType && OVERLAY_DRAWN_EDGE_TYPES.has(relationType)) {
-    res.hidden = true;
+    res.visibility = 'hidden';
     return true;
   }
 
@@ -181,16 +203,17 @@ export const createEdgeReducer =
   ({ graph, hoverState, filterOptionsRef }: ReducerContext) =>
   (
     edge: string,
-    edgeData: Partial<EdgeDisplayData> & Record<string, unknown>
-  ) => {
-    const res: Partial<EdgeDisplayData> = { ...edgeData };
+    _data: EdgeDisplayData,
+    edgeData: Attributes
+  ): Partial<EdgeDisplayData> => {
+    const res: Partial<EdgeDisplayData> = {};
 
     // Visual filter — hide edges not matching active relation type filter
     const activeFilter = filterOptionsRef.current?.filterByRelationType;
     if (activeFilter && activeFilter.length > 0) {
       const relationType = edgeData.relationType as string | undefined;
       if (!relationType || !activeFilter.includes(relationType)) {
-        res.hidden = true;
+        res.visibility = 'hidden';
         return res;
       }
     }
@@ -198,23 +221,21 @@ export const createEdgeReducer =
     // Hoist extremities — used by both hover isolation and bridge override below
     const [src, tgt] = graph.extremities(edge);
 
-    if (hoverState.hoveredNode) {
-      if (src !== hoverState.hoveredNode && tgt !== hoverState.hoveredNode) {
-        res.hidden = true;
-      }
-    }
+    // Hover isolation hides every edge not touching the hovered node;
+    // otherwise the edge's own graphology `hidden` attribute decides.
+    const hoverHidden =
+      hoverState.hoveredNode !== undefined &&
+      src !== hoverState.hoveredNode &&
+      tgt !== hoverState.hoveredNode;
+    res.visibility = hoverHidden ? 'hidden' : baseVisibility(edgeData);
 
     // Color + weight encoding by relation type
-    // Only restore hidden from edgeData if filter/hover logic hasn't already hidden this edge
-    if (!res.hidden) {
-      res.hidden = (edgeData.hidden as boolean | undefined) ?? false;
-    }
     if (applyRelationTypeStyle(res, edgeData)) {
       return res;
     }
 
     // Bridge edge override — amber if either endpoint is a bridge
-    if (!res.hidden) {
+    if (res.visibility !== 'hidden') {
       const srcBridge = graph.getNodeAttribute(src, 'isBridge') === true;
       const tgtBridge = graph.getNodeAttribute(tgt, 'isBridge') === true;
       if (srcBridge || tgtBridge) {

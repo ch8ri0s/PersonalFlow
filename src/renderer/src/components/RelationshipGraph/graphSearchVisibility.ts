@@ -4,7 +4,7 @@
  * (Story 61.4).
  *
  * Pure by design: no Sigma, graphology or React import. The single visibility
- * source is the post-`nodeReducer` `getNodeDisplayData(id)?.hidden !== true`
+ * source is the post-`nodeReducer` `getNodeDisplayData(id)` visibility
  * rule owned by `sigmaFocusControls.isNodeVisible`; it arrives here as an
  * injected probe so its callers (the classic Network page's search and graph
  * mode's node detail member list) share one annotation path and one set of

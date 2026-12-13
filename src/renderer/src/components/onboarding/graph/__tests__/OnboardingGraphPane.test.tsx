@@ -27,6 +27,7 @@ const mockAnimateNodes = vi.fn((..._args: unknown[]) => vi.fn());
 let sigmaThrows = false;
 
 vi.mock('sigma', () => ({
+  DEFAULT_STYLES: { nodes: {}, edges: {} },
   default: class MockSigma {
     kill = vi.fn();
     setCustomBBox = vi.fn();
@@ -267,11 +268,32 @@ describe('OnboardingGraphPane', async () => {
       expect(sigmaInstances).toHaveLength(1);
       const { settings, setCustomBBox } = lastSigma();
       expect(settings).toMatchObject({
-        enableCameraZooming: false,
-        enableCameraPanning: false,
-        enableCameraRotation: false,
-        zIndex: true,
+        settings: {
+          enableCameraZooming: false,
+          enableCameraPanning: false,
+          enableCameraRotation: false,
+          itemSizesReference: 'screen',
+        },
       });
+      // sigma 4 dropped the `zIndex: true` setting: the ring-under-"You"
+      // order is a style bound to the node `zIndex` attribute instead.
+      const [, overrides] = (
+        settings as { styles: { nodes: Record<string, unknown>[] } }
+      ).styles.nodes;
+      expect(overrides.zIndex).toEqual({
+        attribute: 'zIndex',
+        defaultValue: 0,
+      });
+      expect(overrides.labelFont).toMatch(/^500 /);
+      // sigma 4 turns a missing label into '', which still competes in the
+      // label grid: unlabelled nodes (the ring) must hide theirs or they take
+      // the cell from "You".
+      const labelVisibility = overrides.labelVisibility as (
+        attrs: Record<string, unknown>
+      ) => string;
+      expect(labelVisibility({})).toBe('hidden');
+      expect(labelVisibility({ label: '' })).toBe('hidden');
+      expect(labelVisibility({ label: 'You' })).toBe('auto');
       expect(setCustomBBox).toHaveBeenCalled();
       expect(screen.getByTestId('onboarding-graph-canvas').className).toMatch(
         /pointer-events-none/

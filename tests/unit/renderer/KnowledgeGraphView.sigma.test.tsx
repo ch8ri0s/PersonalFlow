@@ -51,15 +51,16 @@ HTMLCanvasElement.prototype.getContext = function (
 // Mock sigma — jsdom has no WebGL context
 const mockCameraState = { x: 0, y: 0, ratio: 1, angle: 0 };
 const mockCamera = {
-  animatedZoom: vi.fn(),
-  animatedUnzoom: vi.fn(),
-  animatedReset: vi.fn(),
-  // Story 61.3 — the focus camera drives animate/getState/isAnimated.
+  zoomIn: vi.fn(),
+  zoomOut: vi.fn(),
+  reset: vi.fn(),
+  // Story 61.3 — the focus camera drives animate/getState/isAnimating.
   animate: vi.fn(),
   getState: vi.fn(() => mockCameraState),
   // Story 86.5 — a refresh rebuild restores the captured camera state.
   setState: vi.fn(),
-  isAnimated: vi.fn(() => false),
+  isAnimating: vi.fn(() => false),
+  cancelAnimation: vi.fn(),
 };
 // Story 61.3 — wheel / stage-drag cancellation hooks.
 const mockMouseCaptor = {
@@ -70,20 +71,21 @@ const mockMouseCaptor = {
 /**
  * Story 61.4 — the post-`nodeReducer` display cache. `isNodeVisible` reads
  * exactly this, so making a node "not in this view" means returning either
- * `undefined` (no node) or `{ hidden: true }` here — never a second predicate.
+ * `undefined` (no node) or `{ visibility: 'hidden' }` here — never a second predicate.
  */
-type MockDisplay = { x: number; y: number; hidden: boolean } | undefined;
+type MockDisplay =
+  { x: number; y: number; visibility: 'visible' | 'hidden' } | undefined;
 let displayDataImpl: (id: string) => MockDisplay = () => ({
   x: 0.5,
   y: 0.5,
-  hidden: false,
+  visibility: 'visible',
 });
 const mockGetNodeDisplayData = vi.fn((id: string) => displayDataImpl(id));
 function setNodeDisplayData(impl: (id: string) => MockDisplay): void {
   displayDataImpl = impl;
 }
 function resetNodeDisplayData(): void {
-  displayDataImpl = () => ({ x: 0.5, y: 0.5, hidden: false });
+  displayDataImpl = () => ({ x: 0.5, y: 0.5, visibility: 'visible' });
 }
 
 const mockSigmaOn = vi.fn();
@@ -94,6 +96,7 @@ const mockSigmaKill = vi.fn();
 /** Story 86.7: set to make `new Sigma` throw, the way a WebGL failure does. */
 const sigmaInit = { fail: false };
 vi.mock('sigma', () => ({
+  DEFAULT_STYLES: { nodes: {}, edges: {} },
   default: class MockSigma {
     constructor() {
       if (sigmaInit.fail) throw new Error('WebGL context unavailable');
@@ -493,7 +496,7 @@ describe('SigmaGraphCanvas container width guard', () => {
       );
       await nextFrames();
       mockSigmaRefresh.mockClear();
-      mockCamera.animatedReset.mockClear();
+      mockCamera.reset.mockClear();
       mockCamera.animate.mockClear();
       mockCamera.setState.mockClear();
 
@@ -502,7 +505,7 @@ describe('SigmaGraphCanvas container width guard', () => {
       await fireResize();
 
       await waitFor(() => expect(resizeRefreshes()).toBe(1));
-      expect(mockCamera.animatedReset).not.toHaveBeenCalled();
+      expect(mockCamera.reset).not.toHaveBeenCalled();
       expect(mockCamera.animate).not.toHaveBeenCalled();
       expect(mockCamera.setState).not.toHaveBeenCalled();
 
@@ -1436,7 +1439,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     const { graphFocusRef } = await mountWithFocusRef();
 
     // The reducer hid it — the ONLY visibility signal there is.
-    setNodeDisplayData(() => ({ x: 0.5, y: 0.5, hidden: true }));
+    setNodeDisplayData(() => ({ x: 0.5, y: 0.5, visibility: 'hidden' }));
     mockCamera.animate.mockClear();
 
     await act(async () => {
@@ -1454,7 +1457,9 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     const { graphFocusRef } = await mountWithFocusRef();
 
     setNodeDisplayData((id) =>
-      id === SEED_NODE_ID ? { x: 0.5, y: 0.5, hidden: false } : undefined
+      id === SEED_NODE_ID
+        ? { x: 0.5, y: 0.5, visibility: 'visible' }
+        : undefined
     );
 
     await act(async () => {
@@ -2380,7 +2385,7 @@ describe('Escape and Reset clear the inferred-edges overlay (DW-155)', () => {
 // ── Story 86.5 — the graph stays current after a create ─────────────────────
 // A `kg:change` refetches the seed and the canvas is rebuilt WITH the camera it
 // had: the captured state is restored on the new renderer and the
-// layoutVersion reframe (`once('afterRender') → animatedReset`) is skipped.
+// layoutVersion reframe (`once('afterRender') → camera.reset`) is skipped.
 // The KnowledgeGraphView tests drive the REAL renderer change path —
 // `dataService.notifyExternalChange` → the subscription manager's 150 ms
 // debounce → the seed hook's 500 ms one — so they run on real timers.
@@ -2490,7 +2495,7 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
       await reseed(true);
 
       expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
-      // The reframe is `once('afterRender') → animatedReset`; the mock never
+      // The reframe is `once('afterRender') → camera.reset`; the mock never
       // runs the callback, so "not scheduled" is the pin.
       expect(reframeScheduled()).toBe(false);
     });
@@ -2951,7 +2956,7 @@ describe('KnowledgeGraphView graph view fixes', () => {
       );
       mockSigmaOnce.mockClear();
       mockCamera.animate.mockClear();
-      mockCamera.animatedReset.mockClear();
+      mockCamera.reset.mockClear();
 
       await act(async () => {
         fireEvent.click(resetButton);
@@ -2967,7 +2972,7 @@ describe('KnowledgeGraphView graph view fixes', () => {
         mockSigmaOnce.mock.calls.filter(([event]) => event === 'afterRender')
       ).toHaveLength(1);
       expect(mockCamera.animate).not.toHaveBeenCalled();
-      expect(mockCamera.animatedReset).not.toHaveBeenCalled();
+      expect(mockCamera.reset).not.toHaveBeenCalled();
     } finally {
       delete relation.getGraphEdges;
     }

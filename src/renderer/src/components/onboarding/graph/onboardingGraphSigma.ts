@@ -10,7 +10,8 @@
  */
 import type Graph from 'graphology';
 import type Sigma from 'sigma';
-import type { Settings } from 'sigma/settings';
+import type { DEFAULT_STYLES } from 'sigma';
+import type { SigmaOptions } from 'sigma/types';
 import {
   CONTACT_SIZE,
   LAYOUT_EXTENT,
@@ -85,28 +86,65 @@ export function readPalette(root: HTMLElement): OnboardingGraphPalette {
   };
 }
 
-/** Non-interactive, fixed-camera renderer settings. */
+/** True for a node that carries no label of its own. */
+export function hasNoLabel(attributes: { label?: unknown }): boolean {
+  return typeof attributes.label !== 'string' || attributes.label === '';
+}
+
+/**
+ * Non-interactive, fixed-camera renderer options.
+ *
+ * Sigma 4 splits these into `settings` and `styles`. The node `zIndex`
+ * attribute (the ring under "You") is bound explicitly — v3's `zIndex: true`
+ * setting is gone — and the label colour, font and weight (v4 reads the
+ * weight from the font string) plus the edge fallback colour are styles
+ * layered on sigma's `DEFAULT_STYLES`. `itemSizesReference: 'screen'` keeps
+ * v3's pixel sizes (v4 defaults to layout units).
+ *
+ * A node without a label (contact, ring, helper anchor) hides its label:
+ * sigma 4 resolves a missing label to `''`, which still enters the label
+ * grid, so the ring (bigger than "You", same cell) would win the cell and
+ * leave "You" unlabelled. v3 kept such nodes out of the grid.
+ *
+ * `defaultStyles` is sigma's `DEFAULT_STYLES`, passed in by the canvas so this
+ * module keeps importing sigma for types only (loading sigma needs WebGL 2).
+ */
 export function sigmaSettings(
-  palette: OnboardingGraphPalette
-): Partial<Settings> {
+  palette: OnboardingGraphPalette,
+  defaultStyles: typeof DEFAULT_STYLES
+): SigmaOptions {
   return {
-    allowInvalidContainer: true,
-    renderEdgeLabels: false,
-    enableEdgeEvents: false,
-    enableCameraZooming: false,
-    enableCameraPanning: false,
-    enableCameraRotation: false,
-    hideLabelsOnMove: false,
-    zIndex: true,
-    defaultEdgeColor: palette.edge,
-    labelColor: { color: palette.label },
-    labelFont: palette.font,
-    labelSize: 11,
-    labelWeight: '500',
-    labelRenderedSizeThreshold: 0,
-    labelDensity: 1,
-    labelGridCellSize: 100,
-    stagePadding: 24,
+    settings: {
+      allowInvalidContainer: true,
+      renderEdgeLabels: false,
+      enableEdgeEvents: false,
+      enableCameraZooming: false,
+      enableCameraPanning: false,
+      enableCameraRotation: false,
+      hideLabelsOnMove: false,
+      itemSizesReference: 'screen',
+      labelRenderedSizeThreshold: 0,
+      labelDensity: 1,
+      labelGridCellSize: 100,
+      stagePadding: 24,
+    },
+    styles: {
+      nodes: [
+        defaultStyles.nodes,
+        {
+          zIndex: { attribute: 'zIndex', defaultValue: 0 },
+          labelColor: palette.label,
+          labelFont: `500 ${palette.font}`,
+          labelSize: 11,
+          labelVisibility: (attributes) =>
+            hasNoLabel(attributes) ? 'hidden' : 'auto',
+        },
+      ],
+      edges: [
+        defaultStyles.edges,
+        { color: { attribute: 'color', defaultValue: palette.edge } },
+      ],
+    },
   };
 }
 

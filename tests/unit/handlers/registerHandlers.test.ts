@@ -119,12 +119,12 @@ vi.mock('../../../src/electron/handlers/migrated/linkedinHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/macContactHandlers', () => ({
   registerMacContactHandlers: vi.fn(),
 }));
-vi.mock('../../../src/electron/handlers/migrated/aiHandlers', () => ({
-  registerAiHandlers: vi.fn(),
-}));
-vi.mock('../../../src/electron/handlers/migrated/aiProviderHandlers', () => ({
-  registerAiProviderHandlers: vi.fn(),
-}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/localAIStatusHandlers',
+  () => ({
+    registerLocalAIStatusHandlers: vi.fn(),
+  })
+);
 vi.mock('../../../src/electron/handlers/migrated/systemHandlers', () => ({
   registerSystemHandlers: vi.fn(),
 }));
@@ -597,6 +597,23 @@ describe('shutdownHandlers — with active factory', () => {
 });
 
 describe('task handler wiring (M9)', () => {
+  it('registers the local AI status handlers once (DW-823 retired the cloud-key and hardware groups)', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerLocalAIStatusHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/localAIStatusHandlers'),
+    ]);
+    vi.mocked(registerLocalAIStatusHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, kgEntityService: {}, kgRelationshipService: {} } as any,
+      {} as any
+    );
+    expect(registerLocalAIStatusHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+
   it('registers the task handlers with a TaskService built from the KG services', async () => {
     const [
       { registerHandlersWithFactory, shutdownHandlers },

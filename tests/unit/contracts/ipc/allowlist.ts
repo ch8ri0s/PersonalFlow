@@ -12,34 +12,6 @@
 
 /** Registered main channels with no renderer contract case. */
 export const CHANNEL_ALLOWLIST: Record<string, string> = {
-  'ai:checkHardware':
-    'WIRE-UP NEEDED — Story 23-0 hardware compatibility gate: handler + typed intelligence op exist, no UI calls it (tracked in deferred-work.md)',
-  'ai:deleteApiKey':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:deleteLocalModel':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:getHardwareProfile':
-    'WIRE-UP NEEDED — Story 23-0 hardware compatibility gate: handler + typed intelligence op exist, no UI calls it (tracked in deferred-work.md)',
-  'ai:getLocalModelInfo':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:getLocalModelInfoV2':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:getMaskedApiKey':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:getPendingHardwareRecommendation':
-    'WIRE-UP NEEDED — Story 23-0 hardware compatibility gate: handler + typed intelligence op exist, no UI calls it (tracked in deferred-work.md)',
-  'ai:hasApiKey':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:redownloadLocalModel':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:resetHardwareProfile':
-    'WIRE-UP NEEDED — Story 23-0 hardware compatibility gate: handler + typed intelligence op exist, no UI calls it (tracked in deferred-work.md)',
-  'ai:resetUsage':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:saveApiKey':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
-  'ai:testConnection':
-    'KEEP (feature-flagged) — Story 29-4 cloud AI provider settings behind the build-time flag (ADR-0032; spec 91-3 ships no cloud AI); typed op exists, UI deferred in deferred-work.md',
   'bulk-import:get-preview':
     'KEEP (owner decision 2026-12-11) — Story 10-1 CSV import step, still unreached after the DW-1132 wire-up (cancel-import and detect-duplicates are wired): path-based preview (`file_path`) of the old file-picker upload; the shared import flow (ContactImportFlow, page + onboarding) uploads content through upload-csv, which already returns the preview rows. Removal candidate, owner call pending (DW-1132)',
   'bulk-import:get-session':

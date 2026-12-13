@@ -51,7 +51,6 @@ export interface IntelligenceHandlerServices {
    * `backfillEmbeddings`) live on the facade implementation but are not
    * part of any published interface, so tightening the type would require
    * a service-layer fix that's out of scope for the handler-narrowing pass.
-   * Same caveat as `ai-services.types.ts` (batch 5).
    */
   kgIntelligenceService: any;
 

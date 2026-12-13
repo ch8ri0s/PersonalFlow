@@ -115,11 +115,6 @@
       "count": 4
     }
   },
-  "src/electron/handlers/migrated/ai-services.types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/electron/handlers/migrated/analyticsHandlers.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -2431,14 +2426,6 @@
       "count": 1
     },
     "unicorn/prefer-string-raw": {
-      "count": 1
-    }
-  },
-  "src/services/ai/HardwareCompatibilityService.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
-    },
-    "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },

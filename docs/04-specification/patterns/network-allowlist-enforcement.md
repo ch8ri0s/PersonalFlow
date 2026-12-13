@@ -101,13 +101,12 @@ Enforcement is only safe once the list describes what the app legitimately does:
 | `*.licdn.com`              | LinkedIn's asset CDN, used by the embedded tab | yes             |
 | `graph.microsoft.com`      | Outlook / Microsoft calendar sync             | yes              |
 | `login.microsoftonline.com`| Microsoft OAuth authentication                | yes              |
-| `api.anthropic.com`        | Anthropic provider, only with a user-supplied key | yes           |
-| `api.openai.com`           | OpenAI provider, only with a user-supplied key | yes              |
-| `api.mistral.ai`           | Mistral provider, only with a user-supplied key| yes              |
 
-`api.anthropic.com` was missed in the initial survey and surfaced only when the
-host-coverage test enumerated every host in `src/**` — which is the argument for that
-test existing.
+The three cloud AI hosts (`api.anthropic.com`, `api.openai.com`, `api.mistral.ai`) were
+added here too, and removed by DW-825 once the cloud providers were retired: no code calls
+them, so they are no longer allowed. `api.anthropic.com` had been missed in the initial
+survey and surfaced only when the host-coverage test enumerated every host in `src/**` —
+which is the argument for that test existing.
 
 The four `preconnect` hints are removed, along with the font/CDN hosts in `style-src` and
 `font-src` that nothing used.

@@ -89,8 +89,6 @@ export async function initializeIntelligenceServices(
   // AIProviderManager is the single generation port (AD-29): generation goes
   // to Ollama (model from `ai.model`), embeddings stay on Transformers.js.
   // initialize() never throws on an absent Ollama.
-  // modelsPath must match the directory IPC handlers probe for "installed"
-  // status (see getTextModelPath in aiProviderHandlers.ts).
   const aiProviderManager = new AIProviderManager(
     db,
     {

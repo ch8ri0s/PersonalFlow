@@ -46,7 +46,7 @@ describe('PRELOAD_EVENT_CHANNELS', () => {
     expect(PRELOAD_EVENT_CHANNELS).toContain('kg:change');
     expect(PRELOAD_EVENT_CHANNELS).toContain('gmail:scan:progress');
     expect(PRELOAD_EVENT_CHANNELS).toContain('linkedin:progress');
-    expect(PRELOAD_EVENT_CHANNELS).toContain('ai:localModelDownloadProgress');
+    expect(PRELOAD_EVENT_CHANNELS).toContain('ai:localAIStatusChanged');
   });
 
   it('is the shared IPC_EVENT_CHANNELS export', () => {

@@ -309,19 +309,12 @@ export interface LocalModelChoices {
 }
 
 /**
- * AI hardware operations available through IPC.
+ * Local AI operations available through IPC.
  * Each method corresponds to an IPC channel: ai:${methodName}
  *
- * These provide hardware profiling, the local AI status, the local model
- * choice and local model information for AI capability detection.
+ * The local AI status and the local model choice (Stories 91.2/91.9/91.10).
  */
 export interface AIHardwareOperations {
-  /**
-   * Get the current hardware profile for AI capabilities
-   * Channel: ai:getHardwareProfile
-   */
-  getHardwareProfile: () => Promise<ServiceResult<unknown>>;
-
   /**
    * The local AI status (eight states, Story 91.2). `recheck` forces a
    * fresh read; otherwise the main process serves its cache.
@@ -355,114 +348,4 @@ export interface AIHardwareOperations {
   setLocalModel: (params: {
     model: string;
   }) => Promise<ServiceResult<LocalAIStatus>>;
-
-  /**
-   * Reset the cached hardware profile
-   * Channel: ai:resetHardwareProfile
-   */
-  resetHardwareProfile: () => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Run a hardware capability check
-   * Channel: ai:checkHardware
-   */
-  checkHardware: () => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get information about locally available AI models
-   * Channel: ai:getLocalModelInfo
-   */
-  getLocalModelInfo: () => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get any pending hardware recommendation for the user
-   * Channel: ai:getPendingHardwareRecommendation
-   */
-  getPendingHardwareRecommendation: () => Promise<ServiceResult<unknown>>;
-
-  // ── AI Provider Operations (Story 29.4) ──
-
-  /**
-   * Save an API key for a cloud AI provider
-   * Channel: ai:saveApiKey
-   */
-  saveApiKey: (params: {
-    provider: 'anthropic' | 'openai' | 'mistral';
-    apiKey: string;
-  }) => Promise<ServiceResult<null>>;
-
-  /**
-   * Check which providers have API keys configured
-   * Channel: ai:hasApiKey
-   */
-  hasApiKey: () => Promise<
-    ServiceResult<{ anthropic: boolean; openai: boolean; mistral: boolean }>
-  >;
-
-  /**
-   * Delete an API key for a cloud AI provider
-   * Channel: ai:deleteApiKey
-   */
-  deleteApiKey: (params: {
-    provider: 'anthropic' | 'openai' | 'mistral';
-  }) => Promise<ServiceResult<null>>;
-
-  /**
-   * Get a masked version of an API key for display
-   * Channel: ai:getMaskedApiKey
-   */
-  getMaskedApiKey: (params: {
-    provider: 'anthropic' | 'openai' | 'mistral';
-  }) => Promise<ServiceResult<{ maskedKey: string | null }>>;
-
-  /**
-   * Test connection to a cloud AI provider
-   * Channel: ai:testConnection
-   */
-  testConnection: (params: {
-    provider: 'anthropic' | 'openai' | 'mistral';
-    apiKey: string;
-  }) => Promise<
-    ServiceResult<{
-      connected: boolean;
-      modelName?: string;
-      error?: string;
-    }>
-  >;
-
-  /**
-   * Get local model info (enhanced v2 with size and deletion status)
-   * Channel: ai:getLocalModelInfoV2
-   */
-  getLocalModelInfoV2: () => Promise<
-    ServiceResult<{
-      installed: boolean;
-      sizeBytes: number;
-      cachePath: string;
-      modelId: string;
-    }>
-  >;
-
-  /**
-   * Delete the local text generation model
-   * Channel: ai:deleteLocalModel
-   */
-  deleteLocalModel: () => Promise<
-    ServiceResult<{
-      sizeBytesFreed: number;
-      fallbackProvider: string;
-    }>
-  >;
-
-  /**
-   * Re-download the local text generation model
-   * Channel: ai:redownloadLocalModel
-   */
-  redownloadLocalModel: () => Promise<ServiceResult<{ message: string }>>;
-
-  /**
-   * Reset token usage counters
-   * Channel: ai:resetUsage
-   */
-  resetUsage: () => Promise<ServiceResult<null>>;
 }

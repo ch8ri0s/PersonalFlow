@@ -152,13 +152,6 @@ export const intelligenceEmbeddingBackfillSchema = z.object({
 });
 
 // ===== AI OPERATION SCHEMAS =====
-export const aiGetLocalModelInfoSchema = z.object({});
-
-// Hardware compatibility check schemas (Story 23.0)
-export const aiCheckHardwareSchema = z.object({});
-export const aiGetHardwareProfileSchema = z.object({});
-export const aiResetHardwareProfileSchema = z.object({});
-export const aiGetPendingHardwareRecommendationSchema = z.object({});
 /** `ai:getLocalAIStatus` (Story 91.2): `recheck` forces a fresh status read. */
 export const aiGetLocalAIStatusSchema = z.object({
   recheck: z.boolean().optional(),
@@ -210,11 +203,6 @@ export const intelligenceSchemas = {
 };
 
 export const aiSchemas = {
-  getLocalModelInfo: aiGetLocalModelInfoSchema,
-  checkHardware: aiCheckHardwareSchema,
-  getHardwareProfile: aiGetHardwareProfileSchema,
-  resetHardwareProfile: aiResetHardwareProfileSchema,
-  getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
   getLocalAIStatus: aiGetLocalAIStatusSchema,
   adoptFoundLocalModel: aiAdoptFoundLocalModelSchema,
   getLocalModelChoices: aiGetLocalModelChoicesSchema,

@@ -1511,7 +1511,8 @@ location: SigmaGraphCanvas.tsx
 source_spec: `spec-61-retro-1-reset-clears-isolate.md`
 severity: low
 reason: The inferred-edges (suggested co-attendance) overlay is cleared by pane-click but survives both Escape and the now-fixed Reset — a three-way clear asymmetry that predates the Reset fix. Evidence: `handlePaneClick` calls `clearInferred()` (`SigmaGraphCanvas.tsx` pane-click handler); the capture-phase Escape isolate handler and `clearIsolationForReset` clear isolation only. Verified 2026-08-24: after isolate → Reset (or Escape), the previously selected contact's inferred edges stay overlaid on the restored full extent. A consistent fix touches the Escape handler, which the Reset spec's Never-list deliberately excluded; needs its own small change deciding the intended semantics.
-status: open
+status: done 2026-12-12
+resolution: `clearIsolationForReset` in SigmaGraphCanvas.tsx now calls `clearInferred()` first (unguarded, so a focused network that selects without isolating is covered), so the Escape path (`cameraRef.clearIsolation`), Reset (`cameraRef.resetView`) and reset-to-seed drop the inferred-edges overlay just as pane-click does; four tests in KnowledgeGraphView.sigma.test.tsx assert the inferred edge leaves the real graph on each path.
 triaged: 2026-11-19 still open — Decision (clear on Escape+Reset) not done: clearInferred() is called only in the pane-click handler (SigmaGraphCanvas.tsx:387); clearIsolationForReset (:160-166) used by Reset and Escape does not call it.
 decision: 2026-10-06 Clear inferred edges on Escape and Reset too — Call clearInferred() from the Escape isolate handler and from clearIsolationForReset in SigmaGraphCanvas.tsx so pane-click, Escape and Reset clear the inferred-edges overlay consistently; add unit tests for each path.
 

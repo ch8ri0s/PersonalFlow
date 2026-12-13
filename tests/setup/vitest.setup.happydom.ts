@@ -104,7 +104,7 @@ if (typeof window !== 'undefined') {
       // Legacy query method for backward compatibility
       query: vi.fn().mockResolvedValue({ success: true, data: null }),
 
-      // Direct createContact method (used by ContactIntelligencePanel)
+      // Direct createContact method
       createContact: vi.fn().mockResolvedValue({
         success: true,
         data: { id: 'mock-contact-id', type: 'Contact' },

@@ -84,6 +84,11 @@ export const ATTACHMENT_RELATION_TYPES = [
  * contact whose company is hidden, they are stripped from output and ignored
  * in search matching. `job_title` stays (D2); a company name inside it or in
  * any other free-form key is residual R6.
+ *
+ * `current_position` and `title` too (2026-12-12): contact tools show them as
+ * the job title when `job_title` is empty, and as free text they can name the
+ * employer ("CTO at Acme"), as `headline` does. Stripping them for a hidden
+ * employer keeps that fallback from widening R6.
  */
 export const AGENT_COMPANY_PROPERTY_KEYS = [
   'company',
@@ -91,6 +96,8 @@ export const AGENT_COMPANY_PROPERTY_KEYS = [
   'company_id',
   'headline',
   'company_logo_url',
+  'current_position',
+  'title',
 ] as const;
 
 export {

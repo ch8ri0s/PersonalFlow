@@ -18,9 +18,14 @@ import {
   runProxy,
 } from '../../../../src/mcp/proxy/proxyServer';
 import { proxyToolList } from '../../../../src/mcp/proxy/toolRelay';
+import { PROMPT_DEFINITIONS } from '../../../../src/mcp/prompts/definitions';
 import { readAgentErrorCode } from '../../../../src/shared/agentSurface/agentSurfaceTypes';
 
-type Message = Record<string, unknown> & { id?: number; result?: any };
+type Message = Record<string, unknown> & {
+  id?: number;
+  result?: any;
+  error?: any;
+};
 
 async function connect(server: ReturnType<typeof createProxyServer>) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -85,6 +90,69 @@ describe('createProxyServer', () => {
       name: 'find-contacts',
       arguments: { query: 'x' },
     });
+  });
+
+  it('serves the prompts itself, with no ledger running', async () => {
+    const client = {
+      call: vi.fn(),
+      isRunning: vi.fn(async () => false),
+    };
+    const relay = createProxyRelay(
+      { descriptorPath: null, host: 'claude-desktop', profile: 'full' },
+      client as never,
+      vi.fn()
+    );
+    const { request, clientSide } = await connect(createProxyServer(relay));
+    const init = await request(1, 'initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+    expect(init.result.capabilities.prompts).toEqual({});
+    await clientSide.send({
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+    } as never);
+
+    const list = await request(2, 'prompts/list');
+    expect(list.result.prompts.map((p: { name: string }) => p.name)).toEqual(
+      PROMPT_DEFINITIONS.map((p) => p.name)
+    );
+    expect(
+      list.result.prompts.find(
+        (p: { name: string }) => p.name === 'just-met-someone'
+      ).arguments
+    ).toEqual([
+      { name: 'person_name', description: "Person's name", required: true },
+      {
+        name: 'context',
+        description: 'Where/how you met them',
+        required: true,
+      },
+      expect.objectContaining({ name: 'details', required: false }),
+    ]);
+
+    const got = await request(3, 'prompts/get', {
+      name: 'just-met-someone',
+      arguments: { person_name: 'Ada', context: 'at a conference' },
+    });
+    expect(got.result.messages).toHaveLength(1);
+    expect(got.result.messages[0].role).toBe('user');
+    expect(got.result.messages[0].content.text).toContain(
+      'I just met Ada — at a conference.'
+    );
+
+    const missing = await request(4, 'prompts/get', {
+      name: 'just-met-someone',
+      arguments: { person_name: 'Ada' },
+    });
+    expect(missing.error).toMatchObject({ code: -32602 });
+
+    const unknown = await request(5, 'prompts/get', { name: 'nope' });
+    expect(unknown.error).toMatchObject({ code: -32602 });
+
+    expect(client.call).not.toHaveBeenCalled();
+    expect(client.isRunning).not.toHaveBeenCalled();
   });
 
   it('start-personalflow asks the client whether a ledger answers', async () => {

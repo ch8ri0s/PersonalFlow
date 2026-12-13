@@ -168,8 +168,10 @@ describe('Settings Database IPC Handlers', () => {
         'full',
       ]);
       expect(mcp.config_json).not.toContain('--host');
+      // Dev and packaged alike run the app binary as Node (never bare node,
+      // which GUI hosts cannot find on their minimal PATH).
       expect(mcp.skill_install_command).toBe(
-        `node ${mcp.server_path} --install-skill /mock/home/.agents/skills`
+        `ELECTRON_RUN_AS_NODE=1 ${process.execPath} ${mcp.server_path} --install-skill /mock/home/.agents/skills`
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');

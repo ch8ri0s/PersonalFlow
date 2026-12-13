@@ -299,14 +299,17 @@ describe('renderHostConfigEntry', () => {
     });
   });
 
-  it('dev checkout: node, not refused', () => {
+  it('dev checkout: dev Electron as Node, not refused', () => {
     mockApp.isPackaged = false;
     mockApp.getAppPath.mockReturnValue('/repo');
     setExecPath('/repo/node_modules/electron/dist/Electron');
     const render = renderHostConfigEntry('codex-cli');
     expect(render).toMatchObject({
       ok: true,
-      entry: { command: 'node', env: {} },
+      entry: {
+        command: '/repo/node_modules/electron/dist/Electron',
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      },
     });
   });
 

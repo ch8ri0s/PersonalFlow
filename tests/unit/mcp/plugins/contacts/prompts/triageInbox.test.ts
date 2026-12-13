@@ -45,19 +45,17 @@ describe('triage-inbox prompt', () => {
     expect(text).toContain('Focus on: the Geneva tender');
   });
 
-  it('routes known contacts to record-interaction and unknown people to propose-contact, never add-contact', async () => {
+  it('writes nothing for known contacts, routes unknown people to propose-contact, never add-contact', async () => {
     const text = await promptText(handler);
-    for (const tool of [
-      'find-contacts',
-      'record-interaction',
-      'propose-contact',
-      'source_ref',
-    ]) {
+    for (const tool of ['find-contacts', 'propose-contact', 'propose-batch']) {
       expect(text).toContain(tool);
     }
+    // Assistants are not given record-interaction: known contacts go in the
+    // summary instead.
+    expect(text).not.toContain('record-interaction');
+    expect(text).toContain('If they are a known contact: write nothing');
     expect(text).toContain('Do NOT call add-contact');
-    // Story 89.4: no hidden source; the assistant's interaction is `agent`.
-    expect(text).toContain('source "agent"');
+    // Story 89.4: no hidden source.
     expect(text).not.toMatch(/gmail/i);
   });
 
@@ -65,7 +63,9 @@ describe('triage-inbox prompt', () => {
     const text = await promptText(handler);
     expect(text).toContain('headers only');
     expect(text).toContain('Do not open bodies');
-    expect(text).toContain('PersonalFLOW is open');
+    for (const code of ['TOOL_OFF', 'NOT_AVAILABLE_TO_HOSTS', 'MCP_DISABLED']) {
+      expect(text).toContain(code);
+    }
   });
 
   // Story 77.1: proposals say where the data came from, and stop at the cap.

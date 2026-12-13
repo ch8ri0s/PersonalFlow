@@ -41,7 +41,6 @@ import type {
   ContactEntityOperations,
   ContactStreamlinedOperations,
   ContactQuickOperations,
-  ContactBatchOperations,
   WorkflowContactOperations,
   EntityDirectOperations,
   EntityInvokeOperations,
@@ -536,16 +535,6 @@ export const contactStreamlinedClient =
  */
 export const contactQuickClient = createIPCClient<ContactQuickOperations>(
   'contact:quick',
-  defaultConfig
-);
-
-/**
- * Contact Batch Client
- *
- * Handles contact:batch:* channels.
- */
-export const contactBatchClient = createIPCClient<ContactBatchOperations>(
-  'contact:batch',
   defaultConfig
 );
 

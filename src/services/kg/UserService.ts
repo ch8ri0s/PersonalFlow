@@ -390,10 +390,29 @@ export class UserService extends BaseService {
   }
 
   private async initializeUserSystem(): Promise<void> {
-    await initializeDefaultAdminUser(
-      this.createUser.bind(this),
-      this.findUserByUsername.bind(this)
+    await initializeDefaultAdminUser(this.createUser.bind(this), async () => ({
+      data: await this.findSingleUser(),
+    }));
+  }
+
+  /**
+   * The single User entity, or null before one exists.
+   *
+   * PersonalFLOW is single-user by construction (createUser refuses once any
+   * User exists; deferred-work.md DW-271 decision, 2026-10-16). This used to go
+   * through findUserByUsername('admin'), but `username` is not in
+   * EntityQueryBuilder.ALLOWED_JSON_PATHS: the filter was dropped with a warning
+   * on every call and the query returned the first User whatever its name (the
+   * startup user is usually named after the OS account, not 'admin'). This runs
+   * that same unfiltered query on purpose, without the warning.
+   */
+  private async findSingleUser(): Promise<UserEntity | null> {
+    const searchResult = await this.entityService.queryEntities(
+      { type: 'User', limit: 1 },
+      { service: this.serviceName, operation: 'findSingleUser' }
     );
+    const entities = searchResult.data?.entities ?? [];
+    return entities.length > 0 ? (entities[0] as UserEntity) : null;
   }
 
   /**
@@ -404,19 +423,13 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Get the current (default admin) user
+   * Get the current user: the single User entity PersonalFLOW holds.
    */
   async getCurrentUser(): Promise<ServiceResult<UserEntity | null>> {
-    return safeExecute(
-      async () => {
-        const result = await this.findUserByUsername('admin');
-        return result.data ?? null;
-      },
-      {
-        service: this.serviceName,
-        operation: 'getCurrentUser',
-      }
-    );
+    return safeExecute(async () => this.findSingleUser(), {
+      service: this.serviceName,
+      operation: 'getCurrentUser',
+    });
   }
 
   /**

@@ -47,10 +47,12 @@ import type { Plugin, PluginContext } from '../../../../src/plugins/core/types';
 import { runCase, type CaseOutcome, type ContractCase } from './contract';
 import { allCases } from './cases';
 import { scanRendererSites } from './rendererSites';
+import { declaredClientChannels } from './clientChannels';
 import { shell } from './electronMock';
 import { systemClient } from '../../../../src/renderer/src/ipc/clients';
 import {
   CHANNEL_ALLOWLIST,
+  DECLARED_CLIENT_ALLOWLIST,
   HIDDEN_SOURCE_CHANNELS,
   PRELOAD_ALLOWLIST,
   SITE_ALLOWLIST,
@@ -245,6 +247,29 @@ describe('IPC contract — coverage guard', () => {
       .filter((c) => !c.knownMismatch && !boot.channels.has(c.channel))
       .map((c) => c.channel);
     expect(unregistered).toEqual([]);
+  });
+
+  it('every typed client method names a channel main registers, or has a reason', () => {
+    // A client the renderer never calls makes no site, so the site checks
+    // below cannot see it; read the declared methods instead (PR #1214
+    // deleted contact:batch:create and left contactBatchClient pointing at it).
+    const dead = declaredClientChannels().filter(
+      (d) => !boot.channels.has(d.channel)
+    );
+    const unexplained = dead
+      .filter(
+        (d) => !SITE_ALLOWLIST[d.site] && !DECLARED_CLIENT_ALLOWLIST[d.site]
+      )
+      .map((d) => `${d.site} → ${d.channel}`)
+      .sort();
+    expect(
+      unexplained,
+      'delete the dead client method, register its channel, or add a DECLARED_CLIENT_ALLOWLIST entry'
+    ).toEqual([]);
+    expect(
+      stale(DECLARED_CLIENT_ALLOWLIST, new Set(dead.map((d) => d.site))),
+      'stale DECLARED_CLIENT_ALLOWLIST (method gone or channel now registered)'
+    ).toEqual([]);
   });
 
   it('every exposed window.kg function runs in some case or has a reason', () => {

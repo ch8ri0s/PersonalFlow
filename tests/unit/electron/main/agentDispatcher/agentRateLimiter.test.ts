@@ -13,6 +13,7 @@ import {
   responseBytes,
 } from '../../../../../src/electron/main/agentDispatcher/agentRateLimiter';
 import { AGENT_RATE_LIMITS } from '../../../../../src/electron/main/agentDispatcher/agentRateLimits';
+import { MAX_RETURNED_ENTITY_IDS } from '../../../../../src/electron/main/agentDispatcher/returnedEntityIds';
 import type {
   AgentDispatchContext,
   AgentRateLimiter,
@@ -73,6 +74,19 @@ describe('createAgentRateLimiter', () => {
   ): Promise<void> {
     for (let i = 0; i < times; i += 1) {
       expect(await limiter.check(context, entry, {})).toBeNull();
+    }
+  }
+
+  /**
+   * Record `ids` as returned, at most {@link MAX_RETURNED_ENTITY_IDS} per
+   * call (the most one response is counted for), as real pages would.
+   */
+  async function recordIds(ids: string[], context = ctx()): Promise<void> {
+    for (let i = 0; i < ids.length; i += MAX_RETURNED_ENTITY_IDS) {
+      await limiter.record!(context, READ, {
+        args: {},
+        result: contacts(ids.slice(i, i + MAX_RETURNED_ENTITY_IDS)),
+      });
     }
   }
 
@@ -193,16 +207,19 @@ describe('createAgentRateLimiter', () => {
   });
 
   describe('ceilings', () => {
-    it('entity ceiling: the call that crosses 500 completes; the next is session_ceiling', async () => {
-      const ids = Array.from({ length: 499 }, (_, i) => uuid(i));
+    /** The entity ceiling, so these tests follow its value. */
+    const MAX = AGENT_RATE_LIMITS.max_distinct_entities;
+
+    it('entity ceiling: the call that crosses it completes; the next is session_ceiling', async () => {
+      const ids = Array.from({ length: MAX - 1 }, (_, i) => uuid(i));
       await admit(READ, 1);
-      await limiter.record!(ctx(), READ, { args: {}, result: contacts(ids) });
-      // 499 distinct ids: still under.
+      await recordIds(ids);
+      // One distinct id short of the ceiling: still under.
       await admit(READ, 1);
-      // Crossing call: two more (one repeat ignored) → 501.
+      // Crossing call: two more (one repeat ignored) → MAX + 1.
       await limiter.record!(ctx(), READ, {
         args: {},
-        result: contacts([uuid(0), uuid(499), uuid(500)]),
+        result: contacts([uuid(0), uuid(MAX - 1), uuid(MAX)]),
       });
       const refusal = await limiter.check(ctx(), READ, {});
       expect(refusal?.reason).toBe('session_ceiling');
@@ -211,16 +228,15 @@ describe('createAgentRateLimiter', () => {
     });
 
     it('distinct ids are unioned per host across sessions', async () => {
-      const first = Array.from({ length: 250 }, (_, i) => uuid(i));
-      const second = Array.from({ length: 250 }, (_, i) => uuid(i + 250));
-      await limiter.record!(ctx('claude-code', 'a'), READ, {
-        args: {},
-        result: contacts(first),
-      });
-      await limiter.record!(ctx('claude-code', 'b'), READ, {
-        args: {},
-        result: contacts([...first.slice(0, 10), ...second]),
-      });
+      const first = Array.from({ length: MAX / 2 }, (_, i) => uuid(i));
+      const second = Array.from({ length: MAX / 2 }, (_, i) =>
+        uuid(i + MAX / 2)
+      );
+      await recordIds(first, ctx('claude-code', 'a'));
+      await recordIds(
+        [...first.slice(0, 10), ...second],
+        ctx('claude-code', 'b')
+      );
       expect(
         (await limiter.check(ctx('claude-code', 'c'), READ, {}))?.reason
       ).toBe('session_ceiling');
@@ -341,11 +357,8 @@ describe('createAgentRateLimiter', () => {
     );
 
     it('a reconnect at the entity ceiling is still refused', async () => {
-      const ids = Array.from({ length: 500 }, (_, i) => uuid(i));
-      await limiter.record!(ctx('claude-code', 'old'), READ, {
-        args: {},
-        result: contacts(ids),
-      });
+      const ids = Array.from({ length: MAX }, (_, i) => uuid(i));
+      await recordIds(ids, ctx('claude-code', 'old'));
       expect(
         (await limiter.check(ctx('claude-code', 'new'), READ, {}))?.reason
       ).toBe('session_ceiling');
@@ -390,15 +403,15 @@ describe('createAgentRateLimiter', () => {
     });
 
     it('ceiling window: counts leave 24 h after they were recorded', async () => {
-      const early = Array.from({ length: 300 }, (_, i) => uuid(i));
-      const late = Array.from({ length: 200 }, (_, i) => uuid(i + 300));
-      await limiter.record!(ctx(), READ, { args: {}, result: contacts(early) });
+      const early = Array.from({ length: MAX - 200 }, (_, i) => uuid(i));
+      const late = Array.from({ length: 200 }, (_, i) => uuid(i + MAX - 200));
+      await recordIds(early);
       clock += 6 * 60 * MINUTE;
-      await limiter.record!(ctx(), READ, { args: {}, result: contacts(late) });
+      await recordIds(late);
 
       const refusal = await limiter.check(ctx(), READ, {});
       expect(refusal?.reason).toBe('session_ceiling');
-      // One early id must leave to drop under 500: 18 h from now.
+      // One early id must leave to drop under the ceiling: 18 h from now.
       expect(retryAfter(refusal)).toBe(DAY - 6 * 60 * MINUTE);
 
       clock += DAY - 6 * 60 * MINUTE - 1;

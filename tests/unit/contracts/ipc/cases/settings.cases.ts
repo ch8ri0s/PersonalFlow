@@ -95,6 +95,10 @@ export function settingsCases(): ContractCase[] {
       settingsClient.listAssistants
     ),
     viaClient(
+      s('revealSkillPack', `${ASSISTANT}/AssistantConnectResults.tsx:48`),
+      settingsClient.revealSkillPack
+    ),
+    viaClient(
       s('showDatabaseFolder', 'src/renderer/src/hooks/useDataStorage.ts:64'),
       settingsClient.showDatabaseFolder
     ),
@@ -115,8 +119,7 @@ export function settingsCases(): ContractCase[] {
         channel: 'kg:settings:get',
         label: 'direct',
         site: 'settingsDirectClient.get',
-        source:
-          'src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx:61',
+        source: 'src/renderer/src/hooks/app/useContextualTips.ts:61',
       },
       settingsDirectClient.get,
       'aiAssistantPanelWidth'
@@ -125,8 +128,7 @@ export function settingsCases(): ContractCase[] {
       {
         channel: 'kg:settings:set',
         site: 'settingsDirectClient.set',
-        source:
-          'src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx:83',
+        source: 'src/renderer/src/hooks/app/useContextualTips.ts:103',
       },
       settingsDirectClient.set,
       'aiAssistantPanelWidth',

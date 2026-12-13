@@ -201,7 +201,9 @@ export interface AssistantRevokeResult {
 
 /**
  * `kg:settings:getAssistantRepairs` data (Story 92.9), snake_case: main's
- * latest launch-repair outcome per host. Codes and paths only.
+ * latest launch-repair outcome per host, then one `skill_outdated` entry per
+ * host whose uploaded skill may be older than the current one (a host can
+ * have both). Codes and paths only.
  */
 export type AssistantRepairOutcome =
   | { host_id: AssistantHostId; status: 'repaired' }
@@ -215,7 +217,8 @@ export type AssistantRepairOutcome =
       host_id: AssistantHostId;
       status: 'removal_failed';
       removal: AssistantRemovalResult;
-    };
+    }
+  | { host_id: AssistantHostId; status: 'skill_outdated' };
 
 /**
  * Encryption status
@@ -315,8 +318,9 @@ export interface SettingsOperations {
    * Channel: kg:settings:getAssistantRepairs */
   getAssistantRepairs: () => Promise<ServiceResult<AssistantRepairOutcome[]>>;
 
-  /** Show Claude Desktop's Skill Pack ZIP (saved in Downloads) in the system
-   * file manager; `NOT_FOUND` when it was moved. Channel:
+  /** Save the current Skill Pack ZIP for Claude Desktop to Downloads (the
+   * skill is then recorded as handed over), and show it in the system file
+   * manager; a writer code when it cannot be saved. Channel:
    * kg:settings:revealSkillPack */
   revealSkillPack: () => Promise<ServiceResult<boolean>>;
 }

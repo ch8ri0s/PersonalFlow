@@ -7,6 +7,12 @@
  *   current render (`repairAssistantEntry`), whatever `mcp_enabled` says:
  *   an entry that launches PersonalFLOW lets the assistant relay "agent
  *   access is off", which beats silence. A rewrite raises one notice.
+ *   When the entry is ours and present afterwards (`repaired`, `current`),
+ *   the skills follow: Codex's copied skill files are refreshed when still
+ *   there (`refreshAssistantSkills`, never adding one, no notice), and for
+ *   Claude Desktop, whose skill the user uploads, the skill PersonalFLOW
+ *   last handed over is compared with the current one; a different one or
+ *   none flags `skill_outdated` in the repair store for Settings.
  * - `revoked`: remove the entry with 92.8's `unregisterAssistant`.
  * - `pending`, `none`, or a state that cannot be read: nothing.
  *
@@ -28,11 +34,17 @@ import {
 import type { RegisterAssistantEnv } from '../../mcp/hostConfig/registerAssistant';
 import type { RepairStepResult } from '../../mcp/hostConfig/repairAssistantEntry';
 import type { UnregisterAssistantResult } from '../../mcp/hostConfig/unregisterAssistant';
+import type { SkillsRefreshResult } from '../../mcp/hostConfig/skillsPlacement';
+import {
+  readDeliveredSkill,
+  type SkillDeliverySettings,
+} from '../../mcp/hostConfig/skillDeliveryRecord';
 import { runForHost } from '../../mcp/hostConfig/hostWriteQueue';
 import {
   clearAssistantRepairOutcome,
   recordRemovalOutcome,
   setAssistantRepairOutcome,
+  setSkillOutdated,
 } from '../../mcp/hostConfig/assistantRepairStore';
 import { getElectronServices } from '../../serviceManager';
 import { broadcastAgentHostGrantsChanged } from '../agentDispatcher/agentHostGrantsBroadcast';
@@ -60,6 +72,11 @@ export interface AssistantRepairWriter {
     hostId: HostTableHostId,
     env: RegisterAssistantEnv
   ): Promise<UnregisterAssistantResult>;
+  refreshAssistantSkills(
+    hostId: HostTableHostId,
+    env: RegisterAssistantEnv
+  ): Promise<SkillsRefreshResult>;
+  currentSkillFingerprint(): string;
 }
 
 export interface StartAssistantRepairOptions {
@@ -77,6 +94,8 @@ export interface StartAssistantRepairOptions {
   isTesting?: () => boolean;
   /** Defaults to the live service tree's grant service. */
   getGrantService?: () => AssistantRepairGrantReader | null;
+  /** Defaults to the live service tree's settings (delivered skills). */
+  getSkillSettings?: () => SkillDeliverySettings | null;
   /** Defaults to broadcasting `app:agent-host-grants-changed`. */
   broadcast?: () => void;
   /** Defaults to every host-table row. */
@@ -102,18 +121,35 @@ export type AssistantRepairRun =
     };
 
 async function defaultLoadWriter(): Promise<AssistantRepairWriter> {
-  const [{ repairAssistantEntry }, { unregisterAssistant }] = await Promise.all(
-    [
-      import('../../mcp/hostConfig/repairAssistantEntry'),
-      import('../../mcp/hostConfig/unregisterAssistant'),
-    ]
-  );
-  return { repairAssistantEntry, unregisterAssistant };
+  const [
+    { repairAssistantEntry },
+    { unregisterAssistant },
+    { refreshAssistantSkills, currentSkillFingerprint },
+  ] = await Promise.all([
+    import('../../mcp/hostConfig/repairAssistantEntry'),
+    import('../../mcp/hostConfig/unregisterAssistant'),
+    import('../../mcp/hostConfig/assistantSkills'),
+  ]);
+  return {
+    repairAssistantEntry,
+    unregisterAssistant,
+    refreshAssistantSkills,
+    currentSkillFingerprint,
+  };
 }
 
 function defaultGrantService(): AssistantRepairGrantReader | null {
   return getElectronServices()?.privacy?.agentHostGrantService ?? null;
 }
+
+function defaultSkillSettings(): SkillDeliverySettings | null {
+  return getElectronServices()?.userSettings?.settingsService ?? null;
+}
+
+/** Hosts whose skill the user uploads (AD-30): checked, never written. */
+const UPLOADED_SKILL_HOSTS: ReadonlySet<HostTableHostId> = new Set([
+  'claude-desktop',
+]);
 
 async function readState(
   getGrantService: () => AssistantRepairGrantReader | null,
@@ -142,6 +178,78 @@ interface JobSeams {
   resolveEnv: () => RegisterAssistantEnv;
   notify: AssistantRepairNotifier;
   getGrantService: () => AssistantRepairGrantReader | null;
+  getSkillSettings: () => SkillDeliverySettings | null;
+}
+
+/**
+ * Claude Desktop: flag the uploaded skill when the one PersonalFLOW last
+ * handed over is not the current one (or none was recorded). An unreadable
+ * record leaves the flag alone.
+ */
+async function checkUploadedSkill(
+  hostId: HostTableHostId,
+  writer: AssistantRepairWriter,
+  options: JobSeams
+): Promise<void> {
+  const settings = options.getSkillSettings();
+  const delivered = settings
+    ? await readDeliveredSkill(settings, hostId)
+    : null;
+  if (!delivered) {
+    logger.warn('Assistant launch repair: delivered skill unknown', {
+      host_id: hostId,
+    });
+    return;
+  }
+  const outdated = delivered.fingerprint !== writer.currentSkillFingerprint();
+  setSkillOutdated(hostId, outdated);
+  logger.info('Assistant launch repair: uploaded skill checked', {
+    host_id: hostId,
+    outdated,
+  });
+}
+
+/** Codex: refresh the copied skill files that are still there. */
+async function refreshSkills(
+  hostId: HostTableHostId,
+  writer: AssistantRepairWriter,
+  options: JobSeams
+): Promise<void> {
+  const refresh = await writer.refreshAssistantSkills(
+    hostId,
+    options.resolveEnv()
+  );
+  if (refresh.status === 'failed') {
+    logger.warn('Assistant launch repair: skills not refreshed', {
+      host_id: hostId,
+      code: refresh.code,
+    });
+    return;
+  }
+  logger.info('Assistant launch repair: skills checked', {
+    host_id: hostId,
+    result: refresh.status,
+  });
+}
+
+/** After the entry: keep the host's skills current. Never throws. */
+async function keepSkillsCurrent(
+  hostId: HostTableHostId,
+  writer: AssistantRepairWriter,
+  options: JobSeams
+): Promise<void> {
+  try {
+    if (UPLOADED_SKILL_HOSTS.has(hostId)) {
+      await checkUploadedSkill(hostId, writer, options);
+    } else {
+      await refreshSkills(hostId, writer, options);
+    }
+  } catch (error) {
+    logger.warn('Assistant launch repair: skills not checked', {
+      host_id: hostId,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+  }
 }
 
 async function repairEnabled(
@@ -176,6 +284,9 @@ async function repairEnabled(
     host_id: hostId,
     result: result.status,
   });
+  if (result.status === 'repaired' || result.status === 'current') {
+    await keepSkillsCurrent(hostId, writer, options);
+  }
   return result.status;
 }
 
@@ -229,6 +340,24 @@ function checkHost(
   });
 }
 
+/** The options' seams, each defaulted to production's. */
+function jobSeams(options: StartAssistantRepairOptions): JobSeams {
+  const { links } = options;
+  return {
+    resolveEnv: options.resolveEnv ?? resolveAssistantRegistrationEnv,
+    notify:
+      options.notify ??
+      (links
+        ? createAssistantRepairNotifier({
+            links,
+            notification: options.notification,
+          })
+        : () => undefined),
+    getGrantService: options.getGrantService ?? defaultGrantService,
+    getSkillSettings: options.getSkillSettings ?? defaultSkillSettings,
+  };
+}
+
 /** Run the launch repair once. Fire and forget: never throws. */
 export async function startAssistantRepair(
   options: StartAssistantRepairOptions
@@ -247,19 +376,7 @@ export async function startAssistantRepair(
       loaded ??= (options.loadWriter ?? defaultLoadWriter)();
       return loaded;
     };
-    const { links } = options;
-    const seams: JobSeams = {
-      resolveEnv: options.resolveEnv ?? resolveAssistantRegistrationEnv,
-      notify:
-        options.notify ??
-        (links
-          ? createAssistantRepairNotifier({
-              links,
-              notification: options.notification,
-            })
-          : () => undefined),
-      getGrantService: options.getGrantService ?? defaultGrantService,
-    };
+    const seams = jobSeams(options);
     const hostIds =
       options.hostIds ?? ASSISTANT_HOST_TABLE.map((row) => row.hostId);
     const outcomes = await Promise.all(

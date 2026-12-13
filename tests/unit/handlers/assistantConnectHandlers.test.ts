@@ -6,9 +6,13 @@
  *
  * `kg:settings:revokeAssistant` (Story 92.8): revoke → live sessions told →
  * removal; a failed revoke touches no file; a retry runs only while revoked.
+ *
+ * `kg:settings:revealSkillPack`: saves the current Skill Pack to Downloads,
+ * shows it, and records the skill as handed over (as a Claude Desktop
+ * connect that saved the ZIP does), clearing `skill_outdated`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -60,7 +64,14 @@ import {
   listAssistantRepairOutcomes,
   resetAssistantRepairStore,
   setAssistantRepairOutcome,
+  setSkillOutdated,
 } from '../../../src/electron/mcp/hostConfig/assistantRepairStore';
+import { currentSkillFingerprint } from '../../../src/electron/mcp/hostConfig/assistantSkills';
+import { SKILL_MD } from '../../../src/mcp/skill/skillContent';
+import {
+  renderSkillPackFiles,
+  renderSkillPackZip,
+} from '../../../src/mcp/skill/skillPack';
 
 const CHANNEL = 'kg:settings:connectAssistant';
 const APPROVE_CHANNEL = 'kg:settings:approveAssistant';
@@ -201,9 +212,9 @@ describe('registerAssistantConnectHandlers', () => {
   });
 
   describe('revealSkillPack', () => {
-    async function revealIn(downloadsDir: string) {
+    async function revealIn(downloadsDir: string, services: object = {}) {
       const { factory, registeredHandlers } = makeMockFactory();
-      registerAssistantConnectHandlers(factory, {} as never, () => ({
+      registerAssistantConnectHandlers(factory, services as never, () => ({
         ...ENV,
         downloadsDir,
       }));
@@ -212,10 +223,35 @@ describe('registerAssistantConnectHandlers', () => {
 
     beforeEach(() => mockShowItemInFolder.mockReset());
 
-    it("shows main's own Skill Pack ZIP in the Downloads folder", async () => {
+    it('saves the current Skill Pack over an older ZIP, shows it, and records it as handed over', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'pf-reveal-'));
+      const zip = join(dir, 'use-personalflow.zip');
+      const setSetting = vi.fn(async () => ({ success: true }));
+      setSkillOutdated('claude-desktop', true);
+      try {
+        await writeFile(zip, 'an older zip');
+        expect(
+          await revealIn(dir, { kgSettingsService: { setSetting } })
+        ).toEqual({ success: true, data: true });
+        expect(await readFile(zip)).toEqual(
+          renderSkillPackZip(renderSkillPackFiles(SKILL_MD))
+        );
+        expect(mockShowItemInFolder).toHaveBeenCalledWith(zip);
+        expect(setSetting).toHaveBeenCalledWith(
+          expect.objectContaining({
+            key: 'assistant_skill_delivered.claude-desktop',
+            value: currentSkillFingerprint(),
+          })
+        );
+        expect(listAssistantRepairOutcomes()).toEqual([]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('saves the ZIP again when it was moved away', async () => {
       const dir = await mkdtemp(join(tmpdir(), 'pf-reveal-'));
       try {
-        await writeFile(join(dir, 'use-personalflow.zip'), 'zip');
         expect(await revealIn(dir)).toEqual({ success: true, data: true });
         expect(mockShowItemInFolder).toHaveBeenCalledWith(
           join(dir, 'use-personalflow.zip')
@@ -225,18 +261,58 @@ describe('registerAssistantConnectHandlers', () => {
       }
     });
 
-    it('answers NOT_FOUND and opens nothing when the ZIP was moved', async () => {
+    it('a ZIP path it may not write answers the writer code, opens and records nothing', async () => {
       const dir = await mkdtemp(join(tmpdir(), 'pf-reveal-'));
+      const setSetting = vi.fn(async () => ({ success: true }));
+      setSkillOutdated('claude-desktop', true);
       try {
-        expect(await revealIn(dir)).toMatchObject({
-          success: false,
-          code: 'NOT_FOUND',
-        });
+        await writeFile(join(dir, 'elsewhere.zip'), 'x');
+        await symlink(
+          join(dir, 'elsewhere.zip'),
+          join(dir, 'use-personalflow.zip')
+        );
+        expect(
+          await revealIn(dir, { kgSettingsService: { setSetting } })
+        ).toMatchObject({ success: false, code: 'CONFIG_SYMLINK' });
         expect(mockShowItemInFolder).not.toHaveBeenCalled();
+        expect(setSetting).not.toHaveBeenCalled();
+        expect(listAssistantRepairOutcomes()).toEqual([
+          { host_id: 'claude-desktop', status: 'skill_outdated' },
+        ]);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
     });
+  });
+
+  it('a Claude Desktop connect that saved the ZIP records the skill as handed over', async () => {
+    mockRegisterAssistant.mockImplementation(async (hostId: string) => {
+      calls.push(`writer:${hostId}`);
+      return {
+        host_id: hostId,
+        server: { status: 'registered', path: '/tmp/a/claude.json' },
+        skills: {
+          status: 'one_step_left',
+          path: '/tmp/d/use-personalflow.zip',
+        },
+        restart_required: true,
+      };
+    });
+    setSkillOutdated('claude-desktop', true);
+    const kit = setup({ enforced: true });
+    await kit.invoke({ host_id: 'claude-desktop' });
+    expect(calls).toEqual([
+      'grant:claude-desktop',
+      'writer:claude-desktop',
+      `set:assistant_skill_delivered.claude-desktop=${currentSkillFingerprint()}`,
+    ]);
+    expect(listAssistantRepairOutcomes()).toEqual([]);
+  });
+
+  it('a connect whose skills step did not save the ZIP records nothing', async () => {
+    const kit = setup({ enforced: true });
+    await kit.invoke({ host_id: 'codex-cli' });
+    expect(calls).toEqual(['grant:codex-cli', 'writer:codex-cli']);
   });
 
   it('first connect with the switch off: grant, then the audited switch, then the writer', async () => {

@@ -238,9 +238,13 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
 
   it.each([
     ['shown', { success: true, data: true }, false],
-    ['moved away', { success: false, code: 'NOT_FOUND', error: 'gone' }, true],
+    [
+      'not saved',
+      { success: false, code: 'CONFIG_SYMLINK', error: 'not saved' },
+      true,
+    ],
   ])(
-    'Add the skills → Show the ZIP file asks main to reveal the pack (%s)',
+    'Add the skills → Show the ZIP file asks main to save and show the pack (%s)',
     async (_label, answer, missing) => {
       mockIpc({ reveal: async () => answer });
       await openGuide();
@@ -260,10 +264,7 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
       await waitFor(() =>
         expect(callsTo('kg:settings:revealSkillPack')).toHaveLength(1)
       );
-      const missingText = copy.result.skillPackMissing.replace(
-        '{{name}}',
-        'Claude Desktop'
-      );
+      const missingText = copy.result.skillPackNotSaved;
       if (missing) {
         expect(
           await within(results).findByText(missingText, { exact: false })

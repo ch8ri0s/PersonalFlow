@@ -1174,6 +1174,96 @@ describe('AgentHostMatrix (Story 71.4)', () => {
       ).toBeInTheDocument();
     });
 
+    describe('a newer skill for Claude Desktop', () => {
+      const outdated = { host_id: 'claude-desktop', status: 'skill_outdated' };
+
+      /** The mock, with `kg:settings:revealSkillPack` answering `answer`. */
+      function withReveal(grants: Grant[], answer: () => unknown) {
+        mockIpc(grants);
+        const base = mockInvoke.getMockImplementation()!;
+        mockInvoke.mockImplementation(async (channel: string, params?: any) =>
+          channel === 'kg:settings:revealSkillPack'
+            ? answer()
+            : base(channel, params)
+        );
+      }
+
+      it('shows beside a repaired line; Save the new skill saves it, then the line goes', async () => {
+        repairOutcomes = [
+          { host_id: 'claude-desktop', status: 'repaired' },
+          outdated,
+        ];
+        withReveal([grant('claude-desktop', 'enabled')], () => {
+          repairOutcomes = [{ host_id: 'claude-desktop', status: 'repaired' }];
+          return { success: true, data: true };
+        });
+        await renderMatrix();
+        const line = await screen.findByTestId(
+          'agent-host-skill-claude-desktop'
+        );
+        expect(line).toHaveTextContent(
+          repair.skillOutdated.replaceAll('{{host}}', 'Claude Desktop')
+        );
+        expect(
+          screen.getByTestId('agent-host-repair-claude-desktop')
+        ).toHaveTextContent(
+          repair.repaired.replaceAll('{{host}}', 'Claude Desktop')
+        );
+
+        await act(async () => {
+          fireEvent.click(
+            screen.getByRole('button', { name: repair.saveSkill })
+          );
+        });
+        expect(
+          mockInvoke.mock.calls.filter(
+            ([channel]) => channel === 'kg:settings:revealSkillPack'
+          )
+        ).toHaveLength(1);
+        await waitFor(() =>
+          expect(
+            screen.queryByTestId('agent-host-skill-claude-desktop')
+          ).toBeNull()
+        );
+        expect(
+          screen.getByTestId('agent-host-repair-claude-desktop')
+        ).toBeInTheDocument();
+      });
+
+      it('a save that fails says so and keeps the button', async () => {
+        repairOutcomes = [outdated];
+        withReveal([grant('claude-desktop', 'enabled')], () => ({
+          success: false,
+          code: 'CONFIG_SYMLINK',
+        }));
+        await renderMatrix();
+        await act(async () => {
+          fireEvent.click(
+            await screen.findByRole('button', { name: repair.saveSkill })
+          );
+        });
+        expect(
+          await screen.findByTestId('agent-host-skill-claude-desktop')
+        ).toHaveTextContent(repair.skillNotSaved);
+        expect(
+          screen.getByRole('button', { name: repair.saveSkill })
+        ).toBeEnabled();
+      });
+
+      it('is not shown for a host that is not enabled', async () => {
+        repairOutcomes = [outdated];
+        mockIpc([grant('claude-desktop', 'revoked')]);
+        await renderMatrix();
+        await screen.findByTestId('agent-host-row-claude-desktop');
+        expect(
+          screen.queryByTestId('agent-host-skill-claude-desktop')
+        ).toBeNull();
+        expect(
+          screen.queryByTestId('agent-host-repair-claude-desktop')
+        ).toBeNull();
+      });
+    });
+
     it('a failed read shows no line and keeps the matrix working', async () => {
       mockIpc([grant('codex-cli', 'enabled')]);
       const base = mockInvoke.getMockImplementation()!;

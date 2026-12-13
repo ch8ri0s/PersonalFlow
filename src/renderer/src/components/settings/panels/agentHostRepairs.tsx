@@ -12,6 +12,12 @@
  *   ({path})" (`AgentHostRepairLine`);
  * - `revoked`: the leftover removal, handed to `useRevokeCleanup` as its
  *   seed, so the row shows it with Try again after a restart (DW-1111).
+ *
+ * Apart from that line, an enabled host flagged `skill_outdated` (Claude
+ * Desktop, whose skill the user uploads) shows `AgentHostSkillLine`: a newer
+ * skill is ready, with "Save the new skill", which saves the current Skill
+ * Pack to Downloads and shows it (`kg:settings:revealSkillPack`); main then
+ * clears the flag, and the line goes on the next read.
  */
 import {
   FC,
@@ -21,6 +27,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { FolderOpen } from 'lucide-react';
+import { Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { appEvents, settingsClient } from '../../../ipc/clients';
 import { useIPCEvent } from '../../../ipc/hooks/useIPCEvent';
@@ -42,11 +50,26 @@ const REPAIR_REASONS = new Set([
   'ENTRY_LOST_RESTART',
 ]);
 
+/** A host's one entry outcome (not the separate `skill_outdated` flag). */
+type EntryRepairOutcome = Exclude<
+  AssistantRepairOutcome,
+  { status: 'skill_outdated' }
+>;
+
+/** An enabled host's line: its entry was repaired or could not be. */
+type EnabledRepairOutcome = Exclude<
+  EntryRepairOutcome,
+  { status: 'removal_failed' }
+>;
+
 /** Main's launch-repair outcomes, keyed by host id. */
 export function useAssistantRepairs(reloadKey: unknown) {
   const [outcomes, setOutcomes] = useState<
-    ReadonlyMap<string, AssistantRepairOutcome>
+    ReadonlyMap<string, EntryRepairOutcome>
   >(() => new Map());
+  const [outdatedSkills, setOutdatedSkills] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
@@ -55,7 +78,14 @@ export function useAssistantRepairs(reloadKey: unknown) {
       const result = await settingsClient.getAssistantRepairs();
       if (request !== latest.current) return;
       if (result?.success && Array.isArray(result.data)) {
-        setOutcomes(new Map(result.data.map((o) => [o.host_id, o])));
+        const entries = new Map<string, EntryRepairOutcome>();
+        const skills = new Set<string>();
+        for (const outcome of result.data) {
+          if (outcome.status === 'skill_outdated') skills.add(outcome.host_id);
+          else entries.set(outcome.host_id, outcome);
+        }
+        setOutcomes(entries);
+        setOutdatedSkills(skills);
       }
     } catch (error) {
       logger.warn('Assistant repairs not read', {
@@ -84,7 +114,7 @@ export function useAssistantRepairs(reloadKey: unknown) {
 
   /** An enabled host's repaired or failed line, or `null`. */
   const repairFor = useCallback(
-    (grant: AgentHostGrant): AssistantRepairOutcome | null => {
+    (grant: AgentHostGrant): EnabledRepairOutcome | null => {
       const outcome = outcomes.get(grant.hostId);
       if (grant.state !== 'enabled' || !outcome) return null;
       return outcome.status === 'removal_failed' ? null : outcome;
@@ -92,13 +122,20 @@ export function useAssistantRepairs(reloadKey: unknown) {
     [outcomes]
   );
 
-  return { reload, leftoverFor, repairFor };
+  /** Whether an enabled host's uploaded skill may be older. */
+  const skillOutdatedFor = useCallback(
+    (grant: AgentHostGrant): boolean =>
+      grant.state === 'enabled' && outdatedSkills.has(grant.hostId),
+    [outdatedSkills]
+  );
+
+  return { reload, leftoverFor, repairFor, skillOutdatedFor };
 }
 
 export interface AgentHostRepairLineProps {
   hostId: string;
   hostLabel: string;
-  outcome: AssistantRepairOutcome | null;
+  outcome: EnabledRepairOutcome | null;
 }
 
 /** "Repaired, restart {host}" or "could not repair" under an enabled row. */
@@ -108,7 +145,7 @@ export const AgentHostRepairLine: FC<AgentHostRepairLineProps> = ({
   outcome,
 }) => {
   const { tSettings } = useTranslation();
-  if (!outcome || outcome.status === 'removal_failed') return null;
+  if (!outcome) return null;
   // ChatGPT desktop and Codex share the entry: name both, as the notice does.
   const host =
     hostId === 'codex-cli'
@@ -140,6 +177,68 @@ export const AgentHostRepairLine: FC<AgentHostRepairLineProps> = ({
   );
 };
 
+export interface AgentHostSkillLineProps {
+  hostId: string;
+  hostLabel: string;
+  /** Called once the current skill is saved (main cleared the flag). */
+  onSaved: () => void;
+}
+
+/** "A newer skill is ready" with "Save the new skill", under an enabled row. */
+export const AgentHostSkillLine: FC<AgentHostSkillLineProps> = ({
+  hostId,
+  hostLabel,
+  onSaved,
+}) => {
+  const { tSettings } = useTranslation();
+  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
+
+  const save = async () => {
+    setState('saving');
+    try {
+      const result = await settingsClient.revealSkillPack();
+      if (result?.success) {
+        setState('idle');
+        onSaved();
+        return;
+      }
+    } catch (error) {
+      logger.warn('Skill Pack not saved', {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+    setState('failed');
+  };
+
+  const text = [
+    tSettings(hostsKey('repair.skillOutdated'), { host: hostLabel }),
+    ...(state === 'failed'
+      ? [tSettings(hostsKey('repair.skillNotSaved'))]
+      : []),
+  ].join(' ');
+  return (
+    <div
+      className="mt-2 space-y-2 rounded-md bg-muted p-2 text-xs text-muted-foreground"
+      data-testid={`agent-host-skill-${hostId}`}
+    >
+      <p role="status" aria-live="polite" className="break-words">
+        {text}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={state === 'saving'}
+        onClick={() => void save()}
+        data-testid={`agent-host-skill-save-${hostId}`}
+      >
+        <FolderOpen aria-hidden="true" className="h-[16px] w-[16px]" />
+        {tSettings(hostsKey('repair.saveSkill'))}
+      </Button>
+    </div>
+  );
+};
+
 /**
  * The matrix's wiring: the repair outcomes, plus the one
  * `app:agent-host-grants-changed` subscription that reloads both the grants
@@ -147,7 +246,8 @@ export const AgentHostRepairLine: FC<AgentHostRepairLineProps> = ({
  * can replace the other.
  */
 export function useMatrixRepairs(reloadGrants: () => void, reloadKey: unknown) {
-  const { reload, leftoverFor, repairFor } = useAssistantRepairs(reloadKey);
+  const { reload, leftoverFor, repairFor, skillOutdatedFor } =
+    useAssistantRepairs(reloadKey);
   const onGrantsChanged = useCallback(() => {
     reloadGrants();
     void reload();
@@ -158,11 +258,20 @@ export function useMatrixRepairs(reloadGrants: () => void, reloadKey: unknown) {
     grant: AgentHostGrant,
     hostLabel: string
   ): ReactNode => (
-    <AgentHostRepairLine
-      hostId={grant.hostId}
-      hostLabel={hostLabel}
-      outcome={repairFor(grant)}
-    />
+    <>
+      <AgentHostRepairLine
+        hostId={grant.hostId}
+        hostLabel={hostLabel}
+        outcome={repairFor(grant)}
+      />
+      {skillOutdatedFor(grant) && (
+        <AgentHostSkillLine
+          hostId={grant.hostId}
+          hostLabel={hostLabel}
+          onSaved={() => void reload()}
+        />
+      )}
+    </>
   );
   return { leftoverFor, renderRepair };
 }

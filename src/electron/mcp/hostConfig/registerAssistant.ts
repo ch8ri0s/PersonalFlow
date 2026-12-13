@@ -8,10 +8,10 @@
  * when the assistant's config or a Codex skill file changed (the Claude ZIP
  * in Downloads needs an upload, not a restart).
  *
- * The only module that imports 92.2's Skill Pack. It writes no consent
- * state, runs no CLI and makes no network call.
+ * The skills step goes through `assistantSkills.ts`, the writer's one
+ * reader of the rendered skill. It writes no consent state, runs no CLI and
+ * makes no network call.
  */
-import { join } from 'node:path';
 import {
   findHostRow,
   renderHostConfigEntry,
@@ -19,23 +19,16 @@ import {
   type HostTableHostId,
 } from '../assistantHostTable';
 import type { LaunchRefusal } from '../mcpLaunchConfig';
-import { SKILL_MD } from '../../../mcp/skill/skillContent';
+import type { HostConfigFs } from './configFile';
+import { placeHostEntry, type ServerStepResult } from './hostConfigWriter';
+import type { SkillsStepResult } from './skillsPlacement';
 import {
-  SKILL_PACK_FILE_NAME,
-  renderSkillPackFiles,
-  renderSkillPackZip,
-} from '../../../mcp/skill/skillPack';
-import { nodeHostConfigFs, type HostConfigFs } from './configFile';
-import {
-  placeHostEntry,
-  type ServerStepResult,
-  type WriterDeps,
-} from './hostConfigWriter';
-import {
-  placeCodexSkills,
-  saveClaudeSkillPack,
-  type SkillsStepResult,
-} from './skillsPlacement';
+  placeCodexSkillPack,
+  saveClaudeDesktopSkillPack,
+  writerDepsFor,
+} from './assistantSkills';
+
+export { codexSkillsRoot } from './assistantSkills';
 
 export interface RegisterAssistantEnv {
   platform: NodeJS.Platform;
@@ -51,11 +44,6 @@ export interface RegisterAssistantResult {
   server: ServerStepResult & { refusal?: LaunchRefusal };
   skills: SkillsStepResult;
   restart_required: boolean;
-}
-
-/** Codex's user skills folder (AD-30): `<home>/.agents/skills`. */
-export function codexSkillsRoot(homeDir: string): string {
-  return join(homeDir, '.agents', 'skills');
 }
 
 function notAttempted(
@@ -75,10 +63,7 @@ export async function registerAssistant(
   hostId: HostTableHostId,
   env: RegisterAssistantEnv
 ): Promise<RegisterAssistantResult> {
-  const deps: WriterDeps = {
-    fs: env.fs ?? nodeHostConfigFs,
-    now: env.now ?? (() => new Date()),
-  };
+  const deps = writerDepsFor(env);
   const row = findHostRow(hostId);
   const location = row
     ? resolveHostConfigLocation(row, {
@@ -118,21 +103,10 @@ export async function registerAssistant(
   );
   if (server.status === 'failed') return notAttempted(hostId, server);
 
-  const files = renderSkillPackFiles(SKILL_MD);
   const skills =
     render.format === 'codex-toml'
-      ? await placeCodexSkills(
-          { skillsRoot: codexSkillsRoot(env.homeDir), files },
-          deps
-        )
-      : await saveClaudeSkillPack(
-          {
-            downloadsDir: env.downloadsDir,
-            fileName: SKILL_PACK_FILE_NAME,
-            zip: renderSkillPackZip(files),
-          },
-          deps
-        );
+      ? await placeCodexSkillPack(env, deps)
+      : await saveClaudeDesktopSkillPack(env, deps);
 
   return {
     host_id: hostId,

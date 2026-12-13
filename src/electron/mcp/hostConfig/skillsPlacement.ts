@@ -13,6 +13,9 @@
  * The pack arrives as plain data (rendered by 92.2's `skillPack.ts` in the
  * glue), so this module builds no skill text.
  *
+ * After an app update, {@link refreshCodexSkills} rewrites the pack files
+ * that are still there (never adding one), so Codex reads the current skill.
+ *
  * Story 92.8: {@link removeCodexSkills} deletes only the files the pack
  * lists, then removes each pack folder that is left empty (deepest first,
  * never recursive). Files the user added keep their folder. The Claude ZIP
@@ -107,6 +110,90 @@ export async function placeCodexSkills(
   return changed
     ? { status: 'installed', path: input.skillsRoot }
     : { status: 'up_to_date', path: input.skillsRoot };
+}
+
+export type SkillsRefreshResult =
+  /** At least one pack file was rewritten. `path` is the skills root. */
+  | { status: 'refreshed'; path: string }
+  /** Every pack file there was already current. */
+  | { status: 'current'; path: string }
+  /** No pack file is there (never placed, or the user removed it). */
+  | { status: 'absent'; path: string }
+  /** A `SKILL.md` at the pack's path names another skill: left as is. */
+  | { status: 'not_ours'; path: string }
+  /** Not attempted: this host takes no skill files (Claude Desktop). */
+  | { status: 'skipped' }
+  | StepFailure;
+
+/**
+ * Whether `bytes` is a SKILL.md whose frontmatter is `name: <skillName>`.
+ * The pack folder is named after its skill (`use-personalflow/SKILL.md`).
+ */
+export function namesSkill(bytes: Buffer, skillName: string): boolean {
+  const text = bytes.toString('utf8');
+  if (!text.startsWith('---\n')) return false;
+  const end = text.indexOf('\n---', 4);
+  if (end < 0) return false;
+  return text
+    .slice(4, end)
+    .split('\n')
+    .some((line) => line.trim() === `name: ${skillName}`);
+}
+
+/** What refreshing one pack file did, or the refresh's final answer. */
+type FileRefresh = 'missing' | 'current' | 'written' | SkillsRefreshResult;
+
+/** Refresh one pack file at `target`: rewrite it only when there and ours. */
+async function refreshPackFile(
+  target: string,
+  segments: readonly string[],
+  content: string,
+  deps: WriterDeps
+): Promise<FileRefresh> {
+  const read = await readGuardedFile(target, deps.fs);
+  if (read.kind === 'missing') return 'missing';
+  if (read.kind === 'refused') return failure(read.code, target);
+  const bytes = Buffer.from(content, 'utf8');
+  if (read.bytes.equals(bytes)) return 'current';
+  const isSkill = segments.at(-1) === 'SKILL.md';
+  if (isSkill && !namesSkill(read.bytes, segments[0])) {
+    return { status: 'not_ours', path: target };
+  }
+  const written = await writeFileAtomically(
+    { path: target, bytes, original: read, backup: false, now: deps.now() },
+    deps.fs
+  );
+  return written.ok ? 'written' : failure(written.code, target);
+}
+
+/**
+ * Codex, at launch (after an app update): rewrite each pack file that is
+ * already under `skillsRoot` and differs from `files`. Like the entry
+ * repair, it never adds anything: a missing file or folder stays missing
+ * (the user removed it). A `SKILL.md` that does not name the pack's skill
+ * is not ours and stops the refresh, with nothing written after it.
+ */
+export async function refreshCodexSkills(
+  input: { skillsRoot: string; files: readonly SkillFile[] },
+  deps: WriterDeps
+): Promise<SkillsRefreshResult> {
+  const seen = new Set<FileRefresh>();
+  for (const file of input.files) {
+    const segments = safeSegments(file.path);
+    if (!segments) return failure('WRITE_FAILED', input.skillsRoot);
+    const target = join(input.skillsRoot, ...segments);
+    if (!(await guardFolders(input.skillsRoot, segments, deps.fs))) {
+      return failure('CONFIG_SYMLINK', target);
+    }
+    const outcome = await refreshPackFile(target, segments, file.content, deps);
+    if (typeof outcome !== 'string') return outcome;
+    seen.add(outcome);
+  }
+  const path = input.skillsRoot;
+  if (seen.has('written')) return { status: 'refreshed', path };
+  return seen.has('current')
+    ? { status: 'current', path }
+    : { status: 'absent', path };
 }
 
 /** Claude Desktop: save the Skill Pack ZIP into `downloadsDir`. */

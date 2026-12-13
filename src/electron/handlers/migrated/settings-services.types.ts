@@ -17,11 +17,17 @@
  * call site in src/electron/handlers/registerHandlers.ts needs no change.
  */
 
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 
 export interface SettingsHandlerServices {
+  /** Database access — used by `kg:settings:exportDatabase` (Story 6-3 AC4)
+   *  to checkpoint the WAL before copying the database file. Optional so
+   *  callers that never export need not pass it; a missing db fails the
+   *  export instead of copying a file that may lack recent writes. */
+  db?: IDatabaseAccess | null;
   /** Settings service — backs every `kg:settings:*` channel (get/update/
    *  delete/getAll/getDatabaseInfo/getEncryptionStatus,
    *  plus persisting `storage.notesPath` for changeNotesPath).

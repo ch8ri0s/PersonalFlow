@@ -32,6 +32,9 @@ export const settingsUpdateSchema = z.union([
   z.object({}).passthrough(),
 ]);
 
+/** `kg:settings:exportDatabase` takes no parameters (Story 6-3 AC4). */
+export const settingsExportDatabaseSchema = z.object({}).strict();
+
 /** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
 export const settingsListAssistantsSchema = z.object({}).strict();
 
@@ -90,6 +93,7 @@ export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
   update: settingsUpdateSchema,
+  exportDatabase: settingsExportDatabaseSchema,
   listAssistants: settingsListAssistantsSchema,
   getHiddenSources: settingsGetHiddenSourcesSchema,
   registerAssistant: settingsRegisterAssistantSchema,

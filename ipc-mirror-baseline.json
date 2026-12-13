@@ -9,7 +9,6 @@
   },
   "unservedChannels": [
     "company:addNote",
-    "company:batchCreateCompanies",
     "company:create",
     "company:createFromSuggestions",
     "company:delete",
@@ -18,7 +17,6 @@
     "company:enqueueBulkEnrichment",
     "company:enqueueCompanyExtraction",
     "company:enqueueDeduplicationScan",
-    "company:extractCompaniesForReview",
     "company:extractFromContacts",
     "company:getAll",
     "company:getById",

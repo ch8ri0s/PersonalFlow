@@ -54,8 +54,8 @@ describe('BulkImportService.previewDuplicates (DW-1132)', () => {
     expect(result).toEqual({
       success: true,
       data: [
-        { index: 0, match: ada },
-        { index: 1, match: null },
+        { index: 0, match: ada, same_as_index: null },
+        { index: 1, match: null, same_as_index: null },
       ],
     });
     expect(searchService.findDuplicates).toHaveBeenNthCalledWith(1, {
@@ -86,8 +86,8 @@ describe('BulkImportService.previewDuplicates (DW-1132)', () => {
     ]);
 
     expect(result.data).toEqual([
-      { index: 0, match: null },
-      { index: 1, match: { id: 'c-2' } },
+      { index: 0, match: null, same_as_index: null },
+      { index: 1, match: { id: 'c-2' }, same_as_index: null },
     ]);
   });
 });

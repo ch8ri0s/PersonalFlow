@@ -217,16 +217,6 @@ export const ImportRowPreview: React.FC<ImportRowPreviewProps> = ({ rows }) => {
       <p className="text-xs text-muted-foreground">
         {t('bulkImport.preview.errorRowsNote')}
       </p>
-      {/* DW-1297: only exact email repeats inside the file are forecast;
-          a one-row file has none, so the note would be noise. */}
-      {rows.length > 1 && (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="import-preview-in-file-note"
-        >
-          {t('bulkImport.preview.inFileNearDuplicatesNote')}
-        </p>
-      )}
 
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input

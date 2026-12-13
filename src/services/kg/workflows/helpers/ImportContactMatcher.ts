@@ -25,7 +25,7 @@
  * A contact the run creates is added to the index (built from its row,
  * `importRowContact`), so a later row of the same file matches it. An
  * UPDATE is not re-indexed: the preview cannot know the handling, so both
- * paths see existing contacts as they were before the run (DW-1304).
+ * paths see existing contacts as they were before the run (DW-1305).
  *
  * Why not `DeduplicationService.findDuplicates`: it is a batch clustering
  * pipeline. It compares only the candidate list it is given (none = nothing
@@ -74,7 +74,7 @@ export interface ImportContactMatcherDeps {
  * Most candidates one row is scored against. Identity-key matches (email,
  * phone, LinkedIn) are taken first, then name / company matches ranked by
  * how many of the two they share, so a broad bucket never crowds out a
- * better-supported candidate. Identity matches keep index order (DW-1303).
+ * better-supported candidate. Identity matches keep index order (DW-1304).
  */
 export const MAX_CANDIDATES_PER_ROW = 50;
 

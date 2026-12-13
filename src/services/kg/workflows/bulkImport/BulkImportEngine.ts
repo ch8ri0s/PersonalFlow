@@ -207,7 +207,9 @@ export class BulkImportEngine {
       if (item.data && typeof item.data === 'object') {
         item.data = normalizeMappedContactData(item.data);
       }
-      validateItem(item, globalIndex);
+      validateItem(item, globalIndex, {
+        refuse_invalid_email: options.refuse_invalid_email,
+      });
 
       if (options.auto_deduplicate ?? true) {
         const merged = await this.tryMergeDuplicate(item, options, result);

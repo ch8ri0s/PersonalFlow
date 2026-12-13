@@ -21,7 +21,16 @@ const invalidEmailRow: PreviewRow = {
   action: 'error',
   match: null,
   sameAsRow: null,
+  // What the validate step really sends for a bad email (captured from
+  // `bulk-import:validate`; tests/integration/csv-import-preview pins it
+  // end to end): the required-field pass and the format pass each report it.
   errors: [
+    {
+      rowNumber: 3,
+      fieldName: 'email',
+      errorType: 'missing_required',
+      errorMessage: 'Email must contain an @ symbol',
+    },
     {
       rowNumber: 3,
       fieldName: 'email',
@@ -34,10 +43,21 @@ const invalidEmailRow: PreviewRow = {
 };
 
 describe('ImportRowPreview in French (DW-1132 review)', () => {
-  it('shows a known row problem in French', () => {
-    render(<ImportRowPreview rows={[invalidEmailRow]} />);
+  it('shows a known row problem in French, and no in-file note (DW-1297 closed)', () => {
+    render(
+      <ImportRowPreview
+        rows={[
+          invalidEmailRow,
+          { ...invalidEmailRow, rowNumber: 4, action: 'create', errors: [] },
+        ]}
+      />
+    );
     const outcome = screen.getByTestId('import-preview-outcome-3');
-    expect(outcome).toHaveTextContent('l’adresse e-mail n’est pas valide');
+    expect(outcome).toHaveTextContent(
+      /^Erreur : l’adresse e-mail n’est pas valide$/
+    );
+    expect(outcome).not.toHaveTextContent('prénom');
     expect(outcome).not.toHaveTextContent('Email must contain');
+    expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
   });
 });

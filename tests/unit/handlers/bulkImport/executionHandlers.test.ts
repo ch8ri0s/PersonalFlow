@@ -157,6 +157,7 @@ describe('executionHandlers', () => {
         user_id: 'user-1',
         source: 'csv_import_session-123',
         abort_signal: expect.any(AbortSignal),
+        refuse_invalid_email: true,
       });
     });
 
@@ -441,7 +442,12 @@ describe('executionHandlers', () => {
     it('returns {cancelled:false} as a SUCCESSFUL response when no import is in flight', async () => {
       const config = registeredHandlers.get('bulk-import:cancel-import')!;
       const result = await config.handler({ session_id: 'never-started' });
-      expect(result).toEqual({ success: true, data: { cancelled: false } });
+      // DW-1132 re-review: the stop is kept for a run that may not have
+      // reached main yet, and says so, so the renderer keeps "Stopping…".
+      expect(result).toEqual({
+        success: true,
+        data: { cancelled: false, queued: true },
+      });
     });
 
     it('reuses the getProgress session_id schema and rejects an empty session_id', () => {

@@ -124,9 +124,9 @@ describe('ImportRowPreview (DW-1132)', () => {
             errors: [
               {
                 rowNumber: 2,
-                fieldName: 'email',
+                fieldName: 'website',
                 errorType: 'something_new',
-                errorMessage: 'Email domain is blocked',
+                errorMessage: 'Website is blocked',
               },
             ],
           }),
@@ -134,14 +134,14 @@ describe('ImportRowPreview (DW-1132)', () => {
       />
     );
     expect(screen.getByTestId('import-preview-outcome-2')).toHaveTextContent(
-      'Error: Email domain is blocked'
+      'Error: Website is blocked'
     );
   });
 
   it('no longer warns that in-file near-duplicates are not forecast (DW-1297 closed by DW-1294)', () => {
     // The preview runs commit's own matcher, in-file rows included, so the
-    // caveat note would now be false.
-    render(<ImportRowPreview rows={[row(1)]} />);
+    // caveat note would now be false, for one row or many.
+    render(<ImportRowPreview rows={[row(1), row(2)]} />);
     expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
   });
 

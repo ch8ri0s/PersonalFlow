@@ -51,7 +51,11 @@ export interface ImportDataValidation {
  * structurally invalid. Mirrors the inline checks the monolith ran
  * inside the batch transaction loop.
  */
-export function validateItem(item: BulkImportItem, globalIndex: number): void {
+export function validateItem(
+  item: BulkImportItem,
+  globalIndex: number,
+  rules: { refuse_invalid_email?: boolean } = {}
+): void {
   if (!item.entity_type || (item.entity_type as string).trim() === '') {
     throw new ValidationError('Entity type is required', {
       index: globalIndex,
@@ -67,11 +71,14 @@ export function validateItem(item: BulkImportItem, globalIndex: number): void {
   }
 
   if (item.entity_type === 'Contact') {
-    // DW-1132 review: checked before the duplicate check, so an invalid
-    // email is refused in every mode. Before, a row whose name matched a
-    // contact skipped silently, or in update mode wrote the invalid email
-    // over the contact's valid one; only a create was refused.
-    const emailProblem = emailFormatProblem(item.data.email);
+    // DW-1132 review (CSV only, `refuse_invalid_email`): checked before the
+    // duplicate check, so an invalid email is refused in every mode. Before,
+    // a row whose name matched a contact skipped silently, or in update mode
+    // wrote the invalid email over the contact's valid one; only a create
+    // was refused.
+    const emailProblem = rules.refuse_invalid_email
+      ? emailFormatProblem(item.data.email)
+      : null;
     if (emailProblem) {
       throw new ValidationError(`${emailProblem}: ${String(item.data.email)}`, {
         index: globalIndex,

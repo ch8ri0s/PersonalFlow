@@ -147,7 +147,8 @@ export const useImportExecution = ({
         throw new Error(stop.error || '');
       }
       // Not running any more (finished meanwhile): execute's result stands.
-      if (!stop.data?.cancelled) setIsStopping(false);
+      // A stop main kept for a run not yet started still holds.
+      if (!stop.data?.cancelled && !stop.data?.queued) setIsStopping(false);
     } catch (err) {
       logger.error('Stopping the CSV import failed', {
         error: err instanceof Error ? err.message : String(err),

@@ -23,6 +23,25 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
 import * as path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ImportRowPreview } from '../../src/renderer/src/components/BulkImport/components/ImportRowPreview';
+
+// The preview component renders in the language the test picks, from the
+// real en/fr locale files (row problems must read right in both).
+const i18nHolder = vi.hoisted(() => ({
+  modules: {} as Record<string, { useTranslation: () => unknown }>,
+  lng: 'en' as 'en' | 'fr',
+}));
+vi.mock('react-i18next', async () => {
+  const { realI18nModule } = await import('../helpers/realI18nMock');
+  i18nHolder.modules.en = await realI18nModule('en');
+  i18nHolder.modules.fr = await realI18nModule('fr');
+  return {
+    useTranslation: () => i18nHolder.modules[i18nHolder.lng].useTranslation(),
+    initReactI18next: { type: '3rdParty', init: () => {} },
+  };
+});
 import {
   setupKGTestEnvironment,
   teardownKGTestEnvironment,
@@ -574,6 +593,56 @@ describe('CSV import preview on real files (DW-1132)', () => {
     expect(result.data.errors).toEqual([]);
     expect(contacts().filter((c) => c.first_name === 'Ada')).toHaveLength(2);
   });
+
+  // DW-1132 re-review: the row problems the preview shows come from the
+  // validate step's real output (which lists an invalid email twice, once
+  // as `email:missing_required`), not from a hand-built payload.
+  it.each([
+    {
+      lng: 'en' as const,
+      email: 'Error: the email address is not valid',
+      phone: 'Saved as written: the phone number is not valid',
+      identity: 'Error: a first name, last name or email is needed',
+    },
+    {
+      lng: 'fr' as const,
+      email: 'Erreur : l’adresse e-mail n’est pas valide',
+      phone: 'Enregistré tel quel : le numéro de téléphone n’est pas valide',
+      identity: 'Erreur : un prénom, un nom ou un e-mail est nécessaire',
+    },
+  ])(
+    '$lng: each row problem from the real validate step reads as itself, once',
+    async ({ lng, email, phone, identity }) => {
+      const mappings = [
+        ...STANDARD_MAPPINGS,
+        { csv_column_name: 'Company', mapped_to_field: 'company' },
+        { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+      ];
+      const { rows } = await preview(
+        asRendererReadsIt('empty-required.csv'),
+        'empty-required.csv',
+        mappings,
+        'skip'
+      );
+      i18nHolder.lng = lng;
+      try {
+        const html = renderToStaticMarkup(
+          React.createElement(ImportRowPreview, { rows })
+        );
+        const text = (testId: string) => {
+          const match = new RegExp(
+            `data-testid="${testId}"[^>]*>([^<]*)<`
+          ).exec(html);
+          return match?.[1].replace(/&#x27;/g, "'");
+        };
+        expect(text('import-preview-outcome-1')).toBe(identity);
+        expect(text('import-preview-outcome-2')).toBe(email);
+        expect(text('import-preview-warning-4')).toBe(phone);
+      } finally {
+        i18nHolder.lng = 'en';
+      }
+    }
+  );
 
   it('Stop during a real import keeps the batches saved before it and stops the rest', async () => {
     const lines = ['First Name,Last Name,Email'];

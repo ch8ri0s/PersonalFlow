@@ -46,4 +46,13 @@ export interface BulkImportOptions {
    * Story 10.1 post-review W3 fix.
    */
   abort_signal?: AbortSignal;
+  /**
+   * DW-1132: refuse a Contact row whose email fails the CSV validate step's
+   * rule (`emailFormatProblem`) before the duplicate lookup, in every
+   * duplicate mode, so a row the CSV preview marks as an error never writes.
+   * Set by the CSV execute handler only: vCard has no validate step and
+   * keeps importing cards whose email only `createEntity`'s looser check
+   * accepts (`dev@localhost`, `a@b.c`, ...).
+   */
+  refuse_invalid_email?: boolean;
 }

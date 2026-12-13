@@ -94,14 +94,15 @@ export function registerBulkImportSessionHandlers(
         row_count: records.length,
       });
 
-      // The same items execute builds (same source), so the one matcher
-      // sees the same rows (DW-1294).
+      // The same items and item rules execute uses (same source, strict
+      // email), so the one matcher sees the same rows (DW-1294).
       const result = await bulkImportService.previewDuplicates(
         records.map((data) => ({
           entity_type: 'Contact',
           data,
           source: `csv_import_${params.session_id}`,
-        }))
+        })),
+        { refuse_invalid_email: true }
       );
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Duplicate detection failed');

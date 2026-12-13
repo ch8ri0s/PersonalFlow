@@ -272,4 +272,48 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
       expect(loadContacts).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('CSV refuses an invalid email (refuse_invalid_email, #1239): preview and commit agree on its repeats', () => {
+    // Row 1 has an invalid email, so CSV commit refuses it before the
+    // duplicate check; row 2 is the same person by name and phone.
+    const refused = {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@@example.com',
+      phone: '+41 79 000 00 07',
+    };
+    const repeat = {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      phone: '+41 79 000 00 07',
+    };
+
+    it('commit: the refused row creates nothing, so its repeat is created', async () => {
+      const result = await service.bulkImport({
+        items: [row(refused), row(repeat)],
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+        refuse_invalid_email: true,
+      });
+      expect(result.data!.errors.map((e) => e.index)).toEqual([0]);
+      expect(result.data!.created).toHaveLength(1);
+      expect(result.data!.skipped).toHaveLength(0);
+    });
+
+    it('preview with the same rule: the repeat is not "same as" the refused row', async () => {
+      const result = await service.previewDuplicates(
+        [row(refused), row(repeat)],
+        { refuse_invalid_email: true }
+      );
+      expect(result.data!.map((r) => r.same_as_index)).toEqual([null, null]);
+    });
+
+    it('preview without the rule (vCard semantics): the row is importable, so the repeat names it', async () => {
+      const result = await service.previewDuplicates([
+        row(refused),
+        row(repeat),
+      ]);
+      expect(result.data!.map((r) => r.same_as_index)).toEqual([null, 0]);
+    });
+  });
 });

@@ -1804,24 +1804,28 @@ Alice,Williams,alice@example.com,,Widget Co`;
       );
       expect(
         mockServices.bulkImportService.previewDuplicates
-      ).toHaveBeenCalledWith([
-        // The source execute writes the rows with (DW-1294): the matcher
-        // sees the same items on both paths.
-        {
-          entity_type: 'Contact',
-          data: {
-            first_name: 'John',
-            last_name: 'Doe',
-            email: 'john@example.com',
+      ).toHaveBeenCalledWith(
+        [
+          // The source execute writes the rows with (DW-1294): the matcher
+          // sees the same items on both paths.
+          {
+            entity_type: 'Contact',
+            data: {
+              first_name: 'John',
+              last_name: 'Doe',
+              email: 'john@example.com',
+            },
+            source: 'csv_import_session-123',
           },
-          source: 'csv_import_session-123',
-        },
-        {
-          entity_type: 'Contact',
-          data: { email: 'jane@example.com' },
-          source: 'csv_import_session-123',
-        },
-      ]);
+          {
+            entity_type: 'Contact',
+            data: { email: 'jane@example.com' },
+            source: 'csv_import_session-123',
+          },
+        ],
+        // Execute's item rule (#1239): a refused row is not a contact.
+        { refuse_invalid_email: true }
+      );
       expect(result).toEqual({
         success: true,
         data: {

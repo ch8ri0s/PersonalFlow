@@ -43,10 +43,17 @@ export type { BulkImportResult, BulkImportProgress };
 /** Id of the contact the preview pretends a row creates (never stored). */
 const PREVIEW_ROW_ID_PREFIX = 'import-preview-row:';
 
+/** The item rules of the commit the preview forecasts (CSV: strict email). */
+type PreviewItemRules = Pick<BulkImportOptions, 'refuse_invalid_email'>;
+
 /** Whether commit's own item check lets the row through to create. */
-function isImportableItem(item: BulkImportItem, index: number): boolean {
+function isImportableItem(
+  item: BulkImportItem,
+  index: number,
+  rules: PreviewItemRules
+): boolean {
   try {
-    validateItem(item, index);
+    validateItem(item, index, rules);
     return true;
   } catch {
     return false;
@@ -188,9 +195,14 @@ export class BulkImportService extends BaseService {
    *    of this file creates (commit finds the contact it created a moment
    *    earlier), that row's index; else null.
    * A row that matches nothing and passes the import's own item check is
-   * remembered as the contact commit would create for it.
+   * remembered as the contact commit would create for it. `rules` must be
+   * the commit's (CSV passes `refuse_invalid_email`), or a row commit
+   * refuses would be remembered and its repeats forecast wrongly.
    */
-  async previewDuplicates(items: BulkImportItem[]): Promise<
+  async previewDuplicates(
+    items: BulkImportItem[],
+    rules: PreviewItemRules = {}
+  ): Promise<
     ServiceResult<
       Array<{
         index: number;
@@ -221,7 +233,7 @@ export class BulkImportService extends BaseService {
             match: sameAs === undefined ? match : null,
             same_as_index: sameAs ?? null,
           });
-          if (!match && isImportableItem(normalized, index)) {
+          if (!match && isImportableItem(normalized, index, rules)) {
             const id = `${PREVIEW_ROW_ID_PREFIX}${index}`;
             rowIndexById.set(id, index);
             run.remember(importRowContact(id, normalized));

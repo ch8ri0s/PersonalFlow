@@ -107,6 +107,26 @@ describe('readOpenAtLogin', () => {
     });
     expect(app.getLoginItemSettings).toHaveBeenCalledWith(WINDOWS_QUERY);
   });
+
+  it('Windows: an entry turned off in Task Manager reads off', () => {
+    const { deps: d } = deps('win32', {
+      openAtLogin: true,
+      executableWillLaunchAtLogin: false,
+    });
+    expect(readOpenAtLogin(d)).toEqual({
+      supported: true,
+      enabled: false,
+      requires_approval: false,
+    });
+  });
+
+  it('Windows: an entry Windows will start reads on', () => {
+    const { deps: d } = deps('win32', {
+      openAtLogin: true,
+      executableWillLaunchAtLogin: true,
+    });
+    expect(readOpenAtLogin(d).enabled).toBe(true);
+  });
 });
 
 describe('writeOpenAtLogin', () => {

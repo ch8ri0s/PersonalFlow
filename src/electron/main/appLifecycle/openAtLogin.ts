@@ -4,9 +4,9 @@
  * so every branch is unit-tested with fakes; the handler and
  * `src/main/index.ts` only wire it.
  *
- * - **The OS holds the state.** There is no settings key: the user can remove
- *   the item in System Settings or the Task Manager, so a stored copy would
- *   drift. Every read asks the OS.
+ * - **The OS holds the state.** There is no settings key: the user can turn
+ *   the item off or remove it in System Settings or the Task Manager, so a
+ *   stored copy would drift. Every read asks the OS.
  * - **macOS** registers the app itself as a login item (SMAppService on
  *   macOS 13 and later), which cannot carry `--background`. The app learns it
  *   was opened at login from `wasOpenedAtLogin`, which Electron sets from the
@@ -14,7 +14,9 @@
  *   status means the item exists but is turned off in System Settings.
  * - **Windows** adds a Run entry with `--background`, so the existing
  *   background start applies. Get and set pass the same `path` and `args`,
- *   or `openAtLogin` reads false.
+ *   or `openAtLogin` reads false. An entry turned off in Task Manager →
+ *   Startup apps reads off (`executableWillLaunchAtLogin`); turning it on
+ *   again re-enables it there (Electron's `enabled` defaults to true).
  * - **Linux and unpackaged builds** are unsupported: Electron's login-item API
  *   does nothing on Linux, and an unpackaged build would register the
  *   development Electron binary.
@@ -40,6 +42,8 @@ export interface LoginItemSettingsView {
   wasOpenedAtLogin?: boolean;
   /** macOS 13+: `not-registered`, `enabled`, `requires-approval`, `not-found`. */
   status?: string;
+  /** Windows: false when the Run entry is turned off in Task Manager. */
+  executableWillLaunchAtLogin?: boolean;
 }
 
 /** The slice of Electron's `app` this module drives. */
@@ -80,9 +84,11 @@ export function readOpenAtLogin(deps: OpenAtLoginDeps): OpenAtLoginState {
   if (!isOpenAtLoginSupported(deps)) return UNSUPPORTED;
   if (deps.platform === 'win32') {
     const settings = deps.app.getLoginItemSettings(windowsQuery(deps));
+    // Turned off in Task Manager: Windows will not start it, so it reads off.
+    const willLaunch = settings.executableWillLaunchAtLogin !== false;
     return {
       supported: true,
-      enabled: settings.openAtLogin,
+      enabled: settings.openAtLogin && willLaunch,
       requires_approval: false,
     };
   }

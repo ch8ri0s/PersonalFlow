@@ -28,7 +28,9 @@ export interface OpenAtLoginState {
   enabled: boolean;
   /**
    * macOS only: the login item exists but is turned off in System Settings
-   * → General → Login Items, so macOS waits for the user to allow it.
+   * → General → Login Items & Extensions, so macOS waits for the user to
+   * allow it. (A Windows entry turned off in Task Manager reads `enabled:
+   * false` instead: turning it on again re-enables it.)
    */
   requires_approval: boolean;
 }

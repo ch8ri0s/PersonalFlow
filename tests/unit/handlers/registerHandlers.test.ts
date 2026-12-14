@@ -88,6 +88,9 @@ vi.mock('../../../src/electron/handlers/migrated/settingsHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/agentSkillHandlers', () => ({
   registerAgentSkillHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/openAtLoginHandlers', () => ({
+  registerOpenAtLoginHandlers: vi.fn(),
+}));
 vi.mock(
   '../../../src/electron/handlers/migrated/assistantRegistrationHandlers',
   () => ({ registerAssistantRegistrationHandlers: vi.fn() })
@@ -336,6 +339,27 @@ describe('agent skill handlers (Story 92.2)', () => {
     );
 
     expect(registerAgentSkillHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+});
+
+describe('open at login handlers', () => {
+  it('registers the open-at-login group once, even without a database', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerOpenAtLoginHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/openAtLoginHandlers'),
+    ]);
+    vi.mocked(registerOpenAtLoginHandlers).mockClear();
+
+    await registerHandlersWithFactory(
+      { db: null, kgUserService: null } as any,
+      {} as any
+    );
+
+    expect(registerOpenAtLoginHandlers).toHaveBeenCalledTimes(1);
     await shutdownHandlers();
   });
 });

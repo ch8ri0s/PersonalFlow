@@ -1116,7 +1116,7 @@
         "title": "Accès agent IA",
         "description": "Laissez les assistants IA que vous connectez rechercher, lire et mettre à jour vos contacts.",
         "dataFlowSentence": "PersonalFLOW n'envoie rien lui-même. Tout ce qu'un assistant lit est envoyé au fournisseur d'IA de cet assistant.",
-        "keepsRunningInTray": "Tant que l'accès agent est activé, fermer la fenêtre laisse PersonalFLOW ouvert dans la zone de notification (la barre des menus sur macOS) pour que vos assistants puissent encore l'atteindre. Quittez-le depuis cet endroit.",
+        "keepsRunningInTray": "Tant que l'accès agent est activé, fermer la fenêtre laisse PersonalFLOW ouvert dans la zone de notification (la barre des menus sur macOS) pour que vos assistants puissent encore l'atteindre. Quittez-le depuis cet endroit. Après un redémarrage, il ne repart tout seul que si « Ouvrir à l'ouverture de session » est activé dans Paramètres → Général.",
         "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec la configuration ci-dessous.",
         "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré dans le journal d'audit à {{time}}.",
         "enableConfirmationAuditFailed": "L'accès agent est activé, mais l'entrée d'audit n'a pas pu être enregistrée.",
@@ -1883,6 +1883,12 @@
       "upToDate": "À jour",
       "updateAvailable": "Mise à jour disponible",
       "checkFailed": "Échec de la vérification"
+    },
+    "openAtLogin": {
+      "label": "Ouvrir à l'ouverture de session",
+      "description": "Démarrer PersonalFLOW quand vous ouvrez votre session sur cet ordinateur. Tant que l'accès agent est activé, il démarre en arrière-plan, avec seulement son icône dans la zone de notification (la barre des menus sur macOS), pour que vos assistants puissent l'atteindre.",
+      "requiresApproval": "macOS attend votre accord : autorisez PersonalFLOW dans Réglages Système → Général → Ouverture.",
+      "updateFailed": "PersonalFLOW n'a pas pu modifier ce réglage. Réessayez."
     },
     "saved": "Paramètres sauvegardés",
     "savedDescription": "Vos préférences ont été mises à jour",

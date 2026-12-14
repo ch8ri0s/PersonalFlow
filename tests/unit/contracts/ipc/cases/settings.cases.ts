@@ -91,12 +91,21 @@ export function settingsCases(): ContractCase[] {
       settingsClient.getNotesPath
     ),
     viaClient(
+      s('getOpenAtLogin', `${PANELS}/OpenAtLoginRow.tsx:34`),
+      settingsClient.getOpenAtLogin
+    ),
+    viaClient(
       s('listAssistants', `${ASSISTANT}/useAssistantPickerData.ts:44`),
       settingsClient.listAssistants
     ),
     viaClient(
       s('revealSkillPack', `${ASSISTANT}/AssistantConnectResults.tsx:48`),
       settingsClient.revealSkillPack
+    ),
+    viaClient(
+      s('setOpenAtLogin', `${PANELS}/OpenAtLoginRow.tsx:52`),
+      settingsClient.setOpenAtLogin,
+      { enabled: true }
     ),
     viaClient(
       s('showDatabaseFolder', 'src/renderer/src/hooks/useDataStorage.ts:64'),

@@ -230,6 +230,7 @@ flowchart TB
     - `start-personalflow` launches the app in the background (tray, no window) only on explicit request. It strips `ELECTRON_RUN_AS_NODE` from the child env. The proxy never launches the app at connect.
     - With `mcp_enabled` off, every call returns `MCP_DISABLED`.
   - **Lifecycle.** While `mcp_enabled` is on, closing the last window keeps the process alive on every platform with a minimal tray (open, Agent Activity, quit). Quit stops serving.
+  - **Open at login** (amended 2026-12-14). An opt-in OS login item, off by default, set in Settings → General on packaged macOS and Windows builds (not Linux, DW-1306). The OS holds the state; there is no settings key. A login start is a background start: tray while `mcp_enabled` is on, window otherwise. It is the user's choice at login, not a host-triggered launch, so the "no auto-launch when a host starts" rule stands.
   - **No network listener.** No HTTP port, loopback TCP, or tunnel exists in v1.
   - **Upgrade.** `dist-mcp/mcp/server.js` stays the proxy entry for at least one release. A config with no `--host` maps to the reserved `legacy-unnamed` host (AD-25).
 

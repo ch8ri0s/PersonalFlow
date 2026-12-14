@@ -14,6 +14,7 @@ import {
 } from '../../../ui';
 import SettingsRow from '../components/SettingsRow';
 import SettingsSelect from '../components/SettingsSelect';
+import OpenAtLoginRow from './OpenAtLoginRow';
 import type { ColorPalette } from '../components/PalettePicker';
 import type { DisplayDensity } from '../../../hooks/app/useDisplayDensity';
 import { logger } from '../../../utils/logger';
@@ -262,6 +263,8 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
           <Separator />
 
           <ExpandOnHoverRow testId={testId} />
+
+          <OpenAtLoginRow testId={testId} />
         </CardContent>
       </Card>
 

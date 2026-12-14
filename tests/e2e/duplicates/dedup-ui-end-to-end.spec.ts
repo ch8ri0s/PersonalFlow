@@ -23,6 +23,8 @@
  *  6. A merge the backend rejects shows an error and keeps the review open.
  *  7. Company pair merged from the UI; its employee follows the survivor.
  *  8. Three-record group merged from the N-way view.
+ *  9. Two contacts selected in the contacts table merged with the bulk
+ *     Merge button, then undone from Merge History.
  *
  * Bulk/batch review is not reachable in the UI (`/batch-review/*` redirects
  * to the Duplicates page), so it is not covered here.
@@ -342,6 +344,91 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
     }
 
     const contactsPage = new ContactsListPage(mainWindow);
+    await contactsPage.navigate();
+    await contactsPage.assertLoaded();
+    await expect(contactNameCells(mainWindow)).toHaveCount(2);
+    await expect(contactNameCell(mainWindow, bobId)).toContainText('Bob Smith');
+    await expect(contactNameCell(mainWindow, robertId)).toContainText(
+      'Robert Smith'
+    );
+  });
+
+  test('merges two contacts selected in the contacts table, then undoes it from Merge History', async ({
+    mainWindow,
+  }) => {
+    const { bobId, robertId, companyId, firstNameOf } =
+      await seedContactPair(mainWindow);
+    const before = await snapshotPair(mainWindow, {
+      bobId,
+      robertId,
+      companyId,
+    });
+
+    // Select both rows: the Merge button shows only for exactly two.
+    const contactsPage = new ContactsListPage(mainWindow);
+    await contactsPage.navigate();
+    await contactsPage.assertLoaded();
+    const mergeButton = mainWindow.getByTestId('bulk-actions-merge');
+    await mainWindow
+      .getByTestId(`virtualized-contact-table-select-${bobId}`)
+      .check();
+    await expect(mergeButton).toHaveCount(0);
+    await mainWindow
+      .getByTestId(`virtualized-contact-table-select-${robertId}`)
+      .check();
+    await expect(mergeButton).toBeVisible();
+    await mergeButton.click();
+
+    // The manual merge dialog hosts the same side-by-side review.
+    const duplicatesPage = new DuplicatesPage(mainWindow);
+    await expect(duplicatesPage.comparisonEntityId('a')).toBeVisible();
+    const memberIds = [bobId, robertId];
+    const survivorId = resolveShownId(
+      await duplicatesPage.comparisonEntityId('a').innerText(),
+      memberIds
+    );
+    const loserId = resolveShownId(
+      await duplicatesPage.comparisonEntityId('b').innerText(),
+      memberIds
+    );
+    expect(survivorId).not.toBe(loserId);
+    await duplicatesPage.reviewAndMergeButton.click();
+    await expect(duplicatesPage.mergePreview).toBeVisible();
+    await duplicatesPage.mergePreviewConfirmButton.click();
+    await expect(
+      mainWindow.getByText('2 records merged successfully')
+    ).toBeVisible();
+
+    // The table refreshes: the merged-away contact is gone from the list.
+    expect(await entityExists(mainWindow, loserId)).toBe(false);
+    await expect(contactNameCells(mainWindow)).toHaveCount(1);
+    await expect(contactNameCell(mainWindow, loserId)).toHaveCount(0);
+
+    // Undo from Merge History.
+    await duplicatesPage.navigate();
+    await duplicatesPage.clickHistoryTab();
+    await expect(duplicatesPage.historyItems).toHaveCount(1);
+    const mergeId = await duplicatesPage.firstHistoryMergeId();
+    await duplicatesPage.historyUndoButton(mergeId).click();
+    await expect(duplicatesPage.undoDialog).toBeVisible();
+    await duplicatesPage.undoDialogConfirmButton.click();
+    await expect(mainWindow.getByText(/records? restored/)).toBeVisible();
+    await expect(duplicatesPage.historyUndoButton(mergeId)).toHaveCount(0);
+
+    // Both records are back with their own names and owned items.
+    expect(await entityExists(mainWindow, loserId)).toBe(true);
+    for (const id of memberIds) {
+      expect((await readContact(mainWindow, id))?.firstName).toBe(
+        firstNameOf[id]
+      );
+      const restored = await contactOwnership(mainWindow, id);
+      for (const key of OWNERSHIP_KEYS) {
+        expect(restored[key], `${firstNameOf[id]}'s ${key} after undo`).toEqual(
+          before[id][key]
+        );
+      }
+    }
+
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
     await expect(contactNameCells(mainWindow)).toHaveCount(2);

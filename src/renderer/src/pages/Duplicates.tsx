@@ -56,6 +56,7 @@ async function handleMergeSuccess(
     mergedCount: duplicateEntityIds.length + 1,
     canUndo: true,
     mergeHistoryId,
+    onUndone: () => ctx.setRefreshKey((prev) => prev + 1),
   });
   ctx.setSelectedGroup(null);
   ctx.setRefreshKey((prev) => prev + 1);

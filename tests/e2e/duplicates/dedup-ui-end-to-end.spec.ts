@@ -25,6 +25,7 @@
  *  8. Three-record group merged from the N-way view.
  *  9. Two contacts selected in the contacts table merged with the bulk
  *     Merge button, then undone from Merge History.
+ * 10. The same merge undone from the Undo button on the success toast.
  *
  * Bulk/batch review is not reachable in the UI (`/batch-review/*` redirects
  * to the Duplicates page), so it is not covered here.
@@ -436,6 +437,57 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
     await expect(contactNameCell(mainWindow, robertId)).toContainText(
       'Robert Smith'
     );
+  });
+
+  test('undoes a contacts-table merge from the Undo button on the success toast', async ({
+    mainWindow,
+  }) => {
+    const { bobId, robertId, companyId, firstNameOf } =
+      await seedContactPair(mainWindow);
+    const before = await snapshotPair(mainWindow, {
+      bobId,
+      robertId,
+      companyId,
+    });
+
+    const contactsPage = new ContactsListPage(mainWindow);
+    await contactsPage.navigate();
+    await contactsPage.assertLoaded();
+    for (const id of [bobId, robertId]) {
+      await mainWindow
+        .getByTestId(`virtualized-contact-table-select-${id}`)
+        .check();
+    }
+    await mainWindow.getByTestId('bulk-actions-merge').click();
+
+    const duplicatesPage = new DuplicatesPage(mainWindow);
+    await expect(duplicatesPage.comparisonEntityId('a')).toBeVisible();
+    await duplicatesPage.reviewAndMergeButton.click();
+    await duplicatesPage.mergePreviewConfirmButton.click();
+    await expect(
+      mainWindow.getByText('2 records merged successfully')
+    ).toBeVisible();
+    await expect(contactNameCells(mainWindow)).toHaveCount(1);
+
+    await mainWindow.getByRole('button', { name: 'Undo', exact: true }).click();
+
+    // Same wording as an undo from Merge History: the count is the records
+    // the undo brought back (the merged-away one), not the pair.
+    await expect(mainWindow.getByText(/records? restored/)).toBeVisible();
+    for (const id of [bobId, robertId]) {
+      expect(await entityExists(mainWindow, id)).toBe(true);
+      expect((await readContact(mainWindow, id))?.firstName).toBe(
+        firstNameOf[id]
+      );
+      const restored = await contactOwnership(mainWindow, id);
+      for (const key of OWNERSHIP_KEYS) {
+        expect(restored[key], `${firstNameOf[id]}'s ${key} after undo`).toEqual(
+          before[id][key]
+        );
+      }
+    }
+    // The table reloads on its own: both rows are back without navigating.
+    await expect(contactNameCells(mainWindow)).toHaveCount(2);
   });
 
   test('"Confirm & Merge" in the Review Match panel merges the pair and clears its card', async ({

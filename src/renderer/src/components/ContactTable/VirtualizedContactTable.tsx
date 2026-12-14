@@ -593,6 +593,7 @@ export const VirtualizedContactTable: React.FC<
           handleClearSelection();
           onBulkOperationComplete?.();
         }}
+        onUndone={() => onBulkOperationComplete?.()}
       />
     </div>
   );

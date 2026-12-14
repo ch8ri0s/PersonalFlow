@@ -48,6 +48,8 @@ export interface UseContactsLogicReturn {
   searchHasMore: boolean;
   searchError: string | null;
   clearSearch: () => void;
+  /** Re-run the active text search (after a merge or bulk delete). */
+  refreshSearch: () => void;
 
   // Modal state
   showAddModal: boolean;
@@ -137,6 +139,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     hasSearched,
     clearSearch,
     hasMore: searchHasMore,
+    refresh: refreshSearch,
   } = useContactTextSearch({
     debounceMs: 100,
     limit: 50,
@@ -268,6 +271,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     searchHasMore,
     searchError,
     clearSearch,
+    refreshSearch,
     // Modal state
     showAddModal,
     showEditModal,

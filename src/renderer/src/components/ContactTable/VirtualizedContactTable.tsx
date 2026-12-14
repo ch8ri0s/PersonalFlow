@@ -12,6 +12,7 @@ import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
+import { ManualMergeDialog } from '../DuplicateManagement';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
 import { useContactRowSignals } from './useContactRowSignals';
 import {
@@ -122,6 +123,7 @@ export const VirtualizedContactTable: React.FC<
   const [bulkRemoveTagsDialogOpen, setBulkRemoveTagsDialogOpen] =
     useState(false);
   const [bulkExportDialogOpen, setBulkExportDialogOpen] = useState(false);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const availableTags = useBulkAvailableTags(
     bulkTagsDialogOpen || bulkRemoveTagsDialogOpen
   );
@@ -480,6 +482,7 @@ export const VirtualizedContactTable: React.FC<
         onBulkAddTags={() => setBulkTagsDialogOpen(true)}
         onBulkRemoveTags={() => setBulkRemoveTagsDialogOpen(true)}
         onBulkExport={() => setBulkExportDialogOpen(true)}
+        onMerge={() => setMergeDialogOpen(true)}
         isLoading={bulkOps.isLoading}
       />
 
@@ -578,6 +581,18 @@ export const VirtualizedContactTable: React.FC<
         count={selectedCount}
         onConfirm={handleBulkExport}
         isExporting={bulkOps.isLoading}
+      />
+
+      {/* Manual Merge Dialog (exactly two selected contacts) */}
+      <ManualMergeDialog
+        open={mergeDialogOpen && selectedCount === 2}
+        entityIds={selectedContactIds}
+        entityType="Contact"
+        onClose={() => setMergeDialogOpen(false)}
+        onMerged={() => {
+          handleClearSelection();
+          onBulkOperationComplete?.();
+        }}
       />
     </div>
   );

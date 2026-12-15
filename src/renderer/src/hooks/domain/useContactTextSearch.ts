@@ -102,6 +102,11 @@ export interface UseContactTextSearchReturn {
   clearSearch: () => void;
   /** More contacts match than the `limit` shown (Story 90.3) */
   hasMore: boolean;
+  /**
+   * Re-run the current query now (no debounce), e.g. after a merge or bulk
+   * delete changed which contacts match. No-op when no query is active.
+   */
+  refresh: () => void;
 }
 
 /** `kg:search:contacts` accepts at most this many rows per call. */
@@ -338,6 +343,11 @@ export function useContactTextSearch(
     }
   }, []);
 
+  const refresh = useCallback(() => {
+    const query = latestQueryRef.current;
+    if (query) void performSearch(query);
+  }, [performSearch]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -357,6 +367,7 @@ export function useContactTextSearch(
       hasSearched,
       clearSearch,
       hasMore,
+      refresh,
     }),
     [
       results,
@@ -367,6 +378,7 @@ export function useContactTextSearch(
       hasSearched,
       clearSearch,
       hasMore,
+      refresh,
     ]
   );
 }

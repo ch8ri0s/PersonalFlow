@@ -105,6 +105,14 @@ export const ContactsPage: React.FC = () => {
     [allSearchResults]
   );
 
+  // A merge or bulk delete changes which contacts exist: reload the page
+  // and, when a search is active, the search results the table shows.
+  const { refetch: refetchContacts, refreshSearch } = contactsLogic;
+  const handleBulkOperationComplete = useCallback(() => {
+    refetchContacts();
+    refreshSearch();
+  }, [refetchContacts, refreshSearch]);
+
   // Sort change handler — updates Zustand store and resets to page 1
   const handleSortChange = useCallback(
     (sort: { field: string; direction: 'asc' | 'desc' } | null) => {
@@ -314,6 +322,7 @@ export const ContactsPage: React.FC = () => {
               highlightMap={searchHighlightMap}
               {...serverTableProps}
               onSelectedIdsChange={setSelectedContactIds}
+              onBulkOperationComplete={handleBulkOperationComplete}
               extraColumns={recordColumns}
               data-testid="page-contacts-table"
             />

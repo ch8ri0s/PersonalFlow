@@ -649,6 +649,7 @@
       "largeSelection": "Large selection",
       "addTags": "Add Tags",
       "export": "Export",
+      "merge": "Merge",
       "delete": "Delete",
       "deleteConfirmTitle": "Delete {{count}} contacts?",
       "deleteConfirmDescription": "This will delete {{count}} contacts and all their associated data including emails, phones, notes, and relationships. You will have 10 seconds to undo this action.",

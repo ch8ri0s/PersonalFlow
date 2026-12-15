@@ -35,6 +35,8 @@ interface ManualMergeDialogProps {
   onClose: () => void;
   /** Called after a successful merge (e.g. to clear table selection) */
   onMerged?: () => void;
+  /** Called after the merge is undone from the success toast's Undo button */
+  onUndone?: () => void;
 }
 
 export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
@@ -43,6 +45,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
   entityType,
   onClose,
   onMerged,
+  onUndone,
 }) => {
   const { tDuplicates } = useTranslation();
   const [group, setGroup] = useState<DuplicateGroup | null>(null);
@@ -126,6 +129,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
             mergedCount: duplicateEntityIds.length + 1,
             canUndo: true,
             mergeHistoryId: result.merge_history_id,
+            onUndone,
           });
           onMerged?.();
           onClose();
@@ -154,6 +158,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
       notifications,
       validationResult,
       onMerged,
+      onUndone,
       onClose,
       tDuplicates,
     ]

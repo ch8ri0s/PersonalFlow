@@ -4,7 +4,8 @@
  * Story 1.13: Bulk Operations on Contacts
  *
  * Displays contextual actions when contacts are selected in the table.
- * Provides bulk delete, tag, and export operations.
+ * Provides bulk delete, tag, and export operations, plus a manual merge
+ * when exactly two contacts are selected.
  */
 
 import React from 'react';
@@ -16,6 +17,7 @@ import {
   X,
   Loader2,
   AlertTriangle,
+  GitMerge,
 } from 'lucide-react';
 import { Button, Badge } from '../../ui';
 import { useTranslation } from '../../hooks';
@@ -23,6 +25,9 @@ import { cn } from '../../utils/cn';
 
 /** Threshold for showing large selection warning */
 const LARGE_SELECTION_THRESHOLD = 100;
+
+/** A manual merge compares two records side by side. */
+const MERGE_SELECTION_COUNT = 2;
 
 export interface BulkActionsToolbarProps {
   /** Number of selected contacts */
@@ -37,6 +42,8 @@ export interface BulkActionsToolbarProps {
   onBulkRemoveTags: () => void;
   /** Bulk export callback */
   onBulkExport: () => void;
+  /** Merge callback; the button shows only when exactly two are selected */
+  onMerge?: () => void;
   /** Whether a bulk operation is in progress */
   isLoading?: boolean;
   /** Whether actions are disabled */
@@ -52,6 +59,7 @@ export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({
   onBulkAddTags,
   onBulkRemoveTags,
   onBulkExport,
+  onMerge,
   isLoading = false,
   disabled = false,
   className,
@@ -65,6 +73,7 @@ export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({
 
   const isDisabled = disabled || isLoading;
   const isLargeSelection = selectedCount >= LARGE_SELECTION_THRESHOLD;
+  const showMerge = !!onMerge && selectedCount === MERGE_SELECTION_COUNT;
 
   return (
     <div
@@ -115,6 +124,21 @@ export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({
 
       {/* Action buttons */}
       <div className="flex items-center gap-2">
+        {/* Merge (exactly two contacts) */}
+        {showMerge && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onMerge}
+            disabled={isDisabled}
+            className="h-8"
+            data-testid="bulk-actions-merge"
+          >
+            <GitMerge size={14} className="mr-2" />
+            {tContacts('bulkActions.merge')}
+          </Button>
+        )}
+
         {/* Add Tags */}
         <Button
           variant="outline"

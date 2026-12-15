@@ -217,6 +217,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             clearSelection();
             if (onRetry) onRetry();
           }}
+          onUndone={() => onRetry?.()}
         />
 
         <CompaniesDeleteDialogs del={del} />

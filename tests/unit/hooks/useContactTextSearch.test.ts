@@ -616,6 +616,53 @@ describe('useContactTextSearch', () => {
     });
   });
 
+  describe('refresh (after a merge or bulk delete)', () => {
+    const row = (id: string) => ({
+      entity: { id, type: 'Contact', name: 'Zz Test', properties: {} },
+    });
+
+    it('re-runs the active query and replaces stale results', async () => {
+      mockSearchClient.contacts
+        .mockResolvedValueOnce({ success: true, data: [row('a'), row('b')] })
+        .mockResolvedValueOnce({ success: true, data: [row('a')] });
+
+      const { result } = renderHook(() => useContactTextSearch());
+
+      act(() => {
+        result.current.setSearchQuery('Zz');
+      });
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+      expect(result.current.results.map((r) => r.entity.id)).toEqual([
+        'a',
+        'b',
+      ]);
+
+      await act(async () => {
+        result.current.refresh();
+        await vi.runAllTimersAsync();
+      });
+
+      expect(mockSearchClient.contacts).toHaveBeenCalledTimes(2);
+      expect(mockSearchClient.contacts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ query: 'Zz' })
+      );
+      expect(result.current.results.map((r) => r.entity.id)).toEqual(['a']);
+    });
+
+    it('does nothing when no search is active', async () => {
+      const { result } = renderHook(() => useContactTextSearch());
+
+      await act(async () => {
+        result.current.refresh();
+        await vi.runAllTimersAsync();
+      });
+
+      expect(mockSearchClient.contacts).not.toHaveBeenCalled();
+    });
+  });
+
   describe('empty results (AC #4)', () => {
     it('should indicate when no results are found', async () => {
       mockSearchClient.contacts.mockResolvedValue({

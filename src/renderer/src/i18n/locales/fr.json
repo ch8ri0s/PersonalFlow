@@ -649,6 +649,7 @@
       "largeSelection": "Sélection importante",
       "addTags": "Ajouter des tags",
       "export": "Exporter",
+      "merge": "Fusionner",
       "delete": "Supprimer",
       "deleteConfirmTitle": "Supprimer {{count}} contacts ?",
       "deleteConfirmDescription": "Cela supprimera {{count}} contacts et toutes leurs données associées, y compris les emails, téléphones, notes et relations. Vous aurez 10 secondes pour annuler cette action.",

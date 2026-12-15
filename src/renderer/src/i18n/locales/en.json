@@ -1440,7 +1440,7 @@
         "title": "AI Agent Access",
         "description": "Let AI assistants you connect search, read and update your contacts.",
         "dataFlowSentence": "PersonalFLOW sends nothing itself. Whatever an assistant reads is sent to that assistant's AI provider.",
-        "keepsRunningInTray": "While agent access is on, closing the window keeps PersonalFLOW running in the system tray (the menu bar on macOS) so your assistants can still reach it. Quit it from there.",
+        "keepsRunningInTray": "While agent access is on, closing the window keeps PersonalFLOW running in the system tray (the menu bar on macOS) so your assistants can still reach it. Quit it from there. After a restart, it starts again on its own only if Open at login is on in Settings → General (macOS and Windows).",
         "enableConfirmation": "Agent access is on. Connect an assistant with the configuration below.",
         "enableConfirmationWithAudit": "Agent access is on. Recorded in the audit log at {{time}}.",
         "enableConfirmationAuditFailed": "Agent access is on, but the audit entry could not be recorded.",
@@ -2207,6 +2207,12 @@
       "upToDate": "Up to date",
       "updateAvailable": "Update available",
       "checkFailed": "Check failed"
+    },
+    "openAtLogin": {
+      "label": "Open at login",
+      "description": "Start PersonalFLOW when you log in to this computer. While AI agent access is on, it starts in the background with only its icon in the system tray (the menu bar on macOS), so your assistants can reach it.",
+      "requiresApproval": "macOS is waiting for your approval: allow PersonalFLOW in System Settings → General → Login Items & Extensions.",
+      "updateFailed": "PersonalFLOW could not change this setting. Try again."
     },
     "saved": "Settings saved",
     "savedDescription": "Your preferences have been updated successfully",

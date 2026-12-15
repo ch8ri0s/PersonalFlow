@@ -33,6 +33,7 @@ import { registerRelationInferenceHandlers } from './migrated/relationInferenceH
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
 import { registerAgentSkillHandlers } from './migrated/agentSkillHandlers';
+import { registerOpenAtLoginHandlers } from './migrated/openAtLoginHandlers';
 import { registerAssistantRegistrationHandlers } from './migrated/assistantRegistrationHandlers';
 import { registerAssistantConnectHandlers } from './migrated/assistantConnectHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
@@ -141,6 +142,12 @@ function registerCoreHandlers(
     'Agent skill handlers',
     factory,
     (f) => registerAgentSkillHandlers(f),
+    services
+  );
+  registerAndLog(
+    'Open at login handlers',
+    factory,
+    (f) => registerOpenAtLoginHandlers(f),
     services
   );
   registerAndLog(

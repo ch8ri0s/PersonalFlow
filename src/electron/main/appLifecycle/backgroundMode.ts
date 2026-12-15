@@ -13,7 +13,8 @@
  *   in progress. The tray exists exactly while the window is hidden that way
  *   or by a background start, and goes when the window is shown (D1: hide,
  *   never destroy).
- * - **Background start** (`--background`, D5): the window is created
+ * - **Background start** (`--background`, D5, or a macOS login-item start
+ *   through {@link BackgroundMode.beginLoginStart}): the window is created
  *   hidden; once the first reconcile resolves it stays hidden behind the
  *   tray when access is on, and is shown otherwise (access off, unreadable,
  *   or service init failed), so the app is never invisible without a tray.
@@ -22,6 +23,7 @@
  *   its window on `second-instance`, unless the argv carries `--background`.
  */
 import { isBackgroundLaunch } from '../../../shared/appLaunch';
+import { wasOpenedAtLogin, type LoginItemApp } from './openAtLogin';
 import {
   OPEN_AGENT_ACCESS_EVENT,
   OPEN_AGENT_ACTIVITY_EVENT,
@@ -83,6 +85,11 @@ export interface BackgroundModeDeps {
   platform: NodeJS.Platform;
   /** True when this process was started with `--background`. */
   background: boolean;
+  /**
+   * Electron's `app` login-item reader: on macOS it tells, after `ready`,
+   * whether this process was started as a login item. Absent: never.
+   */
+  loginItems?: Pick<LoginItemApp, 'getLoginItemSettings'>;
 }
 
 export interface BackgroundMode {
@@ -103,6 +110,13 @@ export interface BackgroundMode {
   handleActivate(): void;
   /** `second-instance`: shows the window unless `--background`. */
   handleSecondInstance(argv: readonly string[]): void;
+  /**
+   * A macOS login-item start is known only after `ready` (it cannot carry
+   * `--background`): it becomes a background start here. Call it after
+   * `ready` and before the main window exists. True when the window starts
+   * hidden (a login start or `--background`).
+   */
+  beginLoginStart(): boolean;
   /**
    * Settles a background start once the first reconcile resolved (or
    * service init failed: `accessOn` false). A no-op for a normal start and
@@ -242,6 +256,14 @@ export function createBackgroundMode(deps: BackgroundModeDeps): BackgroundMode {
     handleSecondInstance(argv) {
       if (appQuitting || isBackgroundLaunch(argv)) return;
       showWindow();
+    },
+
+    beginLoginStart() {
+      // Too late once a window exists: it may already be on screen.
+      if (liveWindow() || !deps.loginItems) return backgroundPending;
+      const login = { app: deps.loginItems, platform: deps.platform };
+      if (wasOpenedAtLogin(login)) backgroundPending = true;
+      return backgroundPending;
     },
 
     settleBackgroundStart(accessOn) {

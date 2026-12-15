@@ -5440,3 +5440,14 @@ source_spec: n/a
 severity: low
 reason: When Stop reaches main before execute, cancel-import keeps it in `earlyStops` for the next run of that session (and now answers `queued: true` so the renderer stays on "Stopping…"). If the execute call is then refused by the handler factory before the handler body runs (Zod schema failure or rate limit), neither `startRun` nor `endRun` runs, so the kept stop is never consumed or cleared; a retry of the same session within the 30 s window starts and is cancelled at once. Rare (needs a Stop during a rejected execute plus a quick retry), and the user sees a cancelled run, not data loss. Fix direction: key the kept stop to a run id the renderer sends with both execute and cancel, or have the renderer clear it (a cancel-import with a "forget" flag) when execute returns an error.
 status: open
+
+## Deferred from: Open at login (feature/open-at-login), 2026-12-14
+
+### DW-1306: Open at login is not offered on Linux
+
+origin: Open at login build, 2026-12-14
+location: src/electron/main/appLifecycle/openAtLogin.ts (`isOpenAtLoginSupported`: packaged macOS and Windows only), src/renderer/src/components/settings/panels/OpenAtLoginRow.tsx (renders nothing when unsupported)
+source_spec: n/a
+severity: low
+reason: Electron's `app.setLoginItemSettings` does nothing on Linux, so the Settings → General row is hidden there, and a Linux user's assistants still get `LEDGER_NOT_RUNNING` after a restart until the app is opened by hand. macOS and Windows have the option. Fix direction: write an XDG autostart entry (`~/.config/autostart/personalflow.desktop` with `Exec=<binary> --background`), read it back the same way, and keep the OS file as the only store. Trap: under AppImage `process.execPath` is a temporary mount path that changes on every launch; the stable path is `process.env.APPIMAGE` (deb and rpm installs can use `execPath`).
+status: open

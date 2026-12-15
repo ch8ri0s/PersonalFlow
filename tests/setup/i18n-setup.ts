@@ -778,6 +778,8 @@ i18n.use(initReactI18next).init({
           compact: 'Compact',
           tablePagination: 'Table Pagination',
           tablePaginationDescription: 'Number of items to display per page',
+          // Open at login: the real catalog
+          openAtLogin: enLocale.settings.openAtLogin,
           connected: 'Connected',
           profile: {
             title: 'User Profile',

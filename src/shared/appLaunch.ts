@@ -15,3 +15,22 @@ export const BACKGROUND_ARG = '--background';
 export function isBackgroundLaunch(argv: readonly string[]): boolean {
   return argv.includes(BACKGROUND_ARG);
 }
+
+/**
+ * The "Open at login" state the operating system holds (snake_case, like
+ * every settings payload): `kg:settings:getOpenAtLogin` and
+ * `kg:settings:setOpenAtLogin` both answer with it.
+ */
+export interface OpenAtLoginState {
+  /** False on Linux and in an unpackaged build: the row is not shown. */
+  supported: boolean;
+  /** The user asked the OS to start PersonalFLOW at login. */
+  enabled: boolean;
+  /**
+   * macOS only: the login item exists but is turned off in System Settings
+   * → General → Login Items & Extensions, so macOS waits for the user to
+   * allow it. (A Windows entry turned off in Task Manager reads `enabled:
+   * false` instead: turning it on again re-enables it.)
+   */
+  requires_approval: boolean;
+}

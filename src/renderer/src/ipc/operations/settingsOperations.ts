@@ -14,6 +14,10 @@ import type {
   AssistantPickerRow,
   LaunchRefusal,
 } from '../../../../shared/agentSurface/agentSurfaceTypes';
+import type { OpenAtLoginState } from '../../../../shared/appLaunch';
+
+/** The OS login item (snake_case: settingsClient does not transform keys). */
+export type { OpenAtLoginState };
 
 /**
  * Database info returned by getDatabaseInfo.
@@ -327,6 +331,17 @@ export interface SettingsOperations {
    * manager; a writer code when it cannot be saved. Channel:
    * kg:settings:revealSkillPack */
   revealSkillPack: () => Promise<ServiceResult<boolean>>;
+
+  /** The "Open at login" item the OS holds (Settings → General).
+   * Channel: kg:settings:getOpenAtLogin */
+  getOpenAtLogin: () => Promise<ServiceResult<OpenAtLoginState>>;
+
+  /** Add or remove the login item; answers with what the OS now holds, or
+   * `NOT_SUPPORTED` on Linux and unpackaged builds.
+   * Channel: kg:settings:setOpenAtLogin */
+  setOpenAtLogin: (params: {
+    enabled: boolean;
+  }) => Promise<ServiceResult<OpenAtLoginState>>;
 }
 
 /**

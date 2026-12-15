@@ -434,6 +434,87 @@ describe('backgroundMode (Story 70.6)', () => {
       expect(background.hasTray()).toBe(false);
     });
   });
+
+  describe('macOS login start (open at login)', () => {
+    let current: ReturnType<typeof fakeWindow> | null;
+    let getLoginItemSettings: ReturnType<typeof vi.fn>;
+
+    /**
+     * Before `ready` no main window exists; main creates it later. The fake
+     * `app` says whether macOS started this process as a login item.
+     */
+    function beforeWindow(
+      openedAtLogin: boolean,
+      overrides: Partial<BackgroundModeDeps> = {}
+    ) {
+      current = null;
+      getLoginItemSettings = vi.fn(() => ({
+        openAtLogin: true,
+        wasOpenedAtLogin: openedAtLogin,
+      }));
+      return mode({
+        platform: 'darwin',
+        getWindow: () => current as unknown as BackgroundWindow | null,
+        loginItems: { getLoginItemSettings },
+        ...overrides,
+      });
+    }
+
+    it('opened at login: an early activate creates nothing, the reconcile keeps it behind the tray', () => {
+      const background = beforeWindow(true);
+      expect(background.beginLoginStart()).toBe(true);
+      background.handleActivate();
+      expect(created).toHaveLength(0);
+
+      window.state.visible = false;
+      current = window;
+      background.settleBackgroundStart(true);
+      expect(background.hasTray()).toBe(true);
+      expect(window.show).not.toHaveBeenCalled();
+    });
+
+    it('opened at login with access off: the reconcile shows the window', () => {
+      const background = beforeWindow(true);
+      background.beginLoginStart();
+      current = window;
+      background.settleBackgroundStart(false);
+      expect(window.show).toHaveBeenCalledTimes(1);
+      expect(background.hasTray()).toBe(false);
+    });
+
+    it('not opened at login: a normal start stays normal', () => {
+      const background = beforeWindow(false);
+      expect(background.beginLoginStart()).toBe(false);
+      current = window;
+      background.settleBackgroundStart(true);
+      expect(background.hasTray()).toBe(false);
+    });
+
+    it('a --background start stays hidden whatever the login answer', () => {
+      const background = beforeWindow(false, { background: true });
+      expect(background.beginLoginStart()).toBe(true);
+    });
+
+    it('other platforms never ask: Windows login starts carry --background', () => {
+      const background = beforeWindow(true, { platform: 'win32' });
+      expect(background.beginLoginStart()).toBe(false);
+      expect(getLoginItemSettings).not.toHaveBeenCalled();
+    });
+
+    it('without a login-item reader, nothing changes', () => {
+      const background = beforeWindow(true, { loginItems: undefined });
+      expect(background.beginLoginStart()).toBe(false);
+    });
+
+    it('once a window exists, the login answer is not even read', () => {
+      const background = beforeWindow(true);
+      current = window;
+      expect(background.beginLoginStart()).toBe(false);
+      expect(getLoginItemSettings).not.toHaveBeenCalled();
+      background.settleBackgroundStart(true);
+      expect(background.hasTray()).toBe(false);
+    });
+  });
 });
 
 describe('single instance (Story 70.6, Q5)', () => {

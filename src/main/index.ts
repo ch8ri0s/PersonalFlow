@@ -116,8 +116,6 @@ if (isDev && process.env.TESTING !== 'true') {
 // second launch (the user's, or `start-personalflow`) quits silently and the
 // running app takes it over (production only, as in InitializationManager).
 const isPrimaryInstance = claimPrimaryInstance(app, process.env);
-/** `--background` (start-personalflow): the window starts hidden. */
-const isBackgroundStart = isBackgroundLaunch(process.argv);
 
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
@@ -179,7 +177,10 @@ const backgroundMode = createBackgroundMode({
   },
   createTray: createElectronTray,
   platform: process.platform,
-  background: isBackgroundStart,
+  // `--background` (start-personalflow, the Windows login item); a macOS
+  // login start is read from `loginItems` after `ready`.
+  background: isBackgroundLaunch(process.argv),
+  loginItems: app,
 });
 
 if (isPrimaryInstance) {
@@ -589,6 +590,9 @@ app.whenReady().then(async () => {
   // A secondary instance already called app.quit(): it creates no window
   // and binds nothing.
   if (!isPrimaryInstance) return;
+  // A macOS login-item start is readable only after `ready`; decide it
+  // before any await, so an early `activate` finds the start pending.
+  const startHidden = backgroundMode.beginLoginStart();
   logger.info('Application starting...');
 
   // Enforce the network allowlist on main-process fetch before any service
@@ -631,7 +635,7 @@ app.whenReady().then(async () => {
     logger.info('Directories initialized successfully');
 
     // Create the main application window IMMEDIATELY for fast startup
-    mainWindow = createWindow({ show: !isBackgroundStart });
+    mainWindow = createWindow({ show: !startHidden });
     if (!mainWindow) {
       throw new Error('Failed to create main window');
     }

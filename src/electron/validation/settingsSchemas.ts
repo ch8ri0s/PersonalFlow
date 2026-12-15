@@ -50,6 +50,14 @@ export const settingsGetAssistantRepairsSchema = z.object({}).strict();
  */
 export const settingsRevealSkillPackSchema = z.object({}).strict();
 
+/** `kg:settings:getOpenAtLogin` takes no parameters: the OS holds the state. */
+export const settingsGetOpenAtLoginSchema = z.object({}).strict();
+
+/** `kg:settings:setOpenAtLogin`: add (`true`) or remove the login item. */
+export const settingsSetOpenAtLoginSchema = z
+  .object({ enabled: z.boolean() })
+  .strict();
+
 /**
  * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
  * host-table row ids only. `chatgpt-desktop` is a label id with no row.
@@ -103,4 +111,6 @@ export const settingsSchemas = {
   revokeAssistant: settingsRevokeAssistantSchema,
   getAssistantRepairs: settingsGetAssistantRepairsSchema,
   revealSkillPack: settingsRevealSkillPackSchema,
+  getOpenAtLogin: settingsGetOpenAtLoginSchema,
+  setOpenAtLogin: settingsSetOpenAtLoginSchema,
 };

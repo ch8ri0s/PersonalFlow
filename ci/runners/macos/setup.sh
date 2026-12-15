@@ -34,9 +34,10 @@ latest_version() {
 }
 
 expected_sha() {
+  local version="$1"
   # actions/runner release notes embed each asset's SHA-256 between
   # <!-- BEGIN SHA osx-arm64 --> ... <!-- END SHA osx-arm64 --> markers.
-  curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v$1" \
+  curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v${version}" \
     | grep -o 'BEGIN SHA osx-arm64 -->[0-9a-f]\{64\}' | grep -o '[0-9a-f]\{64\}' | head -1
 }
 

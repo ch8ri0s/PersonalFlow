@@ -696,6 +696,23 @@ These are gaps between the decisions captured here and the PRDs or today's code.
 | x   | PRD          | **Covered by PRD 2026-12-05 (UJ-L1 rewritten, A-7 narrowed; FR-L6; FR-L28).** UJ-L1 follows Flow 1; the completion step says where to ask; the upgrade dialog is one dialog, once, after onboarding on a never-onboarded install.                                                                                                                                                                                                                                                                           |
 | y   | Architecture | Today's consent strings `settings.integrations.mcp.consent.description` ("can add or update contacts by default") and `settings.integrations.mcp.consent.changesWrite` ("Add and update contacts …") in `src/renderer/src/i18n/locales/en.json` are stale against the decided default, read and propose (FR-L33). They are flagged for the epic; the dialog's rights text says "propose".                                                                                                                   |
 
+## Relationships and Intro Paths (Epic 95, added 2026-12-15)
+
+Source: `../../sprint-change-proposal-2026-12-15.md`, PRD FR-L34 to FR-L39. These are built from existing DESIGN.md components (Card, Select, the command-style contact picker, Badge, Dialog); no mockup was made.
+
+| Surface              | Where                                                   | States                                                                                               | i18n namespace             |
+| -------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------- |
+| Relationships card   | Contact profile, Information tab, below contact details | empty ("No relationships yet" + Add), list, past (collapsed), adding (dialog), duplicate notice      | `contact.relationships.*`  |
+| "I know them" toggle | Contact profile header                                  | off, on                                                                                              | `contact.knowPersonally.*` |
+| Intro panel (person) | Contact profile, "How can I reach {name}?"              | loading, path(s) with "Ask {name} first", already known, no origin ("Mark people you know"), no path | `introPaths.*`             |
+| Intro panel (org)    | Organisation page, "How can I reach someone at {org}?"  | as for a person, plus "no current employees" and "You already know {name} there"                     | `introPaths.*`             |
+| Relation proposal    | Suggestions view row                                    | pending, accepted, dismissed, duplicate accepted as a no-op                                          | `suggestions.relation.*`   |
+
+- The type select lists the ten types worded from the current contact's side (for example, on Ben's profile, "manages" for a stored `reports_to(Ana, Ben)`).
+- Each step of a path is a link, with an accessible name such as "Ask Ana Ruiz first, she knows Ben Ortiz".
+- The intro panels announce their result in a polite live region; the loading spinner is decorative.
+- Ending a relation needs no confirmation (it is kept under "Past"); deleting one asks once.
+
 ## Open Questions
 
 Closed by the decisions of 2026-11-27 and removed from this list: create a contact inside onboarding, advancing from step 1, Skip on step 1, graph pane content, one confirmation in place of a separate consent, whether the Ollama option is shown on a system too old for it, the home of the copyable setup, whether a "Not verified" assistant can be picked, and whether summary tiles have buttons. The earlier question about a too-old system outside onboarding is now an `[ASSUMPTION]` (State Patterns, "Local AI guide").

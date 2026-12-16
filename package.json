@@ -360,11 +360,11 @@
     "@eslint/js": "^9.14.0",
     "@faker-js/faker": "^10.3.0",
     "@playwright/test": "^1.52.0",
-    "@storybook/addon-a11y": "^10.2.16",
-    "@storybook/addon-docs": "^10.2.16",
-    "@storybook/addon-onboarding": "^10.2.16",
-    "@storybook/addon-vitest": "^10.3.3",
-    "@storybook/react-vite": "^10.2.16",
+    "@storybook/addon-a11y": "^10.6.10",
+    "@storybook/addon-docs": "^10.6.10",
+    "@storybook/addon-onboarding": "^10.6.10",
+    "@storybook/addon-vitest": "^10.6.10",
+    "@storybook/react-vite": "^10.6.10",
     "@stryker-mutator/core": "^9.6.1",
     "@stryker-mutator/vitest-runner": "^9.6.1",
     "@tailwindcss/forms": "^0.5.11",
@@ -404,7 +404,7 @@
     "eslint-plugin-react-hooks": "^6.1.1",
     "eslint-plugin-security": "^4.0.0",
     "eslint-plugin-sonarjs": "^4.0.2",
-    "eslint-plugin-storybook": "^10.2.16",
+    "eslint-plugin-storybook": "^10.6.10",
     "eslint-plugin-unicorn": "^71.0.0",
     "express": "^5.1.0",
     "fast-check": "^4.8.0",
@@ -420,9 +420,9 @@
     "png-to-ico": "^3.0.1",
     "postcss": "^8.5.8",
     "prettier": "^3.8.1",
-    "promptfoo": "0.121.19",
+    "promptfoo": "0.127.0",
     "sharp": "^0.34.5",
-    "storybook": "^10.2.16",
+    "storybook": "^10.6.10",
     "tailwindcss": "^4.2.1",
     "terser": "^5.50.0",
     "ts-node": "^10.9.2",
@@ -443,7 +443,9 @@
     },
     "prebuild-install": {
       "node-abi": "^4.31.0"
-    }
+    },
+    "shell-quote": "^1.12.0",
+    "cross-spawn": "^7.0.7"
   },
   "build": {
     "appId": "com.personalflow.crm",

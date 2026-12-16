@@ -15,10 +15,7 @@ import { createMigrator } from '../../database/migrationConfig';
 import { SecurityValidator } from '../../utils/securityValidation';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
 import { performance } from 'node:perf_hooks';
-import {
-  shouldMigrateToEncrypted,
-  performEncryptionMigration,
-} from './helpers/encryption-helpers';
+import { ensureDatabaseEncrypted } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
 
 /**
@@ -29,8 +26,8 @@ import { loadVectorExtension } from './helpers/vector-extension-loader';
  * @template V - Value type (typically prepared statements)
  */
 class LRUCache<K, V> {
-  private cache: Map<K, V>;
-  private maxSize: number;
+  private readonly cache: Map<K, V>;
+  private readonly maxSize: number;
   private hits = 0;
   private misses = 0;
 
@@ -116,15 +113,18 @@ class LRUCache<K, V> {
 
 export class MainDatabaseService implements IDatabaseAccess {
   private _db: BetterSqlite3.Database | null = null;
-  private dbPath: string;
+  private readonly dbPath: string;
   private transactionDepth = 0;
   private savepoints: string[] = [];
   private vectorSearchEnabled = false;
   private encryptionService: DatabaseEncryptionService | null = null;
-  private encryptionEnabled = false;
+  private readonly encryptionEnabled: boolean = false;
 
   // LRU cache for prepared statements (500 max size)
-  private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
+  private readonly statementCache = new LRUCache<
+    string,
+    BetterSqlite3.Statement
+  >(500);
 
   // Query performance tracking
   private slowQueryThresholdMs = 100; // Log queries slower than 100ms
@@ -180,14 +180,7 @@ export class MainDatabaseService implements IDatabaseAccess {
     this.encryptionService = DatabaseEncryptionService.getInstance();
     await this.encryptionService.initialize();
 
-    // Check if we need to migrate an existing unencrypted database
-    const needsMigration = await shouldMigrateToEncrypted(
-      this.encryptionService,
-      this.dbPath
-    );
-    if (needsMigration) {
-      await performEncryptionMigration(this.encryptionService, this.dbPath);
-    }
+    await ensureDatabaseEncrypted(this.encryptionService, this.dbPath);
   }
 
   /**

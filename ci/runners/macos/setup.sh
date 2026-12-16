@@ -29,14 +29,15 @@ preflight() {
 }
 
 latest_version() {
-  curl -fsSL https://api.github.com/repos/actions/runner/releases/latest \
+  curl --proto '=https' --tlsv1.2 -fsSL https://api.github.com/repos/actions/runner/releases/latest \
     | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1
 }
 
 expected_sha() {
+  local version="$1"
   # actions/runner release notes embed each asset's SHA-256 between
   # <!-- BEGIN SHA osx-arm64 --> ... <!-- END SHA osx-arm64 --> markers.
-  curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v$1" \
+  curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v${version}" \
     | grep -o 'BEGIN SHA osx-arm64 -->[0-9a-f]\{64\}' | grep -o '[0-9a-f]\{64\}' | head -1
 }
 
@@ -56,7 +57,7 @@ install() {
   mkdir -p "$RUNNER_DIR"
   cd "$RUNNER_DIR"
   echo "Downloading actions/runner v$version into $RUNNER_DIR"
-  curl -fsSL -o "$tarball" "https://github.com/actions/runner/releases/download/v${version}/${tarball}"
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$tarball" "https://github.com/actions/runner/releases/download/v${version}/${tarball}"
   echo "$sha  $tarball" | shasum -a 256 -c - || die "checksum mismatch for $tarball — not installing"
   tar xzf "$tarball"
   rm -f "$tarball"

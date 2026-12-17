@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
-import { logger } from '../../utils/logger';
 import { useNavigate } from 'react-router-dom';
 import { VirtualizedDataTable, ConfirmationModal } from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
@@ -27,13 +26,12 @@ import {
 } from '../../ui/VirtualizedDataTable/helpers';
 import { downloadExportFile } from './hooks/useBulkExportDownload';
 import { useBulkAvailableTags } from './hooks/useBulkAvailableTags';
+import { useContactTagClick } from './hooks/useContactTagClick';
 import {
   useContactTableColumns,
   getDisplayName,
 } from './useContactTableColumns';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
-import { useUIStore } from '../../stores/uiStore';
-import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
 import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 import { withRecordColumns } from '../records/useRecordColumns';
@@ -105,11 +103,6 @@ export const VirtualizedContactTable: React.FC<
       ? ROW_HEIGHT_AVATAR_COMPACT
       : ROW_HEIGHT_AVATAR_COMFORTABLE;
   const toast = useToast();
-  const switchToGraph = useUIStore((state) => state.switchToGraph);
-  const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const setGraphCenterEntity = useUIStore(
-    (state) => state.setGraphCenterEntity
-  );
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
@@ -376,52 +369,7 @@ export const VirtualizedContactTable: React.FC<
   });
 
   // Navigate to graph mode centered on a tag entity
-  const handleTagClick = useCallback(
-    async (tagName: string) => {
-      const UUID_RE =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-      const openTagGraph = (centerId: string | null) => {
-        setGraphCenterEntity(centerId);
-        setGraphViewMode('tagLinked');
-        switchToGraph();
-      };
-
-      try {
-        const result = await TagService.search(tagName);
-        const tagEntity = result.success
-          ? result.data?.find(
-              (t) => t.name?.toLowerCase() === tagName.toLowerCase()
-            )
-          : undefined;
-
-        // Only center on tag entity if it has a valid UUID
-        const validId =
-          tagEntity?.id && UUID_RE.test(tagEntity.id) ? tagEntity.id : null;
-
-        // Tell the user when the graph could not be centred. Opening an
-        // uncentred graph silently is indistinguishable from the feature
-        // working badly, which is how this stayed broken (#743).
-        if (!validId) {
-          logger.warn('Tag click could not resolve a tag entity to centre on', {
-            tagName,
-            searchSucceeded: result.success,
-          });
-          toast.warning(tContacts('tagCenterUnavailable'));
-        }
-
-        openTagGraph(validId);
-      } catch (error) {
-        logger.error('Tag click failed to resolve tag entity', {
-          tagName,
-          error,
-        });
-        toast.warning(tContacts('tagCenterUnavailable'));
-        openTagGraph(null);
-      }
-    },
-    [switchToGraph, setGraphViewMode, setGraphCenterEntity, toast, tContacts]
-  );
+  const handleTagClick = useContactTagClick();
 
   // Story 11.2 scores + Story 72.1 Sensitive locks for the visible page
   const rowSignals = useContactRowSignals(contacts);

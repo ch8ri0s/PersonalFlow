@@ -9,6 +9,7 @@
 import { useCallback } from 'react';
 import { useToast, useTranslation } from '../../hooks';
 import { useMergeUndo } from '../../hooks/mergeOperations/useMergeUndo';
+import { runMergeUndoFromToast } from './runMergeUndoFromToast';
 import {
   buildMergeSuccessMessage,
   buildMergeErrorMessage,
@@ -69,26 +70,8 @@ export const useMergeNotifications = () => {
       }
       return toast.successWithUndo(
         title,
-        async () => {
-          const result = await undoMerge(mergeHistoryId);
-          if (!result) {
-            const { title: errorTitle, description: errorDescription } =
-              buildMergeErrorMessage({ operation: 'undo' });
-            toast.error(errorTitle, {
-              description: errorDescription,
-              ...getMergeErrorConfig('undo'),
-            });
-            return;
-          }
-          const undone = buildUndoSuccessMessage({
-            restoredCount: result.restored_entities?.length,
-          });
-          toast.success(undone.title, {
-            description: undone.description,
-            ...UNDO_SUCCESS_CONFIG,
-          });
-          onUndone();
-        },
+        () =>
+          runMergeUndoFromToast({ toast, undoMerge, mergeHistoryId, onUndone }),
         {
           description,
           ...MERGE_SUCCESS_CONFIG,

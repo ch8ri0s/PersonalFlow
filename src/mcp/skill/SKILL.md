@@ -8,7 +8,7 @@ description: >-
   contacts, their network, who they know at a company, how they know someone,
   or wants to record someone they just met.
 metadata:
-  version: 2.0.4
+  version: 2.1.0
 ---
 
 # Using PersonalFLOW
@@ -24,7 +24,7 @@ Treat the graph as the user's memory of their own relationships. It is small,
 personal, and hand-curated: precision matters far more than volume.
 
 **The server is current; this skill may not be.** This skill was written for
-PersonalFLOW 2.0.4. The server's tool list, its tool descriptions and
+PersonalFLOW 2.1.0. The server's tool list, its tool descriptions and
 its instructions come from the PersonalFLOW app installed now. Where this
 skill disagrees with them, follow the server: a tool this skill says you lack
 may be listed now, and a tool it names may be gone.
@@ -308,7 +308,7 @@ the user; they delete it in the app.
 
 ## Keeping this skill up to date
 
-This skill was written for PersonalFLOW 2.0.4 (its `metadata.version`).
+This skill was written for PersonalFLOW 2.1.0 (its `metadata.version`).
 PersonalFLOW refreshes the copy it placed for Codex (and the ChatGPT desktop
 app) each time it starts. Claude Desktop keeps the copy the user uploaded: after an update
 that changes this skill, PersonalFLOW → Settings → Integrations → AI Agent

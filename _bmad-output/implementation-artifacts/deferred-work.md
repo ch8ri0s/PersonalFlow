@@ -112,7 +112,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of Epic 52 (52.
 location: n/a
 severity: low
 reason: 52.4 LOW — zombie legacy strategy fns (`checkEmailExactMatch` etc. + `calculateMultiStrategyConfidence`) unreachable from production, called only by their own tests — undocumented dead surface from the consolidation.
-status: open
+status: done 2026-12-21
+resolution: deleted `checkEmailExactMatch`, `checkPhoneMatch` and `calculateMultiStrategyConfidence` from `duplicateMatchStrategies.ts` with the tests that only exercised them, and reworded the `DuplicateScanService.ts` comments that named them; `checkNameFuzzyMatch` and `checkEmbeddingSimilar` stay because an integration test (`tests/integration/embedding/embedding-similar-dedup.test.ts`) still calls them.
 triaged: 2026-11-19 still open — checkEmailExactMatch/checkPhoneMatch/calculateMultiStrategyConfidence still exported (duplicateMatchStrategies.ts:36,96,163); production imports only normalizeEmailForMatch, so only their own test calls them.
 
 ### DW-14: 52.5 MED (perf) — N+1 survivorship reads
@@ -388,7 +389,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 58-2-trust-m
 location: PERFORMANCE_OPTIMIZATION_PLAN.md
 severity: low
 reason: `PERFORMANCE_OPTIMIZATION_PLAN.md` and `NATIVE_MODULES_QUICK_START.md` remain at the repo root with no HISTORICAL stamp; the former opens with the same stale 4-minute-startup narrative the stamped `PERFORMANCE_ANALYSIS.md` was quarantined for. Same class as Epic 58's targets, outside the story's literal file list — stamp or relocate in a follow-up sweep.
-status: open
+status: done 2026-12-21
+resolution: `PERFORMANCE_OPTIMIZATION_PLAN.md` stamped `HISTORICAL (2025-11)` in the same blockquote format as `PERFORMANCE_ANALYSIS.md`; `NATIVE_MODULES_QUICK_START.md` was already removed in 36ac5c417.
 triaged: 2026-11-19 still open — NATIVE_MODULES_QUICK_START.md removed in 36ac5c417, but PERFORMANCE_OPTIMIZATION_PLAN.md is still at the repo root, unstamped, opening with the stale 4-minute-startup narrative.
 
 ### DW-41: LOW — trust map hardcodes dedup thresholds it points at
@@ -397,7 +399,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 58-2-trust-m
 location: DeduplicationConfig.ts
 severity: low
 reason: the CLAUDE.md bullet states `0.93` / `0.65` inline; `DeduplicationConfig.ts` notes `noMatch: 0.65` is only "typically equal to reviewThreshold". If either value changes, the trust map silently lies. Rewording to a value-free pointer needs a spec-intent decision (the values were mandated by the 58.2 spec).
-status: open
+status: done 2026-12-21
+resolution: `tests/unit/architecture/dedup-threshold-doc-sync.test.ts` reads the dedup-threshold bullet of `CLAUDE.md` and `src/services/kg/CLAUDE.md` and asserts its inline auto-merge / review (and, in the KG guide, no-match) values equal `DEFAULT_DEDUP_CONFIG.thresholds` in `config/defaults.ts`, so drift fails the unit job; the pointer half of the decision had already landed.
 triaged: 2026-11-19 still open — Decision not applied: CLAUDE.md:61 and src/services/kg/CLAUDE.md:24 still point at DeduplicationConfig.ts (values live in config/defaults.ts:13); no test guards the inline 0.93/0.65.
 decision: 2026-10-06 Keep values, fix the file pointer and add a guard test — Point the bullet at config/defaults.ts and add a unit test that reads CLAUDE.md and asserts the inline 0.93/0.65 match DEFAULT_DEDUP_CONFIG.thresholds, so drift fails CI.
 
@@ -437,7 +440,8 @@ location: tests/setup/i18n-setup.ts
 source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
 severity: low
 reason: tests/setup/i18n-setup.ts's provenance block sits as a sibling of translation instead of nested inside it, so any test rendering SourceProvenanceBadge/PreAuditMarker with real i18n gets raw keys instead of translated text. Evidence: Pre-existing Epic 39 bug, not caused by this story -- confirmed by diffing against the unmodified 53.1 baseline. Only the new syncConflicts.\* fixture keys added by this story were placed correctly (nested inside translation); the pre-existing provenance block's placement was deliberately left untouched to keep this PR's diff scoped to Story 53.2.
-status: open
+status: done 2026-12-21
+resolution: the `provenance` block in `tests/setup/i18n-setup.ts` moved inside `translation` (it sat beside it, so i18next never found it); the badge and pre-audit marker tests pass their own `t` and needed no change.
 triaged: 2026-11-19 still open — provenance block still sits at the translation sibling level in tests/setup/i18n-setup.ts:1546 (translation opens at :20 and closes before it), so real-i18n tests get raw provenance keys.
 
 ### DW-46: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced…
@@ -794,7 +798,8 @@ location: stores/ui/types.ts:88
 source_spec: `_bmad-output/implementation-artifacts/spec-61-4-focus-from-anywhere.md`
 severity: low
 reason: `GraphSearchOverlay` has no production trigger, so graph mode ships no reachable graph-aware search at all — and Story 61.4 makes its `handleSelect` correct without making it reachable. Evidence: `openGraphSearch` appears only as a type member (`stores/ui/types.ts:88`) and its implementation (`stores/ui/graphSlice.ts:68-75`) plus three test files; no keybinding, toolbar button or sidebar entry calls it, and `useCommandPalette.ts` binds ⌘K on `window` for the \_global* CommandPalette. Not resolved in 61.4 because giving the overlay a trigger means deciding how it coexists with the global palette on ⌘K (or picking a different key) — a UX decision none of 61.4's acceptance criteria cover. 61.4 retargets `handleSelect` off `setGraphCenterEntity` onto the focus path so the surface is correct whenever it is eventually wired.
-status: open
+status: done 2026-12-21
+resolution: already resolved: PR #1212 (cd0cbefe3, DW-187) deleted `GraphSearchOverlay`, `openGraphSearch` and `searchOverlayOpen`, which executes the 2026-10-06 retire decision; `grep -rn 'GraphSearchOverlay\|openGraphSearch\|searchOverlayOpen' src tests` returns 0 hits on dev (3f5636295). No code change.
 triaged: 2026-11-19 still open — openGraphSearch still has no production caller (only stores/ui/types.ts:134, graphSlice.ts:54); GraphSearchOverlay still lazy-mounted at GraphModeCanvas.tsx:29; retire-overlay decision not executed.
 decision: 2026-10-06 Retire GraphSearchOverlay and make the global palette graph-aware — Delete GraphSearchOverlay and openGraphSearch/searchOverlayOpen. Make the CommandPalette's entity selection focus the entity when viewMode==='graph' (see DW-82).
 
@@ -1398,7 +1403,8 @@ origin: migrated from legacy ledger ("Deferred from: e2e no-BS remediation + pro
 location: tests/setup/i18n-setup.ts
 severity: low
 reason: LOW — `graphMode.isolate.hint` missing from the i18n test mock (`tests/setup/i18n-setup.ts`) — unit renders show the raw key unnoticed (identity-translator trap); key exists in both locales.
-status: open
+status: done 2026-12-21
+resolution: `tests/setup/i18n-setup.ts` graphMode block now carries `isolate.hint` with the en.json text ("Showing one node's connections — click the background to show all"), so unit renders of the isolate hint show real copy instead of the raw key.
 triaged: 2026-11-19 still open — tests/setup/i18n-setup.ts graphMode block (from :1112) still has no isolate.hint key (no 'isolate' match in the file); key exists in en.json:3448 and is used at SigmaGraphCanvas.tsx:626.
 
 ### DW-144: LOW — `isolateActiveRef` can desync from `isolateSelection`'s clear-on-unknown-id
@@ -1816,7 +1822,8 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivier; sprint-status status open)
-status: open
+status: done 2026-12-21
+resolution: FR-NG3 struck through and marked RETIRED with its rationale in `epic-61-network-two-mode-graph.md` (FR list and Story 61.1 acceptance criterion), drift note updated, and the epic 61 retro action item 12 set to done in `sprint-status.yaml`; the code half (stop fetching the unrendered relations in Company mode) stays with DW-120.
 triaged: 2026-11-19 still open — Decision (retire FR-NG3) not executed: epic-61-network-two-mode-graph.md:54 and :131 still state FR-NG3 as a live requirement; only the drift note (:16) calls it unimplemented.
 decision: 2026-10-06 Retire FR-NG3 with rationale — Amend epic-61-network-two-mode-graph.md to mark FR-NG3 retired with a rationale and update the drift note; close the retro action item in sprint-status.yaml.
 

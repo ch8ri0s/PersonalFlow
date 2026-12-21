@@ -2,20 +2,16 @@
 /**
  * duplicateMatchStrategies Unit Tests
  *
- * Tests for all four match-strategy helpers extracted from DuplicateScanService:
- *   - checkEmailExactMatch
+ * Tests for the match-strategy helpers extracted from DuplicateScanService:
  *   - checkNameFuzzyMatch
- *   - checkPhoneMatch
- *   - calculateMultiStrategyConfidence
+ *   - checkEmbeddingSimilar
+ *   - buildMatchReasonsFromBreakdown
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  checkEmailExactMatch,
   checkNameFuzzyMatch,
-  checkPhoneMatch,
   checkEmbeddingSimilar,
-  calculateMultiStrategyConfidence,
   buildMatchReasonsFromBreakdown,
   EMBEDDING_SIMILAR_COSINE_THRESHOLD,
 } from '../../../../../src/services/kg/workflows/duplicateMatchStrategies';
@@ -38,94 +34,6 @@ function makeContact(properties: Record<string, string | undefined>): Entity {
     is_current: true,
   } as unknown as Entity;
 }
-
-// ---------------------------------------------------------------------------
-// checkEmailExactMatch
-// ---------------------------------------------------------------------------
-
-describe('checkEmailExactMatch', () => {
-  let reasons: MatchReason[];
-
-  beforeEach(() => {
-    reasons = [];
-  });
-
-  it('adds an email_exact reason when both emails are identical', () => {
-    const c1 = makeContact({ email: 'alice@example.com' });
-    const c2 = makeContact({ email: 'alice@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0].type).toBe('email_exact');
-    expect(reasons[0].field).toBe('email');
-    expect(reasons[0].similarity).toBe(1.0);
-  });
-
-  it('normalises email case before comparison (uppercase vs lowercase)', () => {
-    const c1 = makeContact({ email: 'ALICE@EXAMPLE.COM' });
-    const c2 = makeContact({ email: 'alice@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0].type).toBe('email_exact');
-  });
-
-  it('normalises whitespace before comparison', () => {
-    const c1 = makeContact({ email: '  alice@example.com  ' });
-    const c2 = makeContact({ email: 'alice@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-  });
-
-  it('does not push a reason when emails differ', () => {
-    const c1 = makeContact({ email: 'alice@example.com' });
-    const c2 = makeContact({ email: 'bob@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not push a reason when first contact has no email', () => {
-    const c1 = makeContact({});
-    const c2 = makeContact({ email: 'alice@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not push a reason when second contact has no email', () => {
-    const c1 = makeContact({ email: 'alice@example.com' });
-    const c2 = makeContact({});
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not push a reason when both contacts have no email', () => {
-    const c1 = makeContact({});
-    const c2 = makeContact({});
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('details string includes the normalised email', () => {
-    const c1 = makeContact({ email: 'Alice@Example.com' });
-    const c2 = makeContact({ email: 'alice@example.com' });
-
-    checkEmailExactMatch(c1, c2, reasons);
-
-    expect(reasons[0].details).toContain('alice@example.com');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // checkNameFuzzyMatch
@@ -228,187 +136,6 @@ describe('checkNameFuzzyMatch', () => {
     checkNameFuzzyMatch(c1, c2, reasons);
 
     expect(reasons[0].details).toContain('Alice');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// checkPhoneMatch
-// ---------------------------------------------------------------------------
-
-describe('checkPhoneMatch', () => {
-  let reasons: MatchReason[];
-
-  beforeEach(() => {
-    reasons = [];
-  });
-
-  it('adds a phone_match reason for identical phone numbers', () => {
-    const c1 = makeContact({ phone: '+1 415-555-0123' });
-    const c2 = makeContact({ phone: '+14155550123' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0].type).toBe('phone_match');
-    expect(reasons[0].field).toBe('phone');
-    expect(reasons[0].similarity).toBe(1.0);
-  });
-
-  it('strips non-digit characters before comparison', () => {
-    const c1 = makeContact({ phone: '(415) 555-0123' });
-    const c2 = makeContact({ phone: '415.555.0123' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-  });
-
-  it('does not add a reason for different phone numbers', () => {
-    const c1 = makeContact({ phone: '+14155550123' });
-    const c2 = makeContact({ phone: '+14155550456' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not add a reason when normalised number is shorter than 10 digits', () => {
-    // Fewer than 10 digits after stripping non-digits — treated as too short to be reliable
-    const c1 = makeContact({ phone: '123456' });
-    const c2 = makeContact({ phone: '123456' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not add a reason when first contact has no phone', () => {
-    const c1 = makeContact({});
-    const c2 = makeContact({ phone: '+14155550123' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('does not add a reason when second contact has no phone', () => {
-    const c1 = makeContact({ phone: '+14155550123' });
-    const c2 = makeContact({});
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(0);
-  });
-
-  it('details string contains the normalised digit-only number', () => {
-    const c1 = makeContact({ phone: '(415) 555-0123' });
-    const c2 = makeContact({ phone: '4155550123' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons[0].details).toContain('4155550123');
-  });
-
-  it('accepts exactly 10 digits as valid length', () => {
-    const c1 = makeContact({ phone: '4155550123' });
-    const c2 = makeContact({ phone: '4155550123' });
-
-    checkPhoneMatch(c1, c2, reasons);
-
-    expect(reasons).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// calculateMultiStrategyConfidence
-// ---------------------------------------------------------------------------
-
-describe('calculateMultiStrategyConfidence', () => {
-  it('returns 0 when there are no reasons', () => {
-    expect(calculateMultiStrategyConfidence([])).toBe(0);
-  });
-
-  it('returns 1.0 for a single email_exact reason with similarity 1.0', () => {
-    const reasons: MatchReason[] = [
-      { type: 'email_exact', field: 'email', similarity: 1.0 },
-    ];
-    // weight=1.0, weightedSum=1.0, totalWeight=1.0 → 1.0
-    expect(calculateMultiStrategyConfidence(reasons)).toBeCloseTo(1.0, 5);
-  });
-
-  it('returns 0.9 for a single phone_match reason with similarity 1.0', () => {
-    const reasons: MatchReason[] = [
-      { type: 'phone_match', field: 'phone', similarity: 1.0 },
-    ];
-    // weight=0.9, weightedSum=0.9, totalWeight=0.9 → 1.0 (weighted average)
-    expect(calculateMultiStrategyConfidence(reasons)).toBeCloseTo(1.0, 5);
-  });
-
-  it('computes weighted average correctly for mixed reasons', () => {
-    // email_exact (w=1.0, sim=1.0) + name_fuzzy (w=0.7, sim=0.9)
-    // weightedSum = 1.0*1.0 + 0.7*0.9 = 1.63
-    // totalWeight = 1.0 + 0.7 = 1.7
-    // result ≈ 0.9588
-    const reasons: MatchReason[] = [
-      { type: 'email_exact', similarity: 1.0 },
-      { type: 'name_fuzzy', similarity: 0.9 },
-    ];
-    const result = calculateMultiStrategyConfidence(reasons);
-    expect(result).toBeCloseTo(1.63 / 1.7, 5);
-  });
-
-  it('uses weight 0.8 for embedding_similar reasons', () => {
-    const reasons: MatchReason[] = [
-      { type: 'embedding_similar', similarity: 0.75 },
-    ];
-    // weight=0.8, weightedSum=0.8*0.75=0.6, totalWeight=0.8 → 0.75
-    expect(calculateMultiStrategyConfidence(reasons)).toBeCloseTo(0.75, 5);
-  });
-
-  it('falls back to similarity 0.5 when reason has no similarity field', () => {
-    const reasons: MatchReason[] = [
-      { type: 'name_fuzzy' }, // similarity undefined
-    ];
-    // weight=0.7, weightedSum=0.7*0.5=0.35, totalWeight=0.7 → 0.5
-    expect(calculateMultiStrategyConfidence(reasons)).toBeCloseTo(0.5, 5);
-  });
-
-  it('returns a value in [0, 1] for all supported reason types combined', () => {
-    const reasons: MatchReason[] = [
-      { type: 'email_exact', similarity: 1.0 },
-      { type: 'phone_match', similarity: 1.0 },
-      { type: 'name_fuzzy', similarity: 0.85 },
-      { type: 'embedding_similar', similarity: 0.78 },
-    ];
-    const result = calculateMultiStrategyConfidence(reasons);
-    expect(result).toBeGreaterThanOrEqual(0);
-    expect(result).toBeLessThanOrEqual(1);
-  });
-
-  it('produces higher confidence with more matching signals', () => {
-    const singleReason: MatchReason[] = [
-      { type: 'name_fuzzy', similarity: 0.85 },
-    ];
-    const multiReasons: MatchReason[] = [
-      { type: 'email_exact', similarity: 1.0 },
-      { type: 'name_fuzzy', similarity: 0.85 },
-    ];
-
-    // Both produce weighted averages but email_exact pulls the composite up
-    const single = calculateMultiStrategyConfidence(singleReason);
-    const multi = calculateMultiStrategyConfidence(multiReasons);
-    expect(multi).toBeGreaterThan(single);
-  });
-
-  it('returns a finite value and does not throw when similarity is 0', () => {
-    // The implementation uses `reason.similarity || 0.5` so a zero similarity
-    // is treated as 0.5 (the fallback for missing similarity values).
-    // This test documents the actual behaviour and guards against regressions.
-    const reasons: MatchReason[] = [{ type: 'name_fuzzy', similarity: 0 }];
-    const result = calculateMultiStrategyConfidence(reasons);
-    expect(Number.isFinite(result)).toBe(true);
-    // weight=0.7, fallback sim=0.5 → weightedSum=0.35, totalWeight=0.7 → 0.5
-    expect(result).toBeCloseTo(0.5, 5);
   });
 });
 
@@ -529,22 +256,6 @@ describe('checkEmbeddingSimilar', () => {
     checkEmbeddingSimilar(c1, c2, reasons);
 
     expect(reasons).toHaveLength(0);
-  });
-
-  it('contributes weight 0.8 to multi-strategy confidence per Story 4.1a', () => {
-    // The weight assertion is implicit in calculateMultiStrategyConfidence.
-    // A single embedding_similar reason at sim=1.0 should produce confidence=1.0
-    // because weightedSum=1.0*0.8=0.8 and totalWeight=0.8 → 0.8/0.8=1.0.
-    const single: MatchReason[] = [
-      { type: 'embedding_similar', similarity: 1.0 },
-    ];
-    expect(calculateMultiStrategyConfidence(single)).toBeCloseTo(1.0, 5);
-
-    // sim=0.85 (the threshold) → confidence=0.85
-    const atThreshold: MatchReason[] = [
-      { type: 'embedding_similar', similarity: 0.85 },
-    ];
-    expect(calculateMultiStrategyConfidence(atThreshold)).toBeCloseTo(0.85, 5);
   });
 });
 

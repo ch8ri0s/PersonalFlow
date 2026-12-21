@@ -34,10 +34,21 @@ const mockEncryption = vi.hoisted(() => ({
   },
 }));
 
-const mockEncryptionHelpers = vi.hoisted(() => ({
-  shouldMigrateToEncrypted: vi.fn().mockResolvedValue(true),
-  performEncryptionMigration: vi.fn().mockResolvedValue(undefined),
-}));
+const mockEncryptionHelpers = vi.hoisted(() => {
+  const shouldMigrateToEncrypted = vi.fn().mockResolvedValue(true);
+  const performEncryptionMigration = vi.fn().mockResolvedValue(undefined);
+  return {
+    shouldMigrateToEncrypted,
+    performEncryptionMigration,
+    // The service calls this single entry point (migrate + stale-backup
+    // sweep); mirror its migrate step over the two mocks above.
+    ensureDatabaseEncrypted: vi.fn(async (service: unknown, dbPath: string) => {
+      if (await shouldMigrateToEncrypted(service, dbPath)) {
+        await performEncryptionMigration(service, dbPath);
+      }
+    }),
+  };
+});
 
 const mockMigrator = vi.hoisted(() => ({
   pending: vi.fn().mockResolvedValue([]),

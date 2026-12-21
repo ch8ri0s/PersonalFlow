@@ -12,7 +12,6 @@ import {
   calculatePayloadSize,
   defaultIPCSecurityConfig,
 } from '../../../../src/electron/handlers/securityConfig';
-import { DEFAULT_DEDUP_CONFIG } from '../../../../src/services/kg/workflows/deduplication/config';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -88,10 +87,13 @@ describe('vcardHandlers', () => {
     expect(services.bulkImportService.bulkImport).toHaveBeenCalledWith(
       expect.objectContaining({
         duplicate_handling: 'update',
-        duplicate_threshold: DEFAULT_DEDUP_CONFIG.thresholds.autoMerge,
         user_id: 'user-1',
       })
     );
+    // DW-1294: the shared import matcher decides by band, not a threshold.
+    expect(
+      (services.bulkImportService.bulkImport as any).mock.calls[0][0]
+    ).not.toHaveProperty('duplicate_threshold');
   });
 
   it('lets the engine failure propagate for the factory to wrap', async () => {

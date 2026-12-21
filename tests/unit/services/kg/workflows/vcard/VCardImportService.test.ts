@@ -9,7 +9,6 @@ import {
   importVCardFiles,
   type VCardBulkImporter,
 } from '../../../../../../src/services/kg/workflows/vcard/VCardImportService';
-import { DEFAULT_DEDUP_CONFIG } from '../../../../../../src/services/kg/workflows/deduplication/config';
 import type { BulkImportOptions } from '../../../../../../src/services/kg/workflows/helpers/types';
 import {
   _resetSystemDefaultCountryForTest,
@@ -103,11 +102,12 @@ describe('importVCardFiles', () => {
     expect(options).toMatchObject({
       auto_deduplicate: true,
       duplicate_handling: 'skip',
-      duplicate_threshold: DEFAULT_DEDUP_CONFIG.thresholds.autoMerge,
       create_relations: true,
       user_id: 'u1',
       source: 'vcard_import',
     });
+    // DW-1294: the shared import matcher decides by band, not a threshold.
+    expect(options).not.toHaveProperty('duplicate_threshold');
     expect(options.items?.map((i) => i.data.first_name)).toEqual([
       'Ada',
       'Alan',

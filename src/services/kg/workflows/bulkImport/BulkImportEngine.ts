@@ -20,12 +20,19 @@ import type { Entity } from '../../EntityService.types';
 import { logger } from '../../../../utils/logger';
 import { ValidationError } from '../../../../utils/errors';
 import type { TransactionManager } from '../../TransactionManager';
-import type { BulkImportDuplication } from '../helpers/BulkImportDuplication';
+import type {
+  BulkImportDuplication,
+  ImportDuplicateRun,
+} from '../helpers/BulkImportDuplication';
 import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 import type { BulkImportResult, BulkImportProgress } from './BulkImportTypes';
 import { normalizeMappedContactData } from '../../../../types/bulkImport';
 import { validateItem } from './BulkImportValidation';
+import {
+  importRowContact,
+  ImportContactPoolError,
+} from '../helpers/ImportContactMatcher';
 
 /**
  * Collaborators and side-effect hooks the engine needs. The service
@@ -62,7 +69,18 @@ interface RunState {
 }
 
 export class BulkImportEngine {
-  constructor(private readonly ctx: BulkImportEngineContext) {}
+  /**
+   * DW-1294: this run's duplicate check (one contact index for the run).
+   * Contacts the run creates are added so later rows match them; a
+   * rolled-back batch takes them back out.
+   */
+  private readonly duplicates: ImportDuplicateRun;
+  /** Index changes of the batch in flight, undone if it rolls back. */
+  private batchUndo: Array<() => void> = [];
+
+  constructor(private readonly ctx: BulkImportEngineContext) {
+    this.duplicates = ctx.duplicationHelper.startRun();
+  }
 
   /** Execute the bulk import. Mirrors the monolith's safeExecute body. */
   async run(options: BulkImportOptions): Promise<BulkImportResult> {
@@ -123,6 +141,7 @@ export class BulkImportEngine {
       const batch = importData.slice(i, i + batchSize);
       state.currentBatch++;
 
+      this.batchUndo = [];
       try {
         await this.ctx.transactionManager.withTransaction(async () => {
           const batchEntities: Entity[] = [];
@@ -142,6 +161,7 @@ export class BulkImportEngine {
         this.notifyBatchProgress(state, batch.length === 0 ? 0 : batch.length);
         this.updateActivityProgress(state);
       } catch (error) {
+        this.undoBatchIndexChanges();
         if (this.handleBatchFailure(options, state, batch, i, error)) {
           throw error;
         }
@@ -215,9 +235,13 @@ export class BulkImportEngine {
 
       result.created.push(entityResult.data);
       batchEntities.push(entityResult.data);
+      this.rememberCreated(entityResult.data.id, item, options);
 
       await this.maybeCreateRelations(entityResult.data, item, options, result);
     } catch (error) {
+      // The contact pool could not be read: every row would be created
+      // unchecked, so the run stops (DW-1300 review).
+      if (error instanceof ImportContactPoolError) throw error;
       result.errors.push({
         index: globalIndex,
         item,
@@ -240,9 +264,9 @@ export class BulkImportEngine {
     // default and its exact call shape.
     const duplicateResult =
       options.duplicate_threshold === undefined
-        ? await this.ctx.duplicationHelper.findDuplicate(item)
-        : await this.ctx.duplicationHelper.findDuplicate(
-            item,
+        ? await this.duplicates.findDuplicate(this.withRunSource(item, options))
+        : await this.duplicates.findDuplicate(
+            this.withRunSource(item, options),
             options.duplicate_threshold
           );
     if (!duplicateResult.success || !duplicateResult.data) return null;
@@ -266,6 +290,37 @@ export class BulkImportEngine {
       return updateResult.data;
     }
     return null;
+  }
+
+  /** The source the row is written with: the matcher compares it. */
+  private withRunSource(
+    item: BulkImportItem,
+    options: BulkImportOptions
+  ): BulkImportItem {
+    const source = item.source || options.source;
+    return source ? { ...item, source } : item;
+  }
+
+  /**
+   * Index the contact just created, built from its row exactly as the
+   * preview builds it (`importRowContact`), so both key it alike. Updates
+   * are not re-indexed: the preview cannot model them (DW-1294).
+   */
+  private rememberCreated(
+    id: string,
+    item: BulkImportItem,
+    options: BulkImportOptions
+  ): void {
+    this.duplicates.remember(
+      importRowContact(id, this.withRunSource(item, options))
+    );
+    this.batchUndo.push(() => this.duplicates.forget(id));
+  }
+
+  /** The batch rolled back: its writes leave the index (newest first). */
+  private undoBatchIndexChanges(): void {
+    for (const undo of this.batchUndo.reverse()) undo();
+    this.batchUndo = [];
   }
 
   /**
@@ -374,7 +429,8 @@ export class BulkImportEngine {
 
   /**
    * Handle a batch-level (transaction) failure. Returns true when the
-   * error must propagate (fail_on_error); otherwise records every item
+   * error must propagate (fail_on_error, or an unreadable contact pool);
+   * otherwise records every item
    * in the batch as failed and returns false to continue.
    */
   private handleBatchFailure(
@@ -384,7 +440,7 @@ export class BulkImportEngine {
     offset: number,
     error: unknown
   ): boolean {
-    if (options.fail_on_error) {
+    if (options.fail_on_error || error instanceof ImportContactPoolError) {
       this.failActivity(
         state.activityId,
         error instanceof Error ? error.message : 'Batch failed'

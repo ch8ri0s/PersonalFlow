@@ -25,9 +25,10 @@ export interface BulkImportOptions {
    */
   duplicate_handling?: 'skip' | 'update' | 'create_anyway';
   /**
-   * Similarity a match must reach to count as an existing duplicate. Absent:
-   * the helper's long-standing 0.7 (CSV, unchanged). The vCard import passes
-   * `DEFAULT_DEDUP_CONFIG.thresholds.autoMerge` (Story 90.1).
+   * Legacy SearchService similarity floor, read ONLY when the canonical
+   * contact matcher is not wired (default 0.7) and for nothing else.
+   * DW-1294: with the matcher wired (production), contacts are duplicates
+   * when the UnifiedDedupMatcher band is `auto`; no caller passes this.
    */
   duplicate_threshold?: number;
   create_relations?: boolean;

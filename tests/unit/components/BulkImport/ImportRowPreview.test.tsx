@@ -138,16 +138,11 @@ describe('ImportRowPreview (DW-1132)', () => {
     );
   });
 
-  it('a one-row file has no in-file repeats, so no note about them', () => {
-    render(<ImportRowPreview rows={[row(1)]} />);
-    expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
-  });
-
-  it('says that near-duplicates inside the file are not forecast (DW-1297)', () => {
+  it('no longer warns that in-file near-duplicates are not forecast (DW-1297 closed by DW-1294)', () => {
+    // The preview runs commit's own matcher, in-file rows included, so the
+    // caveat note would now be false, for one row or many.
     render(<ImportRowPreview rows={[row(1), row(2)]} />);
-    expect(screen.getByTestId('import-preview-in-file-note')).toHaveTextContent(
-      'Other near-duplicates inside the file'
-    );
+    expect(screen.queryByTestId('import-preview-in-file-note')).toBeNull();
   });
 
   it('the scrolling table is a labelled region that takes keyboard focus', () => {

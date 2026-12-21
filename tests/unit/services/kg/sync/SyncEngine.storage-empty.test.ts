@@ -43,7 +43,7 @@ describe('SyncEngine StorageEmpty rail (AC7)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
   });
 

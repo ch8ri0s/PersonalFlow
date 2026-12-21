@@ -78,8 +78,10 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
     // Step 4: Look up the duplicate group ID for the Bob/Robert pair and
     // execute the merge via IPC — this is what the UI "Confirm Merge"
     // button ultimately calls via window.kg.merge.executeWithSelections.
-    // We exercise the IPC directly to avoid flakiness from the fixed-overlay
-    // click (the React event fires reliably only in headed mode).
+    // This spec pins the executeWithSelections IPC contract directly. The
+    // UI click path (preview overlay → Confirm Merge) is covered by
+    // dedup-ui-end-to-end.spec.ts — it works headless; the old "headed-only
+    // click" note here hid a broken preload bridge.
     const groupId = await mainWindow.evaluate(
       async (targetIds: string[]): Promise<string> => {
         const kg = (window as unknown as { kg?: any }).kg;

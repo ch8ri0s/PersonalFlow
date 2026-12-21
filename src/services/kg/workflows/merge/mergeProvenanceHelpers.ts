@@ -41,7 +41,8 @@ function writeProvenanceFromGoldenRecordBuilder(
   );
   const entityById = new Map(entities.map((e) => [e.id, e]));
   const setAt = Date.now();
-  repo.upsertBatch(
+  // DW-363: a full recompute over every merged candidate replaces the set.
+  repo.replaceForEntity(
     entityId,
     Object.entries(goldenResult.fieldSources).map(
       ([field, sourceEntityId]) => ({
@@ -83,7 +84,7 @@ function tryWriteProvenanceFromSurvivorship(
 ): boolean {
   if (!deps.db) return false;
   try {
-    const records = new ContactSourceRecordRepository(deps.db).getByEntity(
+    const records = new ContactSourceRecordRepository(deps.db).getLiveByEntity(
       entityId
     );
     // Include pins so provenance names the same source the read overlay
@@ -97,7 +98,9 @@ function tryWriteProvenanceFromSurvivorship(
       records,
       { existingProperties: deps.existingProperties ?? {}, pins }
     );
-    repo.upsertBatch(
+    // DW-363: every live record and pin was weighed, so the result replaces
+    // the set; a field no live record covers any more loses its row.
+    repo.replaceForEntity(
       entityId,
       provenance.map((p) => ({
         field: p.field,

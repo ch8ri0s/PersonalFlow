@@ -10,10 +10,11 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../ui';
-import { IntegrationService } from '../types';
+import type { IntegrationService, IntegrationStatus } from '../types';
 import { useTranslation } from '../../../hooks';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
 import LinkedInExtensionCard from './LinkedInExtensionCard';
+import { CONSENT_UNAVAILABLE_CODE } from '../../../../../services/kg/privacy/consentInterlock';
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
@@ -65,6 +66,19 @@ const buildMacContactsStatusLine = ({
   });
 };
 
+/**
+ * Consent-block copy: unreadable → "could not be read"; withdrawn → "consent
+ * was withdrawn"; otherwise the consent was never given (DW-258).
+ */
+const consentBlockMessageKey = (status: IntegrationStatus): string => {
+  if (status.consentBlockReason === CONSENT_UNAVAILABLE_CODE) {
+    return 'integrations.consentUnavailableMessage';
+  }
+  return status.consentWithdrawn
+    ? 'integrations.consentRequiredMessage'
+    : 'integrations.consentNotGrantedMessage';
+};
+
 const ComingSoonCard: FC<{ service: IntegrationService }> = ({ service }) => {
   const { tCompanies, tCommon } = useTranslation();
   const { name, description, icon: Icon } = service;
@@ -103,10 +117,14 @@ const ConnectedIntegrationButton: FC<{
   statusLine: string;
   lastSyncLine: string | null;
   consentLine: string | null;
-  onViewDetails: (service: IntegrationService) => void;
+  onViewDetails: (
+    service: IntegrationService,
+    target?: 'details' | 'consent'
+  ) => void;
 }> = ({ service, statusLine, lastSyncLine, consentLine, onViewDetails }) => {
   const { t, tCompanies, tSettings } = useTranslation();
   const { id, name, description, icon: Icon, status } = service;
+  const consentBlocked = status.consentBlocked === true;
 
   const macContactsIsPreImport =
     id === 'macContacts' && !status.lastImportAt && !status.lastSync;
@@ -130,18 +148,38 @@ const ConnectedIntegrationButton: FC<{
       type="button"
       className="flex items-center justify-between w-full p-3 border rounded-lg cursor-pointer bg-transparent text-left transition-colors hover:bg-accent/50 hover:border-accent-foreground/20 group"
       onClick={() => onViewDetails(service)}
-      aria-label={tCompanies('viewDetails') + ': ' + name}
+      aria-label={
+        consentBlocked
+          ? `${tCompanies('viewDetails')}: ${name}. ${tSettings('integrations.consentBlockedLabel')}`
+          : tCompanies('viewDetails') + ': ' + name
+      }
       data-testid={`${id}-view-details-trigger`}
     >
       <div className="flex items-center gap-3">
         <Icon className="h-8 w-8 text-foreground shrink-0" aria-hidden="true" />
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h4 className="text-foreground font-medium">{name}</h4>
             <Badge className="btn-action" data-testid={`${id}-status-badge`}>
               {tSettings('connected')}
             </Badge>
+            {consentBlocked && (
+              <Badge
+                variant="secondary"
+                data-testid={`${id}-consent-blocked-badge`}
+              >
+                {tSettings('integrations.consentBlockedLabel')}
+              </Badge>
+            )}
           </div>
+          {consentBlocked && (
+            <p
+              className="text-sm text-muted-foreground mt-1"
+              data-testid={`${id}-consent-blocked-message`}
+            >
+              {tSettings(consentBlockMessageKey(status))}
+            </p>
+          )}
           {macContactsStatusLine ? (
             <>
               <p className="text-sm text-muted-foreground mt-1">
@@ -195,7 +233,10 @@ const ConnectedIntegrationButton: FC<{
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
-  onViewDetails: (service: IntegrationService) => void;
+  onViewDetails: (
+    service: IntegrationService,
+    target?: 'details' | 'consent'
+  ) => void;
 }> = ({ service, onConnect, onViewDetails }) => {
   const { t, tCompanies, tSettings } = useTranslation();
   const {
@@ -235,14 +276,33 @@ const IntegrationCard: FC<{
       : null;
 
   if (status.connected) {
+    // Story 62.6 AC3/AC9 — affordance is a SIBLING of ConnectedIntegrationButton,
+    // never nested inside its root <button>. Distinct test id: e2e treats
+    // `${id}-integration-card` as the DISCONNECTED card and asserts it is gone
+    // after a connect (SettingsPage.getIntegrationCard).
     return (
-      <ConnectedIntegrationButton
-        service={service}
-        statusLine={statusLine}
-        lastSyncLine={lastSyncLine}
-        consentLine={consentLine}
-        onViewDetails={onViewDetails}
-      />
+      <div className="space-y-2" data-testid={`${id}-connected-card`}>
+        <ConnectedIntegrationButton
+          service={service}
+          statusLine={statusLine}
+          lastSyncLine={lastSyncLine}
+          consentLine={consentLine}
+          onViewDetails={onViewDetails}
+        />
+        {status.consentBlocked && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="px-3"
+            onClick={() => onViewDetails(service, 'consent')}
+            aria-label={tSettings('integrations.manageConsentAria', { name })}
+            data-testid={`${id}-manage-consent`}
+          >
+            {tSettings('integrations.manageConsent')}
+          </Button>
+        )}
+      </div>
     );
   }
 

@@ -377,7 +377,9 @@ describe('useUnifiedData', () => {
       });
 
       // Should have at least one more call after refetch
-      expect(mockQuery.mock.calls.length).toBeGreaterThan(callCountBeforeRefetch);
+      expect(mockQuery.mock.calls.length).toBeGreaterThan(
+        callCountBeforeRefetch
+      );
     });
   });
 
@@ -403,6 +405,47 @@ describe('useUnifiedData', () => {
         'contact',
         expect.any(Function)
       );
+    });
+
+    it('refetches a single-record query when its id is a non-first id of a coalesced change', async () => {
+      mockServiceReadiness.ready = true;
+      mockServiceReadiness.loading = false;
+      mockQuery.mockResolvedValue({ success: true, data: { id: 'c2' } });
+
+      renderHook(() =>
+        useUnifiedData(
+          { entityType: 'contact', operation: 'get', id: 'c2' },
+          { realtime: true }
+        )
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      const handler = (mockSubscribe.mock.calls.at(-1) as unknown[])[1] as (
+        changes: unknown[]
+      ) => void;
+      const callsBefore = mockQuery.mock.calls.length;
+
+      handler([
+        {
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'c1',
+          entityIds: ['c1', 'c2'],
+        },
+      ]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mockQuery.mock.calls.length).toBeGreaterThan(callsBefore);
+
+      const callsAfter = mockQuery.mock.calls.length;
+      handler([
+        {
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'c1',
+          entityIds: ['c1', 'c3'],
+        },
+      ]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mockQuery.mock.calls).toHaveLength(callsAfter);
     });
 
     it('should not subscribe when realtime is false', async () => {

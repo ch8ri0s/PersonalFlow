@@ -31,7 +31,9 @@ vi.mock('electron', () => ({
   },
 }));
 
+import { ipcMain } from 'electron';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { logger } from '../../../src/utils/logger';
 
 // Mock UserSessionManager
 class MockUserSessionManager {
@@ -398,6 +400,60 @@ describe('IPCHandlerFactory Unit Tests', () => {
       expect(sanitized.user.name).toBe('John');
       expect(sanitized.user.credentials.password).toBe('[REDACTED]');
       expect(sanitized.user.credentials.api_key).toBe('[REDACTED]');
+    });
+
+    it('keeps vCard file contents out of the logged params (Story 90.1)', () => {
+      const sanitizeParams = (factory as any).sanitizeParams.bind(factory);
+      const content = Buffer.from(
+        'BEGIN:VCARD\r\nFN:Ada Lovelace\r\nEND:VCARD\r\n'
+      ).toString('base64');
+
+      const sanitized = sanitizeParams({
+        files: [
+          { name: 'ada.vcf', content_base64: content },
+          { name: 'b.vcf', contentBase64: content },
+        ],
+        duplicate_handling: 'skip',
+      });
+
+      expect(JSON.stringify(sanitized)).not.toContain(content);
+      expect(sanitized.files[0].name).toBe('ada.vcf');
+      expect(sanitized.files[0].content_base64).toBe('[REDACTED]');
+      expect(sanitized.files[1].contentBase64).toBe('[REDACTED]');
+    });
+
+    it('redacts vCard contents when a request fails schema validation', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const content = Buffer.from(
+        'BEGIN:VCARD\r\nFN:Ada Lovelace\r\nEND:VCARD\r\n'
+      ).toString('base64');
+      factory.register({
+        channel: 'bulk-import:import-vcard',
+        schema: z.object({ files: z.array(z.unknown()).max(0) }),
+        handler: vi.fn(),
+      });
+      const call = vi
+        .mocked(ipcMain.handle)
+        .mock.calls.find(([channel]) => channel === 'bulk-import:import-vcard');
+      const invoke = call![1] as (event: unknown, params: unknown) => unknown;
+
+      const result = (await invoke(
+        { sender: { id: 1 } },
+        {
+          files: [{ name: 'ada.vcf', content_base64: content }],
+        }
+      )) as { success: boolean; code?: string };
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('VALIDATION_ERROR');
+      const logged = warn.mock.calls.find(([message]) =>
+        String(message).startsWith(
+          'Invalid parameters for bulk-import:import-vcard'
+        )
+      );
+      expect(logged).toBeDefined();
+      expect(JSON.stringify(logged)).not.toContain(content);
+      warn.mockRestore();
     });
 
     it('should handle non-object parameters safely', () => {

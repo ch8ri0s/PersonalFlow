@@ -9,9 +9,14 @@ import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/h
 import { logger } from '../../../src/utils/logger';
 import { getMainWindow } from '../../../src/electron/windowManager';
 import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../src/services/kg/privacy/consentInterlock';
+import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { GMAIL_OAUTH_FAILED_EVENT } from '../../../src/shared/ipcChannelAllowlist';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -95,6 +100,9 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       kgRelationshipService: null as any,
       activityRegistryService: null,
       db: null,
+      // Story 62.3 — the handler contract always has a gate. Focused refusal
+      // cases below replace this allowing default.
+      consentGate: vi.fn().mockResolvedValue(null),
     };
   });
 
@@ -121,7 +129,6 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         'gmail:scan:start',
         'gmail:scan:progress',
         'gmail:scan:cancel',
-        'gmail:scan:status',
         'gmail:scan:createSuggestions',
         'gmail:refresh',
         'gmail:scan:last-timestamp',
@@ -140,8 +147,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
     it('forwards a service OAuth completion to the renderer via webContents.send', () => {
       let capturedListener:
-        | ((d: { integration_id: string; email: string }) => void)
-        | undefined;
+        ((d: { integration_id: string; email: string }) => void) | undefined;
       mockServices.gmailService!.onOAuthCompleted = vi.fn(
         (cb: (d: { integration_id: string; email: string }) => void) => {
           capturedListener = cb;
@@ -176,8 +182,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
     it('does not send when the main window is destroyed', () => {
       let capturedListener:
-        | ((d: { integration_id: string; email: string }) => void)
-        | undefined;
+        ((d: { integration_id: string; email: string }) => void) | undefined;
       mockServices.gmailService!.onOAuthCompleted = vi.fn(
         (cb: (d: { integration_id: string; email: string }) => void) => {
           capturedListener = cb;
@@ -202,6 +207,100 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       // Default mock gmailService has no onOAuthCompleted — must be a no-op,
       // not a crash, so pre-loopback service builds keep working.
       expect(() => registerGmailHandlers(factory, mockServices)).not.toThrow();
+    });
+
+    it('does not crash when there is no Gmail service at all', () => {
+      expect(() =>
+        registerGmailHandlers(factory, {
+          ...mockServices,
+          gmailService: undefined,
+        })
+      ).not.toThrow();
+    });
+  });
+
+  // DW-201 — a denied or failed loopback attempt reaches the renderer so its
+  // connect flow stops waiting.
+  describe('gmail:oauth:failed bridge (loopback → renderer)', () => {
+    const failure = {
+      integration_id: 'int-1',
+      oauth_state: 'state-1',
+      error: 'Gmail authorization was not completed (access_denied)',
+    };
+
+    function captureFailedListener() {
+      const captured: {
+        listener?: (d: typeof failure & { code?: string }) => void;
+      } = {};
+      mockServices.gmailService!.onOAuthFailed = vi.fn((cb) => {
+        captured.listener = cb;
+        return () => {};
+      }) as any;
+      return captured;
+    }
+
+    afterEach(() => {
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        webContents: {},
+      });
+    });
+
+    it('forwards a service OAuth failure as GMAIL_OAUTH_FAILED_EVENT, payload raw', () => {
+      const captured = captureFailedListener();
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => false,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      captured.listener!({ ...failure, code: CONSENT_REQUIRED_CODE });
+
+      expect(GMAIL_OAUTH_FAILED_EVENT).toBe('gmail:oauth:failed');
+      expect(send).toHaveBeenCalledWith(GMAIL_OAUTH_FAILED_EVENT, {
+        ...failure,
+        code: CONSENT_REQUIRED_CODE,
+      });
+    });
+
+    it('subscribes completed and failed independently', () => {
+      captureFailedListener();
+      mockServices.gmailService!.onOAuthCompleted = vi.fn(
+        () => () => {}
+      ) as any;
+
+      registerGmailHandlers(factory, mockServices);
+
+      expect(mockServices.gmailService!.onOAuthCompleted).toHaveBeenCalledTimes(
+        1
+      );
+      expect(mockServices.gmailService!.onOAuthFailed).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not send when the main window is destroyed', () => {
+      const captured = captureFailedListener();
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => true,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      captured.listener!(failure);
+
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('does not crash when there is no main window', () => {
+      const captured = captureFailedListener();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue(null);
+
+      registerGmailHandlers(factory, mockServices);
+
+      expect(() => captured.listener!(failure)).not.toThrow();
     });
   });
 
@@ -484,6 +583,50 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(mockServices.gmailService!.isAuthenticated).not.toHaveBeenCalled();
     });
 
+    // Story 62.3 AC9 (FR27) — status polling must keep telling the truth about
+    // the CONNECTION, which a consent revocation does not change. Recorded, not
+    // fixed: the poll below can still perform a real Google token refresh for a
+    // consent-revoked integration. That is a status check, not a data read.
+    it('AC9: reports connected: true even when consent for gmail is revoked', async () => {
+      const mockIntegration = {
+        id: 'integration-revoked-consent',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          status: 'connected',
+          user_email: 'test@gmail.com',
+        },
+        created_at: new Date('2026-09-01T10:00:00Z'),
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
+      mockServices.gmailService!.hasStoredCredentials = vi
+        .fn()
+        .mockResolvedValue(true);
+      mockServices.gmailService!.isAuthenticated = vi
+        .fn()
+        .mockResolvedValue(true);
+      const consentGate = vi
+        .fn()
+        .mockResolvedValue({ code: 'CONSENT_REQUIRED', error: 'refused' });
+      mockServices.consentGate = consentGate;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(true);
+      expect(result.data.integration_id).toBe('integration-revoked-consent');
+      // getStatus must not consult the gate at all — it reports connection
+      // state, not permission state.
+      expect(consentGate).not.toHaveBeenCalled();
+    });
+
     it('should return disconnected when integration status is missing', async () => {
       const mockIntegration = {
         id: 'integration-legacy',
@@ -566,6 +709,90 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('OAuth configuration missing');
     });
+
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'preserves a service-level %s refusal after the handler gate allows',
+      async (code) => {
+        mockServices.consentGate = vi.fn().mockResolvedValue(null);
+        mockServices.gmailService!.startOAuthFlow = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Consent changed while OAuth was starting',
+          code,
+        });
+
+        registerGmailHandlers(factory, mockServices);
+        const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+        await expect(handler({})).resolves.toMatchObject({
+          success: false,
+          error: 'Consent changed while OAuth was starting',
+          code,
+        });
+      }
+    );
+
+    // Story 62.3 AC11 — the third enforcement point. Gating the CHANNEL, not
+    // each renderer call site, is what stops an ungated connect leaving the
+    // user connected-but-blocked with no way back (the backfill has sealed, so
+    // nothing can grandfather them).
+    it('AC11: refuses with CONSENT_REQUIRED and never calls startOAuthFlow', async () => {
+      mockServices.gmailService!.startOAuthFlow = vi.fn();
+      mockServices.consentGate = vi.fn().mockResolvedValue({
+        code: 'CONSENT_REQUIRED',
+        error: 'Consent for Gmail is missing or has been withdrawn',
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('CONSENT_REQUIRED');
+      expect(result.error).toBe(
+        'Consent for Gmail is missing or has been withdrawn'
+      );
+      expect(mockServices.gmailService!.startOAuthFlow).not.toHaveBeenCalled();
+    });
+
+    it('AC11: surfaces CONSENT_UNAVAILABLE distinctly from CONSENT_REQUIRED', async () => {
+      mockServices.gmailService!.startOAuthFlow = vi.fn();
+      mockServices.consentGate = vi.fn().mockResolvedValue({
+        code: 'CONSENT_UNAVAILABLE',
+        error: 'Could not verify consent for Gmail',
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+      const result = await handler({});
+
+      expect(result.code).toBe('CONSENT_UNAVAILABLE');
+      expect(mockServices.gmailService!.startOAuthFlow).not.toHaveBeenCalled();
+    });
+
+    it('AC11: behaves exactly as before when the gate allows', async () => {
+      const consentGate = vi.fn().mockResolvedValue(null);
+      mockServices.consentGate = consentGate;
+      mockServices.gmailService!.startOAuthFlow = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          auth_url: 'https://accounts.google.com/o/oauth2/auth?...',
+          state: 'random-state-123',
+          integration_id: 'integration-789',
+        },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_id).toBe('integration-789');
+      expect(consentGate).toHaveBeenCalledTimes(1);
+      expect(mockServices.gmailService!.startOAuthFlow).toHaveBeenCalled();
+    });
   });
 
   describe('gmail:completeOAuth handler', () => {
@@ -616,7 +843,31 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Invalid authorization code');
+      expect(result).not.toHaveProperty('code');
     });
+
+    // DW-203 — same code forwarding as gmail:startOAuth.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'forwards the failure code %s',
+      async (code) => {
+        mockServices.gmailService!.handleCallback = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+
+        registerGmailHandlers(factory, mockServices);
+        const handler = registeredHandlers.get('gmail:completeOAuth').handler;
+
+        const result = await handler({ code: 'auth-code', state: 'state-1' });
+
+        expect(result).toEqual({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+      }
+    );
   });
 
   describe('gmail:disconnect handler', () => {
@@ -894,6 +1145,36 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Refresh token expired');
+    });
+
+    it('propagates CONSENT_REQUIRED when refresh is refused after withdrawal', async () => {
+      const mockIntegration = {
+        id: 'integration-consent',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
+
+      mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Consent for Gmail is missing or has been withdrawn',
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:refreshToken').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+      expect(result.error).toBe(
+        'Consent for Gmail is missing or has been withdrawn'
+      );
     });
   });
 

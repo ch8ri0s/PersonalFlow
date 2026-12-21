@@ -4,6 +4,10 @@
  * Covers transaction rollback, concurrent operations, and large datasets
  */
 
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../helpers/consent-stub';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
@@ -81,10 +85,19 @@ describe('Apple Contacts Sync - Integration Tests', () => {
       entityService,
       relationshipService,
       searchService,
-      transactionManager
+      transactionManager,
+      undefined,
+      grantedMacContactsConsent
     );
     // Override generateId to produce UUIDs (source generateId uses timestamp-based IDs
     // that fail AppleSyncStateRepository's Zod UUID validation)
+    // Story 62.4: every gated Apple entrypoint now needs a consent
+    // verdict AND a readable seal. An absent settings port is
+    // CONSENT_UNAVAILABLE, not "unsealed, therefore allowed", so wire a
+    // key-switching fake alongside the granted consent port.
+    syncService.setSettingsService(
+      makeMacContactsSettingsFake({ defaultValue: true }) as any
+    );
     (syncService as any).generateId = () => randomUUID();
     await syncService.initialize();
 

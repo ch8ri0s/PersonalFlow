@@ -12,8 +12,8 @@ import { MergeHistoryRepository } from '../../../../repositories/MergeHistoryRep
 
 export class MergeValidationService {
   constructor(
-    private entityService: any,
-    private mergeHistoryRepo: MergeHistoryRepository
+    private readonly entityService: any,
+    private readonly mergeHistoryRepo: MergeHistoryRepository
   ) {}
 
   /**
@@ -41,9 +41,29 @@ export class MergeValidationService {
     const primary = primaryResult.data;
     const duplicates: Entity[] = [];
 
+    // Merging an entity into itself would soft-delete the survivor.
+    if (duplicate_entity_ids.includes(primary_entity_id)) {
+      throw new ValidationError('Cannot merge an entity into itself', {
+        primaryEntityId: primary_entity_id,
+        duplicateEntityIds: duplicate_entity_ids,
+        operation: 'mergeEntities',
+      });
+    }
+
     for (const id of duplicate_entity_ids) {
       const duplicateResult = await this.entityService.getEntity(id);
       if (duplicateResult.data) {
+        // A Contact must never be folded into a Company (or vice versa).
+        if (duplicateResult.data.type !== primary.type) {
+          throw new ValidationError(
+            `Cannot merge ${duplicateResult.data.type} ${id} into ${primary.type} ${primary_entity_id}`,
+            {
+              primaryEntityId: primary_entity_id,
+              duplicateEntityId: id,
+              operation: 'mergeEntities',
+            }
+          );
+        }
         duplicates.push(duplicateResult.data);
       }
     }

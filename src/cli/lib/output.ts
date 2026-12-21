@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 
+import {
+  isAgentErrorCode,
+  type AgentErrorCode,
+} from '../../shared/agentSurface/agentSurfaceTypes';
+
 export type Mode = 'standalone' | 'connected';
 
 export enum ErrorCode {
@@ -35,7 +40,7 @@ export function successEnvelope(data: unknown, mode: Mode): SuccessResponse {
 }
 
 export function errorEnvelope(
-  code: ErrorCode,
+  code: ErrorCode | AgentErrorCode,
   message: string,
   duplicates?: unknown[]
 ): ErrorResponse {
@@ -49,8 +54,13 @@ export function errorEnvelope(
   return response;
 }
 
-export function exitCodeForError(code: ErrorCode): number {
-  return USER_ERRORS.has(code) ? 1 : 2;
+/**
+ * Exit 1 for a caller-side outcome — bad input, not found, duplicates, or a
+ * typed agent refusal (`MCP_DISABLED`, `HOST_NOT_ENABLED`, `TOOL_OFF`, …);
+ * exit 2 for an internal failure.
+ */
+export function exitCodeForError(code: string): number {
+  return USER_ERRORS.has(code as ErrorCode) || isAgentErrorCode(code) ? 1 : 2;
 }
 
 /** Write JSON to stdout and exit with given code. */

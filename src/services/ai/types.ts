@@ -5,6 +5,7 @@
  */
 
 import type { Entity } from '../kg/EntityService.types';
+import type { IsolatedInferenceClient } from './process/protocol';
 
 /**
  * Message format for chat interfaces
@@ -13,6 +14,28 @@ export interface Message {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
+
+/**
+ * Optional per-call hints for `chat()` (DW-10). Additive: every existing
+ * `chat(messages)` caller keeps its behaviour.
+ */
+export interface ChatOptions {
+  /**
+   * Output-token budget for this call. On Ollama (the only generation
+   * backend since Story 91.1) it is sent as `options.num_predict`, over the
+   * default chat budget ({@link LOCAL_CHAT_MAX_NEW_TOKENS}).
+   */
+  max_new_tokens?: number;
+}
+
+/**
+ * Default output-token budget for chat (Story 51.2; sent to Ollama as
+ * `num_predict` since Story 91.1): chat callers
+ * (the rich-profile extractor) emit whole JSON documents that the 200-token
+ * generateText default would truncate into invalid JSON. Shared with the
+ * prompt-eval chat port so the eval measures the shipped budget.
+ */
+export const LOCAL_CHAT_MAX_NEW_TOKENS = 512;
 
 /**
  * Deduplication analysis result
@@ -25,6 +48,14 @@ export interface DuplicationAnalysis {
   matchedFields?: string[];
   /** Fields present in both entities with DIFFERENT values (Story 51.4). */
   conflictingFields?: string[];
+  /**
+   * Story 91.8 (AD-29 degradation): set when the verdict is NOT a model
+   * answer given while local AI was `ready` (not ready, generation failed,
+   * no provider, embedding-only guess). Such a verdict always carries
+   * `isDuplicate: false`; the pair belongs in the review band and is never
+   * auto-merged.
+   */
+  requiresReview?: boolean;
 }
 
 /**
@@ -96,17 +127,18 @@ export interface AIProvider {
   getModelInfo(): Promise<ProviderModelInfo>;
 
   /**
-   * Optional: Chat interface (only supported by some providers)
+   * Optional: Chat interface (only supported by some providers). `options`
+   * is a hint a provider may ignore (see {@link ChatOptions}).
    */
-  chat?(messages: Message[]): Promise<string>;
+  chat?(messages: Message[], options?: ChatOptions): Promise<string>;
 
   /**
    * Optional: Whether chat() can actually be serviced right now (#593).
    * Distinct from isAvailable(): a provider can be available for
    * embeddings/extraction while its chat capability is unimplemented or not
-   * ready (e.g. TransformersProvider until #565 lands local Gemma chat).
-   * When absent, callers may treat chat as servable iff `chat` exists and
-   * isAvailable() is true.
+   * ready. When absent, callers may treat chat as servable iff `chat` exists
+   * and isAvailable() is true — e.g. TransformersProvider, which serves chat
+   * on local Gemma since Story 51.2 / #565 and does not override canChat().
    */
   canChat?(): Promise<boolean>;
 
@@ -138,9 +170,10 @@ export interface ProviderConfig {
 }
 
 /**
- * User-selected AI mode. Single source of truth for where text generation
- * (chat/summaries) is routed. Embeddings, entity extraction, and duplicate
- * detection always run locally on Transformers.js regardless of this value.
+ * Stored AI mode. AD-29 collapses it to `ollama`: generation always goes to
+ * Ollama through `AIProviderManager` whatever the stored value, and
+ * embeddings always run on Transformers.js. `local` / `cloud` remain only
+ * as legacy values until Epic 94 migrates them.
  */
 export type AIMode = 'local' | 'cloud' | 'ollama';
 
@@ -155,24 +188,23 @@ export type AICloudProvider = 'anthropic' | 'openai' | 'mistral';
 export interface AIProviderManagerConfig {
   preferredProvider?: 'auto' | 'transformers' | 'ollama';
   /**
-   * @deprecated Use `fallbackChain` instead. Retained for backward compatibility.
-   * When true and `fallbackChain` is not provided, a legacy single-step fallback
-   * to `transformers` is applied.
+   * @deprecated No longer affects routing (AD-29: generation always goes to
+   * Ollama, with no cross-provider fallback). Kept for config compatibility.
    */
   enableFallback?: boolean;
   /**
-   * Ordered list of provider names to try if the active provider fails.
-   * Empty array = no fallback (strict mode). Takes precedence over
-   * `enableFallback`.
+   * No longer affects routing (AD-29: generation always goes to Ollama, with
+   * no cross-provider fallback). Kept for config compatibility.
    */
   fallbackChain?: string[];
   /**
-   * User-selected AI mode read from `ai.mode` setting. Drives provider
-   * selection and whether cross-mode fallback is allowed.
+   * Stored `ai.mode` value. No longer affects routing (AD-29: generation
+   * always goes to Ollama). Kept for config compatibility.
    */
   mode?: AIMode;
   /**
-   * Active cloud provider when `mode='cloud'`. Meaningless otherwise.
+   * Stored cloud provider. No longer affects routing (AD-29). Kept for
+   * config compatibility until Story 91.3 removes the cloud path.
    */
   cloudProvider?: AICloudProvider;
   /**
@@ -181,6 +213,11 @@ export interface AIProviderManagerConfig {
    * the IPC handlers probe for "installed" status.
    */
   modelsPath?: string;
+  /**
+   * Optional utilityProcess client. When healthy, TransformersProvider
+   * runs ONNX off the SQLite writer process (AD-14).
+   */
+  isolatedInference?: IsolatedInferenceClient;
 }
 
 /**
@@ -257,6 +294,8 @@ export class AIModeProviderUnavailableError extends Error {
       | 'no_api_key'
       | 'consent_missing'
       | 'ollama_unreachable'
+      | 'ollama_timeout'
+      | 'model_missing'
       | 'slm_not_installed'
       | 'unknown',
     public details?: string

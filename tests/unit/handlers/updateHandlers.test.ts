@@ -60,7 +60,6 @@ describe('Update IPC Handlers', () => {
         'version:openReleases',
         'version:download',
         'version:install',
-        'version:getStatus',
       ]);
     });
   });
@@ -151,23 +150,35 @@ describe('Update IPC Handlers', () => {
 
       expect(autoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true);
     });
-  });
 
-  describe('version:getStatus Handler', () => {
-    beforeEach(async () => {
-      const { registerUpdateHandlers } =
-        await import('../../../src/electron/handlers/migrated/updateHandlers');
-      registerUpdateHandlers(factory, mockServices);
+    it('Story 70.6: marks the app quitting before quitAndInstall closes the windows', async () => {
+      const { isAppQuitting, cancelAppQuit } =
+        await import('../../../src/electron/main/appLifecycle/backgroundMode');
+      cancelAppQuit();
+      let quittingAtInstall: boolean | null = null;
+      vi.mocked(autoUpdater.quitAndInstall).mockImplementation(() => {
+        quittingAtInstall = isAppQuitting();
+      });
+
+      await registeredHandlers.get('version:install').handler();
+      await new Promise((resolve) => process.nextTick(resolve));
+
+      expect(quittingAtInstall).toBe(true);
+      cancelAppQuit();
     });
 
-    it('should return current update status', async () => {
-      const handler = registeredHandlers.get('version:getStatus');
-      const result = await handler.handler();
+    it('Story 70.6: a quitAndInstall that throws clears the quitting flag', async () => {
+      const { isAppQuitting, cancelAppQuit } =
+        await import('../../../src/electron/main/appLifecycle/backgroundMode');
+      cancelAppQuit();
+      vi.mocked(autoUpdater.quitAndInstall).mockImplementation(() => {
+        throw new Error('no update downloaded');
+      });
 
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveProperty('isChecking');
-      expect(result.data).toHaveProperty('isDownloading');
-      expect(result.data).toHaveProperty('downloadProgress');
+      await registeredHandlers.get('version:install').handler();
+      await new Promise((resolve) => process.nextTick(resolve));
+
+      expect(isAppQuitting()).toBe(false);
     });
   });
 
@@ -229,13 +240,6 @@ describe('Update IPC Handlers', () => {
 
       expect(checkHandler.rateLimit.maxRequests).toBe(5);
       expect(openReleasesHandler.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should have higher limits for read-only operations', () => {
-      // version:getInfo is now registered early in index.ts, not via factory
-      const getStatusHandler = registeredHandlers.get('version:getStatus');
-
-      expect(getStatusHandler.rateLimit.maxRequests).toBe(60);
     });
   });
 

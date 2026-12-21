@@ -1,6 +1,13 @@
 # Story 60.4: Review Research Results as Suggestions
 
-Status: ready-for-dev
+Status: backlog
+
+> **Held 2026-12-08: re-plan before use.** Epic 60 is deferred past the Contact-Focused Release (`planning-artifacts/sprint-change-proposal-2026-12-08.md`). Do not start this story from the text below. Corrections verified against code on 2026-12-08:
+>
+> - **AC1 / Task 1.2.** The `ai_suggestions.suggestion_type` CHECK was already rebuilt by `20261125000000-widen-suggestion-kinds-and-audit-before-json.ts` (Story 77.6). SQLite cannot ALTER a CHECK, so reuse its FK-safe rebuild (reads the live schema, saves child rows in TEMP tables, verifies counts). A naive recreate cascade-deletes audit rows (see the earlier `20260713020000` rebuild).
+> - **New requirement.** Accepting a row resolves it to a `SuggestionKind` (`src/services/kg/workflows/suggestionApproval/suggestionKinds.ts`) and approval throws for a type with no applier. `'web_research'` needs its own applier.
+> - **FR-PE10 provenance.** Re-base on the Evidence Ledger (Epics 74–76, backlog) and Epic 77's proposal model; decide at re-plan whether provenance is an observation or a ledger entry.
+> - **Inbox.** The renderer inbox is now `useSuggestionsInbox` (Epic 77.1, with the "From agents" filter); re-base the UX on it.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

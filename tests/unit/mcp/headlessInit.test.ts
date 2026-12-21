@@ -19,21 +19,31 @@ const mockShutdownRegistry = vi.hoisted(() =>
 
 const fakeMcpServices = vi.hoisted(() => ({
   infrastructure: {
-    db: { fake: 'db' },
-    repositoryManager: { fake: 'repoManager' },
+    db: { fake: 'db', isReadOnly: vi.fn(() => false) },
+    repositoryManager: {
+      fake: 'repoManager',
+      getCrmSummaryRepository: vi.fn(() => ({ fake: 'crmSummaryRepo' })),
+      getAgentScopeRepository: vi.fn(() => ({ fake: 'agentScopeRepo' })),
+      getDuplicateGroupRepository: vi.fn(() => ({
+        fake: 'duplicateGroupRepo',
+      })),
+    },
     transactionManager: { fake: 'txManager' },
     validationService: {},
     htmlParserService: {},
     structuredOutputValidator: {},
   },
   kgCore: {
-    entityService: { fake: 'entityService' },
+    entityService: { fake: 'entityService', onEntityEvent: vi.fn() },
     relationshipService: { fake: 'relationshipService' },
     searchService: { fake: 'searchService' },
   },
   workflows: {
     entityMergeService: { fake: 'entityMergeService' },
-    contactWorkflowService: { fake: 'contactWorkflowService' },
+    contactWorkflowService: {
+      fake: 'contactWorkflowService',
+      setDuplicateDetectionService: vi.fn(),
+    },
     contactRelationService: {},
     duplicateReviewService: {},
     contactHydrationService: {},
@@ -64,10 +74,42 @@ vi.mock('../../../src/core/composition/adapters/McpAdapter', () => ({
   },
 }));
 
+const mockSetHistoricalDedupSweep = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/services/kg/workflows/DuplicateDetectionService', () => ({
   DuplicateDetectionService: class MockDuplicateDetectionService {
     initialize = vi.fn().mockResolvedValue(undefined);
+    setHistoricalDedupSweep = mockSetHistoricalDedupSweep;
     fake = 'duplicateDetectionService';
+  },
+}));
+
+// DW-304: the sweep the automatic duplicate check runs on.
+const mockSweepCtor = vi.hoisted(() => vi.fn());
+vi.mock(
+  '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep',
+  () => ({
+    HistoricalDedupSweep: class MockHistoricalDedupSweep {
+      fake = 'historicalDedupSweep';
+      constructor(...args: unknown[]) {
+        mockSweepCtor(...args);
+      }
+    },
+  })
+);
+
+// Story 32.8: the gap engine is built from container services; a failure must
+// not take the boot down.
+const mockInsightsCtor = vi.hoisted(() => vi.fn());
+const mockInsightsInitialize = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined)
+);
+vi.mock('../../../src/services/kg/intelligence/InsightsService', () => ({
+  InsightsService: class MockInsightsService {
+    initialize = mockInsightsInitialize;
+    fake = 'insightsService';
+    constructor(...args: unknown[]) {
+      mockInsightsCtor(...args);
+    }
   },
 }));
 
@@ -77,6 +119,7 @@ import {
   headlessInit,
 } from '../../../src/mcp/headlessInit';
 import { mkdirSync } from 'fs';
+import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
 
 describe('MCP headlessInit', () => {
   const original_env = { ...process.env };
@@ -167,6 +210,21 @@ describe('MCP headlessInit', () => {
       expect(container).toHaveProperty('duplicateDetectionService');
       expect(container).toHaveProperty('entityMergeService');
       expect(container).toHaveProperty('contactWorkflowService');
+      expect(container).toHaveProperty('contactRelationService');
+    });
+
+    it('builds the two Story 70.2 members the tools use instead of db', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.infrastructure.repositoryManager.getCrmSummaryRepository
+      ).toHaveBeenCalled();
+      expect(typeof container.crmSummaryService.getCrmSummaryCounts).toBe(
+        'function'
+      );
+      expect(typeof container.tagNormalizationService.normalizeEntityTags).toBe(
+        'function'
+      );
     });
 
     it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {
@@ -221,7 +279,131 @@ describe('MCP headlessInit', () => {
       expect(container.contactWorkflowService).toBe(
         fakeMcpServices.workflows.contactWorkflowService
       );
+      expect(container.contactRelationService).toBe(
+        fakeMcpServices.workflows.contactRelationService
+      );
     });
+
+    it('audits through AuditLogService when the database is writable', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.auditLogService).toBeInstanceOf(AuditLogService);
+    });
+
+    it('swaps in a non-writing audit sink when the database is read-only (AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.auditLogService).not.toBeInstanceOf(AuditLogService);
+      await expect(
+        container.auditLogService.logEvent('data_access', 'x')
+      ).resolves.toEqual({ success: true });
+      stderr.mockRestore();
+    });
+
+    it('wires the automatic duplicate check when the database is writable (DW-304)', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(mockSweepCtor).toHaveBeenCalledWith(
+        expect.objectContaining({
+          db: fakeMcpServices.infrastructure.db,
+          entityMergeService: fakeMcpServices.workflows.entityMergeService,
+          blockingKeyService: expect.anything(),
+          duplicateGroupRepo: expect.anything(),
+          sourceRecordRepo: expect.anything(),
+        })
+      );
+      expect(mockSetHistoricalDedupSweep).toHaveBeenCalledWith(
+        expect.objectContaining({ fake: 'historicalDedupSweep' })
+      );
+      expect(
+        fakeMcpServices.workflows.contactWorkflowService
+          .setDuplicateDetectionService
+      ).toHaveBeenCalledWith(container.duplicateDetectionService);
+    });
+
+    it('redacts a deleted Contact from the suggestion audit when writable (DW-335)', async () => {
+      await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.kgCore.entityService.onEntityEvent
+      ).toHaveBeenCalledWith('deleted', expect.any(Function));
+    });
+
+    it('does not subscribe the audit redaction on a read-only database (DW-335, AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.kgCore.entityService.onEntityEvent
+      ).not.toHaveBeenCalled();
+      stderr.mockRestore();
+    });
+
+    it('wires neither the sweep nor the check on a read-only database (DW-304, AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await headlessInit('/tmp/test.db');
+
+      expect(mockSweepCtor).not.toHaveBeenCalled();
+      expect(mockSetHistoricalDedupSweep).not.toHaveBeenCalled();
+      expect(
+        fakeMcpServices.workflows.contactWorkflowService
+          .setDuplicateDetectionService
+      ).not.toHaveBeenCalled();
+      stderr.mockRestore();
+    });
+
+    it('builds insightsService from the container services (Story 32.8)', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(mockInsightsCtor).toHaveBeenCalledWith(
+        fakeMcpServices.infrastructure.db,
+        fakeMcpServices.kgCore.entityService,
+        fakeMcpServices.kgCore.searchService,
+        fakeMcpServices.kgCore.relationshipService
+      );
+      expect(mockInsightsInitialize).toHaveBeenCalled();
+      expect((container.insightsService as any)?.fake).toBe('insightsService');
+    });
+
+    it.each([
+      [
+        'construction throws',
+        () =>
+          mockInsightsCtor.mockImplementationOnce(() => {
+            throw new Error('ctor boom');
+          }),
+        'ctor boom',
+      ],
+      [
+        'initialize rejects',
+        () =>
+          mockInsightsInitialize.mockRejectedValueOnce(new Error('init boom')),
+        'init boom',
+      ],
+    ])(
+      'boots without insightsService when %s, logging to stderr',
+      async (_label, arrange, message) => {
+        arrange();
+        const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const container = await headlessInit('/tmp/test.db');
+
+        expect(container.insightsService).toBeUndefined();
+        expect(container.entityService).toBe(
+          fakeMcpServices.kgCore.entityService
+        );
+        expect(stderr).toHaveBeenCalledWith(expect.stringContaining(message));
+        expect(mockShutdownRegistry).not.toHaveBeenCalled();
+        stderr.mockRestore();
+      }
+    );
 
     it('creates parent directory for custom db path', async () => {
       await headlessInit('/custom/dir/test.db');

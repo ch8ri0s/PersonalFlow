@@ -14,6 +14,10 @@
  *
  * Uses a real in-memory SQLite database for full repository integration.
  */
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../helpers/consent-stub';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
@@ -142,7 +146,16 @@ describe('Write-Back Queue Generation on Contact Update', () => {
       entityService,
       relationshipService,
       searchService,
-      transactionManager
+      transactionManager,
+      undefined,
+      grantedMacContactsConsent
+    );
+    // Story 62.4: every gated Apple entrypoint now needs a consent
+    // verdict AND a readable seal. An absent settings port is
+    // CONSENT_UNAVAILABLE, not "unsealed, therefore allowed", so wire a
+    // key-switching fake alongside the granted consent port.
+    syncService.setSettingsService(
+      makeMacContactsSettingsFake({ defaultValue: true }) as any
     );
     (syncService as any).generateId = () => randomUUID();
     await syncService.initialize();

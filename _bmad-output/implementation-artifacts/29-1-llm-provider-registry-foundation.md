@@ -1,6 +1,6 @@
 # Story 29.1: LLM Provider Registry Foundation
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -339,7 +339,7 @@ vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 ### References
 
 - [Source: _bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md] — Full research document with library comparison, architecture patterns, and migration strategy
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 29] — Epic definition and all 5 stories
+- [Source: _bmad-output/planning-artifacts/epics/epic-29-multi-tier-llm-provider.md#Epic 29] — Epic definition and all 5 stories
 - [Source: src/services/ai/AIProviderManager.ts] — Existing provider manager (DO NOT MODIFY)
 - [Source: src/services/ai/types.ts] — Existing AI types (AIProvider interface, etc.)
 - [Source: src/electron/initialization/intelligence-services.ts] — Where to wire initialization

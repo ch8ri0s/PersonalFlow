@@ -34,6 +34,13 @@ import type {
 // with the four-field delta and lets this module sort out which
 // branch to take.
 
+/**
+ * Story 77.2 — how a company name becomes the Company entity a `works_at`
+ * points to. Default: {@link findOrCreateCompany} (exact name). A proposal
+ * merge passes one that matches like approval does (id, domain, name).
+ */
+export type CompanyResolver = (name: string) => Promise<ServiceResult<Entity>>;
+
 export interface RelationDeltas {
   company: string | null;
   jobTitle: string | null;
@@ -67,6 +74,7 @@ export function toDateOnly(isoTimestamp: string): string {
 
 interface RotateCompanyArgs {
   deps: ApplyDiffDeps;
+  resolveCompany?: CompanyResolver;
   contactId: string;
   current: CurrentEmployment;
   applyCompany: string;
@@ -86,14 +94,23 @@ async function rotateCompanyRelation(
 ): Promise<RotateCompanyResult | { success: false; error: string }> {
   const { deps, contactId, current, applyCompany, applyJobTitle, now, source } =
     args;
-  const targetCompany = await findOrCreateCompany(
-    applyCompany,
-    deps.entityService
-  );
+  const targetCompany = await (
+    args.resolveCompany ??
+    ((name: string) => findOrCreateCompany(name, deps.entityService))
+  )(applyCompany);
   if (!targetCompany.success || !targetCompany.data) {
     return {
       success: false,
       error: targetCompany.error ?? 'LINKEDIN_DIFF_COMPANY_LOOKUP_FAILED',
+    };
+  }
+  // Story 77.2: a resolver may match the current employer under another
+  // name (same domain) — then there is nothing to rotate.
+  if (targetCompany.data.id === current.company.id) {
+    return {
+      success: true,
+      appliedRelationId: current.relationId,
+      observationsCreated: 0,
     };
   }
   const endResult = await deps.relationService.endRelation(
@@ -219,6 +236,23 @@ export function emitFieldAppliedObservations(
   return 1;
 }
 
+function companyNameMatches(entity: Entity, name: string): boolean {
+  const wanted = name.trim().toLocaleLowerCase();
+  if (!wanted) return false;
+  const column = (entity.name ?? '').trim().toLocaleLowerCase();
+  const raw =
+    entity.properties && typeof entity.properties === 'object'
+      ? (entity.properties as { name?: unknown }).name
+      : undefined;
+  const fromProps =
+    typeof raw === 'string' ? raw.trim().toLocaleLowerCase() : '';
+  // When properties.name is present it is authoritative — a LIMIT 1 row
+  // whose entities.name matches but JSON name does not must not become the
+  // employer. Legacy rows with only the column name still match via column.
+  if (fromProps) return fromProps === wanted;
+  return column === wanted;
+}
+
 /**
  * Look up a Company entity by exact name, creating one when absent.
  *
@@ -229,24 +263,44 @@ export function emitFieldAppliedObservations(
  */
 export async function findOrCreateCompany(
   name: string,
-  entityService: EntityWriteServiceLike
+  entityService: EntityWriteServiceLike,
+  /** Story 77.2: the creating caller's source and extra data (domain). */
+  create: {
+    source?: string;
+    data?: Record<string, unknown>;
+    userId?: string;
+  } = {}
 ): Promise<ServiceResult<Entity>> {
+  const key = name.trim();
+  if (!key) {
+    return { success: false, error: 'INVALID_COMPANY_NAME' };
+  }
+
   const queryResult = await entityService.queryEntities(
-    { type: 'Company' as EntityType, properties: { name } },
+    { type: 'Company' as EntityType, properties: { name: key } },
     { limit: 1 }
   );
-  if (
-    queryResult.success &&
-    queryResult.data &&
-    queryResult.data.entities.length > 0
-  ) {
-    return { success: true, data: queryResult.data.entities[0] };
+  if (!queryResult.success) {
+    return {
+      success: false,
+      error: queryResult.error ?? 'COMPANY_LOOKUP_FAILED',
+    };
+  }
+
+  const hits = queryResult.data?.entities;
+  const candidate = hits && hits.length > 0 ? hits[0] : undefined;
+  // `properties.name` must actually match. A dropped allowlist filter (or
+  // LIMIT 1 on an unfiltered Company scan) used to return the first company
+  // in the graph and attach the contact's works_at to the wrong employer.
+  if (candidate && companyNameMatches(candidate, key)) {
+    return { success: true, data: candidate };
   }
   return entityService.createEntity({
     type: 'Company' as EntityType,
-    name,
-    data: { name },
-    source: 'linkedin_diff',
+    name: key,
+    data: { ...create.data, name: key },
+    source: create.source ?? 'linkedin_diff',
+    ...(create.userId ? { userId: create.userId } : {}),
   });
 }
 
@@ -266,6 +320,7 @@ export async function applyRelationLevelChanges(args: {
   deps: ApplyDiffDeps;
   now: string;
   source: string;
+  resolveCompany?: CompanyResolver;
 }): Promise<RelationApplyOutcome | { success: false; error: string }> {
   const { contactId, deltas, current, deps, now, source } = args;
 
@@ -285,6 +340,7 @@ export async function applyRelationLevelChanges(args: {
   if (companyDelta !== null) {
     const result = await rotateCompanyRelation({
       deps,
+      resolveCompany: args.resolveCompany,
       contactId,
       current,
       applyCompany: companyDelta,
@@ -315,4 +371,62 @@ export async function applyRelationLevelChanges(args: {
   }
 
   return { success: true, observationsCreated, relationsChanged };
+}
+
+/**
+ * Story 77.2 — the contact has no current employment and the caller opted
+ * in (`createEmploymentIfMissing`): create its FIRST `works_at` to the named
+ * company (looked up by exact name, created when absent) instead of failing
+ * with `LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT`. One `company` observation on
+ * the contact, the same shape as a rotation's. Same semantics as the
+ * capture-reconcile engine's Branch A, without its deferred observations.
+ */
+export async function createFirstEmployment(args: {
+  contactId: string;
+  company: string;
+  jobTitle: string | null;
+  deps: ApplyDiffDeps;
+  now: string;
+  source: string;
+  resolveCompany?: CompanyResolver;
+}): Promise<RelationApplyOutcome | { success: false; error: string }> {
+  const { contactId, company, jobTitle, deps, now, source } = args;
+  const companyResult = await (
+    args.resolveCompany ??
+    ((name: string) => findOrCreateCompany(name, deps.entityService))
+  )(company);
+  if (!companyResult.success || !companyResult.data) {
+    return {
+      success: false,
+      error: companyResult.error ?? 'COMPANY_LOOKUP_FAILED',
+    };
+  }
+  const relationResult = await deps.relationService.createRelation({
+    from: contactId,
+    to: companyResult.data.id,
+    type: 'works_at',
+    properties: {
+      is_current: true,
+      start_date: toDateOnly(now),
+      valid_from: now,
+      ...(jobTitle ? { job_title: jobTitle } : {}),
+    },
+    source,
+  });
+  if (!relationResult.success || !relationResult.data) {
+    return {
+      success: false,
+      error: relationResult.error ?? 'CREATE_WORKS_AT_FAILED',
+    };
+  }
+  const observationsCreated = emitFieldAppliedObservations({
+    contactId,
+    relationId: relationResult.data.id,
+    field: 'company',
+    prior: null,
+    next: company,
+    source,
+    observationRepository: deps.observationRepository,
+  });
+  return { success: true, observationsCreated, relationsChanged: 1 };
 }

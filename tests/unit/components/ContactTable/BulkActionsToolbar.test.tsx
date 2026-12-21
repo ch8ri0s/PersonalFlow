@@ -30,6 +30,9 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
       if (key === 'bulkActions.delete') {
         return 'Delete';
       }
+      if (key === 'bulkActions.merge') {
+        return 'Merge';
+      }
       return key;
     },
     tCommon: (key: string) => {
@@ -38,6 +41,54 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
     },
   }),
 }));
+
+describe('BulkActionsToolbar — merge', () => {
+  const baseProps = {
+    onClearSelection: vi.fn(),
+    onBulkDelete: vi.fn(),
+    onBulkAddTags: vi.fn(),
+    onBulkRemoveTags: vi.fn(),
+    onBulkExport: vi.fn(),
+  };
+
+  it('shows Merge when exactly two contacts are selected and calls onMerge', () => {
+    const onMerge = vi.fn();
+    render(
+      <BulkActionsToolbar {...baseProps} selectedCount={2} onMerge={onMerge} />
+    );
+    fireEvent.click(screen.getByTestId('bulk-actions-merge'));
+    expect(onMerge).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('bulk-actions-merge')).toHaveTextContent('Merge');
+  });
+
+  it.each([1, 3])('hides Merge when %i contacts are selected', (count) => {
+    render(
+      <BulkActionsToolbar
+        {...baseProps}
+        selectedCount={count}
+        onMerge={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId('bulk-actions-merge')).not.toBeInTheDocument();
+  });
+
+  it('hides Merge when no onMerge handler is given', () => {
+    render(<BulkActionsToolbar {...baseProps} selectedCount={2} />);
+    expect(screen.queryByTestId('bulk-actions-merge')).not.toBeInTheDocument();
+  });
+
+  it('disables Merge while a bulk operation runs', () => {
+    render(
+      <BulkActionsToolbar
+        {...baseProps}
+        selectedCount={2}
+        onMerge={vi.fn()}
+        isLoading
+      />
+    );
+    expect(screen.getByTestId('bulk-actions-merge')).toBeDisabled();
+  });
+});
 
 describe('BulkActionsToolbar', () => {
   const defaultProps = {

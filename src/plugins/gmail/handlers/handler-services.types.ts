@@ -16,6 +16,8 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import type { SecureStorage } from '../../core/types';
+import type { GraphChangePort } from '../../../services/kg/graphChange/GraphChangePort';
+import type { GmailConsentGate } from '../services/gmailConsentGate';
 
 /**
  * Each `any | null` field below preserves the legacy `Services` shape so this
@@ -42,6 +44,23 @@ export interface GmailHandlerServices {
   activityRegistryService: ActivityRegistryService | null;
   /** Raw DB access — used by skip-cache and scan suggestion lookups. */
   db: IDatabaseAccess | null;
+  /**
+   * The host's graph-change port (`PluginContext.graphChangePort`, AD-28):
+   * a suggestion dismissed from the Gmail flow announces itself through it.
+   * Optional so narrow test bags keep compiling (no-op when absent).
+   */
+  graphChangePort?: GraphChangePort | null;
   /** Secure storage for OAuth tokens and sensitive credentials. */
   secureStorage: SecureStorage;
+  /**
+   * Story 62.3 — the composed `gmail` consent gate, gating `gmail:startOAuth`
+   * in the MAIN process so every renderer call site is covered rather than
+   * each one individually.
+   *
+   * The SAME instance `GmailService` holds: the gate memoises nothing, so
+   * sharing it costs nothing and keeps one interlock for both enforcement
+   * points. Required here as well as by `GmailService` so incomplete handler
+   * composition fails during construction instead of authorizing OAuth.
+   */
+  consentGate: GmailConsentGate;
 }

@@ -37,7 +37,7 @@ import { DuplicateGroupRepository } from '../../src/repositories/DuplicateGroupR
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
-import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../helpers/rawDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import { ContactHydrationService } from '../../src/services/kg/contacts/ContactHydrationService';
 import type { Entity } from '../../src/types/kg';
@@ -234,11 +234,11 @@ async function setupTestContext(): Promise<TestContext> {
   await duplicateReviewService.initialize();
 
   // Initialize entity merge service (use wrapper for consistent db access).
-  // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
-  // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
-  // raw better-sqlite3 instance which provides it natively.
+  // FieldProvenanceRepository calls `db.prepare(...)` and `db.withTransaction(...)`
+  // directly; `rawDatabaseAccess` gives it both over the raw better-sqlite3
+  // handle (the basic `createDatabaseWrapper(db)` doesn't expose `prepare`).
   const fieldProvenanceRepo = new FieldProvenanceRepository(
-    dbService.db as unknown as IDatabaseAccess
+    rawDatabaseAccess(dbService.db)
   );
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,

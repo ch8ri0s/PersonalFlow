@@ -6,6 +6,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppleContactsConnector } from '../../../src/plugins/apple-contacts/connector/AppleContactsConnector';
 import type { AppleContactsSyncService } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+} from '../../../src/services/kg/privacy/consentInterlock';
+import {
+  consentRefusal,
+  PRIVACY_CONSENT_REQUIRED_ERROR,
+} from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
+import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../src/plugins/apple-contacts/services/appleConsentGate';
 
 // Mock AppleContactsSyncService
 const mockAppleSyncService = {
@@ -15,6 +25,8 @@ const mockAppleSyncService = {
   syncFromApple: vi.fn(),
   getSyncStates: vi.fn(),
   disconnect: vi.fn(),
+  // Story 62.4 gate consulted by authenticate(); default: consented.
+  checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
 } as unknown as AppleContactsSyncService;
 
 // Save original platform
@@ -230,6 +242,87 @@ describe('AppleContactsConnector', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Permission request failed');
     });
+
+    // DW-228 — a coded permission failure keeps its code.
+    it('keeps the code of a failed permission request', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: true,
+        data: { connected: false, available: true },
+      });
+      mockAppleSyncService.requestPermission.mockResolvedValue({
+        success: false,
+        error: 'Permission request failed',
+        code: 'PERMISSION_DENIED',
+      });
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Permission request failed',
+        code: 'PERMISSION_DENIED',
+      });
+    });
+  });
+
+  describe('authenticate — mac_contacts consent gate', () => {
+    it('refuses with CONSENT_REQUIRED before any bridge-reaching call when consent is revoked', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+        'CONSENT_REQUIRED'
+      );
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_REQUIRED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      expect(mockAppleSyncService.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it('refuses with CONSENT_UNAVAILABLE when the consent store is unreadable', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+        'CONSENT_UNAVAILABLE'
+      );
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_UNAVAILABLE_ERROR,
+        code: 'CONSENT_UNAVAILABLE',
+      });
+      expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      expect(mockAppleSyncService.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it('consults the gate at call time on every authenticate()', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: true,
+        data: { connected: true, available: true },
+      });
+
+      // Allowed first, withdrawn before the second call: a memoised decision
+      // would let the second authenticate() through.
+      mockAppleSyncService.checkMacContactsConsent
+        .mockResolvedValueOnce('allow')
+        .mockResolvedValueOnce('CONSENT_REQUIRED');
+
+      const first = await connector.authenticate({});
+      const second = await connector.authenticate({});
+
+      expect(first.success).toBe(true);
+      expect(second).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_REQUIRED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      expect(
+        mockAppleSyncService.checkMacContactsConsent
+      ).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('isAuthenticated', () => {
@@ -271,6 +364,25 @@ describe('AppleContactsConnector', () => {
 
       expect(result).toBe(false);
     });
+
+    // DW-320 — the same consent answer as testConnection.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      'returns false while consent is %s, before any status read',
+      async (decision) => {
+        mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+          decision
+        );
+        mockAppleSyncService.getStatus.mockResolvedValue({
+          success: true,
+          data: { connected: true, available: true },
+        });
+
+        const result = await connector.isAuthenticated('apple-integration');
+
+        expect(result).toBe(false);
+        expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('testConnection', () => {
@@ -318,10 +430,92 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Service unavailable');
+      expect(result).not.toHaveProperty('code');
+    });
+
+    // DW-228 — a status failure keeps its code.
+    it('keeps the code of a failed status read', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: false,
+        error: 'Bridge unavailable',
+        code: 'BRIDGE_UNAVAILABLE',
+      });
+
+      const result = await connector.testConnection('apple-integration');
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Bridge unavailable',
+        code: 'BRIDGE_UNAVAILABLE',
+      });
+    });
+
+    // DW-228 — withdrawn or unreadable consent is the refusal itself, never
+    // a healthy connection, and no status read happens.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      'returns the consent refusal for %s before reading status',
+      async (code) => {
+        mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+          code
+        );
+        mockAppleSyncService.getStatus.mockResolvedValue({
+          success: true,
+          data: { available: true, connected: true },
+        });
+
+        const result = await connector.testConnection('apple-integration');
+
+        expect(result).toEqual(consentRefusal(code));
+        expect(result.success).toBe(false);
+        expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  describe('thrown consent errors keep their code (DW-320)', () => {
+    const thrown = () =>
+      new ConsentGatedError(CONSENT_REQUIRED_CODE, 'consent withdrawn');
+
+    it('authenticate', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockRejectedValueOnce(
+        thrown()
+      );
+      const result = await connector.authenticate({});
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+    });
+
+    it('testConnection', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockRejectedValueOnce(
+        thrown()
+      );
+      const result = await connector.testConnection('apple-integration');
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+    });
+
+    it('getSyncStats', async () => {
+      mockAppleSyncService.getStatus.mockRejectedValueOnce(thrown());
+      const result = await connector.getSyncStats();
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
     });
   });
 
   describe('fetchData', () => {
+    it('keeps the code of a thrown ConsentGatedError (DW-320)', async () => {
+      mockAppleSyncService.syncFromApple.mockRejectedValue(
+        new ConsentGatedError(CONSENT_REQUIRED_CODE, 'consent withdrawn')
+      );
+
+      const result = await connector.fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'consent withdrawn',
+        code: CONSENT_REQUIRED_CODE,
+      });
+    });
+
     it('should fetch contacts successfully', async () => {
       mockAppleSyncService.syncFromApple.mockResolvedValue({
         success: true,
@@ -365,6 +559,52 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Sync failed');
+      expect(result).not.toHaveProperty('code');
+    });
+
+    // Epic 62 retro item 25 — the consent gate's refusal code must survive the
+    // connector, or a generic caller cannot tell "consent missing/withdrawn"
+    // from "consent store unreadable".
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      'preserves the %s refusal from syncFromApple, code and message',
+      async (code) => {
+        // The production refusal shape, not a hand-written literal.
+        const refusal = consentRefusal(code);
+        mockAppleSyncService.syncFromApple.mockResolvedValue(refusal);
+
+        const result = await connector.fetchData({
+          integrationId: 'apple-integration',
+        });
+
+        expect(result).toEqual(refusal);
+      }
+    );
+
+    it('keeps a code that arrives without an error message', async () => {
+      mockAppleSyncService.syncFromApple.mockResolvedValue({
+        success: false,
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      const result = await connector.fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Sync failed',
+        code: CONSENT_REQUIRED_CODE,
+      });
+    });
+
+    it('builds a code-less failure when syncFromApple throws', async () => {
+      mockAppleSyncService.syncFromApple.mockRejectedValue(new Error('boom'));
+
+      const result = await connector.fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({ success: false, error: 'boom' });
     });
 
     it('should map options to AppleContactsSyncService format', async () => {

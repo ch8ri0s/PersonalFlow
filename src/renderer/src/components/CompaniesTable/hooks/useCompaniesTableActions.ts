@@ -19,6 +19,38 @@ export interface Company {
   updated_at?: string;
 }
 
+/**
+ * A delete rejected by the main-process rate limiter (`kg:entity:delete` allows
+ * 50 requests per minute). `retryAfter` is in seconds, as the IPC factory sends it.
+ */
+export class RateLimitedError extends Error {
+  readonly retryAfter: number;
+  constructor(message: string, retryAfter: number) {
+    super(message);
+    this.name = 'RateLimitedError';
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** Thrown by `deleteBulkCompanies` when some deletions failed; says which. */
+export class BulkDeleteError extends Error {
+  readonly failedIds: string[];
+  readonly deletedCount: number;
+  constructor(failedIds: string[], total: number) {
+    super(`Failed to delete ${failedIds.length} company(s)`);
+    this.name = 'BulkDeleteError';
+    this.failedIds = failedIds;
+    this.deletedCount = total - failedIds.length;
+  }
+}
+
+/** Waits granted to one id when rate limited, before it is reported failed. */
+const MAX_RATE_LIMIT_RETRIES = 2;
+const MAX_RATE_LIMIT_WAIT_MS = 65_000;
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 interface UseCompaniesTableActionsProps {
   onUpdateCompany?: (
     id: string,
@@ -47,6 +79,31 @@ interface UseCompaniesTableActionsReturn {
   updateErrors: Record<string, string>;
   deleteModalCompany: Company | null;
   setDeleteModalCompany: (company: Company | null) => void;
+}
+
+/** Deletes one company, waiting out the rate limiter instead of failing. */
+async function deleteWithBackoff(
+  companyId: string,
+  deleteOne: (companyId: string) => Promise<void>
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await deleteOne(companyId);
+    } catch (error) {
+      if (
+        !(error instanceof RateLimitedError) ||
+        attempt >= MAX_RATE_LIMIT_RETRIES
+      ) {
+        throw error;
+      }
+      const waitMs = Math.min(
+        Math.max(error.retryAfter, 1) * 1000,
+        MAX_RATE_LIMIT_WAIT_MS
+      );
+      logger.warn('Delete rate limited, waiting before retry', { waitMs });
+      await sleep(waitMs);
+    }
+  }
 }
 
 export const useCompaniesTableActions = ({
@@ -157,7 +214,7 @@ export const useCompaniesTableActions = ({
       const errors: string[] = [];
       for (const companyId of companyIds) {
         try {
-          await onDeleteCompany(companyId);
+          await deleteWithBackoff(companyId, onDeleteCompany);
         } catch (error) {
           logger.error('Failed to delete company in bulk operation', {
             companyId,
@@ -168,7 +225,7 @@ export const useCompaniesTableActions = ({
       }
 
       if (errors.length > 0) {
-        throw new Error(`Failed to delete ${errors.length} company(s)`);
+        throw new BulkDeleteError(errors, companyIds.length);
       }
 
       logger.debug('Bulk deletion completed', {

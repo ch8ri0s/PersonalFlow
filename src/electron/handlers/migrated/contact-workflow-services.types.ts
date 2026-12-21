@@ -12,15 +12,17 @@
  * through the contact workflow surface.
  *
  * Scope note: contactWorkflowHandlers.ts is an orchestrator that delegates
- * to four sub-modules (contactCRUDHandlers, contactNotesHandlers,
- * contactQueryHandlers, contactBatchHandlers). Those sub-modules are
+ * to three sub-modules (contactCRUDHandlers, contactNotesHandlers,
+ * contactQueryHandlers). Those sub-modules are
  * private to this handler domain — they are not registered directly from
  * registerHandlers.ts — so their factory signatures are narrowed in the
  * same change to keep the orchestrator's pass-through assignable.
  *
  * Field names match the corresponding `Services` properties exactly so the
- * wide aggregate is structurally assignable to this narrow interface — the
- * call site in src/electron/handlers/registerHandlers.ts needs no change.
+ * wide aggregate is structurally assignable. registerHandlers.ts also
+ * injects the optional survivorship tap repos (same shared instances as
+ * entityHandlers) so `kg:workflow:updateContact` can write a manual
+ * source record after a user edit.
  *
  * Follows the per-handler narrow-interface pattern established by PR #253
  * (apple-contacts plugin handlers) and the Phase 3.1 pilots
@@ -31,8 +33,11 @@
 
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../../services/kg/SearchService.types';
-import type { ContactRelationService } from '../../../services/kg/workflows/ContactRelationService';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import type { FieldPinRepository } from '../../../repositories/FieldPinRepository';
+import type { SurvivorshipService } from '../../../services/kg/workflows/survivorship/SurvivorshipService';
 
 export interface ContactWorkflowHandlerServices {
   /**
@@ -85,18 +90,21 @@ export interface ContactWorkflowHandlerServices {
   kgContactWorkflowService: any;
 
   /**
-   * Contact relation service — `createEmailEntity`, `createPhoneEntity`,
-   * `createVideoAccountEntity`, `createContactRelation`. Used by the
-   * `contact:addContactMethod` batch handler to attach email / phone /
-   * video method entities to a contact.
-   */
-  kgContactRelationService: ContactRelationService | null;
-
-  /**
    * Note file service — reads / writes the on-disk Markdown files backing
    * Note entities (Story 17.1). Used by the notes sub-module to hydrate
    * note content, delete `.md` files after soft-delete, and rewrite wiki
    * links when a referenced entity is renamed.
    */
   noteFileService: NoteFileService | null;
+
+  /**
+   * Raw source-record writer used by `kg:workflow:updateContact` so a
+   * user edit lands in the `manual` survivorship tier (same tap as
+   * `kg:entity:update`). Optional: when unwired the handler skips the
+   * write and the update still succeeds.
+   */
+  contactSourceRecordRepository?: ContactSourceRecordRepository | null;
+  fieldProvenanceRepository?: FieldProvenanceRepository | null;
+  survivorshipService?: SurvivorshipService | null;
+  fieldPinRepository?: FieldPinRepository | null;
 }

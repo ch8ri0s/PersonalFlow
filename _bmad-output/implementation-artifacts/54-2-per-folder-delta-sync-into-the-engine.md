@@ -1,6 +1,6 @@
 # Story 54.2: Per-Folder Delta Sync into the Engine
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -172,7 +172,7 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 54.2: Per-Folder Delta Sync into the Engine" (lines 724–738); FR-AR22 (67), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127), NFR-AR9 (131), ADR-E2 (252).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md` § "Story 54.2: Per-Folder Delta Sync into the Engine" (lines 724–738); FR-AR22 (67), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127), NFR-AR9 (131), ADR-E2 (252).
 - Graph delta research (authoritative): `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 "Outlook: Microsoft Graph delta query" (99–107) and cross-cutting invariants #1/#3 (122–124).
 - Engine + `SyncConnector`/`LocalStore`/`ConnectorEvent` contract: `_bmad-output/implementation-artifacts/53-1-two-way-sync-engine-with-base-snapshot-status-db.md` (AC3 interface, AC4 decision table, Task 5.6 token-persist-after-run).
 - Contract fixture the connector must pass: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md` (AC1 `FakeGraphDeltaConnector`, resync-first, flat-ident Open Q3); fixture path `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts`, test `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts`.
@@ -183,12 +183,23 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ## Previous Story Intelligence (from 54.1)
 
-- **The plugin + OAuth + connector already exist.** 54.1 built `src/plugins/outlook/index.ts` (`OutlookPlugin`, lifecycle + `rollbackLoad` + `registeredChannels`), `OutlookOAuthService` (with `getValidAccessToken(integrationId)` auto-refresh single-flight), `OutlookOAuthTokenStore` (`personalflow-outlook-oauth` keychain), `OutlookConnector` (BaseDataConnector), and `outlook:startOAuth`/`completeOAuth`/`disconnect`/`getStatus` channels. 54.2 **extends** these — get the access token via `getValidAccessToken`, add sync channels to the existing handler file, wire the scheduler in the existing `onLoad`.
-- **Plugin boundary is enforced by an architecture test (54.1 AC7).** Keep 54.2's new files inside `src/plugins/outlook/**` with NO `src/services`/`src/repositories` imports — EXCEPT the sanctioned shared-engine types from `src/services/kg/sync/` (EUPL, consumed like the connector base). Confirm the boundary test whitelists `src/services/kg/sync/*` the way it whitelists `BaseDataConnector` (54.1 Open Q2); if not, that whitelist entry is a prerequisite.
-- **No-EWS guard test exists (54.1 AC7b).** 54.2's new Graph URLs must keep it green — only `graph.microsoft.com`. Extend the test's allow-list if it enumerates endpoints.
-- **`Contacts.Read` only.** 54.1 requested read-only scope; 54.2 stays read-only (that's why `upload`/`deleteRemote` are inert). Do not touch the scope.
-- **Keychain-aware status pattern (54.1 AC8).** Reuse `hasStoredCredentials`/`reconcileMissingCredentials` before syncing — a sync attempt on a vanished token should reconcile to `disconnected`, not throw noisily.
-- **`changeKey` capture decided.** Store it now (54.2) so 54.4 write-back echo-suppression has it without a backfill.
+_Updated 2026-10-06 against what 54.1 actually shipped (commit `0e540262e`; spec `spec-54-1-connect-a-microsoft-365-account.md`). This replaces the pre-implementation notes, which described files and channels that do not exist. The calendar overlap (DW-2) is closed: `CalendarAccountResolver` now ignores Outlook integrations without `Calendars.Read`, so setting `MICROSOFT_CLIENT_ID` for this story's testing no longer breaks calendar sync. Expect the Calendar plugin to log "Microsoft connector registered" while listing no Microsoft calendar account. That is correct: there is still no Microsoft calendar connect flow (`src/plugins/calendar/index.ts:327-356`)._
+
+- **What exists:**
+  - Plugin and lifecycle: `src/plugins/outlook/index.ts` (`OutlookPlugin`, rollback, `registeredChannels`, keychain-aware `healthCheck`). The connector registers only when `MICROSOFT_CLIENT_ID` is set.
+  - OAuth: `services/oauth/OutlookOAuthService.ts` — `getValidAccessToken(integrationId)` has single-flight refresh via oauth-core `OAuthTokenProvider`, and it is **consent-gated**: it returns `{success:false, code:'CONSENT_REQUIRED'|'CONSENT_UNAVAILABLE'}`, which sync must treat as "skip, not error". Tokens live in oauth-core `OAuthTokenStore` under `personalflow-outlook-oauth`.
+  - Connector: `OutlookConnector.ts` implements `IDataConnector` directly (no `BaseDataConnector`), with every capability `false` and `fetchData` returning an honest "not available yet". 54.2 turns those on.
+  - Channels: `outlook:startOAuth`, `outlook:getStatus` (with `configured`), `outlook:disconnect`, plus the `outlook:oauth:completed` event. The event name is the `OUTLOOK_OAUTH_COMPLETED_EVENT` constant in `src/shared/ipcChannelAllowlist.ts`. There is no `completeOAuth` channel.
+- **Strict plugin boundary (owner decision, 2026-10-06).** `src/plugins/outlook/**` has ZERO imports from `src/services/**` or `src/repositories/**`, type-only included. `tests/unit/plugins/outlook/outlook-boundary.test.ts` enforces this and has **no** whitelist. Shared sync-engine types and helpers must reach the plugin through `src/plugins/core`: type-only re-exports in `core/types.ts` (allowed by `types-purity.test.ts`), or a runtime bridge module like `core/activationConsent.ts`. Do NOT add a `src/services/kg/sync/*` whitelist.
+- **Activation consent is live (Epic 62).** `outlook` is a consent-gated integration type end to end. Sync entry points must call `getValidAccessToken` (gated) and never read the keychain directly. Disconnect leaves the activation consent in place.
+- **Delete synced data is this story's job** (owner decision, 2026-10-06). 54.1 deliberately shipped no "delete synced Outlook data" control because no Outlook source record could exist yet. The epic AC "disconnect … offers deletion of synced source records" lands here, with the first writer, along with `'outlook'` in `SourceConnector`.
+- **No-EWS guard covers all of `src/`.** The boundary test bans EWS / Outlook-REST hosts anywhere in `src/`, and allows only `login.microsoftonline.com` / `graph.microsoft.com` in the outlook tree. 54.2's Graph URLs must keep it green.
+- **`Contacts.Read` only.** Do not touch the scope (`upload`/`deleteRemote` stay inert).
+- **Keychain-aware status pattern.** Reuse `hasStoredCredentials` / `reconcileMissingCredentials` before syncing.
+- **Known 54.1 residuals that 54.2 makes live:**
+  - One `Integration` entity is reused across different Microsoft accounts. Detect an account change (`user_id`) before keying delta cursors or provenance on the integration id.
+  - A refresh that fails with `OAUTH_REAUTH_REQUIRED` does not yet reconcile the entity. 54.2 is the first caller of refresh.
+- **`changeKey` capture decided.** Store it now (54.2) so 54.4 write-back echo suppression has it without a backfill.
 
 ## Open Questions for Architect (resolve before merging the story PR)
 
@@ -201,10 +212,27 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### Agent Model Used
 
-(populate when implementing)
+bmad-build (2026-10-09, an abandoned session; commit never pushed). Landed and reviewed by Claude Opus 5.5 via bmad-review, 2026-10-14/15.
 
 ### Debug Log References
 
+- Governing spec, triage and run log: `spec-54-2-per-folder-delta-sync-into-the-engine.md` (its owner decisions win over this story file: manual "Sync now" only, automatic triggers deferred; Apple-parity provisioning plus one dedup sweep after a first sync; one source per account, `outlook:<Graph user id>`).
+- bmad-review 2026-10-14 (adversarial + edge-case-hunter + verification-gap) on the commit rebased onto dev: 26 findings → 21 actions; 8 confirmed, 2 plausible, 6 out of scope, 5 refuted.
+
 ### Completion Notes List
 
+- Review follow-up, TDD, each fix mutation-checked (the fix reverted or mutated → its test fails):
+  - B4: a sync broadcasts `kg:change` for `company` as well as `contact`.
+  - B5: the phone dedup key is the stored E.164 form, so one number in two formats makes one Phone.
+  - B11: a run is bound to its account: a disconnect or account switch mid-run fails it with no cursor saved.
+  - B13: the unread `last_completed_at` run field is gone.
+  - B14: quarantined items are reported as not retried.
+  - B15: a non-default folder that answers 404 on a full pass is skipped only when Graph confirms it is gone.
+  - B18: `getPaged` rejects a repeated `nextLink` and caps a walk at 100,000 pages.
+  - Extra hardening: a stored cursor holding an empty link heals with a walk from empty.
+  - B19, B20, B21: pins for the default-folder 404, the missing-deltaLink guards and the cursor pass-through.
+- Deferred (deferred-work.md): B6 first-sync sweep gate, B7 later-run dedup, B8 sweep visibility, B9 singular email/phone blocking keys, B10 PII in the create-failure log. B17 (nested folders, cross-run moves) is in Story 54.3's spec.
+
 ### File List
+
+See the commit; the review follow-up touched `src/plugins/outlook/{services/graph/OutlookGraphClient.ts,sync/OutlookSyncConnector.ts,sync/OutlookSyncRunner.ts}`, `src/electron/initialization/contactSyncWiring.ts`, `src/services/kg/integrations/contactSync/contactSyncEntityResolver.ts`, `src/renderer/src/{components/settings/panels/OutlookSyncSection.tsx,components/settings/panels/hooks/useOutlookSync.ts,ipc/operations/outlookOperations.ts,i18n/locales/en.json,i18n/locales/fr.json}`, and their tests.

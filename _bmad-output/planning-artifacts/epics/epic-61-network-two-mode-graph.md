@@ -1,13 +1,20 @@
 ---
 epicNumber: 61
 title: 'Network Graph Redesign — Two Focused Modes + Focus-Driven Camera'
-status: 'draft'
+status: 'done' # all stories shipped; epic merged to dev via PR #720 (2026-08-07)
+completedAt: '2026-08-07'
 stepsCompleted:
   [
     'step-01-validate-prerequisites',
     'step-02-design-epics',
-    'step-03-create-stories (in progress)',
+    'step-03-create-stories',
   ]
+# Execution note: Story 61.6 was split (2026-07-30) into 61.6a–e, and 61.6a further into
+# 61.6a-i/ii/iii — 12 leaf stories total, all done. Per-story provenance: sprint-status.yaml.
+# Known post-ship drift vs this file's FR text (deliberately NOT amended here — the FRs below
+# read as authored): FR-NG11 tag threshold relaxed 2→1 (PR #713, single-contact tags now render);
+# NFR-NG2 shipped under the graphMode.* i18n namespace, not network.*; FR-NG3 secondary edges
+# (reports_to/manages/colleagues) unimplemented; click-to-isolate shipped unplanned (PRs #716–#718).
 dependencies: []
 relatedEpics:
   - 11 # Network visualization (FR54) — original graph view this epic supersedes
@@ -19,9 +26,9 @@ authoredAt: '2026-07-22'
 inputDocuments:
   - docs/superpowers/specs/2026-07-22-network-graph-two-mode-focus-design.md (primary)
   - _bmad-output/planning-artifacts/architecture.md (constraints/context baseline)
-  - _bmad-output/planning-artifacts/prd.md (constraints/context baseline)
-  - _bmad-output/planning-artifacts/epics.md + epics/index.md (numbering + overlap audit)
-  - _bmad-output/planning-artifacts/ux-design-specification.md (UI conventions baseline)
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md (constraints/context baseline)
+  - _bmad-output/planning-artifacts/epics/program-architecture-remediation.md + epics/index.md (numbering + overlap audit)
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md (UI conventions baseline)
 ---
 
 ## Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera

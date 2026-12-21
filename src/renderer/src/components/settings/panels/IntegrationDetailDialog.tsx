@@ -10,7 +10,7 @@
  * - Apple Contacts import & sync panel (Story 9-1)
  */
 
-import React, { FC, useState, useEffect, useCallback } from 'react';
+import React, { FC, useState, useEffect, useCallback, useRef } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -33,9 +33,15 @@ import {
 import type { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
-import { useConsent } from '../../../hooks/useConsent';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
+import { OutlookSyncSection } from './OutlookSyncSection';
+import IntegrationConsentRow from '../privacy/IntegrationConsentRow';
 import { connectorClient } from '../../../ipc/clients';
+import {
+  isConsentGatedService,
+  lookupIntegrationType,
+  toIntegrationType,
+} from '../../../utils/integrationServiceMapping';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -55,14 +61,13 @@ export interface IntegrationDetailDialogProps {
   onDisconnect: (serviceId: string) => void;
   onTriggerImport?: () => Promise<void>;
   onResetImports?: () => void;
+  /** Story 62.6 AC3 — re-poll integration statuses after consent grant/revoke. */
+  onConsentChange?: () => void;
+  /** DW-252 — re-read the consent snapshot after a disclosure grant. */
+  onConsentGranted?: () => Promise<void>;
+  /** Focus the governing consent control when opened from its card affordance. */
+  focusConsent?: boolean;
 }
-
-/** Map service IDs to integration_type values used by consent/manifest */
-const serviceIdToIntegrationType: Record<string, string> = {
-  gmail: 'gmail',
-  linkedin: 'linkedin',
-  macContacts: 'mac_contacts',
-};
 
 const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   open,
@@ -71,14 +76,22 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onRefresh,
   onDisconnect,
   onResetImports,
+  onConsentChange,
+  onConsentGranted,
+  focusConsent = false,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
-  const integrationType = service
-    ? serviceIdToIntegrationType[service.id] || service.id
-    : '';
+  const integrationType = service ? toIntegrationType(service.id) : '';
+  // Epic 62 activation revoke/re-grant covers CONSENT_GATED_SERVICE_IDS only
+  // (Gmail, Mac Contacts, Outlook). `linkedin` maps to IntegrationType but
+  // must not get this row.
+  const consentIntegrationType =
+    service && isConsentGatedService(service.id)
+      ? lookupIntegrationType(service.id)
+      : undefined;
   const { manifest } = useIntegrationManifest(integrationType);
-  const { consents } = useConsent();
+  const consentFocusRef = useRef<HTMLDivElement>(null);
 
   const fetchSyncHistory = useCallback(async () => {
     if (!service?.id || !open) return;
@@ -99,9 +112,13 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
     fetchSyncHistory();
   }, [fetchSyncHistory]);
 
-  if (!service) return null;
+  useEffect(() => {
+    if (open && focusConsent && consentIntegrationType) {
+      consentFocusRef.current?.focus();
+    }
+  }, [open, focusConsent, consentIntegrationType]);
 
-  const consent = consents.find((c) => c.integrationType === integrationType);
+  if (!service) return null;
 
   const syncDirectionIcon =
     manifest?.syncDirection === 'read_write' ? (
@@ -111,6 +128,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
     );
 
   const isMacContacts = service.id === 'macContacts';
+  const ownsAutoSyncUi = isMacContacts || service.id === 'outlook';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -189,22 +207,19 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                       : tCompanies('never')}
                 </dd>
               </div>
-
-              {consent?.grantedAt &&
-                !isNaN(new Date(consent.grantedAt).getTime()) && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">
-                      {tCompanies('consentGranted')}
-                    </dt>
-                    <dd
-                      className="text-foreground"
-                      data-testid="integration-detail-consent-date"
-                    >
-                      {new Date(consent.grantedAt).toLocaleDateString()}
-                    </dd>
-                  </div>
-                )}
             </dl>
+            {consentIntegrationType && (
+              <div
+                ref={consentFocusRef}
+                tabIndex={-1}
+                data-testid="integration-consent-focus-target"
+              >
+                <IntegrationConsentRow
+                  integrationType={consentIntegrationType}
+                  onConsentChange={onConsentChange}
+                />
+              </div>
+            )}
           </div>
 
           {/* Sync History (AC4: sync history) */}
@@ -274,8 +289,8 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             </>
           )}
 
-          {/* Configuration Options (AC4: configuration options) — non-macContacts only */}
-          {service.status.connected && !isMacContacts && (
+          {/* Configuration Options (AC4) — Apple and Outlook own their auto-sync UI */}
+          {service.status.connected && !ownsAutoSyncUi && (
             <>
               <Separator />
               <div data-testid="integration-detail-configuration">
@@ -296,8 +311,13 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
           {isMacContacts && (
             <>
               <Separator />
-              <AppleContactsSyncPanel />
+              <AppleContactsSyncPanel onConsentGranted={onConsentGranted} />
             </>
+          )}
+
+          {/* Outlook "Sync now" (Story 54.2) — brings its own separator */}
+          {service.id === 'outlook' && service.status.connected && (
+            <OutlookSyncSection />
           )}
 
           {/* Privacy & Data Policy (collapsed) */}
@@ -317,49 +337,45 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                     </span>
                   </div>
 
-                  {manifest.accessedData.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">
-                        {tCompanies('dataAccessed')}
-                      </p>
-                      <ul className="space-y-1 ml-2">
-                        {manifest.accessedData.map((field) => (
-                          <li
-                            key={field.labelKey}
-                            className="flex items-center gap-2 text-xs text-muted-foreground"
-                          >
-                            <CheckCircle2
-                              className="h-3.5 w-3.5 text-success-600 shrink-0"
-                              aria-hidden="true"
-                            />
-                            {tSettings(field.labelKey)}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <div>
+                    <p className="text-muted-foreground mb-1">
+                      {tCompanies('dataAccessed')}
+                    </p>
+                    <ul className="space-y-1 ml-2">
+                      {manifest.accessedData.map((field) => (
+                        <li
+                          key={field.labelKey}
+                          className="flex items-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <CheckCircle2
+                            className="h-3.5 w-3.5 text-success-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {tSettings(field.labelKey)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-                  {manifest.notAccessedData.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">
-                        {tCompanies('dataNotAccessed')}
-                      </p>
-                      <ul className="space-y-1 ml-2">
-                        {manifest.notAccessedData.map((field) => (
-                          <li
-                            key={field.labelKey}
-                            className="flex items-center gap-2 text-xs text-muted-foreground"
-                          >
-                            <XCircle
-                              className="h-3.5 w-3.5 text-error-300 shrink-0"
-                              aria-hidden="true"
-                            />
-                            {tSettings(field.labelKey)}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <div>
+                    <p className="text-muted-foreground mb-1">
+                      {tCompanies('dataNotAccessed')}
+                    </p>
+                    <ul className="space-y-1 ml-2">
+                      {manifest.notAccessedData.map((field) => (
+                        <li
+                          key={field.labelKey}
+                          className="flex items-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <XCircle
+                            className="h-3.5 w-3.5 text-error-300 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {tSettings(field.labelKey)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               </details>
             </>

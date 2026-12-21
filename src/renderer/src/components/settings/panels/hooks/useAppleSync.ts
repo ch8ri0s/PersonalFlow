@@ -13,108 +13,36 @@ import {
   settingsClient,
   systemClient,
 } from '../../../../ipc/clients';
+import {
+  fetchAutoSyncEnabled,
+  fetchSyncIntervalMinutes,
+  persistImportStats,
+} from './useAppleSync.settings';
+import { appleSyncErrorMessage } from './useAppleSync.errors';
+import { runWriteBackDrain } from './useAppleSync.writeBack';
+import { conflictCount } from './useAppleSync.types';
+import type {
+  ConflictPolicy,
+  ImportSummary,
+  SyncHealth,
+  SyncState,
+  SyncStatus,
+  TranslateFunction,
+  UseAppleSyncReturn,
+  WriteBackQueueStats,
+} from './useAppleSync.types';
 
-export interface SyncStatus {
-  connected: boolean;
-  available: boolean;
-  permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
-  canRequest?: boolean;
-  lastSync?: string;
-  contactCount?: number;
-  sampleNames?: string[];
-  reason?: string;
-}
-
-export interface ImportSummary {
-  totalProcessed: number;
-  created: number;
-  updated: number;
-  conflicts: number | unknown[];
-  errors: number | string[];
-  processingTimeMs?: number;
-}
-
-export interface SyncState {
-  id: string;
-  contactId?: string;
-  contactName?: string | null;
-  appleIdentifier: string;
-  lastSynced: string;
-  syncStatus: 'pending' | 'synced' | 'conflict' | 'error';
-  syncDirection: 'to_apple' | 'from_apple' | 'bidirectional';
-  metadata: Record<string, unknown>;
-}
-
-export interface WriteBackQueueStats {
-  pending: number;
-  processing: number;
-  completed: number;
-  failed: number;
-  total: number;
-}
-
-/** Sync-health readout (Story 53.6, AC4 — seed of UX-DR5). Backend returns
- * snake_case (project convention); mapped to camelCase here for the UI. */
-export interface SyncHealth {
-  lastSync: string | null;
-  tokenState: 'present' | 'resync-pending';
-  pendingConflicts: number;
-  /** Poison items parked by the engine's failure-count cap (Story 53.7 Task 5.4). */
-  quarantinedCount: number;
-}
-
-export type ConflictPolicy =
-  | 'prefer_personalflow'
-  | 'prefer_apple'
-  | 'always_ask';
-
-export const conflictCount = (c: number | unknown[]): number =>
-  typeof c === 'number' ? c : Array.isArray(c) ? c.length : 0;
-export const errorCount = (e: number | string[]): number =>
-  typeof e === 'number' ? e : Array.isArray(e) ? e.length : 0;
-
-type TranslateFunction = (
-  key: string,
-  opts?: Record<string, unknown>
-) => string;
-
-export interface UseAppleSyncReturn {
-  // State
-  status: SyncStatus | null;
-  importing: boolean;
-  showConfirmation: boolean;
-  previewCount: number | null;
-  syncStates: SyncState[];
-  error: string | null;
-  importSummary: ImportSummary | null;
-  duplicateGroupCount: number | null;
-  detectingDuplicates: boolean;
-  writeBackEnabled: boolean;
-  conflictPolicy: ConflictPolicy;
-  queueStats: WriteBackQueueStats | null;
-  processingQueue: boolean;
-  autoSyncEnabled: boolean;
-  syncIntervalMinutes: number;
-  syncingAll: boolean;
-  syncHealth: SyncHealth | null;
-  retryingQuarantined: boolean;
-
-  // Handlers
-  setError: (error: string | null) => void;
-  requestPermission: () => Promise<void>;
-  openSystemSettings: () => void;
-  startImport: () => void;
-  cancelImport: () => void;
-  importContacts: () => Promise<void>;
-  syncAll: () => Promise<void>;
-  handleAutoSyncToggle: () => Promise<void>;
-  handleSyncIntervalChange: (minutes: number) => Promise<void>;
-  handleWriteBackToggle: () => Promise<void>;
-  handlePolicyChange: (policy: ConflictPolicy) => Promise<void>;
-  processQueue: () => Promise<void>;
-  retryFailed: () => Promise<void>;
-  retryQuarantined: () => Promise<void>;
-}
+// Re-exported so existing `from './hooks/useAppleSync'` imports keep working.
+export type {
+  ConflictPolicy,
+  ImportSummary,
+  SyncHealth,
+  SyncState,
+  SyncStatus,
+  UseAppleSyncReturn,
+  WriteBackQueueStats,
+} from './useAppleSync.types';
+export { conflictCount, errorCount } from './useAppleSync.types';
 
 /** Mirrors the default seeded by AppSettingsService's defaultSettingsConfig
  * for macContacts.syncIntervalMinutes -- shown until loadSyncIntervalSetting()
@@ -164,33 +92,13 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   // --- Data loaders ---
 
   const loadAutoSyncSetting = useCallback(async () => {
-    try {
-      const result = await settingsClient.get({
-        key: 'macContacts.autoSyncEnabled',
-      });
-      if (result.success && result.data !== null && result.data !== undefined) {
-        setAutoSyncEnabled(!!result.data);
-      }
-    } catch (err) {
-      logger.error('Failed to load auto-sync setting:', { error: err });
-    }
+    const value = await fetchAutoSyncEnabled();
+    if (value !== null) setAutoSyncEnabled(value);
   }, []);
 
   const loadSyncIntervalSetting = useCallback(async () => {
-    try {
-      const result = await settingsClient.get({
-        key: 'macContacts.syncIntervalMinutes',
-      });
-      if (
-        result.success &&
-        typeof result.data === 'number' &&
-        result.data > 0
-      ) {
-        setSyncIntervalMinutes(result.data);
-      }
-    } catch (err) {
-      logger.error('Failed to load sync interval setting:', { error: err });
-    }
+    const value = await fetchSyncIntervalMinutes();
+    if (value !== null) setSyncIntervalMinutes(value);
   }, []);
 
   const loadStatus = useCallback(async () => {
@@ -199,9 +107,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success) {
         setStatus(result.data ?? null);
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.statusError')
-        );
+        setError(appleSyncErrorMessage(result, t, 'statusError'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -251,8 +157,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
         setSyncHealth({
           lastSync: (raw.last_sync ?? raw.lastSync ?? null) as string | null,
           tokenState: (raw.token_state ?? raw.tokenState) as
-            | 'present'
-            | 'resync-pending',
+            'present' | 'resync-pending',
           pendingConflicts: (raw.pending_conflicts ??
             raw.pendingConflicts ??
             0) as number,
@@ -316,25 +221,6 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   // --- Shared helper ---
 
-  const persistImportStats = useCallback(async (summary: ImportSummary) => {
-    const now = new Date().toISOString();
-    await Promise.all([
-      settingsClient.update({
-        key: 'macContacts.lastImportAt',
-        value: now,
-      }),
-      settingsClient.update({
-        key: 'macContacts.lastImportStats',
-        value: JSON.stringify({
-          created: summary.created,
-          updated: summary.updated,
-          conflicts: conflictCount(summary.conflicts),
-          errors: errorCount(summary.errors),
-        }),
-      }),
-    ]);
-  }, []);
-
   // --- Handlers ---
 
   const requestPermission = async () => {
@@ -343,10 +229,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success) {
         await loadStatus();
       } else {
-        setError(
-          result.error ||
-            t('settings.integrations.macContacts.permissionFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'permissionFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -426,9 +309,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
           }
         }
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.importFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'importFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -468,9 +349,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
         await loadSyncStates();
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.importFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'importFailed'));
       }
     } catch (err) {
       const message =
@@ -483,7 +362,8 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     } finally {
       setSyncingAll(false);
     }
-  }, [persistImportStats, loadSyncStates, t]);
+    // persistImportStats is a module import now, not a closure value.
+  }, [loadSyncStates, t]);
 
   const handleAutoSyncToggle = async () => {
     const newValue = !autoSyncEnabled;
@@ -548,62 +428,39 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  // DW-257/DW-261: both buttons report the real drain result.
+  const drainUi = { t, toast, setError, reloadQueueStats: loadWriteBackStatus };
+
   const processQueue = async () => {
     setProcessingQueue(true);
     try {
-      const result = await appleSyncClient.processWriteBackQueue();
-      if (!result.success) {
-        const message =
-          result.error ||
-          t('settings.integrations.macContacts.writeBack.syncError');
-        setError(message);
-        toast.error(
-          t('settings.integrations.macContacts.writeBack.syncError'),
-          { description: message }
-        );
-        return;
-      }
-      await loadWriteBackStatus();
-      const count =
-        result?.data?.completed ?? result?.data?.total_processed ?? 0;
-      toast.success(
-        t('settings.integrations.macContacts.writeBack.syncSuccess', { count })
+      await runWriteBackDrain(
+        () => appleSyncClient.processWriteBackQueue(),
+        'sync',
+        drainUi
       );
-    } catch (err) {
-      setError((err as Error).message);
-      toast.error(t('settings.integrations.macContacts.writeBack.syncError'), {
-        description: (err as Error).message,
-      });
     } finally {
       setProcessingQueue(false);
     }
   };
 
-  const retryFailed = async () => {
-    try {
-      await appleSyncClient.retryFailedWriteBacks();
-      await loadWriteBackStatus();
-      toast.success(
-        t('settings.integrations.macContacts.writeBack.retrySuccess')
-      );
-    } catch (err) {
-      setError((err as Error).message);
-      toast.error(t('settings.integrations.macContacts.writeBack.retryError'), {
-        description: (err as Error).message,
-      });
-    }
-  };
+  const retryFailed = () =>
+    runWriteBackDrain(
+      () => appleSyncClient.retryFailedWriteBacks(),
+      'retry',
+      drainUi
+    );
 
   const retryQuarantined = async () => {
     setRetryingQuarantined(true);
     try {
       const result = await appleSyncClient.retryQuarantined();
       if (!result.success) {
-        const message =
-          result.error ||
-          t(
-            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
-          );
+        const message = appleSyncErrorMessage(
+          result,
+          t,
+          'syncHealth.retryQuarantinedError'
+        );
         setError(message);
         toast.error(
           t(

@@ -20,7 +20,11 @@ import {
   type CurrentEmployment,
 } from './linkedinTabContactResolver';
 import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
-import { applyRelationLevelChanges } from './linkedinTabDiffRelationApply';
+import {
+  applyRelationLevelChanges,
+  createFirstEmployment,
+  type CompanyResolver,
+} from './linkedinTabDiffRelationApply';
 
 /**
  * Single field difference detected between LinkedIn DOM and stored data.
@@ -162,6 +166,28 @@ export interface ApplyDiffParams {
    * `linkedin_capture_review_<iso>` (confirmed Review Inbox conflict).
    */
   sourceLabel?: string;
+  /**
+   * Story 77.2 — a merged agent proposal's name parts, written on the
+   * contact entity like headline / location.
+   */
+  applyFirstName?: string;
+  applyLastName?: string;
+  /**
+   * Story 77.2 — with no current employment, create the contact's first
+   * `works_at` to `applyCompany` instead of failing
+   * `LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT` (the LinkedIn callers keep that).
+   */
+  createEmploymentIfMissing?: boolean;
+  /**
+   * Story 55.1 stamps `last_verified_at` on every apply. Story 77.2: a merge
+   * from an unverified proposal passes `false` — it is not a verification.
+   */
+  markVerified?: boolean;
+  /**
+   * Story 77.2 — resolves `applyCompany` to a Company entity (default: exact
+   * name, created when absent). A proposal merge matches like approval.
+   */
+  resolveCompany?: CompanyResolver;
 }
 
 export interface ApplyDiffResult {
@@ -225,6 +251,8 @@ interface ApplyDeltas {
   jobTitle: string | null;
   headline: string | null;
   location: string | null;
+  first_name: string | null;
+  last_name: string | null;
 }
 
 function normalizeParams(params: ApplyDiffParams): ApplyDeltas {
@@ -233,11 +261,54 @@ function normalizeParams(params: ApplyDiffParams): ApplyDeltas {
     jobTitle: trimToNull(params.applyJobTitle ?? null),
     headline: trimToNull(params.applyHeadline ?? null),
     location: trimToNull(params.applyLocation ?? null),
+    first_name: trimToNull(params.applyFirstName ?? null),
+    last_name: trimToNull(params.applyLastName ?? null),
   };
 }
 
 function isNoChangesRequest(d: ApplyDeltas): boolean {
-  return !d.company && !d.jobTitle && !d.headline && !d.location;
+  return Object.values(d).every((value) => !value);
+}
+
+type RelationOutcome =
+  | { success: true; observationsCreated: number; relationsChanged: number }
+  | { success: false; error: string };
+
+/** Relation-level changes (Story 44.3 — company / job_title). */
+async function applyRelationDeltas(
+  params: ApplyDiffParams,
+  deltas: ApplyDeltas,
+  deps: ApplyDiffDeps,
+  stamp: { now: string; source: string }
+): Promise<RelationOutcome> {
+  if (deltas.company === null && deltas.jobTitle === null) {
+    return { success: true, observationsCreated: 0, relationsChanged: 0 };
+  }
+  const current = await readCurrentEmployment(params.contactId, {
+    entityService: deps.entityService,
+    relationService: deps.relationService,
+  });
+  if (!current) {
+    if (params.createEmploymentIfMissing && deltas.company !== null) {
+      return createFirstEmployment({
+        contactId: params.contactId,
+        company: deltas.company,
+        jobTitle: deltas.jobTitle,
+        deps,
+        resolveCompany: params.resolveCompany,
+        ...stamp,
+      });
+    }
+    return { success: false, error: 'LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT' };
+  }
+  return applyRelationLevelChanges({
+    contactId: params.contactId,
+    deltas: { company: deltas.company, jobTitle: deltas.jobTitle },
+    current,
+    deps,
+    resolveCompany: params.resolveCompany,
+    ...stamp,
+  });
 }
 
 export async function runApplyDiff(
@@ -263,35 +334,13 @@ export async function runApplyDiff(
     };
   }
 
-  // Relation-level changes (Story 44.3 — company / job_title).
-  const needsCurrent = deltas.company !== null || deltas.jobTitle !== null;
-  let relationOutcome:
-    | { success: true; observationsCreated: number; relationsChanged: number }
-    | { success: false; error: string } = {
-    success: true,
-    observationsCreated: 0,
-    relationsChanged: 0,
-  };
-  if (needsCurrent) {
-    const current = await readCurrentEmployment(params.contactId, {
-      entityService: deps.entityService,
-      relationService: deps.relationService,
-    });
-    if (!current) {
-      return { success: false, error: 'LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT' };
-    }
-    relationOutcome = await applyRelationLevelChanges({
-      contactId: params.contactId,
-      deltas: { company: deltas.company, jobTitle: deltas.jobTitle },
-      current,
-      deps,
-      now,
-      source,
-    });
-  }
+  const relationOutcome = await applyRelationDeltas(params, deltas, deps, {
+    now,
+    source,
+  });
   if (!relationOutcome.success) return relationOutcome;
 
-  // Contact-level changes (Story 44.4 — headline / location).
+  // Contact-level changes (Story 44.4 — headline / location; 77.2 — name).
   const contactOutcome = await applyContactLevelChanges(
     params.contactId,
     deltas,
@@ -302,7 +351,9 @@ export async function runApplyDiff(
 
   // Story 55.1: an applied diff (relation and/or contact-scalar change) is a
   // verification event. Stamp inside the same transaction using the same `now`.
-  await deps.entityService.markVerified(params.contactId, now);
+  if (params.markVerified !== false) {
+    await deps.entityService.markVerified(params.contactId, now);
+  }
 
   return {
     success: true,

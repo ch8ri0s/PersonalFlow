@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Dashboard } from '../../../src/renderer/src/pages/Dashboard';
 
@@ -30,13 +30,16 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
         description: 'Overview of your CRM',
         totalContacts: 'Total Contacts',
         unverifiedContacts: 'Unverified 6+ Months',
+        profileGaps: 'Contacts with Profile Gaps',
+        profileGapsUnavailable: 'Profile gap count unavailable',
         recentActivity: 'Recent Activity',
+        viewAllContacts: 'View All Contacts',
       };
       return translations[key] || key;
     },
     tNavigation: (key: string) => {
       const translations: Record<string, string> = {
-        contacts: 'View All Contacts',
+        contacts: 'Contacts',
         companies: 'Companies',
       };
       return translations[key] || key;
@@ -60,6 +63,13 @@ const mockUseStaleContactsCount = vi.fn();
 
 vi.mock('../../../src/renderer/src/hooks/domain/useStaleContactsCount', () => ({
   useStaleContactsCount: () => mockUseStaleContactsCount(),
+}));
+
+// Story 49.5: the "Contacts with profile gaps" tile
+const mockUseGapReviewCount = vi.fn();
+
+vi.mock('../../../src/renderer/src/hooks/domain/useGapReviewCount', () => ({
+  useGapReviewCount: () => mockUseGapReviewCount(),
 }));
 
 // Mock components
@@ -163,6 +173,12 @@ describe('Dashboard', () => {
 
     mockUseStaleContactsCount.mockReturnValue({
       count: 7,
+      loading: false,
+      error: null,
+    });
+
+    mockUseGapReviewCount.mockReturnValue({
+      count: 12,
       loading: false,
       error: null,
     });
@@ -295,6 +311,45 @@ describe('Dashboard', () => {
       render(<Dashboard />);
       const statValues = screen.getAllByTestId('stat-value');
       expect(statValues[2]).toHaveTextContent('0');
+    });
+  });
+
+  describe('profile gaps tile (Story 49.5)', () => {
+    it('shows the What to Fix count under its own label, apart from verification staleness', () => {
+      render(<Dashboard />);
+
+      const tile = screen.getByTestId('stat-card-Contacts with Profile Gaps');
+      expect(tile).toHaveTextContent('12');
+      expect(
+        screen.getByTestId('stat-card-Unverified 6+ Months')
+      ).toHaveTextContent('7');
+    });
+
+    it('deep-links to the What to Fix tab of the Re-check Queue', () => {
+      render(<Dashboard />);
+
+      fireEvent.click(
+        screen.getByTestId('stat-card-Contacts with Profile Gaps')
+      );
+      expect(mockNavigate).toHaveBeenCalledWith(
+        '/recheck-queue?tab=what-to-fix'
+      );
+    });
+
+    it('shows a neutral dash, never 0, when the count is unavailable', () => {
+      mockUseGapReviewCount.mockReturnValue({
+        count: null,
+        loading: false,
+        error: 'boom',
+      });
+
+      render(<Dashboard />);
+
+      const tile = screen.getByTestId('stat-card-Contacts with Profile Gaps');
+      expect(tile).toHaveTextContent('—');
+      expect(
+        within(tile).getByLabelText('Profile gap count unavailable')
+      ).toBeInTheDocument();
     });
   });
 

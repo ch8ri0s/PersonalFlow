@@ -24,6 +24,20 @@ import { ActivityDetailPanel } from './ActivityDetailPanel';
 import { cn } from '../../lib/utils';
 import type { ActivityItem } from '../../hooks/activity/useActivityCenter';
 import type { StageTimestamp } from './ActivityStepList';
+import {
+  activityConsentMessage,
+  activityStepFailureText,
+} from './activityErrorMessage';
+import {
+  ActivityFailedDetails,
+  type ActivityConsentState,
+} from './ActivityFailedDetails';
+import { ActivityConsentActions } from './ActivityConsentActions';
+import {
+  isGmailSourcedWorkflow,
+  useGmailConsentRetry,
+} from './useGmailConsentRetry';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 // ── Artifact link mapping ───────────────────────────────────────────────────
 
@@ -38,8 +52,7 @@ function getArtifactLink(
     activity.workflowType === 'suggestion_pipeline'
   ) {
     const count = (ctx.suggestionsCreated ?? ctx.suggestions_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return {
         count,
@@ -54,8 +67,7 @@ function getArtifactLink(
     activity.workflowType === 'data_source_scan'
   ) {
     const count = (ctx.contactsCreated ?? ctx.contacts_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return { count, i18nKey: 'activity.createdContacts', path: '/contacts' };
     }
@@ -129,7 +141,9 @@ const RunningDetails: React.FC<{
         <span>
           {t('activity.itemsProgress', {
             processed: activity.itemsProcessed,
-            total: activity.itemsTotal,
+            // The total is an early estimate for some jobs (Gmail discovery
+            // counts as it pages): never show "500/201".
+            total: Math.max(activity.itemsTotal, activity.itemsProcessed),
           })}
         </span>
       )}
@@ -194,12 +208,13 @@ const CompletedDetails: React.FC<{
 
 const StatusDetails: React.FC<{
   activity: ActivityItem;
+  consent: ActivityConsentState | null;
   onCancel: (id: string) => void;
   onRetry?: (id: string) => void;
   onDismiss?: (id: string) => void;
   onNavigate?: (path: string) => void;
   t: (key: string, params?: Record<string, unknown>) => string;
-}> = ({ activity, onCancel, onRetry, onDismiss, onNavigate, t }) => {
+}> = ({ activity, consent, onCancel, onRetry, onDismiss, onNavigate, t }) => {
   const isRunning =
     activity.status === 'running' || activity.status === 'pending';
   if (isRunning)
@@ -210,35 +225,14 @@ const StatusDetails: React.FC<{
     );
   if (activity.status === 'failed') {
     return (
-      <div className="flex items-center justify-between w-full">
-        <span className="text-xs text-error-500 truncate flex-1">
-          {activity.errorMessage || t('activity.failed')}
-        </span>
-        <div className="flex items-center gap-1 ml-2 shrink-0">
-          {onDismiss && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDismiss(activity.id);
-              }}
-              className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1"
-              aria-label={`${t('activity.dismiss')} ${activity.title}`}
-            >
-              {t('activity.dismiss')}
-            </button>
-          )}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              (onRetry ?? onCancel)(activity.id);
-            }}
-            className="text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded px-1"
-            aria-label={`${t('activity.retry')} ${activity.title}`}
-          >
-            {t('activity.retry')}
-          </button>
-        </div>
-      </div>
+      <ActivityFailedDetails
+        activity={activity}
+        consent={consent}
+        onCancel={onCancel}
+        onRetry={onRetry}
+        onDismiss={onDismiss}
+        t={t}
+      />
     );
   }
   if (activity.status === 'cancelled') {
@@ -276,8 +270,44 @@ export interface ActivityCardProps {
   stageTimestamps?: StageTimestamp[];
 }
 
-export const ActivityCard: React.FC<ActivityCardProps> = ({
+/**
+ * DW-321 — a consent-stopped card manages consent in place. A Gmail-sourced
+ * one reads the `gmail` consent record (Retry only while granted); any other
+ * keeps Retry hidden. Only consent-stopped cards read consent at all.
+ */
+export const ActivityCard: React.FC<ActivityCardProps> = (props) => {
+  const { t } = useTranslation();
+  const { isHidden } = useHiddenSources();
+  const { activity } = props;
+  const message =
+    activity.status === 'failed' ? activityConsentMessage(activity, t) : null;
+  if (message === null) return <ActivityCardView {...props} consent={null} />;
+  // Story 89.2 (AD-31): no Gmail consent row while Gmail is hidden.
+  if (isGmailSourcedWorkflow(activity.workflowType) && !isHidden('gmail')) {
+    return <GmailConsentActivityCard {...props} message={message} />;
+  }
+  return (
+    <ActivityCardView {...props} consent={{ message, retryBlocked: true }} />
+  );
+};
+
+const GmailConsentActivityCard: React.FC<
+  ActivityCardProps & { message: string }
+> = ({ message, ...props }) => {
+  const { retryBlocked, refresh } = useGmailConsentRetry();
+  return (
+    <ActivityCardView
+      {...props}
+      consent={{ message, retryBlocked, onConsentChange: refresh }}
+    />
+  );
+};
+
+const ActivityCardView: React.FC<
+  ActivityCardProps & { consent: ActivityConsentState | null }
+> = ({
   activity,
+  consent,
   onCancel,
   onRetry,
   onDismiss,
@@ -346,6 +376,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         <div className="flex items-center justify-between mt-1">
           <StatusDetails
             activity={activity}
+            consent={consent}
             onCancel={onCancel}
             onRetry={onRetry}
             onDismiss={onDismiss}
@@ -356,6 +387,13 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
 
         {/* Expanded detail section */}
         <CollapsibleContent>
+          {consent && (
+            <ActivityConsentActions
+              message={consent.message}
+              showMessage={!activityStepFailureText(activity, t)}
+              onConsentChange={consent.onConsentChange}
+            />
+          )}
           <ActivityDetailPanel
             activity={activity}
             stageTimestamps={stageTimestamps}

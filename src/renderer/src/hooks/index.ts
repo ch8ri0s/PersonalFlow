@@ -18,7 +18,6 @@
 export {
   useTheme,
   useSettings,
-  useSidebar,
   useUserProfile,
   useServiceReadiness,
   useStartupOptimization,
@@ -63,6 +62,7 @@ export {
 
   // Duplicate Detection Domain
   useDuplicateDetection,
+  useDuplicateScanProgress,
   usePreSaveDuplicateCheck,
 
   // Graph Domain
@@ -185,5 +185,4 @@ export type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
 } from './mergeOperations';

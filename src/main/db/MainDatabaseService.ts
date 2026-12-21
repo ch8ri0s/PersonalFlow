@@ -8,11 +8,9 @@ import type BetterSqlite3 from 'better-sqlite3';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
-import { SecurityValidator } from '../../utils/securityValidation';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
 import { performance } from 'node:perf_hooks';
 import {
@@ -20,111 +18,44 @@ import {
   performEncryptionMigration,
 } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
-
-/**
- * LRU (Least Recently Used) Cache implementation for prepared statements
- * Provides automatic eviction of least recently used items when capacity is reached
- *
- * @template K - Key type (typically string for SQL queries)
- * @template V - Value type (typically prepared statements)
- */
-class LRUCache<K, V> {
-  private cache: Map<K, V>;
-  private maxSize: number;
-  private hits = 0;
-  private misses = 0;
-
-  constructor(maxSize: number = 500) {
-    this.cache = new Map();
-    this.maxSize = maxSize;
-  }
-
-  /**
-   * Get value from cache and mark as recently used
-   * @param key - Cache key
-   * @returns Cached value or undefined if not found
-   */
-  get(key: K): V | undefined {
-    const value = this.cache.get(key);
-    if (value !== undefined) {
-      // Move to end (most recently used)
-      this.cache.delete(key);
-      this.cache.set(key, value);
-      this.hits++;
-    } else {
-      this.misses++;
-    }
-    return value;
-  }
-
-  /**
-   * Set value in cache, evicting oldest if at capacity
-   * @param key - Cache key
-   * @param value - Value to cache
-   */
-  set(key: K, value: V): void {
-    // Remove if exists to update position
-    this.cache.delete(key);
-
-    // Evict oldest if at capacity
-    if (this.cache.size >= this.maxSize) {
-      const firstKey = this.cache.keys().next().value;
-      if (firstKey !== undefined) {
-        this.cache.delete(firstKey);
-      }
-    }
-
-    this.cache.set(key, value);
-  }
-
-  /**
-   * Clear all cached items
-   */
-  clear(): void {
-    this.cache.clear();
-    this.hits = 0;
-    this.misses = 0;
-  }
-
-  /**
-   * Get current cache size
-   */
-  get size(): number {
-    return this.cache.size;
-  }
-
-  /**
-   * Get cache statistics
-   */
-  getStats(): {
-    size: number;
-    maxSize: number;
-    hits: number;
-    misses: number;
-    hitRate: number;
-  } {
-    const total = this.hits + this.misses;
-    return {
-      size: this.cache.size,
-      maxSize: this.maxSize,
-      hits: this.hits,
-      misses: this.misses,
-      hitRate: total > 0 ? this.hits / total : 0,
-    };
-  }
-}
+import { ensureVecEntitiesTable } from './helpers/vec-entities-table';
+import {
+  applyStandardPragmas,
+  openDatabaseConnection,
+} from './helpers/connection-helpers';
+import {
+  acquireDbWriterLock,
+  releaseDbWriterLock,
+  resolveWriterHolder,
+} from './helpers/writer-lock-helpers';
+import {
+  holdsWriterLock as lockFileHeldByUs,
+  type WriterHolder,
+} from '../../database/dbWriterLock';
+import { LRUCache } from './helpers/lruCache';
+import { NestedTransactionStack } from './helpers/nestedTransactions';
 
 export class MainDatabaseService implements IDatabaseAccess {
   private _db: BetterSqlite3.Database | null = null;
-  private dbPath: string;
-  private transactionDepth = 0;
-  private savepoints: string[] = [];
+  private readonly dbPath: string;
+  private readonly transactions = new NestedTransactionStack();
   private vectorSearchEnabled = false;
   private encryptionService: DatabaseEncryptionService | null = null;
-  private encryptionEnabled = false;
+  private readonly encryptionEnabled: boolean;
+  /** Set when this process acquired `{dbPath}.writer.lock` (AD-2). */
+  private writerLockHeld = false;
+  private readonly writerHolder: WriterHolder;
+  /**
+   * MCP without the writer lock opens the file read-only for the life of the
+   * process (AD-2). Electron is never read-only.
+   */
+  private readOnly = false;
 
   // LRU cache for prepared statements (500 max size)
-  private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
+  private readonly statementCache = new LRUCache<
+    string,
+    BetterSqlite3.Statement
+  >(500);
 
   // Query performance tracking
   private slowQueryThresholdMs = 100; // Log queries slower than 100ms
@@ -135,6 +66,10 @@ export class MainDatabaseService implements IDatabaseAccess {
 
     // Check if encryption should be enabled
     this.encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
+
+    // MCP sets PERSONALFLOW_MCP=1; Electron never does. Same MainDatabaseService
+    // boots both paths — holder is derived from env so AD-2 stays in one place.
+    this.writerHolder = resolveWriterHolder();
   }
 
   /**
@@ -149,23 +84,75 @@ export class MainDatabaseService implements IDatabaseAccess {
   }
 
   async initialize(): Promise<void> {
+    // MCP must know whether it is the writer before the file is opened —
+    // read-only is fixed per connection. Electron keeps open-then-lock.
+    const isMcp = this.writerHolder === 'mcp';
     try {
+      if (isMcp) {
+        this.writerLockHeld = this.acquireWriterLock();
+        this.readOnly = !this.writerLockHeld;
+      }
       await this.initializeEncryption();
       this.initializeDatabase();
       this.applyEncryptionPragmas();
-      this.applyStandardPragmas();
+      applyStandardPragmas(this._db!, this.readOnly);
+      if (!isMcp) this.writerLockHeld = this.acquireWriterLock();
       this.vectorSearchEnabled = loadVectorExtension(this._db!);
 
       logger.info('Database initialized successfully', {
         path: this.dbPath,
         vectorSearchEnabled: this.vectorSearchEnabled,
+        writerLockHeld: this.writerLockHeld,
+        writerHolder: this.writerHolder,
+        readOnly: this.readOnly,
       });
 
-      await this.runMigrations();
+      // Migrations mutate schema — skip when MCP is read-only under Electron.
+      if (this.writerLockHeld) {
+        await this.runMigrations();
+      } else {
+        logger.info(
+          'Skipping migrations — another process holds the writer lock (AD-2)'
+        );
+      }
+
+      // After migrations: repair vec_entities if a vec migration was recorded
+      // while the extension was absent (capability-gated skips are permanent).
+      ensureVecEntitiesTable(this._db!, {
+        vector_extension_loaded: this.vectorSearchEnabled,
+        writable: this.writerLockHeld && !this.readOnly,
+      });
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
+      // MCP took the lock before opening; don't leave it held by a process
+      // whose database never came up.
+      if (isMcp && this.writerLockHeld) {
+        releaseDbWriterLock(this.dbPath, this.writerHolder, true);
+        this.writerLockHeld = false;
+      }
       throw error;
     }
+  }
+
+  private acquireWriterLock(): boolean {
+    return acquireDbWriterLock(this.dbPath, this.writerHolder);
+  }
+
+  /**
+   * True when the connection was opened read-only because another live
+   * process held the writer lock at init (AD-2). Fixed for the process life.
+   */
+  isReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  /** Whether this process currently owns `{dbPath}.writer.lock` (re-reads file). */
+  holdsWriterLock(): boolean {
+    return lockFileHeldByUs(this.dbPath, this.writerHolder);
+  }
+
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   /**
@@ -179,6 +166,10 @@ export class MainDatabaseService implements IDatabaseAccess {
     );
     this.encryptionService = DatabaseEncryptionService.getInstance();
     await this.encryptionService.initialize();
+
+    // Encrypting in place rewrites the file — the writer's job, not a
+    // read-only MCP's.
+    if (this.readOnly) return;
 
     // Check if we need to migrate an existing unencrypted database
     const needsMigration = await shouldMigrateToEncrypted(
@@ -194,8 +185,7 @@ export class MainDatabaseService implements IDatabaseAccess {
    * Initialize database connection
    */
   private initializeDatabase(): void {
-    const DatabaseConstructor = getDatabaseConstructor();
-    this._db = new DatabaseConstructor(this.dbPath);
+    this._db = openDatabaseConnection(this.dbPath, this.readOnly);
   }
 
   /**
@@ -209,24 +199,6 @@ export class MainDatabaseService implements IDatabaseAccess {
       this._db.exec(pragma);
     }
     logger.info('Applied database encryption pragmas');
-  }
-
-  /**
-   * Apply standard SQLite pragmas for performance and safety
-   */
-  private applyStandardPragmas(): void {
-    if (!this._db) return;
-
-    // Standard SQLite pragmas
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('foreign_keys = ON');
-
-    // Performance optimizations (2025-11-08)
-    this._db.pragma('cache_size = -64000'); // 64MB cache
-    this._db.pragma('temp_store = MEMORY'); // Memory temp tables
-    this._db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O
-    this._db.pragma('synchronous = NORMAL'); // Balance safety/performance
-    this._db.pragma('optimize'); // Update query planner statistics
   }
 
   private async runMigrations(): Promise<void> {
@@ -291,17 +263,25 @@ export class MainDatabaseService implements IDatabaseAccess {
 
   async close(): Promise<void> {
     if (this._db) {
-      // Perform WAL checkpoint (TRUNCATE) to merge WAL into main database
-      try {
-        this._db.pragma('wal_checkpoint(TRUNCATE)');
-        logger.debug('WAL checkpoint completed');
-      } catch (error) {
-        logger.warn('Failed to checkpoint WAL on close', error as Error);
+      // Perform WAL checkpoint (TRUNCATE) to merge WAL into main database.
+      // Skipped read-only: checkpointing writes the file the writer owns.
+      if (!this.readOnly) {
+        try {
+          this._db.pragma('wal_checkpoint(TRUNCATE)');
+          logger.debug('WAL checkpoint completed');
+        } catch (error) {
+          logger.warn('Failed to checkpoint WAL on close', error as Error);
+        }
       }
 
       this._db.close();
       this._db = null;
       logger.info('Database closed');
+    }
+
+    if (this.writerLockHeld) {
+      releaseDbWriterLock(this.dbPath, this.writerHolder, this.writerLockHeld);
+      this.writerLockHeld = false;
     }
 
     // Clean up encryption service
@@ -438,6 +418,7 @@ export class MainDatabaseService implements IDatabaseAccess {
   }
 
   // Transaction support with nested transaction handling via savepoints
+  // (bookkeeping lives in NestedTransactionStack)
 
   /**
    * Begin a new transaction or create a savepoint for nested transactions
@@ -445,34 +426,7 @@ export class MainDatabaseService implements IDatabaseAccess {
    */
   beginTransaction(): void {
     if (!this._db) throw new Error('Database not initialized');
-
-    if (this.transactionDepth === 0) {
-      // Start new transaction with IMMEDIATE lock to prevent write conflicts
-      this._db.prepare('BEGIN IMMEDIATE').run();
-      logger.debug('Transaction started');
-    } else {
-      // Nested transaction - use savepoint with validated name
-      const timestamp = Date.now();
-      const depth = this.transactionDepth;
-
-      // Ensure transactionDepth is a valid number
-      if (!Number.isInteger(depth) || depth < 0) {
-        throw new Error(`Invalid transaction depth: ${depth}`);
-      }
-
-      const savepoint = `sp_${timestamp}_${depth}`;
-
-      // Validate savepoint name to prevent SQL injection
-      SecurityValidator.validateSavepointName(savepoint);
-
-      this._db.prepare(`SAVEPOINT ${savepoint}`).run();
-      this.savepoints.push(savepoint);
-      logger.debug(`Savepoint created: ${savepoint}`, {
-        depth: this.transactionDepth,
-      });
-    }
-
-    this.transactionDepth++;
+    this.transactions.begin(this._db);
   }
 
   /**
@@ -482,30 +436,7 @@ export class MainDatabaseService implements IDatabaseAccess {
    */
   commit(): void {
     if (!this._db) throw new Error('Database not initialized');
-
-    if (this.transactionDepth === 0) {
-      throw new Error('No active transaction to commit');
-    }
-
-    this.transactionDepth--;
-
-    if (this.transactionDepth === 0) {
-      // Commit outermost transaction
-      this._db.prepare('COMMIT').run();
-      this.savepoints = [];
-      logger.debug('Transaction committed');
-    } else {
-      // Release savepoint for nested transaction
-      const savepoint = this.savepoints.pop();
-      if (savepoint) {
-        // Validate savepoint name before using in SQL
-        SecurityValidator.validateSavepointName(savepoint);
-        this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-        logger.debug(`Savepoint released: ${savepoint}`, {
-          depth: this.transactionDepth,
-        });
-      }
-    }
+    this.transactions.commit(this._db);
   }
 
   /**
@@ -515,32 +446,7 @@ export class MainDatabaseService implements IDatabaseAccess {
    */
   rollback(): void {
     if (!this._db) throw new Error('Database not initialized');
-
-    if (this.transactionDepth === 0) {
-      throw new Error('No active transaction to rollback');
-    }
-
-    this.transactionDepth--;
-
-    if (this.transactionDepth === 0) {
-      // Rollback outermost transaction
-      this._db.prepare('ROLLBACK').run();
-      this.savepoints = [];
-      logger.debug('Transaction rolled back');
-    } else {
-      // Rollback to savepoint for nested transaction
-      const savepoint = this.savepoints.pop();
-      if (savepoint) {
-        // Validate savepoint name before using in SQL
-        SecurityValidator.validateSavepointName(savepoint);
-        this._db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
-        // Note: Rolling back to a savepoint doesn't release it, so we need to release it
-        this._db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
-        logger.debug(`Rolled back to savepoint: ${savepoint}`, {
-          depth: this.transactionDepth,
-        });
-      }
-    }
+    this.transactions.rollback(this._db);
   }
 
   /** Alias for commit() — satisfies DatabaseService interface */
@@ -569,7 +475,11 @@ export class MainDatabaseService implements IDatabaseAccess {
       this.commit();
       return result;
     } catch (error) {
-      this.rollback();
+      try {
+        this.rollback();
+      } catch (rollbackError) {
+        logger.error('Rollback failed', rollbackError as Error);
+      }
       logger.error('Transaction rolled back due to error', error as Error);
       throw error;
     }
@@ -591,14 +501,14 @@ export class MainDatabaseService implements IDatabaseAccess {
    * Check if currently within a transaction
    */
   isInTransaction(): boolean {
-    return this.transactionDepth > 0;
+    return this.transactions.depth > 0;
   }
 
   /**
    * Get current transaction depth (0 = no transaction, >0 = nested level)
    */
   getTransactionDepth(): number {
-    return this.transactionDepth;
+    return this.transactions.depth;
   }
 
   /**

@@ -28,6 +28,7 @@ import { SuggestionAuditService } from './SuggestionAuditService';
 import { SuggestionBlocklistService } from './SuggestionBlocklistService';
 import { SuggestionQueryService } from './SuggestionQueryService';
 import { SuggestionWorkflowService } from './SuggestionWorkflowService';
+import type { ProposalMergeFields, ProposalMergeResult } from './proposalMerge';
 import type {
   ApprovalResult,
   BulkOperationResult,
@@ -46,7 +47,9 @@ export class SuggestionApprovalServiceFacade extends BaseService {
     dependencies: SuggestionApprovalDependencies
   ) {
     super('SuggestionApprovalService', db as any);
-    const suggestionRepo = new AISuggestionRepository(db);
+    const suggestionRepo = new AISuggestionRepository(db, {
+      graphChangePort: dependencies.graphChangePort,
+    });
 
     this.blocklist = new SuggestionBlocklistService(db);
     this.query = new SuggestionQueryService(suggestionRepo);
@@ -102,6 +105,18 @@ export class SuggestionApprovalServiceFacade extends BaseService {
     return this.workflow.approveSuggestion(suggestionId, userId);
   }
 
+  /** Story 77.2: "Merge into existing" on a flagged contact proposal. */
+  async mergeIntoExisting(
+    request: {
+      suggestion_id: string;
+      target_entity_id: string;
+      fields: ProposalMergeFields;
+    },
+    userId: string
+  ): Promise<ServiceResult<ProposalMergeResult>> {
+    return this.workflow.mergeIntoExisting(request, userId);
+  }
+
   async dismissSuggestion(
     suggestionId: string,
     userId: string
@@ -145,10 +160,9 @@ export class SuggestionApprovalServiceFacade extends BaseService {
   async addToBlocklist(
     email: string,
     reason?: string,
-    userId?: string,
-    suggestionId?: string
+    userId?: string
   ): Promise<void> {
-    return this.blocklist.addToBlocklist(email, reason, userId, suggestionId);
+    return this.blocklist.addToBlocklist(email, reason, userId);
   }
 
   async isEmailBlocked(email: string): Promise<boolean> {

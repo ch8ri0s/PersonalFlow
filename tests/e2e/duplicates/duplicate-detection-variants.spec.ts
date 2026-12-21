@@ -33,8 +33,7 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage } from '../pages';
 
 type IpcResult<T = unknown> =
-  | { ok: true; value: T }
-  | { ok: false; reason: string };
+  { ok: true; value: T } | { ok: false; reason: string };
 
 type GroupMember = { entity_id: string };
 type GroupDetails = { id: string; members?: GroupMember[] };
@@ -182,8 +181,8 @@ test.describe('Duplicate detection variants @regression @duplicates @company @tr
     const detect = await mainWindow.evaluate(async (): Promise<IpcResult> => {
       const kg = (window as unknown as { kg?: any }).kg;
       try {
-        const company = await kg.duplicate.findAll({ entityType: 'Company' });
-        const contact = await kg.duplicate.findAll({ entityType: 'Contact' });
+        const company = await kg.duplicate.findAll({ entity_type: 'Company' });
+        const contact = await kg.duplicate.findAll({ entity_type: 'Contact' });
         return { ok: true, value: { company, contact } };
       } catch (e) {
         return { ok: false, reason: (e as Error).message };

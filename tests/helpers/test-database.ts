@@ -8,7 +8,12 @@
  */
 
 import Database from 'better-sqlite3';
-import { ensureMigratedContactListCacheTable } from './facade-factory';
+import {
+  ensureMigratedContactListCacheTable,
+  ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
+  ensureMigratedContactInteractionsTable,
+} from './facade-factory';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import crypto from 'crypto';
@@ -274,6 +279,9 @@ async function initializeSchema(db: Database): Promise<void> {
 
   // EntityCacheService/ContactListService require the migrated cache table
   ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedContactInteractionsTable(db);
 }
 
 /**

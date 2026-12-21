@@ -2,7 +2,9 @@
 // @vitest-environment happy-dom
 /**
  * Unit tests for useFocusCamera (Story 61.3) — focus state, the
- * queue-until-layout-settles path, teardown discard, and Escape handling.
+ * queue-until-layout-settles path, teardown discard, and `clearFocus`. Escape
+ * is the graph's one handler (`useGraphEscape`, Story 86.10), which calls
+ * `clearFocus`; this hook binds no keys.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -23,8 +25,13 @@ function makeCameraRef() {
   return { ref: { current: controller }, controller };
 }
 
-function pressEscape() {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+function pressEscape(): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    cancelable: true,
+  });
+  window.dispatchEvent(event);
+  return event;
 }
 
 describe('useFocusCamera', () => {
@@ -132,14 +139,13 @@ describe('useFocusCamera', () => {
 
     act(() => result.current.requestFocus(NODE_A));
     unmount();
-    // The Escape listener is gone and nothing can drain the queue.
-    pressEscape();
 
+    // Nothing can drain the queue into the dead renderer.
     expect(controller.focusNode).not.toHaveBeenCalled();
     expect(controller.resetView).not.toHaveBeenCalled();
   });
 
-  it('Escape clears focus, resets the view and notifies the parent', () => {
+  it('clearFocus clears focus, resets the view and notifies the parent', () => {
     const { ref, controller } = makeCameraRef();
     const onFocusCleared = vi.fn();
     const { result } = renderHook(() =>
@@ -147,14 +153,35 @@ describe('useFocusCamera', () => {
     );
 
     act(() => result.current.requestFocus(NODE_A));
-    act(() => pressEscape());
+    act(() => {
+      result.current.clearFocus();
+    });
 
     expect(result.current.focusedNodeId).toBeNull();
     expect(controller.resetView).toHaveBeenCalledTimes(1);
     expect(onFocusCleared).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape also clears a focus that is still queued', () => {
+  it('clearFocus({ skipCamera }) clears and notifies but leaves the camera to the caller', () => {
+    const { ref, controller } = makeCameraRef();
+    const onFocusCleared = vi.fn();
+    const { result } = renderHook(() =>
+      useFocusCamera({ cameraRef: ref, layoutSettled: true, onFocusCleared })
+    );
+
+    act(() => result.current.requestFocus(NODE_A));
+    let cleared: boolean | undefined;
+    act(() => {
+      cleared = result.current.clearFocus({ skipCamera: true });
+    });
+
+    expect(cleared).toBe(true);
+    expect(result.current.focusedNodeId).toBeNull();
+    expect(controller.resetView).not.toHaveBeenCalled();
+    expect(onFocusCleared).toHaveBeenCalledTimes(1);
+  });
+
+  it('clearFocus also clears a focus that is still queued', () => {
     const { ref, controller } = makeCameraRef();
     const { result, rerender } = renderHook(
       ({ settled }: { settled: boolean }) =>
@@ -163,7 +190,11 @@ describe('useFocusCamera', () => {
     );
 
     act(() => result.current.requestFocus(NODE_A));
-    act(() => pressEscape());
+    let cleared = false;
+    act(() => {
+      cleared = result.current.clearFocus();
+    });
+    expect(cleared).toBe(true);
     act(() => rerender({ settled: true }));
 
     expect(result.current.focusedNodeId).toBeNull();
@@ -171,49 +202,33 @@ describe('useFocusCamera', () => {
     expect(controller.resetView).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape no-ops when nothing is focused', () => {
+  it('clearFocus no-ops when nothing is focused', () => {
     const { ref, controller } = makeCameraRef();
     const onFocusCleared = vi.fn();
-    renderHook(() =>
+    const { result } = renderHook(() =>
       useFocusCamera({ cameraRef: ref, layoutSettled: true, onFocusCleared })
     );
 
-    act(() => pressEscape());
+    act(() => {
+      result.current.clearFocus();
+    });
 
     expect(controller.resetView).not.toHaveBeenCalled();
     expect(onFocusCleared).not.toHaveBeenCalled();
   });
 
-  it('Escape no-ops while the graph-mode search overlay owns the key', () => {
-    const { ref, controller } = makeCameraRef();
-    const { result } = renderHook(() =>
-      useFocusCamera({
-        cameraRef: ref,
-        layoutSettled: true,
-        searchOverlayOpen: true,
-      })
-    );
-
-    act(() => result.current.requestFocus(NODE_A));
-    act(() => pressEscape());
-
-    expect(result.current.focusedNodeId).toBe(NODE_A);
-    expect(controller.resetView).not.toHaveBeenCalled();
-  });
-
-  it('other keys never clear focus', () => {
+  it('binds no keys: Escape alone does not clear focus (Story 86.10)', () => {
     const { ref, controller } = makeCameraRef();
     const { result } = renderHook(() =>
       useFocusCamera({ cameraRef: ref, layoutSettled: true })
     );
 
     act(() => result.current.requestFocus(NODE_A));
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    });
+    const event = pressEscape();
 
     expect(result.current.focusedNodeId).toBe(NODE_A);
     expect(controller.resetView).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
   });
 
   it('clearFocus reports whether anything was focused', () => {
@@ -246,7 +261,9 @@ describe('useFocusCamera', () => {
     );
 
     act(() => result.current.requestFocus(NODE_A));
-    act(() => pressEscape());
+    act(() => {
+      result.current.clearFocus();
+    });
 
     expect(result.current.focusedNodeId).toBeNull();
   });

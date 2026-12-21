@@ -72,8 +72,12 @@ export {
   TooltipProvider,
   TooltipTrigger,
   TooltipContent,
+  TooltipKbd,
   SimpleTooltip,
+  SHELL_TOOLTIP_OFFSET,
+  TOPBAR_TOOLTIP_OFFSET,
 } from './Tooltip';
+export type { TooltipContentVariant } from './Tooltip';
 export { Checkbox } from './shadcn/checkbox';
 export { Label } from './shadcn/label';
 export { RadioGroup, RadioGroupItem } from './RadioGroup';

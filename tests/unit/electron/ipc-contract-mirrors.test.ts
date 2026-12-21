@@ -101,6 +101,22 @@ describe('IPC contract mirrors', () => {
     ).toEqual([]);
   });
 
+  it('keeps every baseline attribution pointing at a remaining entry', () => {
+    // A `prefix:*` or exact attribution whose channels were all fixed is an
+    // orphan: it explains nothing and survives the ratchet unnoticed (the
+    // `tag:*` note outlived its 12 channels after Lot Q; DW-343).
+    const baseline = require_('../../../ipc-mirror-baseline.json') as {
+      attribution: Record<string, string>;
+      unservedChannels: string[];
+    };
+    const orphans = Object.keys(baseline.attribution).filter((key) =>
+      key.endsWith(':*')
+        ? !baseline.unservedChannels.some((c) => c.startsWith(key.slice(0, -1)))
+        : !baseline.unservedChannels.includes(key)
+    );
+    expect(orphans).toEqual([]);
+  });
+
   it('has no phantom relationship:* declarations (the #745 regression case)', () => {
     const declared = extractDeclaredChannels();
     const unserved = new Set(

@@ -188,6 +188,63 @@ describe('useCompanyDuplicateCheck', () => {
     });
   });
 
+  describe('unmount cleanup', () => {
+    it('should cancel a pending debounced check when unmounted', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: { companies: [], hasMore: false, totalCount: 0 },
+      });
+
+      const { result, unmount } = renderHook(() => useCompanyDuplicateCheck());
+
+      act(() => {
+        void result.current.checkDuplicate('Acme');
+      });
+      unmount();
+
+      // The debounce timer must not fire after teardown (it used to call
+      // setIsChecking after the DOM env was gone -> "window is not defined").
+      await vi.advanceTimersByTimeAsync(350);
+
+      expect(mockSearch).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('should not apply an in-flight search result after unmount', async () => {
+      const { logger } = await import('../../../src/renderer/src/utils/logger');
+      let resolveSearch: (value: unknown) => void = () => {};
+      mockSearch.mockReturnValue(
+        new Promise((resolve) => {
+          resolveSearch = resolve;
+        })
+      );
+
+      const { result, unmount } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        void result.current.checkDuplicate('Acme');
+        await vi.advanceTimersByTimeAsync(350);
+      });
+      expect(mockSearch).toHaveBeenCalledTimes(1);
+
+      unmount();
+      resolveSearch({
+        success: true,
+        data: {
+          companies: [{ id: '1', name: 'Acme' }],
+          hasMore: false,
+          totalCount: 1,
+        },
+      });
+      await vi.runAllTimersAsync();
+
+      expect(logger.debug).not.toHaveBeenCalledWith(
+        'Company duplicate check',
+        expect.anything()
+      );
+    });
+  });
+
   describe('clearDuplicates', () => {
     it('should clear duplicates and selected existing', async () => {
       mockSearch.mockResolvedValue({

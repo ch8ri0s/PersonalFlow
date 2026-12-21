@@ -25,10 +25,10 @@ describe('User IPC Handlers', () => {
       kgUserService: {
         getCurrentUser: vi.fn(),
         updateUser: vi.fn(),
+        updateProfile: vi.fn(),
         getUserPreferences: vi.fn(),
         setUserPreference: vi.fn(),
         createUser: vi.fn(),
-        deleteUser: vi.fn(),
         getOnboardingStatus: vi.fn(),
         updateOnboardingStatus: vi.fn(),
       },
@@ -141,7 +141,7 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -152,7 +152,7 @@ describe('User IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.name).toBe('Jane Doe');
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         { name: 'Jane Doe', email: 'jane@example.com' }
       );
@@ -168,7 +168,7 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -177,7 +177,7 @@ describe('User IPC Handlers', () => {
         data: { avatar_url: 'https://example.com/avatar.jpg' },
       });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         expect.objectContaining({
           avatar_url: 'https://example.com/avatar.jpg',
@@ -215,7 +215,7 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle update failures', async () => {
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue({
+      mockServices.kgUserService!.updateProfile = vi.fn().mockResolvedValue({
         success: false,
         error: 'Update failed',
       });
@@ -434,7 +434,9 @@ describe('User IPC Handlers', () => {
         success: true,
         data: { id: 'user-123', type: 'User', name: 'Test' },
       });
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(null);
+      mockServices.kgUserService!.updateProfile = vi
+        .fn()
+        .mockResolvedValue(null);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
 
@@ -573,14 +575,14 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User' },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: {} });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         {}
       );
@@ -602,14 +604,14 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User', properties: largeUpdate },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: largeUpdate });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         largeUpdate
       );
@@ -620,7 +622,7 @@ describe('User IPC Handlers', () => {
     it('should get onboarding status for a new user', async () => {
       const mockResult = {
         success: true,
-        data: { completed: false, step: 0 },
+        data: { state: 'not_started', step: 1, completed: false },
       };
 
       mockServices.kgUserService!.getOnboardingStatus = vi
@@ -631,8 +633,11 @@ describe('User IPC Handlers', () => {
       const result = await handlerConfig.handler();
 
       expect(result.success).toBe(true);
-      expect(result.data.completed).toBe(false);
-      expect(result.data.step).toBe(0);
+      expect(result.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
       expect(
         mockServices.kgUserService!.getOnboardingStatus
       ).toHaveBeenCalled();
@@ -641,7 +646,7 @@ describe('User IPC Handlers', () => {
     it('should get onboarding status for a returning user', async () => {
       const mockResult = {
         success: true,
-        data: { completed: true, step: 2 },
+        data: { state: 'completed', step: 3, completed: true },
       };
 
       mockServices.kgUserService!.getOnboardingStatus = vi
@@ -652,8 +657,11 @@ describe('User IPC Handlers', () => {
       const result = await handlerConfig.handler();
 
       expect(result.success).toBe(true);
-      expect(result.data.completed).toBe(true);
-      expect(result.data.step).toBe(2);
+      expect(result.data).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
     });
 
     it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
@@ -674,7 +682,7 @@ describe('User IPC Handlers', () => {
     it('should update onboarding step', async () => {
       const mockResult = {
         success: true,
-        data: { completed: false, step: 1 },
+        data: { state: 'in_progress', step: 1, completed: false },
       };
 
       mockServices.kgUserService!.updateOnboardingStatus = vi
@@ -694,7 +702,7 @@ describe('User IPC Handlers', () => {
     it('should mark onboarding as completed', async () => {
       const mockResult = {
         success: true,
-        data: { completed: true, step: 2 },
+        data: { state: 'completed', step: 3, completed: true },
       };
 
       mockServices.kgUserService!.updateOnboardingStatus = vi

@@ -38,21 +38,65 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startTaskReminders,
+  stopTaskReminders,
+} from '../electron/taskReminders';
+import {
+  startMacosExtensionBridge,
+  stopMacosExtensionBridge,
+} from '../electron/main/macosExtensionBridge';
+import {
+  discardAgentLedgerFilesSync,
+  isAgentAccessOn,
+  startAgentLedger,
+  stopAgentLedger,
+} from '../electron/main/agentLedger';
+import {
+  beginAppQuit,
+  claimPrimaryInstance,
+  createBackgroundMode,
+} from '../electron/main/appLifecycle/backgroundMode';
+import { createElectronTray } from '../electron/main/appLifecycle/electronTray';
+import { createQuitSequence } from '../electron/main/appLifecycle/quitSequence';
+import { isBackgroundLaunch } from '../shared/appLaunch';
+import { installAgentDispatcher } from '../electron/main/agentDispatcher/installAgentDispatcher';
+import { createFirstCallNotifier } from '../electron/main/agentNotice/firstCallNotice';
+import { startAssistantRepair } from '../electron/main/assistantRepair/startAssistantRepair';
+import { ObservationRepository } from '../repositories/ObservationRepository';
+import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
+import { startStartupBackfills } from '../electron/initialization/startup-backfills';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 import {
-  startOAuthCallbackServer,
+  startOAuthCallbackServerForVisibleSources,
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 import * as semver from 'semver';
 import { rmSync } from 'node:fs';
+
+const nodeRequire = createRequire(import.meta.url);
+
+/**
+ * Parse a version with the same `semver` instance electron-updater uses.
+ * App-level SemVer objects fail updater comparisons with
+ * `Invalid version. Must be a string. Got type "object"` when two copies of
+ * the package are installed (root vs electron-updater nested).
+ */
+function parseVersionForElectronUpdater(version: string): semver.SemVer | null {
+  const updaterSemverPath = nodeRequire.resolve('semver', {
+    paths: [path.dirname(nodeRequire.resolve('electron-updater'))],
+  });
+  const updaterSemver = nodeRequire(updaterSemverPath) as typeof semver;
+  return updaterSemver.parse(version);
+}
 
 const isDev =
   !app.isPackaged ||
@@ -60,10 +104,18 @@ const isDev =
   process.env.ELECTRON_DEV === 'true';
 
 // Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
-// Must be called before app.whenReady().
-if (isDev) {
+// Must be called before app.whenReady(). Skipped under e2e (TESTING=true):
+// Playwright passes its own --remote-debugging-port=0, and forcing 9222 makes
+// electron.launch time out whenever another process (an editor, a browser)
+// already holds that port.
+if (isDev && process.env.TESTING !== 'true') {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
+
+// Story 70.6 — single instance, before any window, socket or ledger file: a
+// second launch (the user's, or `start-personalflow`) quits silently and the
+// running app takes it over (production only, as in InitializationManager).
+const isPrimaryInstance = claimPrimaryInstance(app, process.env);
 
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
@@ -112,6 +164,30 @@ process.on(
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
+
+// Story 70.6 — close to tray while agent access is on; background start.
+const backgroundMode = createBackgroundMode({
+  quit: () => app.quit(),
+  getLocale: () => app.getLocale(),
+  isAccessOn: isAgentAccessOn,
+  getWindow: getMainWindow,
+  createWindow: () => {
+    mainWindow = createWindow();
+    return mainWindow;
+  },
+  createTray: createElectronTray,
+  platform: process.platform,
+  // `--background` (start-personalflow, the Windows login item); a macOS
+  // login start is read from `loginItems` after `ready`.
+  background: isBackgroundLaunch(process.argv),
+  loginItems: app,
+});
+
+if (isPrimaryInstance) {
+  app.on('second-instance', (_e, argv) =>
+    backgroundMode.handleSecondInstance(argv)
+  );
+}
 
 /**
  * Set up macOS dock icon for development mode
@@ -239,10 +315,10 @@ async function initializeServicesAndHandlers(
 
     // LinkedIn services are now registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 
-    // Start OAuth callback server for Chrome extension connectivity
+    // Start OAuth callback server for Chrome extension connectivity — only
+    // while a source it serves is visible (AD-31, Story 89.1).
     try {
-      await startOAuthCallbackServer(mainWindow);
-      logger.info('OAuth callback server started for LinkedIn extension');
+      await startOAuthCallbackServerForVisibleSources(mainWindow);
     } catch (error) {
       logger.warn('Failed to start OAuth callback server (non-critical)', {
         error: (error as Error).message,
@@ -296,6 +372,8 @@ function initializeServicesInBackground(window: BrowserWindow): void {
         logger.error(
           'Failed to initialize services - some features may not work'
         );
+        // Story 70.6: never stay invisible after a failed background start.
+        backgroundMode.settleBackgroundStart(false);
         return;
       }
       return registerServiceHandlers(window);
@@ -305,6 +383,7 @@ function initializeServicesInBackground(window: BrowserWindow): void {
         message: (error as Error).message,
         stack: (error as Error).stack,
       });
+      backgroundMode.settleBackgroundStart(false);
     });
 }
 
@@ -318,20 +397,80 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   if (!services) {
     logger.error('Services not available after initialization');
+    backgroundMode.settleBackgroundStart(false);
     return;
   }
 
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
 
+  // The sealed one-shot backfills (Story 62.1 consent grandfathering and the
+  // DW-299 blocking-key re-key). Fire-and-forget; each start is isolated, so
+  // a throw in one is caught and logged without aborting the other or
+  // bootstrap. Pinned by a bootstrap test (DW-349).
+  startStartupBackfills(services);
+
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
+
+  // M9 — task reminders: arm the desktop reminder scheduler now that the
+  // task handlers can serve (and notify) it. Non-fatal.
+  startTaskReminders(services as any).catch((error) => {
+    logger.warn('Task reminders failed to start', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   logger.info('Main window and services initialization complete');
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
   performSilentUpdateCheck(services, window);
+
+  // Epic 64 — macOS extension bridge. Started only now: the socket's existence
+  // is the "Electron is running" signal personalFlowBroker probes, so opening
+  // it before services are ready would invite intents the app cannot serve.
+  // `log_interaction` writes an observation, so the repo is built here from
+  // the live database handle — passing null would make that intent answer
+  // SERVICE_UNAVAILABLE forever.
+  const extensionDb = (services as any).db;
+  startMacosExtensionBridge({
+    kgEntityService: (services as any).kgEntityService,
+    kgSearchService: (services as any).kgSearchService,
+    observationRepository: extensionDb
+      ? new ObservationRepository(extensionDb)
+      : null,
+  })
+    .then((status) => {
+      logger.info('macOS extension bridge status', { ...status });
+    })
+    .catch((error) => {
+      logger.warn('macOS extension bridge failed to start', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+
+  // Story 70.1 — agent ledger. Bound only now (services ready), and only when
+  // `mcp_enabled` is on and this process holds the single-instance lock;
+  // `startAgentLedger` checks both and never throws. Turning the setting on
+  // or off later binds or unbinds it from the settings handler.
+  void startAgentLedger({
+    getSettingsService: () => getServices()?.kgSettingsService ?? null,
+    getAuditLogService: () => getServices()?.auditLogService ?? null,
+  }).then((status) => {
+    logger.info('Agent ledger status', { ...status });
+    // Story 70.6: hidden behind the tray only when access is confirmed on.
+    backgroundMode.settleBackgroundStart(isAgentAccessOn());
+  });
+  // Story 70.2: serve agent tools. Story 71.9: a host's first call raises a
+  // notice whose click opens Agent Activity or AI Agent Access.
+  void installAgentDispatcher({
+    notifier: createFirstCallNotifier({ links: backgroundMode }),
+  });
+  // Story 92.9: once per launch (packaged builds only), repair a stale
+  // assistant entry for an enabled host and remove one for a revoked host.
+  // Fire and forget; never throws.
+  void startAssistantRepair({ links: backgroundMode });
 }
 
 /**
@@ -365,7 +504,9 @@ function configureAutoUpdaterForTesting(autoUpdater: any): void {
   if (process.env.FORCE_APP_VERSION) {
     // autoUpdater.currentVersion is cached at singleton creation time, before
     // the app.getVersion() patch runs.  Reset it so version comparison is correct.
-    const overrideVersion = semver.parse(process.env.FORCE_APP_VERSION);
+    const overrideVersion = parseVersionForElectronUpdater(
+      process.env.FORCE_APP_VERSION
+    );
     if (overrideVersion) {
       autoUpdater.currentVersion = overrideVersion;
       logger.info(
@@ -390,6 +531,19 @@ function performSilentUpdateCheck(
   services: Services,
   _window: BrowserWindow
 ): void {
+  // E2E: the startup check hits the live release feed on every app launch.
+  // Only the @slow auto-update spec wants that, and it sets FORCE_APP_VERSION.
+  // Everywhere else it is network noise, and on Linux CI (no Linux feed is
+  // published) its update-error trips the specs' no-console-errors assertion.
+  if (
+    process.env.TESTING === 'true' &&
+    !app.isPackaged &&
+    !process.env.FORCE_APP_VERSION
+  ) {
+    logger.info('E2E: startup update check skipped (FORCE_APP_VERSION unset)');
+    return;
+  }
+
   // Delay to let UI fully render before checking
   setTimeout(async () => {
     try {
@@ -433,6 +587,12 @@ function performSilentUpdateCheck(
  * Initialize the application when Electron is ready
  */
 app.whenReady().then(async () => {
+  // A secondary instance already called app.quit(): it creates no window
+  // and binds nothing.
+  if (!isPrimaryInstance) return;
+  // A macOS login-item start is readable only after `ready`; decide it
+  // before any await, so an early `activate` finds the start pending.
+  const startHidden = backgroundMode.beginLoginStart();
   logger.info('Application starting...');
 
   // Enforce the network allowlist on main-process fetch before any service
@@ -475,10 +635,11 @@ app.whenReady().then(async () => {
     logger.info('Directories initialized successfully');
 
     // Create the main application window IMMEDIATELY for fast startup
-    mainWindow = createWindow();
+    mainWindow = createWindow({ show: !startHidden });
     if (!mainWindow) {
       throw new Error('Failed to create main window');
     }
+    backgroundMode.attachWindow(mainWindow);
     logger.info('Main window created successfully - UI ready for interaction');
 
     // Set up development dock icon if needed
@@ -567,48 +728,44 @@ app.whenReady().then(async () => {
  * Handle application activation (macOS)
  */
 app.on('activate', () => {
-  // On macOS, recreate the window when the dock icon is clicked
-  if (!getMainWindow()) {
-    createWindow();
-  }
+  // On macOS, the dock icon shows the window (hidden to the tray, or
+  // recreated after a close).
+  if (isPrimaryInstance) backgroundMode.handleActivate();
 });
 
 /**
- * Handle application exit
+ * Handle application exit. While agent access is on the main window hides
+ * instead of closing (Story 70.6), so this only runs with access off, where
+ * it keeps today's per-platform behaviour, and does nothing during a quit.
  */
 app.on('window-all-closed', () => {
   // Quit when all windows are closed, except on macOS
-  if (process.platform !== 'darwin') {
-    shutdownServices().finally(() => {
-      app.quit();
-    });
-  }
+  backgroundMode.handleWindowAllClosed(
+    () => void shutdownServices().finally(() => app.quit())
+  );
 });
 
 /**
- * Perform cleanup before the app exits
+ * Story 70.6 — the ordered quit steps (see quitSequence.ts). Electron does
+ * not wait for this async handler (exit timing unchanged, Q1).
  */
-app.on('before-quit', async (_event) => {
+const quitSequence = createQuitSequence({
+  beginAppQuit,
+  ledgerShutdownSync: discardAgentLedgerFilesSync,
+  stopLedger: stopAgentLedger,
+  steps: [
+    { name: 'OAuth callback server', run: stopOAuthCallbackServer },
+    { name: 'macOS extension bridge', run: stopMacosExtensionBridge },
+    { name: 'task reminders', run: stopTaskReminders },
+    { name: 'handlers', run: shutdownHandlers },
+  ],
+  shutdownServices,
+});
+
+/** Perform cleanup before the app exits */
+app.on('before-quit', () => {
+  // A secondary instance never touched the ledger or the services.
+  if (!isPrimaryInstance) return;
+  void quitSequence.run();
   logger.info('Application shutting down...');
-  try {
-    stopOAuthCallbackServer();
-  } catch (error) {
-    logger.error('Error stopping OAuth callback server', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    await shutdownHandlers();
-  } catch (error) {
-    logger.error('Error shutting down handlers', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    await shutdownServices();
-  } catch (error) {
-    logger.error('Error shutting down services', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
 });

@@ -7,12 +7,21 @@
  * - Company creation
  * - Tag assignment
  * - Batch size
+ * - The row preview (DW-1132): per row, create / update / skip / error under
+ *   the duplicate handling currently chosen
  *
  * Feature: 001-csv-bulk-import (Enhancement)
  */
 
-import React, { useState } from 'react';
-import { Settings } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, Settings } from 'lucide-react';
+import { useTranslation } from '../../hooks/app/useTranslation';
+import type { CsvDuplicatePreview } from '../../ipc/operations/miscOperations';
+import {
+  buildImportPreview,
+  type PreviewValidationError,
+} from './importPreview';
+import { ImportRowPreview } from './components/ImportRowPreview';
 import { DuplicateHandlingOptions } from './components/DuplicateHandlingOptions';
 import { AdditionalImportOptions } from './components/AdditionalImportOptions';
 import { ImportSummaryBox } from './components/ImportSummaryBox';
@@ -32,6 +41,12 @@ interface ImportOptionsPanelProps {
   onBack: () => void;
   validRowCount: number;
   duplicateCount: number;
+  /** Rows matched against existing contacts; null when not checked. */
+  duplicatePreview?: CsvDuplicatePreview | null;
+  /** The existing-contact check failed: the preview cannot be shown. */
+  duplicateCheckFailed?: boolean;
+  /** The validation errors, numbered like the preview rows. */
+  validationErrors?: PreviewValidationError[];
   'data-testid'?: string;
 }
 
@@ -40,8 +55,12 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
   onBack,
   validRowCount,
   duplicateCount,
+  duplicatePreview = null,
+  duplicateCheckFailed = false,
+  validationErrors = [],
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
   const [options, setOptions] = useState<ImportOptions>({
     duplicate_handling: 'skip',
     create_companies: true,
@@ -54,6 +73,18 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
     onOptionsConfigured(options);
   };
 
+  const previewRows = useMemo(
+    () =>
+      duplicatePreview
+        ? buildImportPreview(
+            duplicatePreview,
+            validationErrors,
+            options.duplicate_handling
+          )
+        : null,
+    [duplicatePreview, validationErrors, options.duplicate_handling]
+  );
+
   return (
     <div
       data-testid={dataTestId || 'import-options-panel'}
@@ -62,11 +93,11 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       {/* Header */}
       <div>
         <h3 className="text-lg font-semibold text-foreground flex items-center">
-          <Settings className="w-5 h-5 mr-2" />
-          Import Options
+          <Settings aria-hidden="true" className="w-5 h-5 mr-2" />
+          {t('bulkImport.importOptions')}
         </h3>
         <p className="text-sm text-muted-foreground mt-1">
-          Configure how your contacts should be imported
+          {t('bulkImport.importOptionsDescription')}
         </p>
       </div>
 
@@ -82,6 +113,21 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
           setOptions({ ...options, duplicate_handling: value })
         }
       />
+
+      {previewRows && <ImportRowPreview rows={previewRows} />}
+      {duplicateCheckFailed && (
+        <div
+          role="status"
+          data-testid="import-preview-check-failed"
+          className="flex items-start gap-2 p-3 bg-warning-600/10 border border-warning-600/30 rounded-lg text-sm text-foreground"
+        >
+          <AlertCircle
+            aria-hidden="true"
+            className="w-4 h-4 mt-0.5 flex-shrink-0 text-warning-600 dark:text-warning-400"
+          />
+          {t('bulkImport.preview.checkFailed')}
+        </div>
+      )}
 
       {/* Additional Options */}
       <AdditionalImportOptions
@@ -104,18 +150,20 @@ export const ImportOptionsPanel: React.FC<ImportOptionsPanelProps> = ({
       {/* Navigation */}
       <div className="flex justify-between pt-4">
         <button
+          type="button"
           data-testid="import-options-panel-back"
           onClick={onBack}
-          className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
+          className="px-4 py-2 border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
         >
-          Back
+          {t('bulkImport.back')}
         </button>
         <button
+          type="button"
           data-testid="import-options-panel-submit"
           onClick={handleSubmit}
           className="px-6 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90"
         >
-          Start Import
+          {t('bulkImport.startImport')}
         </button>
       </div>
     </div>

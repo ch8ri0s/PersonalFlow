@@ -16,11 +16,15 @@ import type {
   SyncResult,
   ContactData,
   InteractionData,
-  RateLimitInfo,
 } from '../../../services/kg/integrations/connectors/types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
+import { consentRefusal } from '../services/AppleContactsWriteBack';
 import { logger } from '../../../utils/logger';
+import {
+  consentCodeOf,
+  consentErrorCode,
+} from '../../../services/kg/privacy/consentInterlock';
 
 export class AppleContactsConnector extends BaseDataConnector {
   private readonly appleSyncService: AppleContactsSyncService;
@@ -94,6 +98,14 @@ export class AppleContactsConnector extends BaseDataConnector {
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
+      // Story 62.4: `requestPermission` runs `bridge.enable()`, which touches
+      // the real address book — gate on `mac_contacts` consent at call time,
+      // before any bridge-reaching call.
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        return consentRefusal(decision);
+      }
+
       // Check if already authorized
       const statusResult = await this.appleSyncService.getStatus();
       if (statusResult.success && statusResult.data?.connected) {
@@ -112,6 +124,7 @@ export class AppleContactsConnector extends BaseDataConnector {
         return {
           success: false,
           error: permissionResult.error || 'Failed to request permission',
+          ...(permissionResult.code ? { code: permissionResult.code } : {}),
         };
       }
 
@@ -127,6 +140,7 @@ export class AppleContactsConnector extends BaseDataConnector {
       return {
         success: false,
         error: (error as Error).message,
+        ...consentCodeOf(error),
       };
     }
   }
@@ -136,6 +150,10 @@ export class AppleContactsConnector extends BaseDataConnector {
    */
   async isAuthenticated(_integrationId: string): Promise<boolean> {
     try {
+      // DW-320 — no permission counts while `mac_contacts` consent is not
+      // `allow`, the same answer `testConnection` gives.
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') return false;
       const statusResult = await this.appleSyncService.getStatus();
       return statusResult.success && (statusResult.data?.connected || false);
     } catch (error) {
@@ -145,34 +163,52 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Test connection to Apple Contacts
+   * Test connection to Apple Contacts.
+   *
+   * DW-228 — a withdrawn or unreadable `mac_contacts` consent is not a healthy
+   * connection: the consent refusal itself is returned (`success: false` with
+   * the `CONSENT_*` code), the same as `authenticate`, before any status read.
    */
   async testConnection(
     _integrationId: string
   ): Promise<ServiceResult<HealthCheckResult>> {
     try {
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        return consentRefusal(decision);
+      }
+
       const statusResult = await this.appleSyncService.getStatus();
 
       if (!statusResult.success) {
         return this.createFailureResult(
-          statusResult.error || 'Failed to check status'
+          statusResult.error || 'Failed to check status',
+          statusResult.code
         );
       }
 
       return this.createHealthCheckResult(statusResult.data);
     } catch (error) {
       logger.error('Apple Contacts connection test error:', error as Error);
-      return this.createFailureResult((error as Error).message);
+      return this.createFailureResult(
+        (error as Error).message,
+        consentErrorCode(error)
+      );
     }
   }
 
   /**
-   * Create failure result for health check
+   * Create failure result for health check. A `code` from the sync service is
+   * carried through (DW-228), as `createSyncFailure` does.
    */
-  private createFailureResult(error: string): ServiceResult<HealthCheckResult> {
+  private createFailureResult(
+    error: string,
+    code?: ServiceResult<HealthCheckResult>['code']
+  ): ServiceResult<HealthCheckResult> {
     return {
       success: false,
       error,
+      ...(code ? { code } : {}),
     };
   }
 
@@ -206,13 +242,16 @@ export class AppleContactsConnector extends BaseDataConnector {
       const syncResult = await this.appleSyncService.syncFromApple(syncOptions);
 
       if (!syncResult.success) {
-        return this.createSyncFailure(syncResult.error);
+        return this.createSyncFailure(syncResult.error, syncResult.code);
       }
 
       return this.createSyncSuccess(syncResult.data);
     } catch (error) {
       logger.error('Apple Contacts fetch error:', error as Error);
-      return this.createSyncFailure((error as Error).message);
+      return this.createSyncFailure(
+        (error as Error).message,
+        consentErrorCode(error)
+      );
     }
   }
 
@@ -229,12 +268,20 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Create sync failure result
+   * Create sync failure result. A `code` from the sync service (e.g. the
+   * consent gate's CONSENT_REQUIRED / CONSENT_UNAVAILABLE) is carried through
+   * so a generic connector caller can tell a refusal from an unreadable store
+   * (Epic 62 retro item 25) — the same pass-through `GmailConnector.authenticate`
+   * uses.
    */
-  private createSyncFailure(error?: string): ServiceResult<SyncResult> {
+  private createSyncFailure(
+    error?: string,
+    code?: ServiceResult<SyncResult>['code']
+  ): ServiceResult<SyncResult> {
     return {
       success: false,
       error: error || 'Sync failed',
+      ...(code ? { code } : {}),
     };
   }
 
@@ -310,22 +357,6 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Get rate limit info (no rate limits for local system access)
-   */
-  async getRateLimitInfo(
-    _integrationId: string
-  ): Promise<ServiceResult<RateLimitInfo>> {
-    return {
-      success: true,
-      data: {
-        remaining: Infinity,
-        limit: Infinity,
-        resetAt: new Date(Date.now() + 3600000), // 1 hour from now
-      },
-    };
-  }
-
-  /**
    * Get permission status details
    */
   async getPermissionStatus(): Promise<
@@ -366,6 +397,7 @@ export class AppleContactsConnector extends BaseDataConnector {
       return {
         success: false,
         error: (error as Error).message,
+        ...consentCodeOf(error),
       };
     }
   }

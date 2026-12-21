@@ -1,3 +1,5 @@
+> **HISTORICAL** — early brief, not the live stack. See [`instructions/README.md`](./README.md). Prefer root [`CLAUDE.md`](../CLAUDE.md) and [`src/database/migrations/`](../src/database/migrations/).
+
 # PersonalFlow – Product Requirements Document
 
 ## Goals
@@ -119,7 +121,6 @@ PersonalFlow is a privacy-first, AI-enhanced personal CRM designed to help indiv
    - Electron sandboxing & context isolation
    - Sanitized markdown rendering
 5. **Testing & Audits**
-
    - Security testing, dependency updates, possible third‑party audit
 
    ***

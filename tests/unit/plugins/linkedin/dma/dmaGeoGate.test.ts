@@ -39,6 +39,7 @@ function createMockDmaContext(
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: null,
     connectorRegistry: { register: vi.fn(), unregister: vi.fn() } as any,
@@ -67,6 +68,7 @@ function createMockDmaContext(
       openPath: vi.fn().mockResolvedValue(''),
       getResourcePath: vi.fn().mockResolvedValue('/tmp/extensions/linkedin'),
       sendToRenderer: vi.fn(),
+      onWindowFocus: vi.fn(() => () => {}),
     } as any,
     secureConfig: {
       getOAuthCredential: vi.fn().mockResolvedValue('dma-client-id'),

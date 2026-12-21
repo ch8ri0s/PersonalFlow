@@ -18,13 +18,11 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { setupI18n } from '../../setup/i18n-setup';
 
 // Components to test
 import { LoadingSpinner } from '../../../src/renderer/src/components/LoadingSpinner';
 import { Button } from '../../../src/renderer/src/ui/shadcn/button';
-import GmailSuggestionsPanel from '../../../src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel';
 
 // Setup i18n
 setupI18n();
@@ -37,36 +35,8 @@ const mockOn = vi.fn(() => vi.fn()); // returns unsubscribe fn
   kg: {
     invoke: mockInvoke,
     on: mockOn,
-    gmailScan: {
-      onProgress: vi.fn(() => vi.fn()),
-      createSuggestions: vi.fn().mockResolvedValue({ success: true, data: { total_discovered: 0, suggestions_created: 0 } }),
-    },
   },
 };
-
-// Mock Image constructor for Radix UI Avatar
-class ImageMock extends EventTarget {
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  src: string = '';
-  alt: string = '';
-  width: number = 0;
-  height: number = 0;
-
-  constructor(width?: number, height?: number) {
-    super();
-    if (width !== undefined) this.width = width;
-    if (height !== undefined) this.height = height;
-    setTimeout(() => {
-      if (this.onload) this.onload();
-    }, 0);
-  }
-}
-
-if (typeof window !== 'undefined') {
-  (window as any).Image = ImageMock;
-}
-(global as any).Image = ImageMock;
 
 describe('Visual Regression Tests', () => {
   beforeEach(() => {
@@ -189,133 +159,6 @@ describe('Visual Regression Tests', () => {
     });
   });
 
-  describe('GmailSuggestionsPanel Visual States', () => {
-    const mockSuggestions = [
-      {
-        id: '1',
-        name: 'John Doe',
-        email: 'john@example.com',
-        source: 'gmail' as const,
-        frequency: 5,
-        lastContact: new Date('2024-01-15'),
-        relevanceScore: 0.8,
-      },
-    ];
-
-    const defaultProps = {
-      suggestions: [],
-      isLoading: false,
-      loadingMore: false,
-      hasMore: false,
-      offset: 0,
-      blacklistedIds: new Set<string>(),
-      recentlyRejected: null,
-      successMessage: null,
-      error: null,
-      onLoadSuggestions: vi.fn(),
-      onLoadMore: vi.fn(),
-      onContactClick: vi.fn(),
-      onAddContact: vi.fn(),
-      onRejectSuggestion: vi.fn(),
-      onUndoRejection: vi.fn(),
-      onResetBlacklist: vi.fn(),
-    };
-
-    it('should render empty state consistently', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, email: 'test@example.com' },
-      });
-
-      const { container } = render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} />
-        </MemoryRouter>
-      );
-
-      // Wait for async render to complete
-      await vi.waitFor(() => {
-        // Component renders successfully - verify container has content
-        expect(container.firstChild).toBeTruthy();
-      });
-    });
-
-    it('should render loading state consistently', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, authenticated: true, email: 'test@example.com' },
-      });
-
-      const { container } = render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} isLoading={true} />
-        </MemoryRouter>
-      );
-
-      // Component renders with content container
-      await vi.waitFor(() => {
-        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
-        expect(content).toBeInTheDocument();
-      });
-    });
-
-    it('should render error state consistently', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, authenticated: true, email: 'test@example.com' },
-      });
-
-      const { container } = render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} error="Connection failed" />
-        </MemoryRouter>
-      );
-
-      // Error text should be rendered via GmailPanelAlerts
-      await vi.waitFor(() => {
-        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
-        expect(content).toBeInTheDocument();
-      });
-    });
-
-    it('should render suggestions list consistently', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: true, authenticated: true, email: 'test@example.com' },
-      });
-
-      const { container } = render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} suggestions={mockSuggestions} />
-        </MemoryRouter>
-      );
-
-      // Content renders with suggestions passed to GmailPanelContent
-      await vi.waitFor(() => {
-        const content = container.querySelector('[data-testid="gmail-suggestions-panel-content"]');
-        expect(content).toBeInTheDocument();
-      });
-    });
-
-    it('should render disconnected state consistently', async () => {
-      mockInvoke.mockResolvedValue({
-        success: true,
-        data: { connected: false, authenticated: false },
-      });
-
-      const { container } = render(
-        <MemoryRouter>
-          <GmailSuggestionsPanel {...defaultProps} />
-        </MemoryRouter>
-      );
-
-      // Container renders; GmailPanelContent handles disconnected state
-      await vi.waitFor(() => {
-        const panel = container.querySelector('[data-testid="gmail-suggestions-panel-container"]');
-        expect(panel).toBeInTheDocument();
-      });
-    });
-  });
 
   describe('Layout Consistency', () => {
     it('should maintain consistent spacing in button groups', () => {

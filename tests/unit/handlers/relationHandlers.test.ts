@@ -12,6 +12,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 describe('Relation IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -32,6 +33,7 @@ describe('Relation IPC Handlers', () => {
         getBatchRelationships: vi.fn(),
         queryRelations: vi.fn(),
         getGraphEdges: vi.fn(),
+        getOnboardingGraph: vi.fn(),
       },
     } as any;
 
@@ -43,8 +45,6 @@ describe('Relation IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:relation:create',
-        'kg:relation:get',
-        'kg:relation:delete',
         'kg:relation:traverse',
         'kg:relation:network',
         'kg:relation:getBatch',
@@ -52,6 +52,7 @@ describe('Relation IPC Handlers', () => {
         'kg:relation:getGraphEdges',
         'kg:relation:employerAsOf',
         'kg:relation:contactsAtCompany',
+        'kg:relation:getOnboardingGraph',
       ]);
     });
 
@@ -113,7 +114,10 @@ describe('Relation IPC Handlers', () => {
 
       factory = {
         register: vi.fn((config) => {
-          registeredHandlers.set(config.channel, config);
+          registeredHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -156,112 +160,6 @@ describe('Relation IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
-    });
-  });
-
-  describe('kg:relation:get Handler', () => {
-    it('should query relations between entities', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            id: 'rel-1',
-            from_entity_id: 'entity-1',
-            to_entity_id: 'entity-2',
-            type: 'has_email',
-          },
-          {
-            id: 'rel-2',
-            from_entity_id: 'entity-1',
-            to_entity_id: 'entity-3',
-            type: 'has_phone',
-          },
-        ],
-      };
-
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:relation:get');
-      const result = await handler.handler({
-        from_entity_id: 'entity-1',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgRelationshipService!.queryRelations
-      ).toHaveBeenCalledWith({
-        from_entity_id: 'entity-1',
-        to_entity_id: undefined,
-        relation_type: undefined,
-      });
-    });
-
-    it('should query relations with type filter', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            id: 'rel-1',
-            from_entity_id: 'entity-1',
-            to_entity_id: 'entity-2',
-            type: 'has_email',
-          },
-        ],
-      };
-
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:relation:get');
-      const result = await handler.handler({
-        from_entity_id: 'entity-1',
-        relation_type: 'has_email',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgRelationshipService!.queryRelations
-      ).toHaveBeenCalledWith({
-        from_entity_id: 'entity-1',
-        to_entity_id: undefined,
-        relation_type: 'has_email',
-      });
-    });
-
-    it('should query relations between two specific entities', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            id: 'rel-1',
-            from_entity_id: 'entity-1',
-            to_entity_id: 'entity-2',
-            type: 'has_email',
-          },
-        ],
-      };
-
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:relation:get');
-      const result = await handler.handler({
-        from_entity_id: 'entity-1',
-        to_entity_id: 'entity-2',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgRelationshipService!.queryRelations
-      ).toHaveBeenCalledWith({
-        from_entity_id: 'entity-1',
-        to_entity_id: 'entity-2',
-        relation_type: undefined,
-      });
     });
   });
 
@@ -314,7 +212,10 @@ describe('Relation IPC Handlers', () => {
 
       factory = {
         register: vi.fn((config) => {
-          registeredHandlers.set(config.channel, config);
+          registeredHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -384,34 +285,49 @@ describe('Relation IPC Handlers', () => {
     });
   });
 
-  describe('kg:relation:delete Handler', () => {
-    it('should delete relation by id', async () => {
-      const mockResult = { success: true, data: true };
+  describe('kg:relation:getOnboardingGraph Handler (Story 93.2)', () => {
+    const snapshot = {
+      contact_total: 2,
+      organisation_total: 1,
+      contacts: [{ id: 'c1' }, { id: 'c2' }],
+      organisations: [{ id: 'o1', name: 'Acme' }],
+      links: [{ contact_id: 'c1', organisation_id: 'o1' }],
+    };
 
-      mockServices.kgRelationshipService!.deleteRelation = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:relation:delete');
-      const result = await handler.handler({ id: 'rel-123' });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgRelationshipService!.deleteRelation
-      ).toHaveBeenCalledWith('rel-123');
+    it('is bound to its own schema and tolerates three fetches a second', () => {
+      const config = registeredHandlers.get('kg:relation:getOnboardingGraph')!;
+      expect(config.schema).toBe(schemas.relation.onboardingGraph);
+      expect(config.rateLimit.maxRequests).toBeGreaterThanOrEqual(180);
+      expect(config.rateLimit.windowMs).toBe(60000);
     });
 
-    it('should handle deletion of non-existent relation', async () => {
-      const mockResult = { success: false, error: 'Relation not found' };
-
-      mockServices.kgRelationshipService!.deleteRelation = vi
+    it('delegates the optional limit to the facade', async () => {
+      mockServices.kgRelationshipService!.getOnboardingGraph = vi
         .fn()
-        .mockResolvedValue(mockResult);
+        .mockResolvedValue({ success: true, data: snapshot });
+      const handler = registeredHandlers.get('kg:relation:getOnboardingGraph');
 
-      const handler = registeredHandlers.get('kg:relation:delete');
-      const result = await handler.handler({ id: 'non-existent' });
+      expect(await handler.handler({})).toEqual({
+        success: true,
+        data: snapshot,
+      });
+      expect(
+        mockServices.kgRelationshipService!.getOnboardingGraph
+      ).toHaveBeenCalledWith(undefined);
 
-      expect(result).toEqual(mockResult);
+      await handler.handler({ limit: 500 });
+      expect(
+        mockServices.kgRelationshipService!.getOnboardingGraph
+      ).toHaveBeenLastCalledWith(500);
+    });
+
+    it('accepts no limit or one up to 10,000, nothing else', () => {
+      const schema = schemas.relation.onboardingGraph;
+      expect(schema.safeParse({}).success).toBe(true);
+      expect(schema.safeParse({ limit: 10000 }).success).toBe(true);
+      expect(schema.safeParse({ limit: 10001 }).success).toBe(false);
+      expect(schema.safeParse({ limit: 0 }).success).toBe(false);
+      expect(schema.safeParse({ limit: 1.5 }).success).toBe(false);
     });
   });
 
@@ -656,32 +572,6 @@ describe('Relation IPC Handlers', () => {
           type: 'has_email',
         })
       ).rejects.toThrow('Database error');
-    });
-
-    it('should handle service errors in get relations', async () => {
-      mockServices.kgRelationshipService!.queryRelations = vi
-        .fn()
-        .mockRejectedValue(new Error('Query failed'));
-
-      const handler = registeredHandlers.get('kg:relation:get');
-
-      await expect(
-        handler.handler({
-          from_entity_id: 'entity-1',
-        })
-      ).rejects.toThrow('Query failed');
-    });
-
-    it('should handle service errors in delete relation', async () => {
-      mockServices.kgRelationshipService!.deleteRelation = vi
-        .fn()
-        .mockRejectedValue(new Error('Delete failed'));
-
-      const handler = registeredHandlers.get('kg:relation:delete');
-
-      await expect(handler.handler({ id: 'rel-123' })).rejects.toThrow(
-        'Delete failed'
-      );
     });
 
     it('should handle service errors in traverse', async () => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 
 import type { DisplayCompany } from './normalizeCompany';
 import { SelectCell } from './cells/SelectCell';
@@ -15,9 +15,15 @@ interface UseCompaniesTableColumnsOptions {
   onToggleSelection: (companyId: string) => void;
   onNavigate: (companyId: string) => void;
   onViewContacts: (company: { id: string; name: string }) => void;
+  /** Row delete action; the menu item is omitted when not provided. */
+  onDelete?: (company: DisplayCompany) => void;
   tCompanies: (key: string) => string;
   tContacts: (key: string) => string;
+  /** Story 72.1: visible companies kept private from AI assistants (lock). */
+  sensitiveIds?: ReadonlySet<string>;
 }
+
+const NO_SENSITIVE: ReadonlySet<string> = new Set();
 
 /**
  * Build the column definitions for the companies VirtualizedDataTable.
@@ -29,10 +35,12 @@ export function useCompaniesTableColumns({
   onToggleSelection,
   onNavigate,
   onViewContacts,
+  onDelete,
   tCompanies,
   tContacts,
-}: UseCompaniesTableColumnsOptions): ColumnDef<DisplayCompany>[] {
-  return useMemo<ColumnDef<DisplayCompany>[]>(
+  sensitiveIds = NO_SENSITIVE,
+}: UseCompaniesTableColumnsOptions): DataTableColumnDef<DisplayCompany>[] {
+  return useMemo<DataTableColumnDef<DisplayCompany>[]>(
     () => [
       {
         id: 'select',
@@ -51,7 +59,11 @@ export function useCompaniesTableColumns({
         accessorKey: 'name',
         header: tContacts('company'),
         cell: ({ row }) => (
-          <NameCell company={row.original} onNavigate={onNavigate} />
+          <NameCell
+            company={row.original}
+            onNavigate={onNavigate}
+            sensitive={sensitiveIds.has(row.original.id)}
+          />
         ),
       },
       {
@@ -85,6 +97,7 @@ export function useCompaniesTableColumns({
             company={row.original}
             onNavigate={onNavigate}
             onViewContacts={onViewContacts}
+            onDelete={onDelete}
           />
         ),
         enableSorting: false,
@@ -95,8 +108,10 @@ export function useCompaniesTableColumns({
       onToggleSelection,
       onNavigate,
       onViewContacts,
+      onDelete,
       tCompanies,
       tContacts,
+      sensitiveIds,
     ]
   );
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityServiceFacade - Backward Compatibility Layer
+ * EntityServiceFacade — the EntityService implementation.
  *
- * Maintains the same API as the original EntityService while delegating
- * to specialized services following SOLID principles.
- *
- * This facade allows gradual migration without breaking existing code.
+ * Delegates CRUD, batch, query, cache, contact-list, and validation to
+ * specialized services. Persistence for version history is injected
+ * (`entityRepository`); this class must not construct repositories.
+ * Add new public methods on a specialist, not here.
  */
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type {
   Entity,
   EntityType,
@@ -25,12 +26,14 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
-import type { EntityService } from './EntityService.types';
+import type { DeleteEntityOptions, EntityService } from './EntityService.types';
+import type { FieldUpdateSource } from '../../types/kg/fieldUpdate.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
   EntityEventEmitter,
   type EntityEventHandler,
+  type EntityEventPayload,
   type EntityEventType,
 } from './events/EntityEventEmitter';
 import {
@@ -43,7 +46,31 @@ import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
 import { EntityValidationService } from './validation/EntityValidationService';
-import { EntityRepository } from '../../repositories/EntityRepository';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from './graphChange/GraphChangePort';
+import { emitEntityChanges } from './graphChange/entityGraphChange';
+import { deferToCommit } from './graphChange/graphChangeScope';
+
+/**
+ * Version-history persistence used by getEntityHistory.
+ * Satisfied by EntityRepository at the composition root.
+ */
+export interface EntityHistoryStore {
+  getEntityHistory(id: string): Promise<Entity[]>;
+}
+
+export interface EntityServiceFacadeOptions {
+  entityRepository: EntityHistoryStore;
+  entityEventEmitter?: EntityEventEmitter;
+  /**
+   * Outward channel for committed writes (AD-28; Story 80.2). The Electron
+   * composition injects the after-commit-wrapped `kg:change` adapter; every
+   * other composition gets the no-op port.
+   */
+  graphChangePort?: GraphChangePort;
+}
 
 /**
  * EntityServiceFacade
@@ -58,8 +85,9 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  */
 
 export class EntityServiceFacade extends BaseService implements EntityService {
-  private readonly entityRepository: EntityRepository;
+  private readonly entityRepository: EntityHistoryStore;
   private readonly entityEventEmitter: EntityEventEmitter;
+  private readonly graphChangePort: GraphChangePort;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
@@ -70,11 +98,43 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     private readonly entityCache: EntityCacheService,
     private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
-    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
+    options: EntityServiceFacadeOptions
   ) {
     super('EntityServiceFacade', db as any);
-    this.entityRepository = new EntityRepository(db);
-    this.entityEventEmitter = entityEventEmitter;
+    this.entityRepository = options.entityRepository;
+    this.entityEventEmitter =
+      options.entityEventEmitter ?? new EntityEventEmitter();
+    this.graphChangePort = options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
+  }
+
+  /**
+   * Announce a committed write through the port (AD-28). Called inside the
+   * write method's own await chain, so a surrounding `TransactionManager`
+   * scope buffers it until COMMIT and drops it on ROLLBACK.
+   */
+  private announce(
+    operation: 'created' | 'updated' | 'deleted',
+    entity: { id: string; type: string } | null | undefined
+  ): void {
+    if (!entity) return;
+    emitEntityChanges(this.graphChangePort, operation, [entity]);
+  }
+
+  /**
+   * Fire an in-process entity event after the surrounding transaction commits
+   * (DW-365). Inside a `TransactionManager` / approval scope the event waits
+   * for the outermost COMMIT and is dropped on ROLLBACK, like `announce()`;
+   * outside any scope it fires at once. Not awaited: emit must not block the
+   * caller (NFR-SE1), and a failing handler never fails the write.
+   */
+  private emitAfterCommit(
+    event: EntityEventType,
+    payload: EntityEventPayload
+  ): void {
+    deferToCommit(
+      () => this.entityEventEmitter.emitAsync(event, payload),
+      `entity ${event} event`
+    );
   }
 
   /**
@@ -158,10 +218,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       );
     }
 
-    // Emit after successful create (Story 45.1 / FR-SE1, FR-SE2 post-commit semantics).
-    // Use void — emit must not block the IPC response (NFR-SE1).
+    // Emit after successful create, once the surrounding transaction commits
+    // (Story 45.1 / FR-SE1, FR-SE2; DW-365).
     if (result.success && result.data) {
-      void this.entityEventEmitter.emitAsync('created', {
+      this.announce('created', result.data);
+      this.emitAfterCommit('created', {
         entity: result.data,
         timestamp: new Date(),
       });
@@ -194,7 +255,13 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       maxDuplicates?: number;
     }
   ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
-    return this.entityCRUD.createWithDuplicateCheck(type, data, options);
+    const result = await this.entityCRUD.createWithDuplicateCheck(
+      type,
+      data,
+      options
+    );
+    if (result.success) this.announce('created', result.data?.entity);
+    return result;
   }
 
   async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
@@ -207,24 +274,36 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   // callers (apple-contacts, gmail OAuth, linkedin) rely on this; the
   // type system should declare it explicitly rather than have callers
   // discover it at runtime.
+  //
+  // Story 40.2: `source` (default 'system') is recorded on the
+  // `field_update` observations the write emits (ADR-0048).
   async updateEntity(
     id: string,
-    updates: EntityUpdateData
+    updates: EntityUpdateData,
+    options?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>>;
   async updateEntity(
     id: string,
-    updates: Record<string, unknown>
+    updates: Record<string, unknown>,
+    options?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>>;
   async updateEntity(options: {
     id: string;
     data: EntityUpdateData;
     userId?: string;
+    source?: FieldUpdateSource;
   }): Promise<ServiceResult<Entity>>;
   async updateEntity(
     idOrOptions:
       | string
-      | { id: string; data: EntityUpdateData; userId?: string },
-    updates?: EntityUpdateData | Record<string, unknown>
+      | {
+          id: string;
+          data: EntityUpdateData;
+          userId?: string;
+          source?: FieldUpdateSource;
+        },
+    updates?: EntityUpdateData | Record<string, unknown>,
+    callOptions?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
     // 1. updateEntity(id, updates) - new signature
@@ -234,20 +313,26 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     // we can fetch the pre-update snapshot once and share the emit logic.
     let id: string;
     let updateData: EntityUpdateData;
-    let updateOptions: { userId?: string } | undefined;
+    let updateOptions:
+      { userId?: string; source?: FieldUpdateSource } | undefined;
 
     if (typeof idOrOptions === 'string') {
       id = idOrOptions;
       updateData = updates!.properties
         ? updates!
         : { properties: updates as any };
-      updateOptions = undefined;
+      updateOptions = callOptions?.source
+        ? { source: callOptions.source }
+        : undefined;
     } else {
       id = idOrOptions.id;
       updateData = idOrOptions.data.properties
         ? idOrOptions.data
         : { properties: idOrOptions.data as any };
-      updateOptions = { userId: idOrOptions.userId };
+      updateOptions = {
+        userId: idOrOptions.userId,
+        source: idOrOptions.source,
+      };
     }
 
     // Snapshot pre-update state for the 'updated' event payload (Story 45.1).
@@ -257,13 +342,13 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
 
     const result = await this.entityCRUD.update(id, updateData, updateOptions);
+    if (result.success) this.announce('updated', result.data);
 
-    // Emit after successful update (Story 45.1 / FR-SE1).
-    // Use void — emit must not block the IPC response (NFR-SE1).
-    // Triple guard: ServiceResult.data is optional even on success paths
-    // (memory rule: service-result-not-discriminated).
+    // Emit after successful update, once committed (Story 45.1 / FR-SE1;
+    // DW-365). Triple guard: ServiceResult.data is optional even on success
+    // paths (memory rule: service-result-not-discriminated).
     if (result.success && result.data && oldEntity) {
-      void this.entityEventEmitter.emitAsync('updated', {
+      this.emitAfterCommit('updated', {
         entity: result.data,
         oldEntity,
         timestamp: new Date(),
@@ -278,7 +363,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
    * (defaults to now) via the dedicated write path, leaving `updated_at`
    * untouched. Used by explicit "mark verified" actions and by the LinkedIn
    * embedded-tab/capture apply paths. Does NOT emit an edit event or write an
-   * audit observation of an edit — verification is not a field change.
+   * audit observation of an edit — verification is not a field change. It is
+   * announced as `updated` so open views refresh the freshness state.
    */
   async markVerified(
     id: string,
@@ -293,12 +379,15 @@ export class EntityServiceFacade extends BaseService implements EntityService {
         code: 'ENTITY_NOT_FOUND',
       };
     }
+    const after = await this.getEntity(id);
+    if (after.success) this.announce('updated', after.data);
     return { success: true, data: { lastVerifiedAt: when } };
   }
 
   async deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<DeleteEntityResult>> {
     // Snapshot the pre-delete entity so the 'deleted' event can carry the
     // last-known state (the EntityEventType contract has always declared
@@ -310,16 +399,21 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
 
     const result = await this.entityCRUD.delete(id, { userId });
+    // The type comes from the pre-delete snapshot: the row is gone from
+    // current reads once the soft-delete lands.
+    if (result.success) this.announce('deleted', oldEntity);
 
-    // Emit after successful soft-delete (Story 45.1 post-commit semantics).
-    // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
-    // may be undefined if the row was already gone; subscribers guard on it.
+    // Emit after successful soft-delete, once committed (Story 45.1; DW-365).
+    // `oldEntity` may be undefined if the row was already gone; subscribers
+    // guard on it.
     if (result.success && oldEntity) {
-      void this.entityEventEmitter.emitAsync('deleted', {
+      this.emitAfterCommit('deleted', {
         entity: oldEntity,
         oldEntity,
         userId,
         timestamp: new Date(),
+        // DW-335: present only for a merge, so subscribers can skip it.
+        ...(options?.cause ? { metadata: { cause: options.cause } } : {}),
       });
     }
 
@@ -339,7 +433,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     deletedAt: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restore(id, deletedAt, { userId });
+    const result = await this.entityCRUD.restore(id, deletedAt, { userId });
+    if (result.success) {
+      await this.emitRestore(id, userId);
+    }
+    return result;
   }
 
   /**
@@ -352,7 +450,38 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     id: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    const result = await this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    if (result.success) {
+      await this.emitRestore(id, userId);
+    }
+    return result;
+  }
+
+  /**
+   * Announce a restore. Outward (AD-28) it is `created`: the row reappears
+   * in list views, the contract `contact:bulkRestore` always broadcast.
+   * In-domain, undo must reach write-back taps the same way delete does.
+   * Soft-delete emits `deleted` (Story 53.7); restore has no dedicated event
+   * kind, so reuse `updated` with the revived entity. AppleWriteBackTap
+   * treats that as a revive of a tombstoned apple source record.
+   *
+   * Awaited (not `void`) so the port emission and the in-process event stay
+   * inside a surrounding transaction scope; a lookup failure never fails the
+   * committed restore.
+   */
+  private async emitRestore(id: string, userId?: string): Promise<void> {
+    try {
+      const after = await this.getEntity(id);
+      if (!after.success || !after.data) return;
+      this.announce('created', after.data);
+      this.emitAfterCommit('updated', {
+        entity: after.data,
+        userId,
+        timestamp: new Date(),
+      });
+    } catch {
+      // Best-effort: the restore already committed.
+    }
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {
@@ -363,11 +492,20 @@ export class EntityServiceFacade extends BaseService implements EntityService {
 
   async queryEntities(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>> {
-    return this.entityQuery.buildEntityQuery(filters, options);
+    return agent_scope
+      ? this.entityQuery.buildEntityQuery(filters, options, agent_scope)
+      : this.entityQuery.buildEntityQuery(filters, options);
   }
 
+  /**
+   * Search entities — convenience wrapper around queryEntities that returns
+   * the entity array. Uses the default list projection (embedding BLOB
+   * omitted). Callers that score on `entity.embedding` (review-time
+   * DetectionPipeline) must pass `{ include_embedding: true }`.
+   */
   async searchEntities(
     filters: EntityQueryFilter,
     options?: EntityQueryOptions
@@ -483,7 +621,15 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    const result = await this.queryEntities({ type }, { limit });
+    // Full entities, embedding included: the merge/intelligence candidate
+    // pool (EntityMergeService, DuplicationIntelligenceService) scores on
+    // `entity.embedding`. Review-time DetectionPipeline uses searchEntities
+    // with the same opt-in. List/paging callers use queryEntities, which
+    // projects the BLOB away by default.
+    const result = await this.queryEntities(
+      { type },
+      { limit, include_embedding: true }
+    );
     if (!result.success) {
       return result as unknown as ServiceResult<Entity[]>;
     }

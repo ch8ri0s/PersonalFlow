@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { Entity } from '../../EntityService.types';
-import type { Relation } from '../../RelationshipService.types';
-import { sqliteToBool } from '../../../../utils/sqliteBooleans';
 
 /**
- * Shared row transformation utilities for search services
+ * Shared row transformation utilities for search services.
+ * Relation rows are mapped by RelationDatabaseHelper.rowToRelation.
  */
 export class RowTransformers {
   /**
@@ -27,30 +26,9 @@ export class RowTransformers {
       deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
-    };
-  }
-
-  /**
-   * Convert database row to Relation object
-   */
-  static rowToRelation(row: any): Relation {
-    const properties = row.properties ? JSON.parse(row.properties) : {};
-
-    return {
-      id: row.id,
-      from_entity_id: row.from_entity_id,
-      to_entity_id: row.to_entity_id,
-      relation_type: row.relation_type,
-      properties,
-      strength: properties.strength,
-      confidence: row.confidence,
-      source: row.source,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: sqliteToBool(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
-      created_by: row.created_by,
+      // Story 89.5: the recorded "Last contacted" column (NL recency filter).
+      // A whitelisting mapper drops any column it does not name.
+      last_interaction_at: row.last_interaction_at ?? undefined,
     };
   }
 }

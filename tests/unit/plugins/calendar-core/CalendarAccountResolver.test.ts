@@ -48,6 +48,9 @@ function build(
   });
 }
 
+/** A Microsoft Integration whose grant covers Graph calendar reads. */
+const CALENDAR_GRANT = { scopes: ['Calendars.Read', 'offline_access'] };
+
 describe('CalendarAccountResolver', () => {
   it('maps google → the gmail integration entity and filters by connected status', async () => {
     const { service, queryEntities } = makeEntityService({
@@ -72,7 +75,7 @@ describe('CalendarAccountResolver', () => {
   it('resolves accounts across multiple registered providers', async () => {
     const { service } = makeEntityService({
       gmail: [{ id: 'acct-google' }],
-      outlook: [{ id: 'acct-ms' }],
+      outlook: [{ id: 'acct-ms', properties: CALENDAR_GRANT }],
     });
     const resolver = build({ entityService: service }, ['google', 'microsoft']);
 
@@ -117,13 +120,93 @@ describe('CalendarAccountResolver', () => {
   it('findAccount filters by provider', async () => {
     const { service } = makeEntityService({
       gmail: [{ id: 'acct-google' }],
-      outlook: [{ id: 'acct-ms' }],
+      outlook: [{ id: 'acct-ms', properties: CALENDAR_GRANT }],
     });
     const resolver = build({ entityService: service }, ['google', 'microsoft']);
     expect(await resolver.findAccount('microsoft')).toEqual({
       accountId: 'acct-ms',
       provider: 'microsoft',
       userEmail: undefined,
+    });
+  });
+
+  // DW-2 — Story 54.1's Outlook contacts grant (Contacts.Read only, tokens
+  // under personalflow-outlook-oauth) is also an Integration{provider:'outlook'};
+  // it must never surface as a calendar account.
+  describe('Microsoft accounts require a calendar grant', () => {
+    it.each([
+      ['short scope', ['Calendars.Read']],
+      ['full Graph URI', ['https://graph.microsoft.com/Calendars.Read']],
+      ['space-delimited string', 'offline_access Calendars.Read User.Read'],
+    ])(
+      'lists an outlook integration granted Calendars.Read (%s)',
+      async (_label, scopes) => {
+        const { service } = makeEntityService({
+          outlook: [{ id: 'acct-ms', properties: { scopes } }],
+        });
+        const resolver = build({ entityService: service }, ['microsoft']);
+        expect(await resolver.listAccounts()).toEqual([
+          { accountId: 'acct-ms', provider: 'microsoft', userEmail: undefined },
+        ]);
+      }
+    );
+
+    it.each([
+      [
+        'the 54.1 contacts-only grant',
+        ['Contacts.Read', 'offline_access', 'openid', 'profile', 'User.Read'],
+      ],
+      ['no scopes recorded', undefined],
+      ['a non-array, non-string scopes value', 42],
+      [
+        'only non-exact calendar scopes (exact match required, no hierarchy expansion)',
+        ['Calendars.ReadWrite.Shared', 'MyCalendars.Read'],
+      ],
+    ])('skips an outlook integration with %s', async (_label, scopes) => {
+      const { service } = makeEntityService({
+        outlook: [
+          {
+            id: 'acct-contacts',
+            properties: { scopes, user_email: 'c@d.com' },
+          },
+        ],
+      });
+      const resolver = build({ entityService: service }, ['microsoft']);
+      expect(await resolver.listAccounts()).toEqual([]);
+      expect(await resolver.findAccount('microsoft')).toBeNull();
+      expect(await resolver.getPrimaryAccount()).toBeNull();
+    });
+
+    it('keeps the calendar-granted account when a contacts-only one sits beside it', async () => {
+      const { service } = makeEntityService({
+        outlook: [
+          { id: 'acct-contacts', properties: { scopes: ['Contacts.Read'] } },
+          { id: 'acct-cal', properties: CALENDAR_GRANT },
+        ],
+      });
+      const resolver = build({ entityService: service }, ['microsoft']);
+      expect(await resolver.listAccounts()).toEqual([
+        { accountId: 'acct-cal', provider: 'microsoft', userEmail: undefined },
+      ]);
+    });
+
+    it('leaves google resolution unchanged — no scope requirement', async () => {
+      const { service } = makeEntityService({
+        gmail: [{ id: 'acct-google' }],
+        outlook: [
+          { id: 'acct-contacts', properties: { scopes: ['Contacts.Read'] } },
+        ],
+      });
+      const resolver = build({ entityService: service }, [
+        'google',
+        'microsoft',
+      ]);
+      expect(await resolver.getPrimaryAccount()).toEqual({
+        accountId: 'acct-google',
+        provider: 'google',
+        userEmail: undefined,
+      });
+      expect(await resolver.listAccounts()).toHaveLength(1);
     });
   });
 });

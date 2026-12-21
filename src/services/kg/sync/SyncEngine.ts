@@ -117,6 +117,16 @@ export class SyncEngine {
   async run(connector: SyncConnector): Promise<SyncRunSummary> {
     const source = connector.source;
 
+    // Story 54.0 AC6: a LocalStore is scoped to exactly one source. A
+    // mismatch is a composition bug — fail loudly on the first run rather
+    // than reconciling one source's remote against another's local set,
+    // which would present every local record as remote-deleted.
+    if (this.localStore.source !== source) {
+      throw new Error(
+        `Sync source mismatch: localStore is scoped to "${this.localStore.source}" but connector reports "${source}"`
+      );
+    }
+
     // Phase 1 — build both current views (read-only; no writes before rail).
     const baseRows = this.statusRepo.getBySource(source);
     const baseByIdent = new Map<string, SyncStatusRow>();
@@ -127,7 +137,7 @@ export class SyncEngine {
     // Provider-neutral resync seam (AC4/AC5): read AFTER draining, mirroring
     // getNewToken(). True for a Graph 410-then-empty-token or Apple
     // DropEverything/expired-token run -- an authoritative full enumeration,
-    // not an incremental delta.
+    // not an incremental delta (an EMPTY one is held by checkStorageEmpty).
     const isFullResync = connector.isFullResync?.() ?? false;
 
     const idents = Array.from(
@@ -163,13 +173,15 @@ export class SyncEngine {
       failures: [],
       quarantinedNew: 0,
       quarantinedSkipped: 0,
+      deferred: 0,
       newToken: undefined,
     };
 
-    // Phase 2 — StorageEmpty rail (AC7). Abort writing nothing when a side
-    // that was non-empty in the base snapshot suddenly lists zero items.
-    const abort = this.checkStorageEmpty(
-      source,
+    // Phase 2 — StorageEmpty rail (AC7) + empty-full-resync guard (DW-46).
+    // Abort writing nothing when a side that was non-empty in the base
+    // snapshot suddenly lists zero items.
+    const abort = await this.checkStorageEmpty(
+      connector,
       baseRows,
       states,
       isFullResync
@@ -216,24 +228,39 @@ export class SyncEngine {
     return summary;
   }
 
-  /** StorageEmpty rail (NFR-AR4). Returns an abort or null. */
-  private checkStorageEmpty(
-    source: string,
+  /**
+   * Empty-side rails (NFR-AR4, DW-46). Returns an abort or null; async only
+   * because the DW-46 opt-in proof may be a connector round-trip.
+   */
+  private async checkStorageEmpty(
+    connector: SyncConnector,
     baseRows: SyncStatusRow[],
     states: Map<string, IdentState>,
     isFullResync: boolean
-  ): StorageEmptyAbort | null {
+  ): Promise<StorageEmptyAbort | null> {
+    const source = connector.source;
     if (this.statusRepo.countBySource(source) === 0) return null; // first-ever run
     const base = countBasePresent(baseRows);
     const now = countStatesPresent(states);
-    // A legitimate resync-from-empty-token authoritatively re-enumerates the
-    // remote side; a remote count dropping to zero there is the connector's
-    // own guarded mark-and-sweep, not the StorageEmpty glitch (AC5). The
-    // local side is never resync-authoritative here, so its check is
-    // unaffected.
-    if (!isFullResync && base.remote > 0 && now.remote === 0) {
-      return { reason: 'storage-empty', source, side: 'remote' };
+    if (base.remote > 0 && now.remote === 0) {
+      if (!isFullResync) {
+        return { reason: 'storage-empty', source, side: 'remote' };
+      }
+      // A full resync authoritatively re-enumerates the remote side, so a
+      // PARTIAL listing sweeps what it omits (AC5). An enumeration of ZERO,
+      // though, is indistinguishable from a transient provider glitch, and
+      // trusting it would tombstone every previously-synced record. Hold it
+      // unless the connector has proven the remote genuinely empty (DW-46).
+      if ((await connector.confirmsGenuineEmpty?.()) !== true) {
+        return { reason: 'full-resync-empty', source, side: 'remote' };
+      }
+      logger.warn('Sync full resync confirmed empty by connector', {
+        source,
+        base_remote: base.remote,
+      });
     }
+    // The local side is never resync-authoritative, so its rail is
+    // unaffected by `isFullResync`.
     if (base.local > 0 && now.local === 0) {
       return { reason: 'storage-empty', source, side: 'local' };
     }
@@ -274,20 +301,7 @@ export class SyncEngine {
         return;
       }
       case 'COPY_LOCAL_TO_REMOTE': {
-        const res = await connector.upload(state.ident, local.payload!);
-        this.commit(() =>
-          this.statusRepo.upsert({
-            source,
-            ident: state.ident,
-            remote_ref: res.remoteRef,
-            remote_version: res.remoteVersion,
-            local_version: local.version,
-            content_hash_remote: local.contentHash,
-            content_hash_local: local.contentHash,
-            tombstoned_at: null,
-          })
-        );
-        summary.applied += 1;
+        await this.copyLocalToRemote(connector, source, state, summary);
         return;
       }
       case 'DELETE_LOCAL': {
@@ -297,9 +311,7 @@ export class SyncEngine {
         return;
       }
       case 'DELETE_REMOTE': {
-        await connector.deleteRemote(state.ident);
-        this.commit(() => this.statusRepo.tombstone(source, state.ident));
-        summary.applied += 1;
+        await this.deleteFromRemote(connector, source, state, summary);
         return;
       }
       case 'REFRESH': {
@@ -396,6 +408,81 @@ export class SyncEngine {
   ): Promise<void> {
     if (!this.sink || !state.remote.changed || !state.local.changed) return;
     await this.sink.supersede(source, state.ident);
+  }
+
+  /**
+   * COPY_LOCAL_TO_REMOTE: push the local record to the remote and record the
+   * new base row -- unless the connector defers the write (DW-160). Extracted
+   * out of `applyItem` to keep its cyclomatic complexity in budget.
+   */
+  private async copyLocalToRemote(
+    connector: SyncConnector,
+    source: string,
+    state: IdentState,
+    summary: SyncRunSummary
+  ): Promise<void> {
+    if (await this.deferRemoteWrite(connector, state.ident, summary)) return;
+    const { local } = state;
+    const res = await connector.upload(state.ident, local.payload!);
+    this.commit(() =>
+      this.statusRepo.upsert({
+        source,
+        ident: state.ident,
+        remote_ref: res.remoteRef,
+        remote_version: res.remoteVersion,
+        local_version: local.version,
+        content_hash_remote: local.contentHash,
+        content_hash_local: local.contentHash,
+        tombstoned_at: null,
+      })
+    );
+    summary.applied += 1;
+  }
+
+  /**
+   * DELETE_REMOTE: propagate a local deletion and tombstone the base row --
+   * unless the connector defers the write (DW-160), which leaves the base
+   * untouched so the next run re-decides the delete. Extracted out of
+   * `applyItem` to keep its cyclomatic complexity in budget.
+   */
+  private async deleteFromRemote(
+    connector: SyncConnector,
+    source: string,
+    state: IdentState,
+    summary: SyncRunSummary
+  ): Promise<void> {
+    if (await this.deferRemoteWrite(connector, state.ident, summary)) return;
+    await connector.deleteRemote(state.ident);
+    this.commit(() => this.statusRepo.tombstone(source, state.ident));
+    summary.applied += 1;
+  }
+
+  /**
+   * DW-160 per-write capability check, consulted immediately before every
+   * `upload()`/`deleteRemote()`. Returns `true` (and counts the deferral) when
+   * the connector declines the write: the caller then returns WITHOUT calling
+   * the connector or writing/tombstoning a base row, so the ident stays
+   * un-synced and is re-decided next run. Not a failure -- `reconcileOne` sees
+   * a normal return, so nothing is counted failed, the failure counter never
+   * grows (repeated deferral can never quarantine), and the cursor still
+   * advances. Like any non-throwing outcome, `onItemSuccess` then runs and
+   * breaks (resets) any existing consecutive-failure streak.
+   * A rejecting check propagates to `reconcileOne` as a per-item failure.
+   * Connectors without the check (every pre-DW-160 connector) never defer.
+   */
+  private async deferRemoteWrite(
+    connector: SyncConnector,
+    ident: string,
+    summary: SyncRunSummary
+  ): Promise<boolean> {
+    if (!connector.canWriteRemote) return false;
+    if (await connector.canWriteRemote()) return false;
+    summary.deferred += 1;
+    logger.debug('Sync remote write deferred: connector declined the write', {
+      source: summary.source,
+      ident,
+    });
+    return true;
   }
 
   /** Persist a both-changed-different outcome via the sink (AC2). Extracted

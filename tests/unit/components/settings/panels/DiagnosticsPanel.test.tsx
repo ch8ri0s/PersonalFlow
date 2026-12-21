@@ -7,9 +7,15 @@
  * REAL i18next instance from tests/setup/i18n-setup.ts, so assertions use
  * the English copy or stable testids.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import DiagnosticsPanel from '../../../../../src/renderer/src/components/settings/panels/DiagnosticsPanel';
 import type { CaptureDiagnostics } from '../../../../../src/renderer/src/ipc/operations/linkedinOperations';
 
@@ -22,18 +28,37 @@ let hookState: {
   error: string | null;
 };
 
+const {
+  mockGetSyncHealth,
+  mockSettingsGet,
+  mockOutlookHealth,
+  mockUseCaptureDiagnostics,
+} = vi.hoisted(() => ({
+  mockGetSyncHealth: vi.fn(),
+  mockSettingsGet: vi.fn(),
+  mockOutlookHealth: vi.fn(),
+  mockUseCaptureDiagnostics: vi.fn(),
+}));
+
 vi.mock(
   '../../../../../src/renderer/src/hooks/app/useCaptureDiagnostics',
   () => ({
-    useCaptureDiagnostics: () => ({ ...hookState, refresh: mockRefresh }),
+    useCaptureDiagnostics: (options: unknown) => {
+      mockUseCaptureDiagnostics(options);
+      return { ...hookState, refresh: mockRefresh };
+    },
   })
 );
-
-const mockGetSyncHealth = vi.fn();
 
 vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   appleSyncClient: {
     getSyncHealth: (...args: unknown[]) => mockGetSyncHealth(...args),
+  },
+  settingsClient: {
+    get: (...args: unknown[]) => mockSettingsGet(...args),
+  },
+  outlookClient: {
+    getSyncHealth: (...args: unknown[]) => mockOutlookHealth(...args),
   },
 }));
 
@@ -58,6 +83,8 @@ function snapshot(
 beforeEach(() => {
   vi.clearAllMocks();
   hookState = { data: snapshot(), loading: false, error: null };
+  // No Outlook account connected unless a test says otherwise.
+  mockOutlookHealth.mockResolvedValue({ success: true, data: null });
   mockGetSyncHealth.mockResolvedValue({
     success: true,
     data: {
@@ -67,6 +94,21 @@ beforeEach(() => {
       quarantinedCount: 1,
     },
   });
+  mockSettingsGet.mockResolvedValue({ success: true, data: 0 });
+});
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
 });
 
 describe('DiagnosticsPanel — capture health', () => {
@@ -251,6 +293,70 @@ describe('DiagnosticsPanel — connector sync health', () => {
     }
   });
 
+  it('renders the Outlook readout from outlook:getSyncHealth as labelled text (Story 54.3)', async () => {
+    mockOutlookHealth.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: '2026-10-14T08:00:00.000Z',
+        hasCursor: false,
+        foldersWithDeltaLink: 3,
+        openConflicts: 0,
+        quarantined: 2,
+        photosPending: 7,
+        lastResyncAt: '2026-10-13T08:00:00.000Z',
+        lastResyncReason: 'token-expired',
+      },
+    });
+    render(<DiagnosticsPanel />);
+
+    const readout = await screen.findByTestId(
+      'connector-sync-health-outlook-readout'
+    );
+    expect(readout).toHaveTextContent('Full re-sync pending');
+    expect(readout).toHaveTextContent('Folders tracked');
+    expect(readout).toHaveTextContent('3');
+    expect(readout).toHaveTextContent('Photos pending');
+    expect(readout).toHaveTextContent('7');
+    expect(readout).toHaveTextContent('sync position expired');
+  });
+
+  it('labels an Outlook resync with no recorded reason as "reason unknown", never as an expired position', async () => {
+    mockOutlookHealth.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: null,
+        hasCursor: true,
+        foldersWithDeltaLink: 1,
+        openConflicts: 0,
+        quarantined: 0,
+        photosPending: 0,
+        lastResyncAt: '2026-10-13T08:00:00.000Z',
+        lastResyncReason: null,
+      },
+    });
+    render(<DiagnosticsPanel />);
+
+    const readout = await screen.findByTestId(
+      'connector-sync-health-outlook-readout'
+    );
+    expect(readout).toHaveTextContent('reason unknown');
+    expect(readout).not.toHaveTextContent('sync position expired');
+    expect(readout).not.toHaveTextContent('folder removed');
+  });
+
+  it('shows "not available" for Outlook when no account is connected or the read fails', async () => {
+    mockOutlookHealth.mockRejectedValue(new Error('handler missing'));
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('connector-sync-health-outlook-unavailable')
+    ).toHaveTextContent('Sync health not available for this connector');
+    // The Apple row is unaffected.
+    expect(
+      await screen.findByTestId('connector-sync-health-appleContacts-readout')
+    ).toBeTruthy();
+  });
+
   it('isolates an Apple failure to its own row', async () => {
     mockGetSyncHealth.mockRejectedValue(new Error('handler missing'));
     render(<DiagnosticsPanel />);
@@ -288,5 +394,196 @@ describe('DiagnosticsPanel — accessibility & read-only', () => {
     expect(
       screen.getByRole('region', { name: 'Connector sync health' })
     ).toBeTruthy();
+  });
+});
+
+describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () => {
+  it('shows an entry when the persisted failure count is ≥ 3', async () => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: 3 });
+    render(<DiagnosticsPanel />);
+
+    const entry = await screen.findByTestId(
+      'diagnostics-consent-backfill-warning'
+    );
+    expect(entry.textContent).toMatch(/Consent backfill failing/i);
+    expect(entry.textContent).toMatch(/3/);
+    expect(entry).not.toHaveTextContent(/fail open/i);
+  });
+
+  it('hides the entry when the persisted failure count is 0', async () => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+
+    await screen.findByTestId('diagnostics-capture-health');
+    expect(
+      screen.queryByTestId('diagnostics-consent-backfill-warning')
+    ).toBeNull();
+  });
+
+  it('refreshes the backfill count even when capture diagnostics are unchanged', async () => {
+    mockSettingsGet
+      .mockResolvedValueOnce({ success: true, data: 3 })
+      .mockResolvedValue({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+    await screen.findByTestId('diagnostics-consent-backfill-warning');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull()
+    );
+    expect(mockSettingsGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an unavailable entry when the failure count cannot be read', async () => {
+    mockSettingsGet.mockResolvedValue({
+      success: false,
+      error: 'settings unavailable',
+    });
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('diagnostics-consent-backfill-unavailable')
+    ).toHaveTextContent('Consent backfill status unavailable');
+  });
+
+  it('preserves a known warning when a refresh fails', async () => {
+    mockSettingsGet
+      .mockResolvedValueOnce({ success: true, data: 3 })
+      .mockResolvedValueOnce({
+        success: false,
+        error: 'settings unavailable',
+      });
+    render(<DiagnosticsPanel />);
+    await screen.findByTestId('diagnostics-consent-backfill-warning');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+
+    await screen.findByTestId('diagnostics-consent-backfill-unavailable');
+    expect(
+      screen.getByTestId('diagnostics-consent-backfill-warning')
+    ).toBeTruthy();
+  });
+
+  it('ignores an older failure-count response that resolves last', async () => {
+    let resolveFirst!: (value: { success: true; data: number }) => void;
+    const firstResponse = new Promise<{ success: true; data: number }>(
+      (resolve) => {
+        resolveFirst = resolve;
+      }
+    );
+    mockSettingsGet
+      .mockReturnValueOnce(firstResponse)
+      .mockResolvedValueOnce({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+    await waitFor(() => expect(mockSettingsGet).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveFirst({ success: true, data: 3 });
+      await firstResponse;
+    });
+
+    expect(
+      screen.queryByTestId('diagnostics-consent-backfill-warning')
+    ).toBeNull();
+  });
+
+  // Epic 62 retro item 22 — the panel decodes through the backfill's own
+  // decoder, so a digit string the backfill would refuse is unreadable here too.
+  it.each(['3broken', '3', -1, 1.5, {}])(
+    'shows "unavailable" for a malformed failure count %j',
+    async (data) => {
+      mockSettingsGet.mockResolvedValue({ success: true, data });
+      render(<DiagnosticsPanel />);
+
+      await screen.findByTestId('diagnostics-consent-backfill-unavailable');
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull();
+    }
+  );
+
+  // An absent counter is the normal state before the first backfill outcome
+  // (and permanent on installs sealed before the counter reset existed).
+  it.each([
+    ['null data', { success: true, data: null }],
+    ['no data key', { success: true }],
+  ])(
+    'shows no consent-backfill alert for an absent counter (%s)',
+    async (_label, result) => {
+      mockSettingsGet.mockResolvedValue(result);
+      render(<DiagnosticsPanel />);
+
+      await screen.findByTestId('diagnostics-capture-health');
+      await waitFor(() => expect(mockSettingsGet).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull();
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-unavailable')
+      ).toBeNull();
+    }
+  );
+});
+
+// Story 89.2 (AD-31): with the list active, the LinkedIn capture snapshot is
+// neither read nor shown, and only Apple Contacts gets a connector row (no
+// `outlook:*` call).
+describe('DiagnosticsPanel — hidden sources (Story 89.2)', () => {
+  it('reads and shows no capture snapshot and lists Apple Contacts only while the list is active', async () => {
+    setHiddenSourcesForListTests(['gmail', 'linkedin', 'calendar', 'outlook']);
+    render(<DiagnosticsPanel />);
+
+    await screen.findByTestId('connector-sync-health-appleContacts-readout');
+    expect(mockUseCaptureDiagnostics).toHaveBeenLastCalledWith({
+      enabled: false,
+    });
+    expect(
+      screen.queryByTestId('diagnostics-capture-health')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('diagnostics-offline-queue')
+    ).not.toBeInTheDocument();
+    // Even with a snapshot on hand, the header names no report time.
+    expect(
+      screen.queryByTestId('diagnostics-last-reported')
+    ).not.toBeInTheDocument();
+    for (const id of ['outlook', 'gmail', 'linkedin', 'calendar']) {
+      expect(
+        screen.queryByTestId(`connector-sync-health-${id}`)
+      ).not.toBeInTheDocument();
+    }
+    expect(mockOutlookHealth).not.toHaveBeenCalled();
+  });
+
+  it('reads the capture snapshot and lists every connector while the list is inactive', async () => {
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('diagnostics-capture-health')
+    ).toBeInTheDocument();
+    expect(mockUseCaptureDiagnostics).toHaveBeenLastCalledWith({
+      enabled: true,
+    });
+    expect(screen.getByTestId('diagnostics-last-reported')).toBeInTheDocument();
+    for (const id of ['outlook', 'gmail', 'linkedin', 'calendar']) {
+      expect(
+        screen.getByTestId(`connector-sync-health-${id}`)
+      ).toBeInTheDocument();
+    }
+    await waitFor(() => expect(mockOutlookHealth).toHaveBeenCalled());
   });
 });

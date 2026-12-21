@@ -11,8 +11,18 @@
  * `../index.ts#onLoad`) is untouched and remains the only path that actually
  * runs in production until 53.6 flips this one on.
  *
- * No `SyncEngine.ts` edits (AC7): this file only composes the existing,
- * unmodified shared engine with Apple-specific pieces.
+ * Story 53.5 made no `SyncEngine.ts` edits (AC7): this file composes the
+ * shared engine with Apple-specific pieces. DW-160 later added one additive,
+ * provider-neutral engine seam (`SyncConnector.canWriteRemote` +
+ * `SyncRunSummary.deferred`).
+ *
+ * DW-160 (FR32/FR33): the Apple write port is wrapped in the upload-side write
+ * gate (`AppleRemoteWriteGate.ts`) before the connector sees it. Every
+ * upload/delete the engine decides on re-reads `macContacts.writeBackEnabled`
+ * and the `mac_contacts` consent gate first; a refusal defers just that write
+ * through that seam (`canWriteRemote()`, counted in `deferred`; a no-op for
+ * connectors without the check), so local rows stay local and un-synced
+ * while the read half of the pass keeps importing.
  *
  * @module plugins/apple-contacts/sync/composeAppleSyncEngine
  */
@@ -35,8 +45,10 @@ import type {
 } from '../../../services/kg/sync/SyncConnector.types';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import { SyncCursorStore } from '../../../repositories/SyncCursorStore';
 import {
   AppleLocalStore,
+  APPLE_SOURCE_CONNECTOR,
   isAppleSourceRecordTombstoned,
   type AppleEntityResolver,
 } from './AppleLocalStore';
@@ -47,14 +59,16 @@ import {
 } from './AppleSyncConnector';
 import {
   AppleSyncTokenStore,
-  APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
   type AppleSyncTokenSettingsPort,
 } from './AppleSyncTokenStore';
 import { AppleIdentMapStore } from './AppleIdentMapStore';
+import {
+  gateAppleWritePort,
+  isAppleRemoteWriteAllowed,
+} from './AppleRemoteWriteGate';
+import type { ConsentDecision } from '../services/appleConsentGate';
 import type { AppleChangeHistoryBridge } from '../native/AppleChangeHistoryBridge.types';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
-
-const CUTOVER_RESYNC_FLAG_CATEGORY = 'apple_sync_engine';
 
 /** The engine `source` the Apple connector reports (`AppleSyncConnector.source`)
  * — the key `PolicyDrivenConflictSink` looks the resolution policy up under. */
@@ -107,15 +121,24 @@ async function readConflictPolicy(
 export interface AppleSyncEngineDeps {
   db: IDatabaseAccess;
   bridge: AppleChangeHistoryBridge;
+  /** The RAW Apple write port. Never handed to the connector as-is: it is
+   * wrapped in the DW-160 write gate first (see {@link composeAppleSyncEngine}). */
   writePort: AppleContactWritePort;
   settings: AppleSyncTokenSettingsPort;
   entityService: EntityService;
+  /**
+   * DW-160: the `mac_contacts` consent gate, consulted by the write gate on
+   * every Apple write (after `macContacts.writeBackEnabled`). Must re-read on
+   * every call; anything other than `'allow'` defers the write.
+   */
+  checkMacContactsConsent: () => Promise<ConsentDecision>;
 }
 
 export interface AppleSyncEngineComposition {
   engine: SyncEngine;
   connector: AppleSyncConnector;
   tokenStore: AppleSyncTokenStore;
+  cursorStore: SyncCursorStore;
   /** Re-read the live conflict-resolution policy into the sink's config
    * (Story 53.7 AC3). Called by {@link runAppleSyncOnce} before each run so a
    * settings change takes effect on the very next sync without reconstruction. */
@@ -134,6 +157,24 @@ export interface AppleSyncEngineComposition {
    * -local; {@link runAppleSyncOnce} resets it at the start of every run.
    */
   conflictSink: PolicyDrivenConflictSink;
+  /**
+   * DW-282: the ids of the Contacts the engine's resolver provisioned since
+   * the last drain, cleared by the call. The resolver creates them outside
+   * the contact facade (first/last name only; emails/phones live in the
+   * source records), so the caller hands them to the host duplicate check
+   * (`PluginContext.contactDedup`) after the run has written their records.
+   */
+  drainCreatedEntityIds: () => string[];
+  /**
+   * DW-302: the ids of EXISTING Contacts whose Apple source record the engine
+   * wrote or tombstoned since the last drain (minus the ids it created, which
+   * {@link drainCreatedEntityIds} hands to the duplicate check), cleared by
+   * the call. The caller re-keys them through `PluginContext.contactDedup`.
+   * Created ids are excluded whichever drain runs first: `drainCreatedEntityIds`
+   * removes them from the touched set, and this drain filters out any still
+   * pending in the created set.
+   */
+  drainUpdatedEntityIds: () => string[];
 }
 
 /** Extract normalized (trimmed/lowercased), non-empty email values from an
@@ -181,12 +222,16 @@ function normalizedFullName(payload: RawRecord): string | null {
  * Deliberately NOT the full `UnifiedDedupMatcher`/Fellegi-Sunter pipeline —
  * that requires blocking-key candidate generation and heavier scoring
  * infrastructure this narrow, per-event resolver seam isn't set up to carry.
- * A stable email match is decisive; an ambiguous name match (more than one
- * candidate shares the normalized full name) is deliberately NOT trusted —
- * risking a wrong auto-merge is worse than the rare, review-net-covered
- * duplicate this guard targets. Provider-neutral to the shared engine: this
- * lives in the connector composition (never `SyncEngine`/`AppleLocalStore`),
- * so ADR-E2 (engine frozen) holds.
+ * A stable email match is decisive — including a *failed* email match.
+ * When the incoming card has emails and none of them overlap a candidate,
+ * that is a different person: do not fall through to unique-name matching.
+ * Name matching is only the "else" (no emails on the incoming card), and
+ * an ambiguous name match (more than one candidate shares the normalized
+ * full name) is deliberately NOT trusted — risking a wrong auto-merge is
+ * worse than the rare, review-net-covered duplicate this guard targets.
+ * Provider-neutral to the shared engine: this lives in the connector
+ * composition (never `SyncEngine`/`AppleLocalStore`), so ADR-E2 (engine
+ * frozen) holds.
  */
 function findExistingEntityByNaturalKey(
   sourceRecordRepo: ContactSourceRecordRepository,
@@ -213,6 +258,11 @@ function findExistingEntityByNaturalKey(
         return candidate.entityId;
       }
     }
+    // Emails were present and none matched. Falling through to a unique
+    // name would collapse two different people who share a common name
+    // (the sequential "only one Jane Doe so far" case) onto one KG
+    // contact; write-back then unions both Apple cards.
+    return null;
   }
 
   if (fullName) {
@@ -241,10 +291,15 @@ function findExistingEntityByNaturalKey(
  * integration test suite to drive the REAL production resolver rather than a
  * bespoke fake (Story 53.6 review: the cutover test must prove the actual
  * fix, not a re-implementation of it).
+ *
+ * DW-282: when `createdIds` is given, every entity the resolver provisions
+ * is recorded there (never a reused/natural-key match) so the composition
+ * can hand the new contacts to the host duplicate check after the run.
  */
 export function makeDefaultEntityResolver(
   sourceRecordRepo: ContactSourceRecordRepository,
-  entityService: EntityService
+  entityService: EntityService,
+  createdIds?: Set<string>
 ): AppleEntityResolver {
   return {
     async resolveEntityId(ident, payload) {
@@ -270,6 +325,7 @@ export function makeDefaultEntityResolver(
           }`
         );
       }
+      createdIds?.add(result.data.id);
       return result.data.id;
     },
   };
@@ -289,20 +345,19 @@ export function makeDefaultEntityResolver(
  *
  * Gated by a persisted flag so this fires EXACTLY ONCE across the go-live
  * boundary — never on every subsequent app restart, which would defeat
- * incremental sync forever.
+ * incremental sync forever. Routed through `AppleSyncTokenStore`'s
+ * `loadCutoverResyncDone`/`saveCutoverResyncDone` accessors (rather than
+ * reading/writing the flag inline against `settings`) so those accessors
+ * have a genuine production caller instead of sitting orphaned.
  */
 async function ensureCutoverForcesFreshResync(
-  settings: AppleSyncTokenSettingsPort,
-  tokenStore: AppleSyncTokenStore
+  tokenStore: AppleSyncTokenStore,
+  cursorStore: SyncCursorStore
 ): Promise<void> {
-  const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
-  if (flag.success && flag.data === true) return; // already done -- never repeat
-  await tokenStore.clear();
-  await settings.setSetting({
-    key: APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
-    value: true,
-    category: CUTOVER_RESYNC_FLAG_CATEGORY,
-  });
+  const done = await tokenStore.loadCutoverResyncDone();
+  if (done) return; // already done -- never repeat
+  cursorStore.clear(APPLE_SOURCE_CONNECTOR);
+  await tokenStore.saveCutoverResyncDone();
 }
 
 /**
@@ -355,22 +410,42 @@ export async function composeAppleSyncEngine(
     resolutionService,
     policyConfig,
   });
+  const createdEntityIds = new Set<string>();
   const entityResolver = makeDefaultEntityResolver(
     sourceRecordRepo,
-    deps.entityService
+    deps.entityService,
+    createdEntityIds
   );
-  const localStore = new AppleLocalStore(sourceRecordRepo, entityResolver);
+  const touchedEntityIds = new Set<string>();
+  const localStore = new AppleLocalStore(
+    sourceRecordRepo,
+    entityResolver,
+    APPLE_SOURCE_CONNECTOR,
+    touchedEntityIds
+  );
+  const cursorStore = new SyncCursorStore(deps.db);
   const tokenStore = new AppleSyncTokenStore(deps.settings);
   const identMapStore = new AppleIdentMapStore(deps.settings);
 
   // Patch A (HIGH): force exactly one clean resync across the cutover
   // go-live boundary before seeding the connector's starting token.
-  await ensureCutoverForcesFreshResync(deps.settings, tokenStore);
+  await ensureCutoverForcesFreshResync(tokenStore, cursorStore);
 
-  const seededToken = initialToken ?? (await tokenStore.load());
+  const seededToken =
+    initialToken ?? cursorStore.load(APPLE_SOURCE_CONNECTOR) ?? undefined;
+  // DW-160 (FR32): the connector only ever sees the GATED port. Each write --
+  // and the engine's `canWriteRemote()` check ahead of it -- re-reads
+  // `macContacts.writeBackEnabled`, then `mac_contacts` consent; a refusal
+  // defers the write without stopping the read half of the pass (FR33).
+  const writePort = gateAppleWritePort(deps.writePort, () =>
+    isAppleRemoteWriteAllowed({
+      settings: deps.settings,
+      checkMacContactsConsent: deps.checkMacContactsConsent,
+    })
+  );
   const connector = new AppleSyncConnector(
     deps.bridge,
-    deps.writePort,
+    writePort,
     seededToken,
     identMapStore,
     // Patch C (HIGH): a write-back drained before the first resync must see
@@ -397,8 +472,24 @@ export async function composeAppleSyncEngine(
     engine,
     connector,
     tokenStore,
+    cursorStore,
     refreshConflictPolicy,
     conflictSink: sink,
+    drainCreatedEntityIds: () => {
+      const ids = [...createdEntityIds];
+      createdEntityIds.clear();
+      // Created ids are re-keyed by the duplicate check: never re-key twice
+      // (guards the created-first order; drainUpdatedEntityIds guards the other).
+      for (const id of ids) touchedEntityIds.delete(id);
+      return ids;
+    },
+    drainUpdatedEntityIds: () => {
+      const ids = [...touchedEntityIds].filter(
+        (id) => !createdEntityIds.has(id)
+      );
+      touchedEntityIds.clear();
+      return ids;
+    },
   };
 }
 
@@ -429,12 +520,12 @@ export async function runAppleSyncOnce(
     // reseeds the connector with the stale token and replays one
     // guaranteed-failing run before recovering.
     if (error instanceof AppleChangeHistoryTokenError) {
-      await composition.tokenStore.clear();
+      composition.cursorStore.clear(APPLE_SOURCE_CONNECTOR);
     }
     throw error;
   }
   if (summary.newToken !== undefined) {
-    await composition.tokenStore.save(summary.newToken);
+    composition.cursorStore.save(APPLE_SOURCE_CONNECTOR, summary.newToken);
     composition.connector.advanceToken(summary.newToken);
   }
   return summary;

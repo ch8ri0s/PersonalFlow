@@ -7,12 +7,15 @@
  * - NO_PROVIDER when llmRegistry is null
  * - Privacy middleware: LLM never called without a provider
  * - Rate limit configuration (30/60s)
+ * - Story 91.5: the local AI status gate (aiProviderManager) and the
+ *   phone/email lookup pre-route that answers without the model
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
 import { intelligenceNLQuerySchema } from '../../../src/electron/validation/intelligenceSchemas';
 import type { Services } from '../../../src/types/serviceManager';
+import { AIModeProviderUnavailableError } from '../../../src/services/ai/types';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -126,6 +129,19 @@ describe('kg:intelligence:nlQuery handler', () => {
       kgSearchService: {
         fullTextSearch: vi.fn(),
         semanticSearch: vi.fn(),
+        searchContacts: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            {
+              entity: {
+                id: 'c-phone',
+                type: 'Contact',
+                name: 'Anna',
+                properties: {},
+              },
+            },
+          ],
+        }),
       },
       kgRelationshipService: {
         traverseRelations: vi.fn(),
@@ -143,9 +159,9 @@ describe('kg:intelligence:nlQuery handler', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:intelligence:generateText',
-        'kg:intelligence:enrichEntity',
-        'kg:intelligence:extractEntities',
-        'kg:intelligence:generateEmbedding',
+        'kg:intelligence:gapAnalysis',
+        'kg:intelligence:gapDisposition',
+        'kg:intelligence:gapReview',
         'kg:intelligence:extraction:status',
         'kg:intelligence:extraction:enqueue',
         'kg:intelligence:extraction:cancel',
@@ -190,11 +206,15 @@ describe('kg:intelligence:nlQuery handler', () => {
   // ─── Privacy middleware ────────────────────────────────────────────
 
   describe('privacy middleware', () => {
-    it('selectModel returning null means LLM is never called', async () => {
-      // Provide a registry that has no model
+    it('an unreachable Ollama returns NO_PROVIDER and never touches the graph', async () => {
       (mockServices as any).llmRegistry = {
-        selectModel: vi.fn().mockResolvedValue(null),
-        getModel: vi.fn(),
+        generateObject: vi
+          .fn()
+          .mockRejectedValue(
+            new AIModeProviderUnavailableError('ollama', 'ollama_unreachable')
+          ),
+        generateText: vi.fn(),
+        classifySender: vi.fn(),
       };
 
       // Must re-register to pick up the new registry
@@ -206,7 +226,87 @@ describe('kg:intelligence:nlQuery handler', () => {
 
       expect(result.success).toBe(false);
       expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
-      expect((mockServices as any).llmRegistry.getModel).not.toHaveBeenCalled();
+      expect(
+        mockServices.kgSearchService!.fullTextSearch
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Story 91.5: status gate and lookup pre-route ──────────────────
+
+  describe('local AI status gate (Story 91.5)', () => {
+    function wire(state: string | Error) {
+      const generateObject = vi.fn().mockResolvedValue({
+        output: {
+          query_type: 'fts',
+          search_terms: ['acme'],
+          entity_types: ['Contact'],
+        },
+      });
+      (mockServices as any).llmRegistry = {
+        generateObject,
+        generateText: vi.fn(),
+        classifySender: vi.fn(),
+      };
+      (mockServices as any).aiProviderManager = {
+        getLocalAIStatus: vi.fn(async () => {
+          if (state instanceof Error) throw state;
+          return { state };
+        }),
+      };
+      registeredHandlers.clear();
+      registerIntelligenceHandlers(factory, mockServices);
+      return {
+        generateObject,
+        handler: registeredHandlers.get('kg:intelligence:nlQuery').handler,
+      };
+    }
+
+    it('not ready: NO_PROVIDER without calling the port', async () => {
+      const { generateObject, handler } = wire('not_running');
+
+      const result = await handler({ query: 'who works at Acme?' });
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+      expect(generateObject).not.toHaveBeenCalled();
+    });
+
+    it('a status read that throws: NO_PROVIDER without calling the port', async () => {
+      const { generateObject, handler } = wire(new Error('boom'));
+
+      const result = await handler({ query: 'who works at Acme?' });
+
+      expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
+      expect(generateObject).not.toHaveBeenCalled();
+    });
+
+    it('ready: the question is planned through the port', async () => {
+      const { generateObject, handler } = wire('ready');
+
+      const result = await handler({ query: 'who works at Acme?' });
+
+      expect(result.success).toBe(true);
+      expect(generateObject).toHaveBeenCalledTimes(1);
+      expect(generateObject.mock.calls[0][0].task).toBe('query');
+    });
+
+    it('a phone lookup answers with searchContacts while not ready', async () => {
+      const { generateObject, handler } = wire('not_installed');
+
+      const result = await handler({ query: 'who has 079 123 45 67' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.answered_by).toBe('lookup');
+      expect(result.data.results[0].entity_id).toBe('c-phone');
+      expect(mockServices.kgSearchService!.searchContacts).toHaveBeenCalledWith(
+        '079 123 45 67',
+        { entity_types: ['Contact'], limit: 50 }
+      );
+      expect(generateObject).not.toHaveBeenCalled();
     });
   });
 });
+

@@ -22,6 +22,7 @@ import { Email, Phone } from '../../../shared/validation/field';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { escapeCsvValue } from '../../../utils/csvUtils';
 import { normalizeEmailForMatch } from './duplicateMatchStrategies';
+import { emailFormatProblem } from './bulkImport/BulkImportValidation';
 
 /** Lightweight empty-input predicate (null/undefined/whitespace-only string). */
 function isEmpty(value: unknown): boolean {
@@ -59,11 +60,9 @@ export class ValidationService extends BaseService {
         };
       }
 
-      const r = Email.check(email, { required: true });
-      if (!r.ok || r.value === null) {
-        const message = r.ok
-          ? 'Invalid email format'
-          : (r.issues[0]?.message ?? 'Invalid email format');
+      // One rule with the import engine (DW-1132 review).
+      const message = emailFormatProblem(email);
+      if (message) {
         return {
           success: false,
           error: message,
@@ -73,7 +72,10 @@ export class ValidationService extends BaseService {
 
       return {
         success: true,
-        data: { valid: true, normalized: r.value },
+        data: {
+          valid: true,
+          normalized: Email.check(email, { required: true }).value ?? email,
+        },
       };
     } catch (error) {
       return {

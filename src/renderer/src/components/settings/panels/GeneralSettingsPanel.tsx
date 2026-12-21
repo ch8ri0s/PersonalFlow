@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { FC, useState, useCallback, useEffect } from 'react';
+import React, { FC, useState, useCallback, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
 import {
@@ -14,10 +14,12 @@ import {
 } from '../../../ui';
 import SettingsRow from '../components/SettingsRow';
 import SettingsSelect from '../components/SettingsSelect';
+import OpenAtLoginRow from './OpenAtLoginRow';
 import type { ColorPalette } from '../components/PalettePicker';
 import type { DisplayDensity } from '../../../hooks/app/useDisplayDensity';
 import { logger } from '../../../utils/logger';
 import { versionDirectClient } from '../../../ipc/clients';
+import { selectExpandOnHover, useUIStore } from '../../../stores/uiStore';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type { DisplayDensity };
@@ -39,6 +41,36 @@ export interface GeneralSettingsPanelProps {
   onThemeChange?: (theme: ThemeMode) => void;
   'data-testid'?: string;
 }
+
+/**
+ * "Expand sidebar on hover" (Story 87.11): bound straight to the nav rail
+ * slice — it reads `selectExpandOnHover` and writes `setExpandOnHover`,
+ * holding no local copy.
+ */
+const ExpandOnHoverRow: FC<{ testId: (suffix: string) => string }> = ({
+  testId,
+}) => {
+  const { t } = useTranslation();
+  const expandOnHover = useUIStore(selectExpandOnHover);
+  const setExpandOnHover = useUIStore((state) => state.setExpandOnHover);
+  const descriptionId = useId();
+  return (
+    <SettingsRow
+      label={t('sidebar.expandOnHover')}
+      description={t('sidebar.expandOnHoverDescription')}
+      descriptionId={descriptionId}
+      data-testid={testId('expand-on-hover-row')}
+    >
+      <Switch
+        checked={expandOnHover}
+        onCheckedChange={setExpandOnHover}
+        aria-label={t('sidebar.expandOnHover')}
+        aria-describedby={descriptionId}
+        data-testid={testId('expand-on-hover-switch')}
+      />
+    </SettingsRow>
+  );
+};
 
 const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   settings,
@@ -118,6 +150,16 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
       contactsPerPage: itemsPerPage,
       companiesPerPage: itemsPerPage,
     });
+    // The tables page on the server from the pagination store, which would
+    // otherwise keep its own size and make this setting look ignored.
+    const { paginationState, setPaginationFor } = useUIStore.getState();
+    (['contacts', 'companies'] as const).forEach((table) =>
+      setPaginationFor(table, {
+        ...paginationState[table],
+        pageIndex: 0,
+        pageSize: itemsPerPage,
+      })
+    );
   };
 
   const handleAutoUpdateChange = (checked: boolean) => {
@@ -217,6 +259,12 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
               data-testid={testId('pagination-select')}
             />
           </SettingsRow>
+
+          <Separator />
+
+          <ExpandOnHoverRow testId={testId} />
+
+          <OpenAtLoginRow testId={testId} />
         </CardContent>
       </Card>
 

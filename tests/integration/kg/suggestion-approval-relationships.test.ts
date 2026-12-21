@@ -36,6 +36,7 @@ import { applyEmploymentConflict } from '../../../src/electron/handlers/migrated
 import { CompanyRelationManager } from '../../../src/services/kg/workflows/contactRelation/company/CompanyRelationManager';
 import { ObservationRepository } from '../../../src/repositories/ObservationRepository';
 import { createDatabaseWrapper } from '../../helpers/facade-factory';
+import { DISMISSED_EMAIL_BLOCKLIST_DDL } from '../../helpers/blocklist-schema';
 
 // ---------------------------------------------------------------------------
 // AI Suggestions DDL (from migrations 20260210 + 20260211)
@@ -66,25 +67,18 @@ const AI_SUGGESTIONS_DDL = `
     entity_id TEXT,
     original_payload TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    -- Story 77.6 (migration 20261125000000): before-values of changed rows.
+    before_json TEXT,
     FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE CASCADE
   );
 
-  CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed',
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE SET NULL
-  );
+  ${DISMISSED_EMAIL_BLOCKLIST_DDL}
 
   CREATE INDEX IF NOT EXISTS idx_suggestions_status ON ai_suggestions(status);
   CREATE INDEX IF NOT EXISTS idx_suggestions_type ON ai_suggestions(suggestion_type);
   CREATE INDEX IF NOT EXISTS idx_suggestions_confidence ON ai_suggestions(confidence DESC);
   CREATE INDEX IF NOT EXISTS idx_suggestions_source ON ai_suggestions(source_context);
   CREATE INDEX IF NOT EXISTS idx_suggestion_audit_suggestion_id ON ai_suggestion_audit(suggestion_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_dismissed_email_blocklist_email ON dismissed_email_blocklist(email);
 `;
 
 // ---------------------------------------------------------------------------
@@ -92,16 +86,11 @@ const AI_SUGGESTIONS_DDL = `
 // ---------------------------------------------------------------------------
 
 /**
- * SuggestionApprovalService calls this.db?.beginTransaction() / commitTransaction() / rollbackTransaction().
- * The KG test env dbService exposes beginTransaction/commit/rollback.
- * We add commitTransaction and rollbackTransaction as aliases.
+ * The KG test env dbService nests transactions like MainDatabaseService and
+ * already exposes the commitTransaction/rollbackTransaction names.
  */
 function createApprovalDbService(env: KGTestEnvironment): any {
-  return {
-    ...env.dbService,
-    commitTransaction: () => env.dbService.commit(),
-    rollbackTransaction: () => env.dbService.rollback(),
-  };
+  return env.dbService;
 }
 
 // ---------------------------------------------------------------------------
@@ -1297,8 +1286,9 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       // Contact entity still created
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
 
-      // Email entity may have been created but relation failed
-      // (createEmailRelationship catches and logs warnings)
+      // DW-336: the failed email step rolled back its savepoint, so no
+      // unlinked Email entity is left behind.
+      expect(getEntityCount(env.db, 'Email')).toBe(0);
       const row = env.db
         .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
         .get(suggestion.id) as any;
@@ -1352,6 +1342,8 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
 
       // works_at relation NOT created due to failure
       expect(getRelationCount(env.db, 'works_at')).toBe(0);
+      // DW-336: nor the Company the failed step created.
+      expect(getEntityCount(env.db, 'Company')).toBe(0);
     });
   });
 

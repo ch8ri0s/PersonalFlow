@@ -3,8 +3,13 @@
  * useContactTextSearch Hook
  *
  * React hook for performing debounced text search on contacts.
- * Uses the backend SearchService via IPC for full-text search across
- * name, email, company, job title, and notes fields.
+ * Uses the backend `kg:search:contacts` channel: full-text search across
+ * name, company, job title, and notes fields (accent- and case-insensitive),
+ * plus a deterministic email match on any part of an address (Story 90.3)
+ * and a phone match in any formatting (Story 90.4). No model is involved.
+ *
+ * Story 90.3: results are capped at `limit`; the hook asks for one more row
+ * so it can tell the UI that more results exist (`hasMore`).
  *
  * Story 3.1: Text Search for Contacts
  * - AC #1: Results within 100ms, search across multiple fields
@@ -65,8 +70,16 @@ export interface UseContactTextSearchOptions {
   debounceMs?: number;
   /** Minimum query length before searching (default: 1) */
   minQueryLength?: number;
-  /** Maximum results to return (default: 50) */
+  /**
+   * Maximum results to return (default: 50, the box's cap — Story 90.3).
+   * At most 99, so one more row can still be asked for to set `hasMore`.
+   */
   limit?: number;
+  /**
+   * Entity types searched (default: contacts and companies). The contacts
+   * table passes `['Contact']`, so the cap and `hasMore` count what it lists.
+   */
+  entityTypes?: readonly string[];
 }
 
 /**
@@ -87,11 +100,42 @@ export interface UseContactTextSearchReturn {
   hasSearched: boolean;
   /** Clear search results and query */
   clearSearch: () => void;
+  /** More contacts match than the `limit` shown (Story 90.3) */
+  hasMore: boolean;
+  /**
+   * Re-run the current query now (no debounce), e.g. after a merge or bulk
+   * delete changed which contacts match. No-op when no query is active.
+   */
+  refresh: () => void;
+}
+
+/** `kg:search:contacts` accepts at most this many rows per call. */
+const CONTACT_SEARCH_MAX_ROWS = 100;
+
+const DEFAULT_ENTITY_TYPES: readonly string[] = ['Contact', 'Company'];
+
+const COMBINING_MARKS = /\p{M}/gu;
+
+/**
+ * Case- and accent-insensitive form of `text` that keeps every index:
+ * each character is folded on its own and kept as-is when folding would
+ * change its length, so a range found in the fold is a range of `text`.
+ */
+function foldForHighlight(text: string): string {
+  let out = '';
+  for (const char of text) {
+    const folded = char
+      .normalize('NFD')
+      .replaceAll(COMBINING_MARKS, '')
+      .toLowerCase();
+    out += folded.length === char.length ? folded : char;
+  }
+  return out;
 }
 
 /**
- * Compute highlight ranges for a query match in a text field
- * Uses case-insensitive fuzzy matching
+ * Compute highlight ranges for a query match in a text field.
+ * Case- and accent-insensitive, like the search itself ("zoe" marks "Zoé").
  *
  * @param text The text to search in
  * @param query The search query
@@ -103,8 +147,8 @@ function computeHighlightRanges(
 ): HighlightRange[] {
   if (!text || !query) return [];
 
-  const lowerText = text.toLowerCase();
-  const lowerQuery = query.toLowerCase();
+  const lowerText = foldForHighlight(text);
+  const lowerQuery = foldForHighlight(query);
   const ranges: HighlightRange[] = [];
 
   let index = 0;
@@ -153,13 +197,23 @@ function computeAllHighlightRanges(
 export function useContactTextSearch(
   options: UseContactTextSearchOptions = {}
 ): UseContactTextSearchReturn {
-  const { debounceMs = 100, minQueryLength = 1, limit = 50 } = options;
+  const {
+    debounceMs = 100,
+    minQueryLength = 1,
+    limit: requestedLimit = 50,
+    entityTypes = DEFAULT_ENTITY_TYPES,
+  } = options;
+  // Leave room for the one extra row that tells whether more results exist.
+  const limit = Math.min(requestedLimit, CONTACT_SEARCH_MAX_ROWS - 1);
+  // A caller's inline array must not re-create the search callback.
+  const entityTypesKey = entityTypes.join(',');
 
   const [searchQuery, setSearchQueryState] = useState('');
   const [results, setResults] = useState<ContactSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
 
   // Ref to track the latest search query for race condition handling
   const latestQueryRef = useRef<string>('');
@@ -172,6 +226,7 @@ export function useContactTextSearch(
     async (query: string) => {
       if (!query || query.length < minQueryLength) {
         setResults([]);
+        setHasMore(false);
         setIsSearching(false);
         return;
       }
@@ -181,10 +236,13 @@ export function useContactTextSearch(
       setError(null);
 
       try {
-        const response = await searchClient.fullText({
+        // Story 90.4: one deterministic channel (text ∪ phone in any
+        // formatting, no model) for the table, the palette and the graph.
+        // One row past the cap tells whether more results exist.
+        const response = await searchClient.contacts({
           query,
-          entityTypes: ['Contact', 'Company'],
-          limit,
+          entityTypes: entityTypesKey.split(','),
+          limit: limit + 1,
         });
 
         // Guard against stale responses (race condition)
@@ -193,24 +251,28 @@ export function useContactTextSearch(
         }
 
         if (response.success) {
-          const resultsWithHighlights: ContactSearchResult[] = (
-            response.data || []
-          ).map((item: any) => {
-            // Backend returns Entity[] directly, not { entity: Entity }[]
-            const result: SearchResultEntity = item.entity
-              ? item
-              : { entity: item };
-            return {
-              ...result,
-              highlightRanges: computeAllHighlightRanges(result, query),
-            };
-          });
+          const rows = response.data || [];
+          const resultsWithHighlights: ContactSearchResult[] = rows
+            .slice(0, limit)
+            .map((item: any) => {
+              // kg:search:contacts returns { entity }[]; a bare Entity is
+              // still accepted defensively.
+              const result: SearchResultEntity = item.entity
+                ? item
+                : { entity: item };
+              return {
+                ...result,
+                highlightRanges: computeAllHighlightRanges(result, query),
+              };
+            });
 
           setResults(resultsWithHighlights);
+          setHasMore(rows.length > limit);
           setHasSearched(true);
         } else {
           setError(response.error || 'Search failed');
           setResults([]);
+          setHasMore(false);
         }
       } catch (err) {
         // Guard against stale responses
@@ -221,6 +283,7 @@ export function useContactTextSearch(
         const message = err instanceof Error ? err.message : 'Unknown error';
         setError(message);
         setResults([]);
+        setHasMore(false);
         logger.error('useContactTextSearch.performSearch failed', {
           query,
           error: message,
@@ -233,7 +296,7 @@ export function useContactTextSearch(
         }
       }
     },
-    [minQueryLength, limit]
+    [minQueryLength, limit, entityTypesKey]
   );
 
   /**
@@ -251,6 +314,7 @@ export function useContactTextSearch(
       // Don't search for empty or short queries
       if (!query || query.length < minQueryLength) {
         setResults([]);
+        setHasMore(false);
         setIsSearching(false);
         return;
       }
@@ -271,12 +335,18 @@ export function useContactTextSearch(
     setResults([]);
     setError(null);
     setHasSearched(false);
+    setHasMore(false);
     latestQueryRef.current = '';
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
   }, []);
+
+  const refresh = useCallback(() => {
+    const query = latestQueryRef.current;
+    if (query) void performSearch(query);
+  }, [performSearch]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -296,6 +366,8 @@ export function useContactTextSearch(
       error,
       hasSearched,
       clearSearch,
+      hasMore,
+      refresh,
     }),
     [
       results,
@@ -305,6 +377,8 @@ export function useContactTextSearch(
       error,
       hasSearched,
       clearSearch,
+      hasMore,
+      refresh,
     ]
   );
 }

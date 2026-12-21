@@ -65,6 +65,43 @@ describe('TransactionManager - Retry Logic', () => {
   });
 
   describe('Test Group 1: Successful Retry Scenarios', () => {
+    it('serializes overlapping async transactions on the shared connection', async () => {
+      const events: string[] = [];
+      let finishFirst!: () => void;
+      const firstGate = new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      });
+      mockDb.beginTransaction.mockImplementation(() => events.push('begin'));
+      mockDb.commit.mockImplementation(() => events.push('commit'));
+      mockDb.rollback.mockImplementation(() => events.push('rollback'));
+
+      const first = transactionManager.withTransaction(async () => {
+        events.push('first-start');
+        await firstGate;
+        events.push('first-end');
+      });
+      const second = transactionManager.withTransaction(async () => {
+        events.push('second-start');
+      });
+
+      // Let the first transaction enter and yield before checking the queue.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events).toEqual(['begin', 'first-start']);
+
+      finishFirst();
+      await Promise.all([first, second]);
+      expect(events).toEqual([
+        'begin',
+        'first-start',
+        'first-end',
+        'commit',
+        'begin',
+        'second-start',
+        'commit',
+      ]);
+    });
+
     it('should retry and succeed on second attempt after SQLITE_BUSY', async () => {
       let attemptCount = 0;
 
@@ -296,34 +333,44 @@ describe('TransactionManager - Retry Logic', () => {
       expect(mockOperation).toHaveBeenCalledTimes(1); // No retry
     });
 
-    it('should handle rollback failure during retry gracefully', async () => {
-      let attemptCount = 0;
-
-      const mockOperation = vi.fn(async () => {
-        attemptCount++;
-        if (attemptCount === 1) {
-          throw RETRYABLE_ERRORS.SQLITE_BUSY;
-        }
-        return { success: true };
-      });
+    it('keeps a BUSY COMMIT retryable when the rollback after it throws', async () => {
+      const mockOperation = vi.fn(async () => ({ success: true }));
 
       mockDb.beginTransaction.mockImplementation(() => {});
-      mockDb.commit.mockImplementation(() => {});
-
-      // First rollback fails - TransactionManager logs but continues
-      mockDb.rollback.mockImplementation(() => {
-        if (attemptCount === 1) {
-          // Don't throw - just log (as TransactionManager does)
-          return;
-        }
+      // First COMMIT fails with BUSY; the second attempt commits.
+      mockDb.commit
+        .mockImplementationOnce(() => {
+          throw RETRYABLE_ERRORS.SQLITE_BUSY;
+        })
+        .mockImplementation(() => {});
+      // The rollback after the failed COMMIT throws too. Its error must not
+      // replace the BUSY error, or the retry decision loses the SQLite code.
+      mockDb.rollback.mockImplementationOnce(() => {
+        throw new Error('No active transaction to rollback');
       });
 
-      // Should still complete despite rollback logging error
       const resultPromise = transactionManager.withTransaction(mockOperation);
       await vi.runAllTimersAsync();
       const result = await resultPromise;
+
       expect(result).toEqual({ success: true });
-      expect(attemptCount).toBe(2);
+      expect(mockOperation).toHaveBeenCalledTimes(2);
+      expect(mockDb.rollback).toHaveBeenCalledTimes(1);
+    });
+
+    it('surfaces the original error, not the rollback error, when both fail', async () => {
+      const mockOperation = vi.fn(async () => {
+        throw NON_RETRYABLE_ERRORS.GENERIC;
+      });
+
+      mockDb.beginTransaction.mockImplementation(() => {});
+      mockDb.rollback.mockImplementation(() => {
+        throw new Error('No active transaction to rollback');
+      });
+
+      await expect(
+        transactionManager.withTransaction(mockOperation)
+      ).rejects.toThrow('Generic database error');
     });
   });
 

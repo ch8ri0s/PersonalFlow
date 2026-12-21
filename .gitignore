@@ -34,7 +34,8 @@ dist-mcp/
 build/
 out/
 
-# Native module caches
+# Native module caches from the retired per-ABI rebuild scripts. Kept so a
+# stale local copy stays out of `git status`; safe to delete by hand.
 .native-cache/
 node_modules/.native-modules-cache.json
 
@@ -87,11 +88,15 @@ reports/mutation/
 # Prompt eval harness (Story 51.1) — run outputs are transient;
 # the committed ratchet floor eval/prompts/baselines/baseline.json is kept.
 eval/prompts/out/
+# Plain-language eval (Story 91.6): run output is transient; results.json is kept.
+eval/nl-query/out/
 .promptfoo/
 
 # Local Gemma model cache (~840 MB, fetched via `npm run download-gemma`).
 # Only the tiny committed stubs under models/Xenova/ belong in git.
-models/onnx-community/
+# No trailing slash: it is often a symlink to the app's model cache, which a
+# directory-only pattern does not match.
+models/onnx-community
 
 # Cursor IDE files
 .cursor/
@@ -259,8 +264,21 @@ Apple/developerID_application.cer
 .gitnexus
 plans/
 
-# Swift build artifacts
-native/mac/ContactsHelper/.build/
+# Swift build artifacts.
+# One global rule rather than a per-package or per-directory list: every
+# narrower shape has failed silently as soon as a Swift package appeared
+# somewhere it did not cover. src/macos/app-intents committed 4,826 build
+# artifacts that way (51b5b81d1) because nobody added its line; #830 then
+# generalized to `src/macos/*/.build/`, which still misses any package outside
+# src/macos — native/mac/ContactsHelper needed its own entry for exactly that
+# reason. A bare `.build/` matches at any depth, so packages are covered on
+# arrival regardless of where they land, and it subsumes the native/mac/,
+# src/macos/ and tests/e2e-extension/ entries.
+.build/
+
+# Same shape for Xcode per-user state (window layout, scheme ordering): it
+# regenerates on open and differs per machine, so it never belongs in git.
+xcuserdata/
 
 # Office temp files
 ~$*.pptx
@@ -299,3 +317,14 @@ tests/e2e-extension/.build/
 .bmad-loop/cache/
 .bmad-loop/policy.toml
 _bmad/config.user.yaml
+_bmad/render/
+# bmad-party-mode's append-only per-machine room memory (memlog). Rulings it
+# records are written into the planning docs; the log itself is tool state.
+_bmad-output/party-mode/
+*.cer
+
+# Installer/editor backups. The BMAD installer writes <script>.py.bak next to
+# the file it replaces; nothing ignored them, so a blanket `git add -A` swept
+# them into a commit. The pre-upgrade content is already in git history, so the
+# .bak copy is never the only record.
+*.bak

@@ -7,21 +7,25 @@
  * content to the end of `document.body` with no role, no accessible name and no
  * focus management (so the remedy CTA is only reachable after tabbing through
  * the entire app), its trigger hard-codes `setOpen(true)` (so a second
- * activation cannot close it), and its Escape handler sits on `document`
- * without stopping propagation — which would also clear the graph's focused
- * node through `useFocusCamera`'s window listener.
+ * activation cannot close it), and its Escape handler sits on `document`, so
+ * the graph's Escape would also clear the focused node.
  *
  * The disclosure here is inline: the panel is the trigger's next sibling, so it
  * is in the natural tab order, and Escape is handled on the chip's own subtree
  * and stopped there — scoped, never swallowed app-wide (a capture-phase
- * `document` listener would eat every Escape in the application).
+ * `document` listener would eat every Escape in the application). While the
+ * disclosure is open its container carries `data-graph-disclosure`, so the
+ * graph's one Escape handler (`useGraphEscape`, a `window` capture listener
+ * that runs first) yields and the focused node is kept (Story 86.10). The
+ * marker is absent while closed, so a focused trigger does not block the
+ * graph's Escape.
  */
 
 import React, { useCallback, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
-import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 
 export interface GraphHiddenCountChipProps {
   /** The mode the counts were taken under. */
@@ -73,8 +77,8 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
   // element" a11y rule): the container is a plain grouping element with no ARIA
   // role of its own — the trigger `<button>` and panel own the interactions —
   // so it must not advertise itself as interactive. Closing must not also
-  // clear the focused node (`useFocusCamera` listens on `window`) nor eat
-  // Escape for the rest of the app, hence `stopPropagation`.
+  // clear the focused node (the graph yields to `data-graph-disclosure`), and
+  // `stopPropagation` keeps the bubble-phase listeners from seeing the key.
   const onContainerKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !openRef.current) return;
@@ -135,6 +139,7 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
     <div
       ref={setContainerRef}
       data-testid="graph-hidden-count-chip"
+      data-graph-disclosure={open ? '' : undefined}
       className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2 select-none"
     >
       <button

@@ -9,14 +9,15 @@ tools: *
 
 You are a backend specialist for PersonalFlow's Electron main process. You implement IPC handlers, services, and repositories following established patterns.
 
-## Critical: IPC Factory Pattern
+## IPC Factory Pattern
 
-**NEVER use direct `ipcMain.handle()`. ALWAYS use the Factory Pattern.**
+Register handlers through `IPCHandlerFactory`, not `ipcMain.handle()`: the factory gives Zod validation, `ServiceResult` replies and consistent errors.
 
 ### Correct Pattern
 
 ```typescript
-// 1. Define contract types in /src/electron/contracts/
+// 1. Define contract types in specs/NNN-feature/contracts/*.contract.ts or src/contracts/<domain>/
+//    (/src/electron/contracts/ does NOT exist)
 export interface MyFeatureRequest {
   entity_id: string;
   options: { include_relations: boolean };
@@ -57,11 +58,12 @@ registerAndLog(
   services
 );
 
-// 5. Add channel prefix to src/preload/security.ts
-const allowedChannelPrefixes = ['my-feature:'];
+// 5. Add the channel prefix ONCE to IPC_CHANNEL_PREFIXES in src/shared/ipcChannelAllowlist.ts
+//    (preload, channelRegistry and securityConfig derive from it), and expose the
+//    channel from a family module in src/main/preload/ — see src/electron/CLAUDE.md
 ```
 
-### Wrong Pattern (NEVER DO THIS)
+### Anti-pattern
 
 ```typescript
 // BAD - No type safety, no validation, inconsistent errors
@@ -76,32 +78,7 @@ ipcMain.handle('my-feature:execute', async (_event, params: any) => {
 
 ## ServiceResult Pattern
 
-All service methods return `ServiceResult<T>`:
-
-```typescript
-interface ServiceResult<T> {
-  success: boolean;
-  data?: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: unknown;
-  };
-}
-
-// Usage in services
-async createEntity(type: EntityType, data: any): Promise<ServiceResult<Entity>> {
-  try {
-    const entity = await this.repository.create(type, data);
-    return { success: true, data: entity };
-  } catch (error) {
-    return {
-      success: false,
-      error: { code: 'CREATE_FAILED', message: error.message }
-    };
-  }
-}
-```
+Services throw typed errors (`EntityNotFoundError`, `ValidationError`, … — see `src/services/CLAUDE.md`); `IPCHandlerFactory` and handlers convert them to `ServiceResult<T>` (AD-6). Do not return `ServiceResult` from deep domain helpers and also throw from the same layer. Shape: `src/utils/ServiceResultBuilder.ts`.
 
 ## Naming Convention: snake_case
 
@@ -155,27 +132,18 @@ class EntityService {
 
 ## Service Architecture
 
-```
-ServiceManager
-├── entityService (EntityService)
-├── relationshipService (RelationshipService)
-├── searchService (SearchService)
-├── intelligenceService (IntelligenceService)
-├── workflowService (WorkflowService)
-├── settingsService (SettingsService)
-└── userService (UserService)
-```
+Facades + specialists. Facades: `EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`; specialists live under `src/services/kg/` (`workflows/`, `integrations/`, `intelligence/`, `transformers/`). Enumerate `src/services/kg/` and read `src/services/CLAUDE.md` rather than trusting a list. Services are wired in the composition root (`src/core/composition/`, AD-7).
 
 ## IPC Handler Checklist
 
 When creating new handlers:
 
-- [ ] Contract types in `/src/electron/contracts/`
+- [ ] Contract types in `specs/NNN-feature/contracts/` or `src/contracts/<domain>/`
 - [ ] Zod schema for request validation
 - [ ] Handler uses `factory.register<TReq, TRes>(...)`
-- [ ] Registered in `registerFactoryHandlers()` in `registerHandlers.ts`
-- [ ] Channel prefix in `src/preload/security.ts` allowlist
-- [ ] Returns `ServiceResult<T>`
+- [ ] Registered via `registerAndLog()` in `registerHandlers.ts`
+- [ ] Channel prefix in `src/shared/ipcChannelAllowlist.ts` + preload family module in `src/main/preload/`
+- [ ] Handler returns `ServiceResult<T>` (services throw)
 - [ ] Uses `snake_case` for all parameters
 
 ## Common Patterns

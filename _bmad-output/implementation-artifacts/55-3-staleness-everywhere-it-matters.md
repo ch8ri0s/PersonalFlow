@@ -1,6 +1,6 @@
 # Story 55.3: Staleness Everywhere It Matters
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -119,7 +119,7 @@ UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 55.3" (L803-817); FR-AR27 (L76), FR-AR28 (L77), NFR-AR5 (L127), UX-DR4 (L162).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.3" (L803-817); FR-AR27 (L76), FR-AR28 (L77), NFR-AR5 (L127), UX-DR4 (L162).
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-6, O-3.
 - MEMORY.md → "mutations must broadcast kg:change"; "aria-label on non-interactive span needs tabIndex"; "Renderer caches are fast-path, not fetch gates"; "Test-setup CREATE TABLE masks missing prod migrations".
 

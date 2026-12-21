@@ -2,40 +2,17 @@
 /**
  * SQLite Module Loader
  *
- * Conditionally loads the correct SQLite module based on the runtime environment:
- * - Tests (Node.js): Uses better-sqlite3 (MODULE_VERSION 127)
- * - App (Electron): Uses better-sqlite3-multiple-ciphers (MODULE_VERSION 139)
+ * Conditionally loads the SQLite module based on the runtime environment:
+ * - Tests (Node.js): better-sqlite3
+ * - App (Electron, including ELECTRON_RUN_AS_NODE for MCP):
+ *   better-sqlite3-multiple-ciphers
  *
- * This prevents module version mismatches between test and runtime environments.
+ * Both ship prebuilt Node-API binaries (v13+) that load under Node and
+ * Electron alike, so nothing is rebuilt per runtime.
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
-
-/**
- * Detect if running in Electron environment
- */
-function isElectron(): boolean {
-  // Check for process.versions.electron
-  if (
-    typeof process !== 'undefined' &&
-    process.versions &&
-    process.versions.electron
-  ) {
-    return true;
-  }
-
-  // Check for window.process.type (renderer process)
-  if (typeof window !== 'undefined' && (window as any).process?.type) {
-    return true;
-  }
-
-  // Check for ELECTRON_RUN_AS_NODE
-  if (process.env.ELECTRON_RUN_AS_NODE) {
-    return true;
-  }
-
-  return false;
-}
+import { isElectron } from '../utils/environmentDetection';
 
 /**
  * Detect if running in test environment
@@ -83,11 +60,9 @@ export function getSqliteModule(): typeof BetterSqlite3 {
     // eslint-disable-next-line no-console
     console.error(`[SQLite Loader] Failed to load ${moduleName}:`, error);
 
-    const hint =
-      moduleName === 'better-sqlite3'
-        ? 'Run: npm run rebuild:node'
-        : 'Run: npm run rebuild:electron';
-    throw new Error(`Failed to load ${moduleName}. ${hint}`);
+    throw new Error(
+      `Failed to load ${moduleName}. Reinstall dependencies: npm ci`
+    );
   }
 }
 

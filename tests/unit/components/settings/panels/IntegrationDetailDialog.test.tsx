@@ -19,6 +19,10 @@ vi.mock('lucide-react', () => ({
     <div data-testid="alert-triangle-icon" {...props} />
   ),
   Trash2: (props: any) => <div data-testid="trash2-icon" {...props} />,
+  Loader2: (props: any) => <div data-testid="loader-icon" {...props} />,
+  ShieldAlert: (props: any) => <div data-testid="shield-alert" {...props} />,
+  ShieldCheck: (props: any) => <div data-testid="shield-check" {...props} />,
+  ShieldOff: (props: any) => <div data-testid="shield-off" {...props} />,
 }));
 
 // Mock UI components
@@ -51,7 +55,44 @@ vi.mock('../../../../../src/renderer/src/ui', () => ({
     </button>
   ),
   Separator: () => <hr />,
+  AlertDialog: ({ open, children }: any) =>
+    open ? <div data-testid="alert-dialog-root">{children}</div> : null,
+  AlertDialogContent: ({ children, ...props }: any) => (
+    <div {...props}>{children}</div>
+  ),
+  AlertDialogHeader: ({ children }: any) => <div>{children}</div>,
+  AlertDialogTitle: ({ children }: any) => <div>{children}</div>,
+  AlertDialogDescription: ({ children, asChild, ...props }: any) =>
+    asChild ? (
+      <div data-testid="alert-dialog-description" {...props}>
+        {children}
+      </div>
+    ) : (
+      <div data-testid="alert-dialog-description" {...props}>
+        {children}
+      </div>
+    ),
+  AlertDialogFooter: ({ children }: any) => <div>{children}</div>,
+  AlertDialogCancel: ({ children, disabled, ...props }: any) => (
+    <button disabled={disabled} {...props}>
+      {children}
+    </button>
+  ),
+  AlertDialogAction: ({ children, disabled, onClick, ...props }: any) => (
+    <button disabled={disabled} onClick={onClick} {...props}>
+      {children}
+    </button>
+  ),
 }));
+
+// Mock IntegrationConsentDialog so opening review does not pull manifest IPC
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/privacy/IntegrationConsentDialog',
+  () => ({
+    default: ({ open }: any) =>
+      open ? <div data-testid="integration-consent-dialog" /> : null,
+  })
+);
 
 // Mock hooks with controllable returns
 const mockManifest = vi.fn();
@@ -105,6 +146,32 @@ vi.mock('../../../../../src/renderer/src/hooks', () => ({
     },
   }),
 }));
+
+// Story 54.2 — the Outlook "Sync now" section is unit-tested on its own.
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/panels/OutlookSyncSection',
+  () => ({
+    OutlookSyncSection: () => <div data-testid="outlook-sync-section" />,
+  })
+);
+
+// DW-252 — record the props the dialog hands the (real) Apple panel.
+const applePanelProps = vi.fn();
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/panels/AppleContactsSyncPanel',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../../../src/renderer/src/components/settings/panels/AppleContactsSyncPanel')
+      >();
+    return {
+      AppleContactsSyncPanel: (props: Record<string, unknown>) => {
+        applePanelProps(props);
+        return React.createElement(actual.AppleContactsSyncPanel, props);
+      },
+    };
+  }
+);
 
 // Mock window.kg.invoke
 const mockInvoke = vi.fn();
@@ -167,6 +234,44 @@ describe('IntegrationDetailDialog', () => {
     onRefresh: vi.fn(),
     onDisconnect: vi.fn(),
   };
+
+  describe('Outlook sync slot (Story 54.2)', () => {
+    const outlook = (connected: boolean): IntegrationService => ({
+      id: 'outlook',
+      name: 'Outlook',
+      description: 'Microsoft 365',
+      icon: Mail,
+      status: { connected, configured: true },
+    });
+
+    it('shows the Sync now section for a connected Outlook account', () => {
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(true)} />
+      );
+      expect(screen.getByTestId('outlook-sync-section')).toBeInTheDocument();
+    });
+
+    it('hides it when Outlook is not connected, and for every other service', () => {
+      const { rerender } = render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(false)} />
+      );
+      expect(screen.queryByTestId('outlook-sync-section')).toBeNull();
+      rerender(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(screen.queryByTestId('outlook-sync-section')).toBeNull();
+    });
+
+    it('drops the static "Auto-sync enabled" claim: Outlook owns a real switch (Story 54.5)', () => {
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(true)} />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-configuration')
+      ).toBeNull();
+      expect(screen.queryByText('Auto-sync enabled')).toBeNull();
+    });
+  });
 
   describe('Rendering', () => {
     it('returns null when service is null', () => {
@@ -243,6 +348,20 @@ describe('IntegrationDetailDialog', () => {
       expect(email).toHaveTextContent('user@gmail.com');
     });
 
+    it('threads onConsentGranted into the Apple Contacts panel (DW-252)', () => {
+      const onConsentGranted = vi.fn().mockResolvedValue(undefined);
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={macContactsService}
+          onConsentGranted={onConsentGranted}
+        />
+      );
+      expect(applePanelProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ onConsentGranted })
+      );
+    });
+
     it('does not display account email when not available', () => {
       render(
         <IntegrationDetailDialog
@@ -275,7 +394,7 @@ describe('IntegrationDetailDialog', () => {
       expect(lastSync).toHaveTextContent('Never');
     });
 
-    it('displays consent date when consent is granted', () => {
+    it('displays Revoke when consent is granted (rewritten Story 62.5 AC8)', () => {
       mockConsents.mockReturnValue({
         consents: [
           {
@@ -284,26 +403,230 @@ describe('IntegrationDetailDialog', () => {
             scopes: [],
             grantedAt: '2025-01-01T00:00:00Z',
             revokedAt: null,
+            source: 'user_granted',
           },
         ],
         isLoading: false,
         error: null,
+        grantConsent: vi.fn(),
+        revokeConsent: vi.fn(),
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
+      });
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(screen.getByTestId('integration-consent-row')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-consent-revoke')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('integration-detail-consent-date')
+      ).not.toBeInTheDocument();
+    });
+
+    it('displays Review and allow when no consent record (rewritten Story 62.5 AC8)', () => {
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(
+        screen.getByTestId('integration-consent-review-and-allow')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('integration-detail-consent-date')
+      ).not.toBeInTheDocument();
+    });
+
+    it('focuses the consent row when opened from Manage consent', async () => {
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={connectedGmail}
+          focusConsent
+        />
+      );
+
+      const target = screen.getByTestId('integration-consent-focus-target');
+      await waitFor(() => expect(target).toHaveFocus());
+    });
+
+    it('displays Review and allow for a revoked consent fixture', () => {
+      mockConsents.mockReturnValue({
+        consents: [
+          {
+            integrationType: 'gmail',
+            granted: false,
+            scopes: [],
+            grantedAt: '2025-01-01T00:00:00Z',
+            revokedAt: '2026-01-01T00:00:00Z',
+            source: 'user_granted',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        grantConsent: vi.fn(),
+        revokeConsent: vi.fn(),
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
       });
       render(
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
       expect(
-        screen.getByTestId('integration-detail-consent-date')
+        screen.getByTestId('integration-consent-review-and-allow')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('integration-consent-revoke')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-consent-badge').textContent
+      ).not.toContain('Consent Granted');
+    });
+
+    it('AC3: revoke confirm never calls the dialog onDisconnect prop', async () => {
+      const onDisconnect = vi.fn();
+      const revokeConsent = vi.fn().mockResolvedValue(undefined);
+      mockConsents.mockReturnValue({
+        consents: [
+          {
+            integrationType: 'gmail',
+            granted: true,
+            scopes: [],
+            grantedAt: '2025-01-01T00:00:00Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        grantConsent: vi.fn(),
+        revokeConsent,
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
+      });
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={connectedGmail}
+          onDisconnect={onDisconnect}
+        />
+      );
+      fireEvent.click(screen.getByTestId('integration-consent-revoke'));
+      fireEvent.click(screen.getByTestId('integration-consent-revoke-confirm'));
+      await waitFor(() => {
+        expect(revokeConsent).toHaveBeenCalledWith('gmail');
+      });
+      expect(onDisconnect).not.toHaveBeenCalled();
+    });
+
+    it('renders the IntegrationConsentRow for outlook (Story 54.1)', () => {
+      const outlook: IntegrationService = {
+        ...connectedGmail,
+        id: 'outlook',
+        name: 'Outlook',
+      };
+      mockConsents.mockReturnValue({
+        consents: [
+          {
+            integrationType: 'outlook',
+            granted: true,
+            scopes: ['read_contacts'],
+            grantedAt: '2026-10-06T00:00:00Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        grantConsent: vi.fn(),
+        revokeConsent: vi.fn(),
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
+      });
+      render(<IntegrationDetailDialog {...defaultProps} service={outlook} />);
+      expect(screen.getByTestId('integration-consent-row')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-consent-revoke')
       ).toBeInTheDocument();
     });
 
-    it('does not display consent date when no consent record', () => {
+    it('does not render IntegrationConsentRow for linkedin', () => {
+      const linkedin: IntegrationService = {
+        ...connectedGmail,
+        id: 'linkedin',
+        name: 'LinkedIn',
+      };
+      render(<IntegrationDetailDialog {...defaultProps} service={linkedin} />);
+      expect(
+        screen.queryByTestId('integration-consent-row')
+      ).not.toBeInTheDocument();
+    });
+
+    it('handles a realistic six-record consents array from getAllConsents', () => {
+      mockConsents.mockReturnValue({
+        consents: [
+          {
+            integrationType: 'gmail',
+            granted: true,
+            scopes: [],
+            grantedAt: '2025-01-01T00:00:00Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+          {
+            integrationType: 'mac_contacts',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+          },
+          {
+            integrationType: 'linkedin',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+          },
+          {
+            integrationType: 'calendar',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+          },
+          {
+            integrationType: 'opik',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+          },
+          {
+            integrationType: 'other',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        grantConsent: vi.fn(),
+        revokeConsent: vi.fn(),
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
+      });
       render(
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
       expect(
-        screen.queryByTestId('integration-detail-consent-date')
-      ).not.toBeInTheDocument();
+        screen.getByTestId('integration-consent-revoke')
+      ).toBeInTheDocument();
     });
   });
 
@@ -323,6 +646,16 @@ describe('IntegrationDetailDialog', () => {
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
       expect(mockManifest).toHaveBeenCalledWith('gmail');
+    });
+
+    it('maps outlook to outlook for manifest lookup', () => {
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={{ ...connectedGmail, id: 'outlook', name: 'Outlook' }}
+        />
+      );
+      expect(mockManifest).toHaveBeenCalledWith('outlook');
     });
 
     it('maps linkedin to linkedin for manifest lookup', () => {

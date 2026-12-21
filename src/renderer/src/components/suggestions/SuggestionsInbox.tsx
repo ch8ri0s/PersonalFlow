@@ -25,9 +25,18 @@ import { BulkApproveConfirmDialog } from '../ai/BulkApproveConfirmDialog';
 import { ExtractionProgress } from '../ai/ExtractionProgress';
 import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
+import { useCallback, useRef, type RefObject } from 'react';
 import { LoadingSpinner } from '../LoadingSpinner';
-import { useSuggestionsInbox } from './useSuggestionsInbox';
+import {
+  useSuggestionsInbox,
+  type SuggestionSourceFilter,
+} from './useSuggestionsInbox';
+import { SourceFilterSelect } from './SourceFilterSelect';
+import { BulkActionsBar } from './BulkActionsBar';
 import { useTagScan } from './useTagScan';
+import { ScanConsentBanner } from './ScanConsentBanner';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
+import { EMAIL_TAG_WORKFLOW_SOURCES } from '../../../../shared/hiddenSources';
 
 export interface SuggestionsInboxProps {
   className?: string;
@@ -67,35 +76,58 @@ const InboxIcon = () => (
   </svg>
 );
 
-const EmptyState = ({ status }: { status: SuggestionStatus }) => {
+const EmptyState = ({
+  status,
+  sourceFilter,
+  assistantPending,
+}: {
+  status: SuggestionStatus;
+  sourceFilter: SuggestionSourceFilter;
+  /** Story 89.3: Gmail is hidden, so pending proposals come from assistants. */
+  assistantPending: boolean;
+}) => {
   const { t } = useTranslation();
 
   const titleKeys: Record<SuggestionStatus, string> = {
-    pending: 'suggestions.emptyPendingTitle',
+    pending: assistantPending
+      ? 'suggestions.emptyPendingAssistantTitle'
+      : 'suggestions.emptyPendingTitle',
     deferred: 'suggestions.emptyDeferredTitle',
     approved: 'suggestions.emptyApprovedTitle',
     dismissed: 'suggestions.emptyDismissedTitle',
   };
 
   const descriptionKeys: Record<SuggestionStatus, string> = {
-    pending: 'suggestions.emptyPendingDescription',
+    pending: assistantPending
+      ? 'suggestions.emptyPendingAssistantDescription'
+      : 'suggestions.emptyPendingDescription',
     deferred: 'suggestions.emptyDeferredDescription',
     approved: 'suggestions.emptyApprovedDescription',
     dismissed: 'suggestions.emptyDismissedDescription',
   };
 
+  // Story 77.1: with From assistants on, other sources may still have some.
+  const fromAgents = sourceFilter === 'agents';
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <InboxIcon />
-      <h3 className="font-medium text-lg">{t(titleKeys[status])}</h3>
+      <h3 className="font-medium text-lg">
+        {fromAgents
+          ? t('suggestions.agentSource.emptyTitle')
+          : t(titleKeys[status])}
+      </h3>
       <p className="text-sm text-muted-foreground max-w-sm">
-        {t(descriptionKeys[status])}
+        {fromAgents
+          ? t('suggestions.agentSource.emptyDescription')
+          : t(descriptionKeys[status])}
       </p>
     </div>
   );
 };
 
 interface FilterBarProps {
+  sourceFilter: SuggestionSourceFilter;
+  setSourceFilter: (v: SuggestionSourceFilter) => void;
   statusFilter: SuggestionStatus;
   setStatusFilter: (v: SuggestionStatus) => void;
   typeFilter: SuggestionType | 'all';
@@ -107,11 +139,16 @@ interface FilterBarProps {
   pendingCount: number;
   isLoading: boolean;
   onRefresh: () => void;
-  onScan: () => void;
+  /** DW-312 — focus target after a banner grant unmounts the focused control. */
+  refreshButtonRef?: RefObject<HTMLButtonElement | null>;
+  /** "Scan for tags"; omitted while the tag workflow's sources are all hidden (Story 89.3). */
+  onScan?: () => void;
   isScanning: boolean;
 }
 
 const FilterBar = ({
+  sourceFilter,
+  setSourceFilter,
   statusFilter,
   setStatusFilter,
   typeFilter,
@@ -123,6 +160,7 @@ const FilterBar = ({
   pendingCount,
   isLoading,
   onRefresh,
+  refreshButtonRef,
   onScan,
   isScanning,
 }: FilterBarProps) => {
@@ -186,6 +224,8 @@ const FilterBar = ({
         </SelectContent>
       </Select>
 
+      <SourceFilterSelect value={sourceFilter} onChange={setSourceFilter} />
+
       {/* Sort: visually distinct with ArrowUpDown icon and solid border */}
       <Select
         value={sortOrder}
@@ -219,22 +259,25 @@ const FilterBar = ({
         </Badge>
       )}
       <div className="ml-auto flex items-center gap-2">
+        {onScan && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={onScan}
+            disabled={isScanning}
+          >
+            <Tags
+              className={cn('h-3.5 w-3.5', isScanning && 'animate-pulse')}
+              aria-hidden="true"
+            />
+            {isScanning
+              ? t('suggestions.scanningForTags')
+              : t('suggestions.scanForTags')}
+          </Button>
+        )}
         <Button
-          variant="outline"
-          size="sm"
-          className="h-8 gap-1.5"
-          onClick={onScan}
-          disabled={isScanning}
-        >
-          <Tags
-            className={cn('h-3.5 w-3.5', isScanning && 'animate-pulse')}
-            aria-hidden="true"
-          />
-          {isScanning
-            ? t('suggestions.scanningForTags')
-            : t('suggestions.scanForTags')}
-        </Button>
-        <Button
+          ref={refreshButtonRef}
           variant="ghost"
           size="sm"
           className="h-8"
@@ -246,68 +289,6 @@ const FilterBar = ({
         </Button>
       </div>
     </nav>
-  );
-};
-
-interface BulkActionsBarProps {
-  selectedCount: number;
-  totalCount: number;
-  isProcessing: boolean;
-  onSelectAll: () => void;
-  onClearSelection: () => void;
-  onBulkApprove: () => void;
-  onBulkDismiss: () => void;
-}
-
-const BulkActionsBar = ({
-  selectedCount,
-  totalCount,
-  isProcessing,
-  onSelectAll,
-  onClearSelection,
-  onBulkApprove,
-  onBulkDismiss,
-}: BulkActionsBarProps) => {
-  const { t } = useTranslation();
-
-  return (
-    <div className="flex items-center gap-2 py-3 border-b">
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8"
-        onClick={selectedCount === totalCount ? onClearSelection : onSelectAll}
-      >
-        {selectedCount === totalCount
-          ? t('suggestions.deselectAll')
-          : t('suggestions.selectAll')}
-      </Button>
-      {selectedCount > 0 && (
-        <>
-          <span className="text-sm text-muted-foreground">
-            {t('suggestions.selected', { count: selectedCount })}
-          </span>
-          <Button
-            variant="default"
-            size="sm"
-            className="h-8"
-            onClick={onBulkApprove}
-            disabled={isProcessing}
-          >
-            {t('suggestions.approveSelected')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={onBulkDismiss}
-            disabled={isProcessing}
-          >
-            {t('suggestions.dismissSelected')}
-          </Button>
-        </>
-      )}
-    </div>
   );
 };
 
@@ -339,7 +320,20 @@ const ErrorBanner = ({
 
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
   const inbox = useSuggestionsInbox();
+  // AD-31 (Story 89.3): the hooks always run; what reaches a hidden source
+  // (tag scan, Gmail consent row) is simply not rendered.
   const { isScanning, scan: handleScan } = useTagScan(inbox.refresh);
+  const { isHidden, areAllHidden } = useHiddenSources();
+  const gmailHidden = isHidden('gmail');
+  const tagScanVisible = !areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES);
+  const refreshButtonRef = useRef<HTMLButtonElement>(null);
+  const { clearScanConsentCode } = inbox;
+  // DW-312 — the grant unmounts the banner (and its focused Allow button):
+  // move focus to Refresh, the user's next step, instead of dropping to body.
+  const handleConsentGranted = useCallback(() => {
+    clearScanConsentCode();
+    refreshButtonRef.current?.focus();
+  }, [clearScanConsentCode]);
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
@@ -354,6 +348,8 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       />
 
       <FilterBar
+        sourceFilter={inbox.sourceFilter}
+        setSourceFilter={inbox.setSourceFilter}
         statusFilter={inbox.statusFilter}
         setStatusFilter={inbox.setStatusFilter}
         typeFilter={inbox.typeFilter}
@@ -365,7 +361,8 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         pendingCount={inbox.counts?.pending ?? 0}
         isLoading={inbox.isLoading}
         onRefresh={inbox.refresh}
-        onScan={handleScan}
+        refreshButtonRef={refreshButtonRef}
+        onScan={tagScanVisible ? handleScan : undefined}
         isScanning={isScanning}
       />
 
@@ -384,11 +381,21 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
+      {!gmailHidden && (
+        <ScanConsentBanner
+          code={inbox.scanConsentCode}
+          onConsentGranted={handleConsentGranted}
+        />
+      )}
       {inbox.isLoading && inbox.suggestions.length === 0 && (
         <SuggestionsLoadingSpinner />
       )}
       {!inbox.isLoading && inbox.suggestions.length === 0 && (
-        <EmptyState status={inbox.statusFilter} />
+        <EmptyState
+          status={inbox.statusFilter}
+          sourceFilter={inbox.sourceFilter}
+          assistantPending={gmailHidden}
+        />
       )}
       {inbox.suggestions.length > 0 && (
         <div className="grid gap-4 overflow-auto flex-1 mt-4">

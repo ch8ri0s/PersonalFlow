@@ -4,6 +4,8 @@
  * Defines security policies for IPC communication
  */
 
+import { buildIpcSecurityWhitelist } from '../../shared/ipcChannelAllowlist';
+
 export interface IPCSecurityConfig {
   maxPayloadSize: number; // Maximum request payload size in bytes
   channelWhitelist: string[]; // Allowed IPC channel patterns
@@ -18,78 +20,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
   // Max payload size: 10MB (prevent DoS via large payloads)
   maxPayloadSize: 10 * 1024 * 1024,
 
-  // Allowed channel patterns (use wildcards for pattern matching)
-  channelWhitelist: [
-    // System channels
-    'system:*',
-    'app:*',
-    'kg:system:*',
-
-    // Knowledge Graph operations (all KG handlers use kg: prefix)
-    'kg:*',
-
-    // Legacy entity operations (for backward compatibility)
-    'entity:*',
-    'relation:*',
-    'search:*',
-
-    // Contact and company operations
-    'contact:*',
-    'company:*',
-
-    // Workflow operations
-    'workflow:*',
-    'contact-workflow:*',
-    'merge-workflow:*',
-    'import-workflow:*',
-
-    // Bulk Import operations (CSV import feature)
-    'bulk-import:*',
-
-    // Duplicate detection and merge operations
-    'duplicate:*',
-    'merge:*',
-
-    // Integration channels
-    'datasource:*',
-    'gmail:*',
-    'linkedin:*',
-    'mac-contacts:*',
-    'macContacts:*',
-    'calendar:*',
-    'analytics:*',
-    'connector:*',
-
-    // Navigation and bookmark channels (Story 3.8 & 3.9)
-    'navigation:*',
-    'bookmark:*',
-
-    // Export operations (Story 6-7)
-    'export:*',
-
-    // Settings and user management
-    'settings:*',
-    'user:*',
-
-    // AI/Intelligence operations
-    'intelligence:*',
-    'ai:*',
-    'suggestion:*',
-
-    // Relationship intelligence — exact-channel entry (Story 55.2). Kept
-    // narrow rather than a broad 'relationship:*' prefix so only the one live
-    // reconnect-suggestions channel is whitelisted; the other relationship:*
-    // methods remain dead/unimplemented and should not be reachable yet.
-    'relationship:getEngagementSuggestions',
-
-    // Update channels
-    'update:*',
-    'version:*',
-
-    // Activity and tag channels
-    'activity:*',
-    'tag:*',
-  ],
+  // Derived from src/shared/ipcChannelAllowlist.ts (same prefixes as preload)
+  channelWhitelist: buildIpcSecurityWhitelist(),
 
   // Trusted renderer origins (for Electron main window)
   trustedOrigins: [
@@ -113,7 +45,11 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'gmail:completeOAuth',
     'gmail:disconnect',
     'gmail:forceReloadCredentials',
+    'outlook:startOAuth',
+    'outlook:disconnect',
+    'outlook:sync',
     'suggestion:approve',
+    'suggestion:mergeIntoExisting',
     'suggestion:bulkApprove',
     'suggestion:bulkDismiss',
     'linkedin:connect',
@@ -121,6 +57,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'analytics:track-event',
     'kg:privacy:grantConsent',
     'kg:privacy:revokeConsent',
+    'kg:privacy:declineConsent',
+    'kg:privacy:updateAgentHostGrant',
     'kg:privacy:setTelemetryEnabled',
     'kg:privacy:exportAuditLog',
     'kg:settings:exportDatabase',
@@ -128,6 +66,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'export:toCsv',
     'bulk-import:execute',
     'bulk-import:validate',
+    'bulk-import:import-vcard',
   ],
 };
 

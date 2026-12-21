@@ -39,6 +39,13 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { isHiddenSource } from '../../../src/shared/hiddenSources';
+
+// Story 89.3: while Gmail is hidden the empty pending tab says proposals come
+// from a connected assistant; today's copy comes back on un-hide.
+const EMPTY_PENDING_TITLE = isHiddenSource('gmail')
+  ? 'Nothing to review yet'
+  : 'No pending suggestions';
 
 // ─── Live-DB access (seeding + persisted-value read-back) ─────────────────
 //
@@ -165,9 +172,7 @@ async function createContactViaIpc(
 
 async function openSuggestionsPage(window: Page): Promise<void> {
   const link = window
-    .locator(
-      '[data-testid="sidebar-expanded-content-nav-link-suggestions"], [data-testid="sidebar-collapsed-content-nav-link-suggestions"]'
-    )
+    .locator('[data-testid="sidebar-nav-link-suggestions"]')
     .first();
   await link.click();
   await window.waitForURL(/#\/suggestions(\b|$)/, { timeout: 5000 });
@@ -244,8 +249,14 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     // keeps the card and this wait times out (honest failure).
     await expect(card).toHaveCount(0, { timeout: 10_000 });
     await expect(
-      mainWindow.getByText('No pending suggestions', { exact: true })
+      mainWindow.getByText(EMPTY_PENDING_TITLE, { exact: true })
     ).toBeVisible();
+    // Story 89.3: no tag scan while the tag workflow's sources are all hidden.
+    if (isHiddenSource('gmail') && isHiddenSource('calendar')) {
+      await expect(
+        mainWindow.getByRole('button', { name: 'Scan for tags' })
+      ).toHaveCount(0);
+    }
 
     // ── IPC read-back: status flip persisted ───────────────────────────
     const afterApprove = await kgInvoke<{ status: string }>(

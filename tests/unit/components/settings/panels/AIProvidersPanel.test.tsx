@@ -1,387 +1,449 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import AIProvidersPanel from '../../../../../src/renderer/src/components/settings/panels/AIProvidersPanel';
+import type {
+  LocalAIState,
+  LocalAIStatus,
+} from '../../../../../src/renderer/src/ipc/events/aiEvents';
 
-// ── Mocks ──
+// Story 91.10: Settings → Local AI — the AD-29 status in one sentence, the
+// model in use, the model picker and the "Set up local AI" guide link.
 
-// This file covers the panel as it behaves when the cloud tier is ENABLED, so
-// the cloud UI keeps its coverage while `CLOUD_AI_PROVIDERS_ENABLED` is false
-// in production. The shipped (local-only) rendering is asserted in
-// `AIProvidersPanel.cloudDisabled.test.tsx`.
-vi.mock('../../../../../src/shared/featureFlags', () => ({
-  CLOUD_AI_PROVIDERS_ENABLED: true,
-}));
+const DEFAULT = 'qwen3.5:4b-q4_K_M';
+const ALT = 'qwen3.5:9b-q4_K_M';
 
-const mockHasApiKey = vi.fn();
-const mockGetMaskedApiKey = vi.fn();
-const mockSaveApiKey = vi.fn();
-const mockDeleteApiKey = vi.fn();
-const mockTestConnection = vi.fn();
-const mockGetOllamaStatus = vi.fn();
-const mockGetLocalModelInfoV2 = vi.fn();
-const mockDeleteLocalModel = vi.fn();
-const mockRedownloadLocalModel = vi.fn();
-const mockResetUsage = vi.fn();
-const mockSettingsGetAll = vi.fn();
+const mockGetLocalAIStatus = vi.fn();
+const mockGetLocalModelChoices = vi.fn();
+const mockSetLocalModel = vi.fn();
 const mockSettingsUpdate = vi.fn();
+const statusListeners = new Set<(s: LocalAIStatus) => void>();
 
 vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   aiClient: {
-    hasApiKey: (...args: any[]) => mockHasApiKey(...args),
-    getMaskedApiKey: (...args: any[]) => mockGetMaskedApiKey(...args),
-    saveApiKey: (...args: any[]) => mockSaveApiKey(...args),
-    deleteApiKey: (...args: any[]) => mockDeleteApiKey(...args),
-    testConnection: (...args: any[]) => mockTestConnection(...args),
-    getOllamaStatus: (...args: any[]) => mockGetOllamaStatus(...args),
-    getLocalModelInfoV2: (...args: any[]) => mockGetLocalModelInfoV2(...args),
-    deleteLocalModel: (...args: any[]) => mockDeleteLocalModel(...args),
-    redownloadLocalModel: (...args: any[]) => mockRedownloadLocalModel(...args),
-    resetUsage: (...args: any[]) => mockResetUsage(...args),
+    getLocalAIStatus: (...args: any[]) => mockGetLocalAIStatus(...args),
+    getLocalModelChoices: (...args: any[]) => mockGetLocalModelChoices(...args),
+    setLocalModel: (...args: any[]) => mockSetLocalModel(...args),
   },
-  aiEvents: {
-    on: vi.fn().mockReturnValue(() => {}),
-    off: vi.fn(),
+  localAIStatusEvents: {
+    on: (_event: string, listener: (s: LocalAIStatus) => void) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
   },
   settingsClient: {
-    getAll: (...args: any[]) => mockSettingsGetAll(...args),
     update: (...args: any[]) => mockSettingsUpdate(...args),
   },
 }));
 
-const mockShowMessage = vi.fn();
+const PANEL = 'ai-providers-panel';
 
-function makeSettingsData(overrides: Record<string, unknown> = {}) {
+function makeStatus(
+  state: LocalAIState,
+  overrides: Partial<LocalAIStatus> = {}
+): LocalAIStatus {
   return {
-    'ai.mode': 'local',
-    'ai.cloudProvider': 'anthropic',
-    'ai.modeBannerDismissed': false,
-    'ai.cloudConsented': false,
-    'ai.usage.anthropic.promptTokens': '0',
-    'ai.usage.anthropic.completionTokens': '0',
-    'ai.usage.openai.promptTokens': '0',
-    'ai.usage.openai.completionTokens': '0',
-    'ai.usage.mistral.promptTokens': '0',
-    'ai.usage.mistral.completionTokens': '0',
-    'ai.usage.resetDate': null,
+    state,
+    model: DEFAULT,
+    foundModel: null,
+    ollamaVersion: state === 'ready' ? '0.40.0' : null,
+    minVersion: '0.40.0',
+    totalMemoryGb: 16,
+    memoryFloorGb: 8,
+    baseUrl: 'http://127.0.0.1:11434',
+    hostOverrideIgnored: null,
+    checkedAt: '2026-12-10T10:00:00.000Z',
     ...overrides,
   };
 }
 
-function setupDefaultMocks(settingsOverrides: Record<string, unknown> = {}) {
-  mockHasApiKey.mockResolvedValue({
-    success: true,
-    data: { anthropic: false, openai: false, mistral: false },
-  });
-  mockGetMaskedApiKey.mockResolvedValue({
-    success: true,
-    data: { maskedKey: null },
-  });
-  mockGetOllamaStatus.mockResolvedValue({
-    success: true,
-    data: { installed: false, running: false },
-  });
-  mockGetLocalModelInfoV2.mockResolvedValue({
-    success: true,
-    data: {
-      installed: true,
-      sizeBytes: 500_000_000,
-      cachePath: '/tmp/cache',
-      modelId: 'onnx-community/gemma-3-1b-it-ONNX',
-    },
-  });
-  mockSettingsGetAll.mockResolvedValue({
-    success: true,
-    data: makeSettingsData(settingsOverrides),
-  });
-  mockSettingsUpdate.mockResolvedValue({ success: true });
-  mockSaveApiKey.mockResolvedValue({ success: true });
-  mockDeleteApiKey.mockResolvedValue({ success: true });
-  mockTestConnection.mockResolvedValue({
-    success: true,
-    data: { connected: true, model_name: 'claude-sonnet-4-20250514' },
-  });
-  mockDeleteLocalModel.mockResolvedValue({
-    success: true,
-    data: { sizeBytesFreed: 500_000_000, fallbackProvider: 'Ollama' },
-  });
-  mockRedownloadLocalModel.mockResolvedValue({
-    success: true,
-    data: { message: 'ok' },
-  });
-  mockResetUsage.mockResolvedValue({ success: true });
+function ok<T>(data: T) {
+  return { success: true, data };
 }
 
-describe('AIProvidersPanel — mode selector & sections', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    setupDefaultMocks();
+const CHOICES_16GB = {
+  current: DEFAULT,
+  choices: [
+    { model: DEFAULT, kind: 'default' },
+    { model: ALT, kind: 'alternative' },
+    { model: 'llama3.2:3b', kind: 'installed' },
+  ],
+};
+
+function emitStatus(status: LocalAIStatus) {
+  act(() => {
+    for (const listener of statusListeners) listener(status);
+  });
+}
+
+async function renderReady() {
+  render(<AIProvidersPanel />);
+  await waitFor(() =>
+    expect(
+      screen.getByRole('radio', { name: `${DEFAULT} (default)` })
+    ).toBeChecked()
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  statusListeners.clear();
+  mockGetLocalAIStatus.mockResolvedValue(ok(makeStatus('ready')));
+  mockGetLocalModelChoices.mockResolvedValue(ok(CHOICES_16GB));
+});
+
+describe('AIProvidersPanel — Settings → Local AI (Story 91.10)', () => {
+  it('shows the status sentence, the model in use, the picker and the setup link', async () => {
+    await renderReady();
+
+    expect(screen.getByText('Local AI')).toBeInTheDocument();
+    expect(screen.getByTestId(`${PANEL}-status`)).toHaveTextContent(
+      `Local AI is ready, using ${DEFAULT}.`
+    );
+    expect(screen.getByTestId(`${PANEL}-model-in-use`)).toHaveTextContent(
+      `Model in use: ${DEFAULT}`
+    );
+    const group = screen.getByRole('group', { name: 'Model' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(3);
+    expect(
+      within(group).getByRole('radio', {
+        name: `${ALT}: better answers, slower`,
+      })
+    ).not.toBeChecked();
+    expect(
+      within(group).getByRole('radio', { name: 'llama3.2:3b (installed)' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Set up local AI' })
+    ).toBeInTheDocument();
   });
 
-  it('renders mode selector with three options', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
+  it('shows the non-ready sentence and still offers setup', async () => {
+    mockGetLocalAIStatus.mockResolvedValue(ok(makeStatus('not_running')));
+    render(<AIProvidersPanel />);
+    await waitFor(() =>
+      expect(screen.getByTestId(`${PANEL}-status`)).toHaveTextContent(
+        /Local AI is not running/
+      )
+    );
+    expect(
+      screen.getByRole('button', { name: 'Set up local AI' })
+    ).toBeInTheDocument();
+  });
+
+  it('lists no 9b when main does not offer it (8 GB)', async () => {
+    mockGetLocalModelChoices.mockResolvedValue(
+      ok({ current: DEFAULT, choices: [{ model: DEFAULT, kind: 'default' }] })
+    );
+    await renderReady();
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(screen.queryByText(new RegExp(ALT))).toBeNull();
+  });
+
+  it('D2: a current model not among the choices is still listed and checked', async () => {
+    mockGetLocalAIStatus.mockResolvedValue(
+      ok(makeStatus('model_missing', { model: 'removed:13b' }))
+    );
+    mockGetLocalModelChoices.mockResolvedValue(
+      ok({ ...CHOICES_16GB, current: 'removed:13b' })
+    );
+    render(<AIProvidersPanel />);
+    await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-panel-mode-selector')
-      ).toBeInTheDocument();
+        screen.getByRole('radio', { name: 'removed:13b (in use)' })
+      ).toBeChecked()
+    );
+  });
+
+  it('a pick saves at once, disables the radios while pending and applies the returned status', async () => {
+    await renderReady();
+    let resolveSave!: (value: unknown) => void;
+    mockSetLocalModel.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      })
+    );
+
+    const alt = screen.getByRole('radio', {
+      name: `${ALT}: better answers, slower`,
     });
-    expect(
-      screen.getByTestId('ai-providers-panel-mode-option-local')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId('ai-providers-panel-mode-option-cloud')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId('ai-providers-panel-mode-option-ollama')
-    ).toBeInTheDocument();
-  });
+    fireEvent.click(alt);
 
-  it('marks active mode section as data-active=true and others false', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-section-local')
-      ).toHaveAttribute('data-active', 'true');
-    });
-    expect(
-      screen.getByTestId('ai-providers-panel-section-cloud')
-    ).toHaveAttribute('data-active', 'false');
-    expect(
-      screen.getByTestId('ai-providers-panel-section-ollama')
-    ).toHaveAttribute('data-active', 'false');
-  });
-
-  it('switching to Cloud with no consent opens confirmation dialog', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-mode-radio-cloud')
-      ).toBeInTheDocument()
-    );
-    fireEvent.click(screen.getByTestId('ai-providers-panel-mode-option-cloud'));
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
-      ).toBeInTheDocument()
-    );
-    // settingsUpdate should NOT yet have been called with mode=cloud
-    const modeUpdateCall = mockSettingsUpdate.mock.calls.find(
-      (call) => 'ai.mode' in (call[0] ?? {})
-    );
-    expect(modeUpdateCall).toBeUndefined();
-  });
-
-  it('confirming Cloud consent persists consent + mode', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-mode-radio-cloud')
-      ).toBeInTheDocument()
-    );
-    fireEvent.click(screen.getByTestId('ai-providers-panel-mode-option-cloud'));
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
-      ).toBeInTheDocument()
-    );
+    expect(mockSetLocalModel).toHaveBeenCalledWith({ model: ALT });
+    expect(alt).toBeChecked();
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('aria-disabled', 'true');
+    }
+    // A second pick while pending is ignored.
     fireEvent.click(
-      screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
+      screen.getByRole('radio', { name: 'llama3.2:3b (installed)' })
     );
-    await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith({
-        'ai.cloudConsented': true,
-      });
-    });
-    await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith({
-        key: 'ai.mode',
-        value: 'cloud',
-      });
-      expect(mockSettingsUpdate).toHaveBeenCalledWith({
-        key: 'ai.cloudProvider',
-        value: 'anthropic',
-      });
-    });
-  });
+    expect(mockSetLocalModel).toHaveBeenCalledTimes(1);
 
-  it('switching to Ollama persists mode immediately (no consent needed)', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+    mockGetLocalModelChoices.mockResolvedValue(
+      ok({ ...CHOICES_16GB, current: ALT })
+    );
+    await act(async () => {
+      resolveSave(ok(makeStatus('model_missing', { model: ALT })));
+    });
+
     await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-mode-radio-ollama')
-      ).toBeInTheDocument()
+      expect(screen.getByTestId(`${PANEL}-status`)).toHaveTextContent(
+        `Local AI needs the model ${ALT}, which is not downloaded yet.`
+      )
     );
-    fireEvent.click(
-      screen.getByTestId('ai-providers-panel-mode-option-ollama')
-    );
-    await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith({
-        key: 'ai.mode',
-        value: 'ollama',
-      });
-    });
-  });
-
-  it('SLM-missing warning shows when user explicitly deleted the model', async () => {
-    vi.clearAllMocks();
-    setupDefaultMocks({ 'ai.localModelDeleted': true });
-    mockGetLocalModelInfoV2.mockResolvedValue({
-      success: true,
-      data: {
-        installed: false,
-        sizeBytes: 0,
-        cachePath: '/tmp',
-        modelId: 'onnx-community/gemma-3-1b-it-ONNX',
-      },
-    });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-slm-missing-warning')
-      ).toBeInTheDocument();
-    });
-    expect(
-      screen.getByTestId('ai-providers-panel-redownload-btn')
-    ).toBeInTheDocument();
-  });
-
-  it('auto-downloads (no warning, no Re-download button) when SLM never installed', async () => {
-    vi.clearAllMocks();
-    setupDefaultMocks({ 'ai.localModelDeleted': false });
-    mockGetLocalModelInfoV2.mockResolvedValue({
-      success: true,
-      data: {
-        installed: false,
-        sizeBytes: 0,
-        cachePath: '/tmp',
-        modelId: 'onnx-community/gemma-3-1b-it-ONNX',
-      },
-    });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    // Let mount effects settle
-    await waitFor(() => {
-      expect(mockRedownloadLocalModel).toHaveBeenCalled();
-    });
-    expect(
-      screen.queryByTestId('ai-providers-panel-slm-missing-warning')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('ai-providers-panel-redownload-btn')
-    ).not.toBeInTheDocument();
-  });
-
-  it('cloud scope notice is rendered inside Cloud section when expanded', async () => {
-    vi.clearAllMocks();
-    setupDefaultMocks({ 'ai.mode': 'cloud', 'ai.cloudConsented': true });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-cloud-scope-notice')
-      ).toBeInTheDocument();
-    });
-    // Cloud is active, others collapsed
-    expect(
-      screen.getByTestId('ai-providers-panel-section-cloud')
-    ).toHaveAttribute('data-active', 'true');
-    expect(
-      screen.getByTestId('ai-providers-panel-section-local')
-    ).toHaveAttribute('data-active', 'false');
-  });
-
-  it('migration banner appears when mode=local and a cloud key is saved', async () => {
-    vi.clearAllMocks();
-    mockHasApiKey.mockResolvedValue({
-      success: true,
-      data: { anthropic: true, openai: false, mistral: false },
-    });
-    mockGetMaskedApiKey.mockResolvedValue({
-      success: true,
-      data: { maskedKey: 'sk-ant-****' },
-    });
-    setupDefaultMocks();
-    mockHasApiKey.mockResolvedValue({
-      success: true,
-      data: { anthropic: true, openai: false, mistral: false },
-    });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-migration-banner')
-      ).toBeInTheDocument();
-    });
-    fireEvent.click(
-      screen.getByTestId('ai-providers-panel-migration-banner-dismiss')
-    );
-    await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith({
-        'ai.modeBannerDismissed': true,
-      });
-    });
-  });
-
-  it('migration banner does NOT appear when banner is dismissed', async () => {
-    vi.clearAllMocks();
-    setupDefaultMocks({ 'ai.modeBannerDismissed': true });
-    mockHasApiKey.mockResolvedValue({
-      success: true,
-      data: { anthropic: true, openai: false, mistral: false },
-    });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-mode-selector')
-      ).toBeInTheDocument()
-    );
-    expect(
-      screen.queryByTestId('ai-providers-panel-migration-banner')
-    ).not.toBeInTheDocument();
-  });
-
-  it('changing cloud provider while in Cloud mode persists the new provider', async () => {
-    vi.clearAllMocks();
-    setupDefaultMocks({
-      'ai.mode': 'cloud',
-      'ai.cloudConsented': true,
-      'ai.cloudProvider': 'anthropic',
-    });
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-cloud-provider-select')
-      ).toBeInTheDocument()
-    );
-    // Trigger the select with fireEvent.change via its underlying native element
-    // The custom Select wraps a native select — query it by the hidden node
-    const select = screen
-      .getByTestId('ai-providers-panel-cloud-provider-select')
-      .querySelector('select');
-    if (select) {
-      fireEvent.change(select, { target: { value: 'openai' } });
-      await waitFor(() => {
-        expect(mockSettingsUpdate).toHaveBeenCalledWith(
-          expect.objectContaining({ 'ai.cloudProvider': 'openai' })
-        );
-      });
+    expect(alt).toBeChecked();
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('aria-disabled', 'false');
     }
   });
 
-  it('clicking inactive section header expands it read-only', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('ai-providers-panel-section-cloud')
-      ).toBeInTheDocument()
+  it('picking the current model sends nothing', async () => {
+    await renderReady();
+    fireEvent.click(
+      screen.getByRole('radio', { name: `${DEFAULT} (default)` })
     );
-    const cloudSection = screen.getByTestId('ai-providers-panel-section-cloud');
-    // Scope notice should NOT be visible while collapsed
-    expect(
-      screen.queryByTestId('ai-providers-panel-cloud-scope-notice')
-    ).not.toBeInTheDocument();
-    fireEvent.click(cloudSection.querySelector('[class*="cursor-pointer"]')!);
+    expect(mockSetLocalModel).not.toHaveBeenCalled();
+  });
+
+  it('an IPC failure reverts the selection to the model in use and re-enables the radios', async () => {
+    await renderReady();
+    mockSetLocalModel.mockRejectedValue(new Error('ipc down'));
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('radio', { name: `${ALT}: better answers, slower` })
+      );
+    });
+
     await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-panel-cloud-scope-notice')
-      ).toBeInTheDocument()
+        screen.getByRole('radio', { name: `${DEFAULT} (default)` })
+      ).toBeChecked()
+    );
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toHaveAttribute('aria-disabled', 'false');
+    }
+  });
+
+  it('a refused save reverts the selection; a failed choices read keeps the last choices', async () => {
+    await renderReady();
+    mockSetLocalModel.mockResolvedValue({ success: false, error: 'locked' });
+    mockGetLocalModelChoices.mockResolvedValue({
+      success: false,
+      error: 'down',
+    });
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('radio', { name: `${ALT}: better answers, slower` })
+      );
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('radio', { name: `${DEFAULT} (default)` })
+      ).toBeChecked()
+    );
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByTestId(`${PANEL}-status`)).toHaveTextContent(
+      `Local AI is ready, using ${DEFAULT}.`
+    );
+  });
+
+  it('re-reads the choices on a status change of state, model or version, not otherwise', async () => {
+    await renderReady();
+    expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(1);
+
+    emitStatus(makeStatus('ready', { checkedAt: '2026-12-10T11:00:00.000Z' }));
+    expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(1);
+
+    // Model only.
+    emitStatus(makeStatus('ready', { model: 'llama3.2:3b' }));
+    await waitFor(() =>
+      expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(2)
+    );
+
+    // Ollama version only.
+    emitStatus(
+      makeStatus('ready', { model: 'llama3.2:3b', ollamaVersion: '0.41.0' })
+    );
+    await waitFor(() =>
+      expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(3)
+    );
+
+    // State only.
+    emitStatus(
+      makeStatus('not_running', {
+        model: 'llama3.2:3b',
+        ollamaVersion: '0.41.0',
+      })
+    );
+    await waitFor(() =>
+      expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(4)
+    );
+  });
+
+  it('after a successful pick the saved model stays checked while the re-read is pending, with one re-read', async () => {
+    await renderReady();
+    mockSetLocalModel.mockResolvedValue(
+      ok(makeStatus('model_missing', { model: ALT }))
+    );
+    let resolveRead!: (value: unknown) => void;
+    mockGetLocalModelChoices.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRead = resolve;
+      })
+    );
+
+    const alt = screen.getByRole('radio', {
+      name: `${ALT}: better answers, slower`,
+    });
+    await act(async () => {
+      fireEvent.click(alt);
+    });
+
+    expect(alt).toBeChecked();
+    // The status change from the save starts no second read.
+    expect(mockGetLocalModelChoices).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveRead({ success: false, error: 'down' });
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole('radio')[0]).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
+    );
+    expect(alt).toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: `${DEFAULT} (default)` })
+    ).not.toBeChecked();
+  });
+
+  it.each<LocalAIState>(['os_unsupported', 'below_memory_floor'])(
+    '%s shows only the statement: no model line, picker or setup link',
+    async (state) => {
+      mockGetLocalAIStatus.mockResolvedValue(ok(makeStatus(state)));
+      render(<AIProvidersPanel />);
+      await waitFor(() =>
+        expect(screen.getByTestId(`${PANEL}-local-ai`)).toHaveAttribute(
+          'data-state',
+          state
+        )
+      );
+      expect(screen.getByTestId(`${PANEL}-status`).textContent).not.toBe('');
+      expect(screen.queryByTestId(`${PANEL}-model-in-use`)).toBeNull();
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Set up local AI' })
+      ).toBeNull();
+    }
+  );
+
+  it('with no status yet shows only the title', async () => {
+    mockGetLocalAIStatus.mockReturnValue(new Promise(() => {}));
+    render(<AIProvidersPanel />);
+    await waitFor(() => expect(mockGetLocalModelChoices).toHaveBeenCalled());
+    expect(screen.getByText('Local AI')).toBeInTheDocument();
+    expect(screen.getByTestId(`${PANEL}-status`)).toHaveTextContent('');
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Set up local AI' })
+    ).toBeNull();
+  });
+
+  it('offers no old Ollama, provider, bundled-model or hardware card and never touches them', async () => {
+    await renderReady();
+
+    for (const id of [
+      'ollama-card',
+      'ollama-refresh',
+      'ollama-help-link',
+      'mode-selector',
+      'section-cloud',
+      'redownload-btn',
+      'cloud-provider-select',
+      'usage',
+    ]) {
+      expect(screen.queryByTestId(`${PANEL}-${id}`)).toBeNull();
+    }
+    expect(screen.queryByText('Install Ollama')).toBeNull();
+    expect(screen.queryByText(/Anthropic|OpenAI|Mistral/)).toBeNull();
+    expect(mockSettingsUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// Story 91.9: the local AI guide as an in-shell view of the panel.
+describe('AIProvidersPanel — local AI guide (Story 91.9)', () => {
+  beforeEach(() => {
+    mockGetLocalAIStatus.mockResolvedValue(ok(makeStatus('not_running')));
+  });
+
+  it('Set up local AI opens the guide with three rows; the title has focus; Back restores the panel, focuses the opener and re-reads the choices; no Continue', async () => {
+    render(<AIProvidersPanel />);
+    const opener = await screen.findByRole('button', {
+      name: 'Set up local AI',
+    });
+
+    await act(async () => {
+      fireEvent.click(opener);
+    });
+
+    expect(screen.getByTestId(PANEL)).not.toBeVisible();
+    const title = screen.getByRole('heading', { name: 'Set up local AI' });
+    expect(title).toHaveFocus();
+    await waitFor(() =>
+      expect(document.getElementById('local-ai-row-start')).toHaveAttribute(
+        'data-state',
+        'needsAttention'
+      )
+    );
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /continue/i })).toBeNull();
+    const readsBefore = mockGetLocalModelChoices.mock.calls.length;
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }));
+    });
+
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+    expect(screen.getByTestId(PANEL)).toBeVisible();
+    expect(opener).toHaveFocus();
+    await waitFor(() =>
+      expect(mockGetLocalModelChoices.mock.calls.length).toBeGreaterThan(
+        readsBefore
+      )
+    );
+  });
+
+  it('a deep-link request opens the guide; a new request id reopens it after Back', async () => {
+    const { rerender } = render(
+      <AIProvidersPanel localAIGuideRequest={{ requestId: 1 }} />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('local-ai-guide')).toBeInTheDocument()
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }));
+    });
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+
+    rerender(<AIProvidersPanel localAIGuideRequest={{ requestId: 1 }} />);
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+
+    rerender(<AIProvidersPanel localAIGuideRequest={{ requestId: 2 }} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('local-ai-guide')).toBeInTheDocument()
     );
   });
 });

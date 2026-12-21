@@ -25,34 +25,6 @@ import type {
 } from '../../services/domain/types';
 
 /**
- * Company dashboard item from search API
- */
-export interface CompanyDashboardItem {
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  sector?: string;
-  website?: string;
-  location?: string;
-  contactCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/**
- * Company dashboard query options
- */
-export interface CompanyDashboardOptions {
-  search?: string;
-  industry?: string;
-  limit?: number;
-  offset?: number;
-  orderBy?: 'name' | 'contact_count' | 'created_at';
-  orderDirection?: 'ASC' | 'DESC';
-}
-
-/**
  * Company extraction suggestion
  */
 export interface CompanyExtractionSuggestion {
@@ -79,14 +51,6 @@ export interface CompanyOperations {
   getAll: (
     params?: ListQueryParams
   ) => Promise<ServiceResult<PaginatedResult<Company>>>;
-
-  /**
-   * Get companies for dashboard view
-   * Channel: company:getDashboard
-   */
-  getDashboard: (
-    options?: CompanyDashboardOptions
-  ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
 
   /**
    * Create a new company
@@ -172,14 +136,6 @@ export interface CompanyOperations {
   >;
 
   /**
-   * Auto-tag all contacts in a company
-   * Channel: company:autoTagContacts
-   */
-  autoTagContacts: (
-    companyId: string
-  ) => Promise<ServiceResult<{ tagged: number }>>;
-
-  /**
    * Get company extraction suggestions from contact data
    * Channel: company:extractFromContacts
    */
@@ -212,34 +168,9 @@ export interface CompanyOperations {
    * Start bulk company enrichment
    * Channel: company:bulkEnrichment
    */
-  bulkEnrichment: (
-    selectedCompanyIds: string[]
-  ) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Extract companies for review
-   * Channel: company:extractCompaniesForReview
-   */
-  extractCompaniesForReview: () => Promise<
-    ServiceResult<{
-      extractedCompanies: Array<{ id: string; name: string; domain?: string }>;
-      summary: Record<string, unknown>;
-    }>
-  >;
-
-  /**
-   * Batch create companies from extraction results
-   * Channel: company:batchCreateCompanies
-   */
-  batchCreateCompanies: (
-    companies: Array<{ id: string; name: string; domain?: string }>
-  ) => Promise<
-    ServiceResult<{
-      created: number;
-      errors: string[];
-      createdCompanies: unknown[];
-    }>
-  >;
+  bulkEnrichment: (params: {
+    selectedCompanyIds: string[];
+  }) => Promise<ServiceResult<unknown>>;
 
   /**
    * Get progress of an async company job

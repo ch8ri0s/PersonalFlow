@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState } from 'react';
-import {
-  ColumnDef,
+import { useTable } from '@tanstack/react-table';
+import type {
   ColumnFiltersState,
-  VisibilityState,
+  ColumnVisibilityState,
   SortingState,
+  RowData,
   RowSelectionState,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
   OnChangeFn,
 } from '@tanstack/react-table';
 
-interface UseTableInstanceProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+import { dataTableFeatures } from '../tableFeatures';
+import type { DataTableColumnDef } from '../tableFeatures';
+
+interface UseTableInstanceProps<TData extends RowData> {
+  columns: DataTableColumnDef<TData>[];
   data: TData[];
   sorting: SortingState;
   setSorting: (
     sorting: SortingState | ((prev: SortingState) => SortingState)
   ) => void;
-  columnVisibility: VisibilityState;
+  columnVisibility: ColumnVisibilityState;
   setColumnVisibility: (
-    visibility: VisibilityState | ((prev: VisibilityState) => VisibilityState)
+    visibility:
+      | ColumnVisibilityState
+      | ((prev: ColumnVisibilityState) => ColumnVisibilityState)
   ) => void;
   columnSizing: Record<string, number>;
   /** Optional external row selection state */
@@ -31,6 +33,11 @@ interface UseTableInstanceProps<TData, TValue> {
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
   /** When true, disables client-side sorting (for server-side sorting) */
   manualSorting?: boolean;
+  /**
+   * When true, column filters do not filter `data`: the search term is
+   * applied by whoever supplies `data` (server-side search).
+   */
+  manualFiltering?: boolean;
   /**
    * Optional row id resolver. Without this, TanStack Table defaults row ids
    * to the page-relative row index, which breaks row selection semantics
@@ -41,7 +48,7 @@ interface UseTableInstanceProps<TData, TValue> {
   getRowId?: (row: TData, index: number) => string;
 }
 
-export const useTableInstance = <TData, TValue>({
+export const useTableInstance = <TData extends RowData>({
   columns,
   data,
   sorting,
@@ -52,8 +59,9 @@ export const useTableInstance = <TData, TValue>({
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
   manualSorting,
+  manualFiltering,
   getRowId,
-}: UseTableInstanceProps<TData, TValue>) => {
+}: UseTableInstanceProps<TData>) => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [internalRowSelection, setInternalRowSelection] =
     useState<RowSelectionState>({});
@@ -63,23 +71,23 @@ export const useTableInstance = <TData, TValue>({
   const setRowSelection =
     externalOnRowSelectionChange ?? setInternalRowSelection;
 
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data,
     columns,
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
     onSortingChange: setSorting,
+    // The sorted row model is always registered (v9 features must be stable);
+    // `manualSorting` makes it pass server-sorted rows through untouched.
     manualSorting: manualSorting ?? false,
-    // Disable auto-reset of page index when data changes — we manage pagination
-    // externally (server-side via Zustand, client-side via usePaginationState).
-    // Without this, TanStack Table calls resetPageIndex on every render when data
-    // is an empty array (new reference), causing an infinite setState loop.
-    autoResetPageIndex: false,
-    // Only include client-side sorting model when NOT using manual/server-side sorting
-    ...(manualSorting ? {} : { getSortedRowModel: getSortedRowModel() }),
+    manualFiltering: manualFiltering ?? false,
+    // No `autoResetPageIndex: false` needed: pagination is managed externally
+    // (server-side via Zustand, client-side via usePaginationState), so
+    // `rowPaginationFeature` is not registered and TanStack never resets a
+    // page index. (v8 bundled pagination and reset it on every new `data`
+    // reference, which looped when data was an empty array.)
     onColumnFiltersChange: setColumnFilters,
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
     ...(getRowId ? { getRowId } : {}),

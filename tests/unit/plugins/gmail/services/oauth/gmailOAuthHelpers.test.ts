@@ -456,6 +456,7 @@ describe('buildGmailOAuthConfig', () => {
       'https://www.googleapis.com/auth/gmail.metadata',
       'https://www.googleapis.com/auth/contacts.readonly',
       'https://www.googleapis.com/auth/calendar.events.readonly',
+      'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
       'https://www.googleapis.com/auth/userinfo.email',
     ]);
   });

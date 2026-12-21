@@ -8,8 +8,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerFindContacts } from '../../../../../../src/mcp/plugins/contacts/tools/findContacts';
+import { catalogRegistrar } from '../mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerFindContacts = catalogRegistrar('find-contacts');
 
 describe('find-contacts tool', () => {
   let mock_server: any;
@@ -109,6 +112,32 @@ describe('find-contacts tool', () => {
     const data = JSON.parse(result.content[0].text);
     expect(data.contacts).toHaveLength(1);
     expect(data.contacts[0].company).toBe('Acme');
+  });
+
+  it('filters by tag client-side, exact name and case-insensitive', async () => {
+    (mock_services.searchService as any).search.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          entity: {
+            id: 'c-1',
+            properties: { first_name: 'A', tags: ['Colleague', 'vip'] },
+          },
+        },
+        {
+          entity: {
+            id: 'c-2',
+            properties: { first_name: 'B', tags: ['colleagues'] },
+          },
+        },
+        { entity: { id: 'c-3', properties: { first_name: 'C' } } },
+      ],
+    });
+
+    const result = await tool_handler({ query: 'test', tag: ' colleague ' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.contacts.map((c: any) => c.id)).toEqual(['c-1']);
+    expect(data.total).toBe(1);
   });
 
   it('respects limit parameter', async () => {

@@ -29,17 +29,36 @@ interface AxeRunResult {
   }>;
 }
 
+/** The default rule set: WCAG 2.0 A and AA. */
+export const WCAG20_TAGS: readonly string[] = ['wcag2a', 'wcag2aa'];
+
+/** WCAG 2.1 A and AA (2.1 adds its own tags on top of 2.0's). */
+export const WCAG21_TAGS: readonly string[] = [
+  'wcag2a',
+  'wcag2aa',
+  'wcag21a',
+  'wcag21aa',
+];
+
+export interface AuditOptions {
+  /** axe rule tags to run; defaults to `WCAG20_TAGS`. */
+  tags?: readonly string[];
+}
+
 /**
  * Run axe-core accessibility audit on the current page.
- * Tests against WCAG 2.0 A and AA standards.
+ * Tests against WCAG 2.0 A and AA standards unless `options.tags` says
+ * otherwise (e.g. `WCAG21_TAGS`).
  *
  * Runs axe entirely inside the renderer via page.evaluate, because
  * AxeBuilder's CDP path (Target.createTarget) is unsupported in Electron.
  */
 export async function auditAccessibility(
   page: Page,
-  routeName?: string
+  routeName?: string,
+  options: AuditOptions = {}
 ): Promise<A11yViolation[]> {
+  const tags = [...(options.tags ?? WCAG20_TAGS)];
   // Inject axe-core into the page if it isn't already loaded.
   //
   // Constraint: the app ships with a strict CSP (`script-src 'self'`),
@@ -60,7 +79,7 @@ export async function auditAccessibility(
     await page.evaluate(axe.source);
   }
 
-  const results = (await page.evaluate(async () => {
+  const results = (await page.evaluate(async (runTags) => {
     const runner = (
       window as unknown as {
         axe: {
@@ -83,9 +102,9 @@ export async function auditAccessibility(
     // a workaround.
     return runner.run(
       { exclude: [['[aria-hidden="true"]']] },
-      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } }
+      { runOnly: { type: 'tag', values: runTags } }
     );
-  })) as AxeRunResult;
+  }, tags)) as AxeRunResult;
 
   return results.violations.map((v) => ({
     severity: v.impact ?? 'moderate',

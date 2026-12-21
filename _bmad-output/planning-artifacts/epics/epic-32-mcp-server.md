@@ -4,9 +4,10 @@ title: 'MCP Server — AI Agent Access to PersonalFLOW'
 status: 'validated'
 dependencies: []
 enhancementDependencies:
-  - 49 # Profile Gap Analysis — Story 32.8 gap-analysis tool delegates to InsightsService.gapAnalysis
-sourceFile: 'epics.md'
+  - 49 # Profile Gap Analysis — Story 32.8 gap-analysis tool delegates to InsightsService.gapAnalysis / gapRollup / gapReview (Principles 4 and 6)
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 addendum: 'Stories 32.7 (`think`) and 32.8 (`gap-analysis`) added 2026-06-14 from gbrain company-brain analysis — draft, additive to the validated 32.1–32.6 baseline'
+amendedAt: '2026-10-16 (Story 32.8 shipped: gap-analysis in the maintenance plugin per Epic 49 Principle 6, no contacts_missing_info per Principle 4, structured error instead of crm-summary-level degradation)'
 ---
 
 ## Epic 32: MCP Server — AI Agent Access to PersonalFLOW
@@ -31,7 +32,7 @@ FR37:  Epic 32 (Story 32.6) — MCP consent management in Electron settings (als
 FR66:  Epic 32 (Story 32.4) — crm-summary tool surfaces graph statistics (also covered Epic 1)
 FR68:  Epic 32 (Story 32.6) — Plain-language description of MCP data access before enabling (also covered Epic 6)
 FR60h: Epic 32 (Story 32.7) — `think` tool: synthesized, cited answer over the graph with honest gap-disclosure (gbrain "think" vs "search")
-FR60i: Epic 32 (Story 32.8) — `gap-analysis` tool: delegates to Epic 49 InsightsService.gapAnalysis (per-contact + graph-wide rollup)
+FR60i: Epic 32 (Story 32.8) — `gap-analysis` read tool in the maintenance plugin (no AI provider needed, Epic 49 Principle 6): delegates to Epic 49 InsightsService.gapAnalysis per contact, gapRollup + gapReview graph-wide (the What to Fix figures); never reproduces crm-summary contacts_missing_info (Principle 4)
 ```
 
 ---
@@ -373,7 +374,7 @@ So that I understand what data AI agents can access and can revoke access if nee
 
 ---
 
-<!-- Stories 32.7–32.8 added 2026-06-14 from gbrain company-brain analysis. Additive to the validated 32.1–32.6 baseline; both are draft. -->
+<!-- Stories 32.7–32.8 added 2026-06-14 from gbrain company-brain analysis. Additive to the validated 32.1–32.6 baseline. 32.7 is draft; 32.8 shipped 2026-10-16 in the maintenance plugin. -->
 
 ### Story 32.7: Intelligence Plugin — `think` Tool (Synthesized, Cited Answers)
 
@@ -417,52 +418,55 @@ So that I get the actual answer with verifiable sources — the way gbrain's `th
 - [ ] 7.2: Create `src/mcp/plugins/intelligence/tools/think.ts` — Zod input schema (`question`, optional `max_sources`) + handler: `SearchServiceFacade` retrieval → `AIProviderManager` synthesis → citation assembler
 - [ ] 7.3: Citation assembler — map each claim-supporting entity/observation into `{ entity_id, name, snippet }`; enforce "no uncited claim" in the synthesis prompt
 - [ ] 7.4: Honest-gap behavior — empty retrieval yields an explicit "I don't know" answer, not a hallucination
-- [ ] 7.5: Create `src/mcp/plugins/intelligence/intelligence.plugin.ts` — declares `requiredServices` (Search, AI provider), registers `think` (+ `gap-analysis` from Story 32.8); graceful skip if AI unavailable (FR60c)
+- [ ] 7.5: Create `src/mcp/plugins/intelligence/intelligence.plugin.ts` — declares `requiredServices` (Search, AI provider), registers `think`; graceful skip if AI unavailable (FR60c)
 - [ ] 7.6: Unit tests (mocked Search + AI), including the no-data honest-gap path and provider-unavailable error path
 - [ ] 7.7: E2E test — seed graph, `think` returns answer + non-empty citations; empty-graph `think` returns honest gap
 
 ---
 
-### Story 32.8: Intelligence Plugin — `gap-analysis` Tool (What the Graph Doesn't Know)
+### Story 32.8: Maintenance Plugin — `gap-analysis` Tool (What the Graph Doesn't Know)
 
 As an AI agent user,
 I want a `gap-analysis` tool that reports what is missing or stale for a contact or across my whole base,
 So that the AI can tell me what to go find, not only what is already known.
 
 **FRs covered:** FR60i
-**Depends on:** Story 32.1 (server foundation); Epic 49 Story 49.1 (`InsightsService.gapAnalysis`). **Single source of truth** — this tool delegates, it does not re-implement gap logic.
+**Depends on:** Story 32.1 (server foundation); Epic 49 Stories 49.1, 49.2, 49.4, 49.5 (`InsightsService.gapAnalysis`, `gapRollup`, dispositions, `gapReview`). **Single source of truth** — this tool delegates, it does not re-implement gap logic.
+**Placement (Epic 49 Principle 6):** registered in the maintenance plugin beside `crm-summary`, behind `read` consent, whether or not an AI provider exists — not in an AI-gated intelligence plugin. `insightsService` is an optional container member, not a plugin requirement.
+**Spec:** `_bmad-output/implementation-artifacts/spec-32-8-intelligence-plugin-gap-analysis-tool.md`
 
 **Acceptance Criteria:**
 
 **Given** the MCP server is running and I call `gap-analysis` with a valid `contact_id`
 **When** the tool executes
-**Then** it delegates to Epic 49 `InsightsService.gapAnalysis(contact_id)` and returns the structured gaps (`missing_email`, `missing_company_relation`, `stale_interaction`, etc.)
-**And** each gap includes `gap_type`, `severity`, `description`, and `recommended_action` (snake_case response fields, consistent with other Epic 32 tools)
+**Then** it delegates to Epic 49 `InsightsService.gapAnalysis(contact_id)` and returns `{ contact_id, gaps }`, gaps the user dismissed or snoozed left out
+**And** each gap includes `gap_type`, `severity`, `description`, `recommended_action`, `confidence` and `days_since` (snake_case)
 
 **Given** I call `gap-analysis` with no `contact_id`
 **When** the tool executes
-**Then** it returns the graph-wide rollup (counts per `gap_type`) reusing the same primitives as `crm-summary` (`orphan_contacts`, `contacts_missing_info`) so figures reconcile across tools
+**Then** it returns `{ total, open }` per `gap_type` from `gapRollup` and a page of the prioritized What to Fix list from `gapReview` (`page_size` default 25, max 50)
+**And** `orphan.total` equals `crm-summary` `orphan_contacts`; `contacts_missing_info` is not reproduced, reused or returned (Epic 49 Principle 4)
 
-**Given** Epic 49's `InsightsService` is not constructed in `headlessInit.ts`
+**Given** `InsightsService` could not be constructed in `headlessInit.ts`
 **When** `gap-analysis` is called
-**Then** the tool degrades gracefully — it returns the `crm-summary`-level gaps it can compute headlessly, with a `note` field explaining the richer per-contact analysis requires the Intelligence service
-**And** the server does not crash
+**Then** it returns a structured error saying gap analysis is unavailable — no partial `crm-summary`-level figures
+**And** the server and the plugin's other tools keep working
 
 **Given** the `weekly-review` prompt (Story 32.5)
 **When** it surfaces gaps
-**Then** it calls `gap-analysis` (parity between the prompt and the Electron "What to Fix" surface in Epic 49 Story 49.5 — one data source)
+**Then** it calls `gap-analysis` and states no other definition of missing data (parity with the Electron "What to Fix" surface, Epic 49 Story 49.5 AC6)
 
-**Given** an invalid `contact_id`
+**Given** an unknown, soft-deleted or non-Contact `contact_id`
 **When** the tool executes
-**Then** a structured error with a clear message is returned (no crash)
+**Then** a structured error naming the id is returned (no crash, never "no gaps")
 
 **Tasks:**
 
-- [ ] 8.1: Create `src/mcp/plugins/intelligence/tools/gapAnalysis.ts` — Zod input schema (optional `contact_id`) + handler delegating to `InsightsService.gapAnalysis` / `gapRollup`
-- [ ] 8.2: Ensure `headlessInit.ts` constructs `InsightsService`'s deterministic gap path (no AI needed — Epic 49 is deterministic-first); otherwise wire the documented `crm-summary`-level degradation
-- [ ] 8.3: Register `gap-analysis` in `intelligence.plugin.ts` (alongside `think`)
-- [ ] 8.4: Update `weekly-review` prompt (Story 32.5) to reference `gap-analysis`
-- [ ] 8.5: Unit tests — per-contact delegation, graph-wide rollup, degradation path, invalid-id error
-- [ ] 8.6: E2E test — seed contacts with known gaps → `gap-analysis` returns expected gap types; rollup counts reconcile with `crm-summary`
+- [x] 8.1: Create `src/mcp/plugins/maintenance/tools/gapAnalysis.ts` — Zod input schema (optional `contact_id`, `page`, `page_size`) + handler delegating to `InsightsService.gapAnalysis` / `gapRollup` / `gapReview`
+- [x] 8.2: `headlessInit.ts` constructs `InsightsService` (deterministic, no AI) as the optional `ServiceContainer.insightsService`; a construction failure logs to stderr and leaves it undefined
+- [x] 8.3: Register `gap-analysis` in `maintenance.plugin.ts` as a `read` tool; add it to `MCP_TOOL_CATEGORIES`; regenerate the skill
+- [x] 8.4: Update `weekly-review` prompt (Story 32.5) to draw its gap step from `gap-analysis`
+- [x] 8.5: Unit tests — per-contact delegation, graph-wide shape, paging bounds, service-missing error, invalid-id error
+- [x] 8.6: Integration test (`tests/integration/mcp/mcp-gap-analysis.test.ts`, real SQLite, read-only under another writer) — seeded gap types, dismissal suppression (`open` vs `total`), `orphan` parity with `crm-summary`, What to Fix list parity, no writes
 
 ---

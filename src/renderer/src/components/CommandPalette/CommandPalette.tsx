@@ -35,12 +35,14 @@ import {
 } from './CommandPaletteItems';
 import type { CommandItem } from './CommandPaletteItems';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import { SearchMoreResultsHint } from '../shared/SearchMoreResultsHint';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
 import {
   useCommandPaletteLogic,
   useFormatLastInteraction,
   COMMANDS,
 } from './useCommandPaletteLogic';
+import { matchShellShortcut } from '../../hooks/ui/useShellShortcuts';
 
 export interface CommandPaletteProps {
   /** Whether the command palette is open */
@@ -71,12 +73,17 @@ const KeyboardHints: React.FC = () => {
   );
 };
 
-/** No results state with create contact and company options */
+/**
+ * No results state with create contact and company options. When the
+ * semantic fallback could not run because its embeddings model is not on
+ * disk yet (Story 91.3), one sentence says so above the create rows.
+ */
 const NoResultsSection: React.FC<{
   inputValue: string;
+  semanticNotReady: boolean;
   onCreateContact: () => void;
   onCreateCompany: () => void;
-}> = ({ inputValue, onCreateContact, onCreateCompany }) => {
+}> = ({ inputValue, semanticNotReady, onCreateContact, onCreateCompany }) => {
   const { t } = useTranslation();
 
   return (
@@ -84,6 +91,14 @@ const NoResultsSection: React.FC<{
       <p data-testid="command-palette-no-results">
         {t('commandPalette.noResultsFor', { query: inputValue.trim() })}
       </p>
+      {semanticNotReady && (
+        <p
+          className="mt-1 text-xs"
+          data-testid="command-palette-semantic-not-ready"
+        >
+          {t('commandPalette.semanticNotReady')}
+        </p>
+      )}
       <div className="flex flex-col gap-1 mt-3">
         <Command.Item
           value="create-new-contact"
@@ -193,7 +208,29 @@ const EmptyStateMessage: React.FC<{
   return <>{t('commandPalette.startTyping')}</>;
 };
 
-/** Search results sections (contacts + companies, exact + semantic matches) */
+/**
+ * Below the list: the "more results" hint (Story 90.3) — outside the
+ * listbox, so it is not a list option — then the keyboard hints.
+ */
+const PaletteFooter: React.FC<{
+  /** Results shown when more match; null hides the hint. */
+  moreResultsShown: number | null;
+}> = ({ moreResultsShown }) => (
+  <>
+    <SearchMoreResultsHint
+      visible={moreResultsShown !== null}
+      shownCount={moreResultsShown ?? 0}
+      className="border-t px-3 py-2"
+      data-testid="command-palette-more-results"
+    />
+    <KeyboardHints />
+  </>
+);
+
+/**
+ * Search results sections: the deterministic contacts and companies first,
+ * then the semantic matches group added beside them (Story 90.5).
+ */
 const SearchResultsSection: React.FC<{
   contactResults: ContactSearchResult[];
   companyResults: ContactSearchResult[];
@@ -268,10 +305,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setInputValue,
     isCommandMode,
     isSearching,
-    results,
+    hasNoResults,
     contactResults,
     companyResults,
+    moreResultsShown,
     semanticResults,
+    semanticNotReady,
     filteredCommands,
     defaultRecentEntries,
     showDefaultView,
@@ -280,18 +319,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleOpenLocalAISetup,
+    handleCloseAutoFocus,
     isNlMode,
     isNlQuerying,
     nlResults,
     nlError,
   } = useCommandPaletteLogic(open, onOpenChange);
 
-  const hasNoResults =
-    !isCommandMode &&
-    inputValue.trim().length > 0 &&
-    results.length === 0 &&
-    semanticResults.length === 0 &&
-    !isSearching;
+  // Story 86.4: ⌘K / Ctrl+K inside the open palette closes it here. cmdk's
+  // vim binding claims Ctrl+K (previous item) and prevents its default, which
+  // the shell listener honours; preventing it first makes cmdk skip that
+  // binding and the shell skip the event — one press, one toggle.
+  const handleCommandKeyDown = React.useCallback(
+    (event: React.KeyboardEvent) => {
+      if (matchShellShortcut(event.nativeEvent) !== 'commandPalette') return;
+      event.preventDefault();
+      onOpenChange(false);
+    },
+    [onOpenChange]
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -305,6 +352,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         )}
         overlayClassName="bg-black/20 backdrop-blur-[2px]"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={handleCloseAutoFocus}
       >
         <DialogTitle className="sr-only">
           {t('commandPalette.title')}
@@ -317,6 +365,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:rounded-none [&_[cmdk-group]]:p-0 [&_[cmdk-group]_[role=presentation]]:p-0"
           loop
           shouldFilter={false}
+          onKeyDown={handleCommandKeyDown}
         >
           <div className="flex items-center border-b px-3 bg-accent">
             <SearchIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
@@ -346,6 +395,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {hasNoResults && (
               <NoResultsSection
                 inputValue={inputValue}
+                semanticNotReady={semanticNotReady}
                 onCreateContact={handleCreateFromSearch}
                 onCreateCompany={handleCreateCompanyFromSearch}
               />
@@ -377,16 +427,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               onSelectCommand={handleSelectCommand}
             />
 
-            {/* NL query results and errors (Story 29.3) */}
-            <NLQuerySection
-              isNlMode={isNlMode}
-              isNlQuerying={isNlQuerying}
-              nlError={nlError}
-              nlResults={nlResults}
-              onSelectEntity={handleSelectEntity}
-              formatLastInteraction={formatLastInteraction}
-            />
-
             {/* Unified search results (contacts + companies) */}
             {!isCommandMode && !showDefaultView && (
               <SearchResultsSection
@@ -397,9 +437,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 formatLastInteraction={formatLastInteraction}
               />
             )}
+
+            {/* Story 90.5 (FR-L15): the plain-language interpretation comes
+                after the deterministic results, in its own group, and never
+                replaces them (Story 29.3 / 91.5 section). */}
+            <NLQuerySection
+              isNlMode={isNlMode}
+              isNlQuerying={isNlQuerying}
+              nlError={nlError}
+              nlResults={nlResults}
+              onSelectEntity={handleSelectEntity}
+              formatLastInteraction={formatLastInteraction}
+              onOpenLocalAISetup={handleOpenLocalAISetup}
+            />
           </Command.List>
 
-          <KeyboardHints />
+          <PaletteFooter moreResultsShown={moreResultsShown} />
         </Command>
       </DialogContent>
     </Dialog>

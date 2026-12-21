@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../BaseService';
+import { logger } from '../../utils/logger';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import { RequestContext } from '../../types/RequestContext';
 import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
 import type { RelationshipEventHandler } from './events/RelationshipEventEmitter';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from './graphChange/GraphChangePort';
+import { emitEntityChanges } from './graphChange/entityGraphChange';
 
 // Import specialized services
 import { RelationshipCRUDService } from './relationship/RelationshipCRUDService';
@@ -25,7 +32,17 @@ import type {
   GraphEdgeRelation,
   EmploymentAsOf,
   ContactAtCompany,
+  OnboardingGraphSnapshot,
 } from './RelationshipService.types';
+
+export interface RelationshipServiceFacadeOptions {
+  /**
+   * Outward channel for committed writes (AD-28; Story 80.2). A relation
+   * write is announced as `updated` on its endpoint entities — the renderer
+   * caches key on entity types, not on relations. Defaults to the no-op port.
+   */
+  graphChangePort?: GraphChangePort;
+}
 
 /**
  * Facade for RelationshipService that delegates to specialized services.
@@ -42,9 +59,14 @@ export class RelationshipServiceFacade
   private readonly helperService: RelationshipHelperService;
   private readonly networkService: RelationshipNetworkService;
   private readonly queryService: RelationshipQueryService;
+  private readonly graphChangePort: GraphChangePort;
 
-  constructor(db: IDatabaseAccess) {
+  constructor(
+    db: IDatabaseAccess,
+    options: RelationshipServiceFacadeOptions = {}
+  ) {
     super('RelationshipService', db as any); // Keep original service name for compatibility
+    this.graphChangePort = options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
 
     // Initialize specialized services
     this.crudService = new RelationshipCRUDService(db);
@@ -160,6 +182,33 @@ export class RelationshipServiceFacade
     this.networkService.clearStatementCache();
   }
 
+  /**
+   * Announce a committed relation write as `updated` on both endpoints,
+   * grouped by endpoint type (AD-28). Runs inside the write method's await
+   * chain so a surrounding transaction scope holds it until COMMIT. Endpoints
+   * that no longer resolve are skipped; a lookup failure never fails the
+   * write that already happened.
+   */
+  private announceEndpoints(
+    relation:
+      Pick<Relation, 'from_entity_id' | 'to_entity_id'> | null | undefined
+  ): void {
+    if (!relation) return;
+    try {
+      const ids = [relation.from_entity_id, relation.to_entity_id];
+      const types = this.crudService.getEntityTypes(ids);
+      emitEntityChanges(
+        this.graphChangePort,
+        'updated',
+        ids.map((id) => ({ id, type: types.get(id) ?? '' }))
+      );
+    } catch (error) {
+      logger.warn('Relation change announcement skipped', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   // ==========================================
   // CRUD OPERATIONS (delegate to RelationshipCRUDService)
   // ==========================================
@@ -168,7 +217,9 @@ export class RelationshipServiceFacade
     options: CreateRelationOptions,
     context?: RequestContext
   ): Promise<ServiceResult<Relation>> {
-    return this.crudService.createRelation(options, context);
+    const result = await this.crudService.createRelation(options, context);
+    if (result.success) this.announceEndpoints(result.data);
+    return result;
   }
 
   async getRelation(
@@ -183,7 +234,11 @@ export class RelationshipServiceFacade
     userId?: string,
     context?: RequestContext
   ): Promise<ServiceResult<void>> {
-    return this.crudService.deleteRelation(id, userId, context);
+    // Endpoints are read before the soft-delete hides the row.
+    const before = await this.crudService.getRelation(id, context);
+    const result = await this.crudService.deleteRelation(id, userId, context);
+    if (result.success) this.announceEndpoints(before.data);
+    return result;
   }
 
   async updateRelation(
@@ -196,7 +251,9 @@ export class RelationshipServiceFacade
     },
     userId?: string
   ): Promise<ServiceResult<Relation>> {
-    return this.crudService.updateRelation(id, updates, userId);
+    const result = await this.crudService.updateRelation(id, updates, userId);
+    if (result.success) this.announceEndpoints(result.data);
+    return result;
   }
 
   /**
@@ -209,7 +266,9 @@ export class RelationshipServiceFacade
     asOfDate: string,
     userId?: string
   ): Promise<ServiceResult<Relation>> {
-    return this.crudService.endRelation(id, asOfDate, userId);
+    const result = await this.crudService.endRelation(id, asOfDate, userId);
+    if (result.success) this.announceEndpoints(result.data);
+    return result;
   }
 
   async queryRelations(
@@ -220,9 +279,14 @@ export class RelationshipServiceFacade
 
   async getEntityRelations(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+    direction: 'incoming' | 'outgoing' | 'both' = 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>> {
-    return this.crudService.getEntityRelations(entityId, direction);
+    return this.crudService.getEntityRelations(
+      entityId,
+      direction,
+      agent_scope
+    );
   }
 
   async relationExists(
@@ -268,9 +332,15 @@ export class RelationshipServiceFacade
   async findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth: number = 3
+    maxDepth: number = 3,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>> {
-    return this.networkService.findPath(fromEntityId, toEntityId, maxDepth);
+    return this.networkService.findPath(
+      fromEntityId,
+      toEntityId,
+      maxDepth,
+      agent_scope
+    );
   }
 
   async getNetwork(
@@ -422,6 +492,13 @@ export class RelationshipServiceFacade
     return this.queryService.contactsAtCompany(companyId, date, periodEnd);
   }
 
+  // Story 93.2 — the onboarding graph pane's compact read.
+  async getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>> {
+    return this.queryService.getOnboardingGraph(limit);
+  }
+
   async findOrphanedEntities(
     entityType?: string
   ): Promise<ServiceResult<any[]>> {
@@ -451,12 +528,14 @@ export class RelationshipServiceFacade
   async findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>> {
     return this.queryService.findCommonConnections(
       entity1Id,
       entity2Id,
-      relationTypes
+      relationTypes,
+      agent_scope
     );
   }
 

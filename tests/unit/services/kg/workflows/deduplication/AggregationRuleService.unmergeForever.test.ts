@@ -54,6 +54,7 @@ describe('AggregationRuleService — unmerge forever (AC4/NFR-AR4)', () => {
         id           TEXT PRIMARY KEY,
         entity_id    TEXT NOT NULL,
         connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
         remote_id    TEXT,
         payload      TEXT NOT NULL,
         provenance   TEXT NOT NULL,
@@ -61,7 +62,7 @@ describe('AggregationRuleService — unmerge forever (AC4/NFR-AR4)', () => {
         created_at   INTEGER NOT NULL,
         updated_at   INTEGER NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE TABLE aggregation_rules (
         id         TEXT PRIMARY KEY,

@@ -13,6 +13,7 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 // Replace the real broadcast (which needs a live BrowserWindow) with a spy so
 // we can assert mutation handlers emit the correct kg:change payload — the
@@ -57,14 +58,12 @@ describe('Entity IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:entity:create',
-        'kg:entity:createWithDuplicateCheck',
         'kg:entity:get',
         'kg:entity:markVerified',
         'kg:entity:update',
         'kg:entity:delete',
         'kg:entity:getCascadeImpact',
         'kg:entity:restore',
-        'kg:entity:search',
         'kg:entity:getBatch',
         'kg:entity:query',
         'kg:entity:navigation',
@@ -193,7 +192,7 @@ describe('Entity IPC Handlers', () => {
   });
 
   describe('kg:entity:markVerified Handler (Story 55.1)', () => {
-    it('stamps last_verified_at and broadcasts kg:change on success', async () => {
+    it('stamps last_verified_at and leaves kg:change to the service (Story 80.2)', async () => {
       mockServices.kgEntityService!.markVerified = vi.fn().mockResolvedValue({
         success: true,
         data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
@@ -207,11 +206,9 @@ describe('Entity IPC Handlers', () => {
       expect(mockServices.kgEntityService!.markVerified).toHaveBeenCalledWith(
         'entity-123'
       );
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'updated',
-        entityId: 'entity-123',
-      });
+      // EntityServiceFacade.markVerified announces the change with the real
+      // entity type (EntityServiceFacade.graphChange.test.ts).
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the entity is missing', async () => {
@@ -271,9 +268,11 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.name).toBe('Updated Name');
+      // Story 40.2: an IPC edit is a user edit for the field_update log.
       expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
         'entity-123',
-        { name: 'Updated Name', properties: { status: 'updated' } }
+        { name: 'Updated Name', properties: { status: 'updated' } },
+        { source: 'user' }
       );
     });
 
@@ -341,7 +340,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const obsFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(obsFactory, {
@@ -449,7 +451,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(srFactory, {
@@ -577,12 +582,12 @@ describe('Entity IPC Handlers', () => {
   describe('kg:entity:update Handler — Story 52.5 Phase B provenance-on-write tap', () => {
     // Mirrors setupSourceRecordHandler above, additionally wiring
     // fieldProvenanceRepository + a real SurvivorshipService so the golden
-    // view computed from `getByEntity`'s fixture records is asserted
+    // view computed from `getLiveByEntity`'s fixture records is asserted
     // end-to-end (AC4/AC5: provenance can't disagree with what's written).
     const setupProvenanceHandler = (options: {
       upsert?: ReturnType<typeof vi.fn>;
-      getByEntity?: ReturnType<typeof vi.fn>;
-      upsertBatch?: ReturnType<typeof vi.fn>;
+      getLiveByEntity?: ReturnType<typeof vi.fn>;
+      replaceForEntity?: ReturnType<typeof vi.fn>;
       entityType?: string;
     }) => {
       const mockUpdate = {
@@ -608,7 +613,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const provFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(provFactory, {
@@ -616,11 +624,12 @@ describe('Entity IPC Handlers', () => {
         entityProjectionService: null,
         contactSourceRecordRepository: {
           upsert: options.upsert ?? vi.fn(),
-          getByEntity: options.getByEntity ?? vi.fn().mockReturnValue([]),
+          getLiveByEntity:
+            options.getLiveByEntity ?? vi.fn().mockReturnValue([]),
           getByConnectorRemoteId: vi.fn().mockReturnValue(undefined),
         } as any,
         fieldProvenanceRepository: {
-          upsertBatch: options.upsertBatch ?? vi.fn(),
+          replaceForEntity: options.replaceForEntity ?? vi.fn(),
         } as any,
         survivorshipService: new SurvivorshipService(),
       });
@@ -628,11 +637,11 @@ describe('Entity IPC Handlers', () => {
     };
 
     it('writes entity_field_provenance rows reflecting the manual source record just written', async () => {
-      const upsertBatch = vi.fn();
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
-        // The manual write above created this row; getByEntity simulates
+        // The manual write above created this row; getLiveByEntity simulates
         // reading it back for the golden-view computation.
-        getByEntity: vi.fn().mockReturnValue([
+        getLiveByEntity: vi.fn().mockReturnValue([
           {
             id: 'sr1',
             entityId: 'entity-123',
@@ -645,7 +654,7 @@ describe('Entity IPC Handlers', () => {
             updatedAt: 1000,
           },
         ]),
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -654,8 +663,8 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).toHaveBeenCalledTimes(1);
-      const [entityId, rows] = upsertBatch.mock.calls[0];
+      expect(replaceForEntity).toHaveBeenCalledTimes(1);
+      const [entityId, rows] = replaceForEntity.mock.calls[0];
       expect(entityId).toBe('entity-123');
       const firstNameRow = rows.find((r: any) => r.field === 'first_name');
       expect(firstNameRow).toBeDefined();
@@ -665,10 +674,10 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('does not write provenance for a non-Contact entity', async () => {
-      const upsertBatch = vi.fn();
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         entityType: 'Company',
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -677,7 +686,7 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).not.toHaveBeenCalled();
+      expect(replaceForEntity).not.toHaveBeenCalled();
     });
 
     it('does not write provenance when fieldProvenanceRepository is unwired', async () => {
@@ -704,7 +713,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       // Only contactSourceRecordRepository wired — no
@@ -726,11 +738,11 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('provenance write failure does NOT roll back the update or break the response', async () => {
-      const upsertBatch = vi.fn().mockImplementation(() => {
+      const replaceForEntity = vi.fn().mockImplementation(() => {
         throw new Error('provenance DB unavailable');
       });
       const handlerConfig = setupProvenanceHandler({
-        getByEntity: vi.fn().mockReturnValue([
+        getLiveByEntity: vi.fn().mockReturnValue([
           {
             id: 'sr1',
             entityId: 'entity-123',
@@ -743,7 +755,7 @@ describe('Entity IPC Handlers', () => {
             updatedAt: 1000,
           },
         ]),
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -752,18 +764,18 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).toHaveBeenCalledTimes(1);
+      expect(replaceForEntity).toHaveBeenCalledTimes(1);
     });
 
     it('skips the provenance write entirely when the source-record write itself failed', async () => {
-      const getByEntity = vi.fn().mockReturnValue([]);
-      const upsertBatch = vi.fn();
+      const getLiveByEntity = vi.fn().mockReturnValue([]);
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         upsert: vi.fn().mockImplementation(() => {
           throw new Error('source record write failed');
         }),
-        getByEntity,
-        upsertBatch,
+        getLiveByEntity,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -772,8 +784,8 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(getByEntity).not.toHaveBeenCalled();
-      expect(upsertBatch).not.toHaveBeenCalled();
+      expect(getLiveByEntity).not.toHaveBeenCalled();
+      expect(replaceForEntity).not.toHaveBeenCalled();
     });
   });
 
@@ -823,129 +835,6 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
-  describe('kg:entity:search Handler', () => {
-    it('should search entities successfully', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            id: 'entity-1',
-            type: 'Contact',
-            name: 'Alice',
-            properties: {},
-            confidence: 1.0,
-            is_current: true,
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-          {
-            id: 'entity-2',
-            type: 'Contact',
-            name: 'Bob',
-            properties: {},
-            confidence: 1.0,
-            is_current: true,
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-        ],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      const result = await handlerConfig.handler({
-        type: 'Contact',
-        query: 'test',
-        limit: 10,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(2);
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        {
-          type: 'Contact',
-          query: 'test',
-          limit: 10,
-        }
-      );
-    });
-
-    it('should handle empty search results', async () => {
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [] });
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      const result = await handlerConfig.handler({ type: 'Contact' });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(0);
-    });
-
-    it('should return error result when service is not available', async () => {
-      mockServices.kgEntityService = undefined;
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-
-      const result = await handlerConfig.handler({ type: 'Contact' });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity service not available');
-      expect(result.code).toBe('SERVICE_UNAVAILABLE');
-    });
-
-    it('should support pagination in search', async () => {
-      const mockResult = {
-        success: true,
-        data: [],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      await handlerConfig.handler({
-        type: 'Contact',
-        limit: 20,
-        offset: 40,
-      });
-
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        expect.objectContaining({
-          limit: 20,
-          offset: 40,
-        })
-      );
-    });
-
-    it('should support confidence threshold filtering', async () => {
-      const mockResult = {
-        success: true,
-        data: [],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      await handlerConfig.handler({
-        type: 'Contact',
-        confidence_threshold: 0.8,
-      });
-
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        expect.objectContaining({
-          confidence_threshold: 0.8,
-        })
-      );
-    });
-  });
-
   describe('Error Handling', () => {
     it('should handle service throwing exceptions', async () => {
       mockServices.kgEntityService!.getEntity = vi
@@ -977,48 +866,53 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Internal service error');
       expect(result.code).toBe('INTERNAL_ERROR');
     });
-
-    it('should handle timeout scenarios', async () => {
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockImplementation(() => {
-          return new Promise((resolve) => {
-            setTimeout(() => resolve({ success: true, data: [] }), 5000);
-          });
-        });
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-
-      // This should eventually timeout based on Electron's default timeout
-      const promise = handlerConfig.handler({ type: 'Contact' });
-      expect(promise).toBeInstanceOf(Promise);
-    });
   });
 
-  describe('kg:change broadcast on mutations', () => {
+  // Story 80.2 (AD-28): the entity service announces its own committed
+  // writes through the GraphChangePort, so these handlers only delegate.
+  // The emission itself is proven in EntityServiceFacade.graphChange.test.ts
+  // and, end to end without a handler, in
+  // tests/integration/graph-change-entity-writes.test.ts.
+  describe('kg:change is owned by the entity service (Story 80.2)', () => {
     const broadcastMock = vi.mocked(broadcastKgChange);
 
     beforeEach(() => {
       broadcastMock.mockClear();
     });
 
-    it('emits a created event after a successful create', async () => {
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
+    it('does not broadcast after a successful create', async () => {
+      const serviceResult = {
         success: true,
         data: { id: 'entity-123', type: 'Contact' },
-      });
+      };
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue(serviceResult);
 
-      await registeredHandlers.get('kg:entity:create').handler({
+      const result = await registeredHandlers.get('kg:entity:create').handler({
         type: 'Contact',
         data: { first_name: 'John' },
       });
 
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
-      expect(broadcastMock).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'created',
-        entityId: 'entity-123',
-      });
+      expect(result).toEqual(serviceResult);
+      expect(broadcastMock).not.toHaveBeenCalled();
+    });
+
+    it('does not broadcast after a successful update', async () => {
+      const entity = { id: 'entity-123', type: 'Contact', properties: {} };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: entity });
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: entity });
+
+      const result = await registeredHandlers
+        .get('kg:entity:update')
+        .handler({ id: 'entity-123', data: { properties: { a: 1 } } });
+
+      expect(result.success).toBe(true);
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the create fails', async () => {
@@ -1035,25 +929,20 @@ describe('Entity IPC Handlers', () => {
       expect(broadcastMock).not.toHaveBeenCalled();
     });
 
-    it('emits a deleted event with the type resolved before deletion', async () => {
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'entity-123', type: 'Contact' },
-      });
+    it('delegates delete without a type pre-read and does not broadcast', async () => {
+      mockServices.kgEntityService!.getEntity = vi.fn();
       mockServices.kgEntityService!.deleteEntity = vi
         .fn()
         .mockResolvedValue({ success: true });
 
-      await registeredHandlers
+      const result = await registeredHandlers
         .get('kg:entity:delete')
         .handler({ id: 'entity-123' });
 
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
-      expect(broadcastMock).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'deleted',
-        entityId: 'entity-123',
-      });
+      expect(result).toEqual({ success: true });
+      // The service reads the type before the soft-delete now.
+      expect(mockServices.kgEntityService!.getEntity).not.toHaveBeenCalled();
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the delete fails', async () => {

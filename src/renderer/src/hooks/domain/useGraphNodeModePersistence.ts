@@ -4,7 +4,7 @@
  * (Companies vs Tags) and its persistence across sessions (Story 61.2).
  *
  * `uiStore.graphMode.graphViewMode` stays the single in-memory source of
- * truth — the sidebar's view-mode cards (2-way since 61.6e) write the same
+ * truth — the Graph rail's view-mode radios (Story 87.10) write the same
  * field, so the two controls can never disagree. This hook adds:
  *
  * - a one-shot hydration read of `app.networkGraphMode` from the settings
@@ -23,10 +23,7 @@ import { settingsClient } from '../../ipc/clients';
 import { initialGraphMode } from '../../stores/ui/graphSlice';
 import { useUIStore } from '../../stores/uiStore';
 import { logger } from '../../utils/logger';
-import {
-  DEFAULT_GRAPH_NODE_MODE,
-  type GraphNodeMode,
-} from './useExpandCollapseGraph.positionCache';
+import { DEFAULT_GRAPH_NODE_MODE, type GraphNodeMode } from './graphNodeMode';
 
 /** Settings key — sits in the same `app.*` UI-preference namespace as `app.theme`. */
 export const GRAPH_NODE_MODE_SETTING_KEY = 'app.networkGraphMode';
@@ -108,6 +105,10 @@ interface ModeHydrationDeps {
   userChangedRef: { current: boolean };
   persistedModeRef: { current: GraphNodeMode | null };
   canPersistRef: { current: boolean };
+  /** The store's mode right now (read when the timeout or the read lands). */
+  readMode: () => GraphNodeMode;
+  /** The store's mode at mount: what hydration expects to find there. */
+  modeAtMount: GraphNodeMode;
 }
 
 /**
@@ -122,8 +123,26 @@ function startModeHydration(deps: ModeHydrationDeps): () => void {
     userChangedRef,
     persistedModeRef,
     canPersistRef,
+    readMode,
+    modeAtMount,
   } = deps;
   let cancelled = false;
+  /** The store value hydration expects: the mount value, or its own default. */
+  let expectedMode = modeAtMount;
+
+  /**
+   * Another surface changed the mode while the read was pending (the Graph
+   * rail's view-mode radios, Story 87.10, or the contact-table tag chip) —
+   * write paths other than `setMode` never set `userChangedRef`. That is a
+   * deliberate choice: keep it, let it persist, and apply nothing over it.
+   */
+  const choseElsewhere = (): boolean => {
+    if (userChangedRef.current) return true;
+    if (readMode() === expectedMode) return false;
+    userChangedRef.current = true;
+    canPersistRef.current = true;
+    return true;
+  };
 
   /**
    * Collapse whatever the store is on at mount onto the mode we actually
@@ -138,8 +157,9 @@ function startModeHydration(deps: ModeHydrationDeps): () => void {
    * against the setting, so it must not be written back over it.
    */
   const applyDefaultMode = () => {
-    if (cancelled || userChangedRef.current) return;
+    if (cancelled || choseElsewhere()) return;
     if (persistedModeRef.current !== null) return;
+    expectedMode = DEFAULT_GRAPH_NODE_MODE;
     setGraphViewMode(DEFAULT_GRAPH_NODE_MODE);
   };
 
@@ -154,7 +174,7 @@ function startModeHydration(deps: ModeHydrationDeps): () => void {
     .get({ key: GRAPH_NODE_MODE_SETTING_KEY })
     .then((result) => {
       // An unset key resolves with `data: null` — normalize gives the default.
-      if (cancelled || userChangedRef.current) return;
+      if (cancelled || choseElsewhere()) return;
       const storedValue = normalizeGraphNodeMode(result?.data);
       // We now know what the setting holds, so background writes are safe.
       persistedModeRef.current = storedValue;
@@ -221,12 +241,14 @@ export function useGraphNodeModePersistence(): UseGraphNodeModePersistenceReturn
       userChangedRef,
       persistedModeRef,
       canPersistRef,
+      readMode: () => useUIStore.getState().graphMode.graphViewMode,
+      modeAtMount: modeAtMountRef.current,
     });
   }, [setGraphViewMode]);
 
   // Persist whichever surface changed the mode — not just the new toggle.
-  // `setGraphViewMode` has three callers: this hook's `setMode`, the sidebar's
-  // 2-way view-mode cards, and the contact-table tag chip. AC5 ("the mode that
+  // `setGraphViewMode` has three callers: this hook's `setMode`, the Graph rail's
+  // view-mode radios, and the contact-table tag chip. AC5 ("the mode that
   // was active when the app closed is active on reopen") is about the mode, not
   // about which control set it, so persisting only from the toggle would leave
   // a sidebar-only user with no persistence at all.

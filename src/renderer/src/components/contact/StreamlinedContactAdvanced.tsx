@@ -17,6 +17,8 @@ import type {
   StreamlinedContactData,
   WorkflowOptions,
 } from '../../types/streamlinedContact';
+import { linkedinClient } from '../../ipc/clients';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 interface StreamlinedContactAdvancedProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -26,7 +28,8 @@ interface StreamlinedContactAdvancedProps {
 const ContactInfoSection: React.FC<{
   formData: any;
   updateFormField: (field: keyof StreamlinedContactData, value: any) => void;
-  onLinkedInSearch: () => void;
+  /** Absent while LinkedIn is hidden (Story 89.2): the URL stays editable. */
+  onLinkedInSearch?: () => void;
   searchDisabled: boolean;
 }> = ({ formData, updateFormField, onLinkedInSearch, searchDisabled }) => (
   <div>
@@ -34,21 +37,25 @@ const ContactInfoSection: React.FC<{
     <div className="flex gap-2">
       <Input
         id="linkedinUrl"
+        data-focus-field="linkedinUrl"
         value={formData.linkedinUrl}
         onChange={(e) => updateFormField('linkedinUrl', e.target.value)}
         placeholder="https://linkedin.com/in/johndoe"
         className="bg-input-background"
       />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onLinkedInSearch}
-        disabled={searchDisabled}
-        aria-label="Search LinkedIn in browser"
-      >
-        <ExternalLink className="h-4 w-4" />
-      </Button>
+      {onLinkedInSearch && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onLinkedInSearch}
+          disabled={searchDisabled}
+          aria-label="Search LinkedIn in browser"
+          data-testid="linkedin-search-button"
+        >
+          <ExternalLink className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   </div>
 );
@@ -288,6 +295,7 @@ export const StreamlinedContactAdvanced: React.FC<
 > = ({ formHook }) => {
   const { formData, workflowOptions, updateFormField, updateWorkflowOption } =
     formHook;
+  const { isHidden } = useHiddenSources();
 
   const handleLinkedInSearch = useCallback(async () => {
     const query = [formData.firstName, formData.lastName, formData.companyName]
@@ -295,8 +303,7 @@ export const StreamlinedContactAdvanced: React.FC<
       .join(' ');
     if (!query.trim()) return;
 
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    await window.kg.invoke('linkedin:searchWithManualSelection', { query });
+    await linkedinClient.searchWithManualSelection({ query });
   }, [formData.firstName, formData.lastName, formData.companyName]);
 
   const handleTagsChange = useCallback(
@@ -311,7 +318,9 @@ export const StreamlinedContactAdvanced: React.FC<
       <ContactInfoSection
         formData={formData}
         updateFormField={updateFormField}
-        onLinkedInSearch={handleLinkedInSearch}
+        onLinkedInSearch={
+          isHidden('linkedin') ? undefined : handleLinkedInSearch
+        }
         searchDisabled={!formData.firstName && !formData.lastName}
       />
 

@@ -43,10 +43,10 @@ export function isValidPhone(
   region?: 'US' | 'EU' | 'INTERNATIONAL';
 } {
   // Remove all non-digit characters except + for international prefix
-  const cleaned = phone.replace(/[^\d+]/g, '');
+  const cleaned = phone.replaceAll(/[^\d+]/g, '');
 
   // Must have at least 7 digits, max 15 (E.164 standard)
-  const digitsOnly = cleaned.replace(/\+/g, '');
+  const digitsOnly = cleaned.replaceAll('+', '');
   if (digitsOnly.length < 7 || digitsOnly.length > 15) {
     return { isValid: false };
   }
@@ -109,7 +109,7 @@ export function validateLinkedInUrl(url: string): {
   normalized?: string;
   isProfileId?: boolean;
 } {
-  if (!url || !url.trim()) {
+  if (!url?.trim()) {
     return { isValid: false };
   }
 
@@ -154,7 +154,7 @@ export function validateMeetingId(id: string, platform: string): boolean {
   switch (platform.toLowerCase()) {
     case 'zoom':
       // Zoom: 9-11 digits, possibly with spaces/dashes
-      return /^\d{9,11}$/.test(trimmed.replace(/[\s-]/g, ''));
+      return /^\d{9,11}$/.test(trimmed.replaceAll(/[\s-]/g, ''));
 
     case 'google-meet':
       // Google Meet: xxx-xxxx-xxx format
@@ -285,6 +285,13 @@ export const VideoAccountFieldSchema = z.object({
   type: z.enum(['personal', 'work']).optional().default('work'),
 });
 
+/** The contact form's per-name maximum length. */
+export const CONTACT_FORM_NAME_MAX_LENGTH = 100;
+/** The contact form's cap on `emails`, and on `phones`. */
+export const CONTACT_FORM_MAX_METHODS = 5;
+/** The contact form's maximum length for `company`, and for `job_title`. */
+export const CONTACT_FORM_MAX_PROFESSIONAL_LENGTH = 200;
+
 /**
  * Complete Contact Form Data Schema
  */
@@ -298,19 +305,22 @@ export function createContactFormSchema(context: ValidationContext = {}) {
       : z
           .string()
           .min(1, 'First name is required')
-          .max(100, 'First name too long'),
+          .max(CONTACT_FORM_NAME_MAX_LENGTH, 'First name too long'),
 
     last_name: allowPartialData
       ? z.string().optional()
       : z
           .string()
           .min(1, 'Last name is required')
-          .max(100, 'Last name too long'),
+          .max(CONTACT_FORM_NAME_MAX_LENGTH, 'Last name too long'),
 
     // Contact methods (arrays)
     emails: z
       .array(EmailFieldSchema)
-      .max(5, 'Maximum 5 email addresses allowed')
+      .max(
+        CONTACT_FORM_MAX_METHODS,
+        `Maximum ${CONTACT_FORM_MAX_METHODS} email addresses allowed`
+      )
       .optional()
       .default([])
       .refine(
@@ -324,7 +334,10 @@ export function createContactFormSchema(context: ValidationContext = {}) {
 
     phones: z
       .array(createPhoneFieldSchema(region))
-      .max(5, 'Maximum 5 phone numbers allowed')
+      .max(
+        CONTACT_FORM_MAX_METHODS,
+        `Maximum ${CONTACT_FORM_MAX_METHODS} phone numbers allowed`
+      )
       .optional()
       .default([])
       .refine(
@@ -354,9 +367,15 @@ export function createContactFormSchema(context: ValidationContext = {}) {
       ),
 
     // Professional information - snake_case
-    company: z.string().max(200, 'Company name too long').optional(),
+    company: z
+      .string()
+      .max(CONTACT_FORM_MAX_PROFESSIONAL_LENGTH, 'Company name too long')
+      .optional(),
     company_id: z.string().uuid('Invalid company ID').optional(),
-    job_title: z.string().max(200, 'Job title too long').optional(),
+    job_title: z
+      .string()
+      .max(CONTACT_FORM_MAX_PROFESSIONAL_LENGTH, 'Job title too long')
+      .optional(),
     linkedin_url: LinkedInUrlSchema,
 
     // Communication - snake_case
@@ -372,9 +391,16 @@ export function createContactFormSchema(context: ValidationContext = {}) {
       .optional()
       .transform((val) => val?.trim()), // Trim whitespace
 
-    // Metadata
+    // Metadata — 'outlook': Story 54.2 contact sync creates through this form
     source: z
-      .enum(['manual', 'gmail', 'linkedin', 'linkedin-extension', 'import'])
+      .enum([
+        'manual',
+        'gmail',
+        'linkedin',
+        'linkedin-extension',
+        'import',
+        'outlook',
+      ])
       .optional()
       .default('manual'),
     source_id: z.string().optional(),
@@ -392,6 +418,34 @@ export function createContactFormSchema(context: ValidationContext = {}) {
 export type ContactFormData = z.infer<
   ReturnType<typeof createContactFormSchema>
 >;
+
+/**
+ * The name rule for a caller that opts into a partial name (Story 54.2
+ * `allow_partial_name`): either name may be absent, but at least one must be
+ * non-blank and each keeps the form's length cap — the parts of the
+ * both-names rule that `allowPartialData` alone would drop.
+ */
+export const PartialContactNameSchema = z
+  .object({
+    first_name: z
+      .string()
+      .max(CONTACT_FORM_NAME_MAX_LENGTH, 'First name too long')
+      .optional(),
+    last_name: z
+      .string()
+      .max(CONTACT_FORM_NAME_MAX_LENGTH, 'Last name too long')
+      .optional(),
+  })
+  .refine(
+    (names) => Boolean(names.first_name?.trim() || names.last_name?.trim()),
+    { message: 'First or last name is required', path: ['first_name'] }
+  );
+
+/** The partial-name rule's messages for `contactData` (empty when it holds). */
+export function partialContactNameErrors(contactData: unknown): string[] {
+  const result = PartialContactNameSchema.safeParse(contactData);
+  return result.success ? [] : result.error.issues.map((i) => i.message);
+}
 
 /**
  * Workflow options schema

@@ -19,6 +19,7 @@
 import type {
   ServiceResult,
   ServiceReadinessStatus,
+  StorageStatsResult,
   UnsubscribeFunction,
   EntityOperations,
   RelationOperations,
@@ -162,7 +163,9 @@ interface NLQueryResultItemData {
 
 interface NLQueryResultData {
   results: NLQueryResultItemData[];
-  queryPlan: Record<string, unknown>;
+  /** Null when a phone/email lookup answered without the model (Story 91.5). */
+  queryPlan: Record<string, unknown> | null;
+  answeredBy: 'lookup' | 'plan';
   total: number;
 }
 
@@ -212,6 +215,8 @@ interface ChatOperations {
 interface KGApi {
   // System operations
   isServicesReady: () => Promise<ServiceResult<ServiceReadinessStatus>>;
+  // Exposed at the top level: `system` below is the kg:system:operation fn.
+  storageStats: () => Promise<ServiceResult<StorageStatsResult>>;
   system: (action: string, data?: any) => Promise<ServiceResult>;
 
   // Generic invoke (handles all legacy API calls)
@@ -296,16 +301,27 @@ interface KGApi {
   'enrichment:get-history'?: (...args: any[]) => Promise<any>;
 }
 
-// Electron API for connector operations
-interface ElectronConnectorAPI {
-  invoke: (channel: string, params?: any) => Promise<any>;
+// Platform info bridge. This MUST mirror what `preload.ts` actually exposes via
+// `contextBridge.exposeInMainWorld('electron', ...)` -- today that is `platform`
+// and nothing else. It previously declared an `invoke` method the preload never
+// exposed, which let renderer code call `window.electron.invoke(...)` and fail at
+// runtime while still typechecking. All IPC goes through `window.kg`.
+interface ElectronPlatformAPI {
+  platform: string;
 }
 
 // Declare window interface - Pure KG-first
 declare global {
   interface Window {
     kg: KGApi;
-    electron: ElectronConnectorAPI;
+    electron: ElectronPlatformAPI;
+    /** Leftover tests may assign a mock. Preload does not expose `api`. */
+    api?: unknown;
+    /**
+     * Set to `true` by the e2e fixture's init script before app scripts run
+     * (Story 87.11); never exposed by preload. Suppresses the first-run hint.
+     */
+    __E2E__?: boolean;
   }
 
   // Sonar prefers `globalThis` over `window` for the renderer-side
@@ -313,7 +329,7 @@ declare global {
   // is the canonical way to make `globalThis.kg` typed (otherwise TS
   // emits TS7017 "no index signature on typeof globalThis").
   var kg: KGApi;
-  var electron: ElectronConnectorAPI;
+  var electron: ElectronPlatformAPI;
 }
 
 export {};

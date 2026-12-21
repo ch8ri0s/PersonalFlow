@@ -5,15 +5,12 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, User, Calendar } from 'lucide-react';
-import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import {
   useSettings,
   useIntegrationStatus,
   useSettingsSearch,
   useTranslation,
 } from '../../hooks';
-import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
 import { analyticsService } from '../../services/AnalyticsService';
 import type {
@@ -21,10 +18,9 @@ import type {
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
-import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
-import { updatePromptInCategory } from './helpers/promptHelpers';
-import { settingsClient } from '../../ipc/clients';
+import { createIntegrationServices } from './integrationServices';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 export interface SettingsTab {
   id: string;
@@ -111,7 +107,7 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       title: tSettings('items.consent.title'),
       description: tSettings('items.consent.description'),
       keywords: ['permission', 'access', 'integration consent'],
-      tabId: 'privacy',
+      tabId: 'integrations', // consent is managed per integration, not here
     },
     {
       id: 'telemetry',
@@ -156,21 +152,15 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['mcp', 'agent', 'ai', 'access', 'protocol'],
       tabId: 'integrations',
     },
+    // Agent Activity tab (Story 71.6)
+    {
+      id: 'agent-activity',
+      title: tSettings('items.agentActivity.title'),
+      description: tSettings('items.agentActivity.description'),
+      keywords: ['assistant', 'agent', 'activity', 'revoke', 'calls'],
+      tabId: 'agentActivity',
+    },
     // AI tab
-    {
-      id: 'ai-model',
-      title: tSettings('items.aiModel.title'),
-      description: tSettings('items.aiModel.description'),
-      keywords: ['model', 'provider', 'local', 'embedded'],
-      tabId: 'ai',
-    },
-    {
-      id: 'prompts',
-      title: tSettings('items.prompts.title'),
-      description: tSettings('items.prompts.description'),
-      keywords: ['prompt', 'template', 'customize'],
-      tabId: 'ai',
-    },
     {
       id: 'deduplication',
       title: tSettings('items.deduplication.title'),
@@ -178,12 +168,20 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
       tabId: 'ai',
     },
-    // AI Providers tab
+    // Local AI tab (id `aiProviders`, Story 91.10)
     {
       id: 'ai-providers',
       title: tSettings('tabs.aiProviders'),
       description: tSettings('items.aiProviders.description'),
-      keywords: ['ollama', 'local model', 'llm'],
+      keywords: [
+        'local ai',
+        'ollama',
+        'model',
+        'llm',
+        'qwen',
+        'setup',
+        'status',
+      ],
       tabId: 'aiProviders',
     },
     // Diagnostics tab (Story 57.2) — settings search indexes THESE items,
@@ -207,96 +205,6 @@ function buildSettingsItems(tSettings: (key: string) => string) {
   ];
 }
 
-// Default AI prompts configuration
-const DEFAULT_PROMPTS: PromptCategory[] = [
-  {
-    name: 'Contact Enhancement',
-    description: 'Prompts for enriching contact information',
-    prompts: {
-      linkedin_profile: {
-        name: 'LinkedIn Profile Analysis',
-        description: 'Extract structured data from LinkedIn profiles',
-        version: '1.0.0',
-        template:
-          'Analyze the following LinkedIn profile and extract: name, job title, company, location, skills, and summary. Format the output as JSON.',
-      },
-      company_research: {
-        name: 'Company Research',
-        description: 'Research company information',
-        version: '1.0.0',
-        template:
-          'Research the following company and provide: industry, size, founded year, headquarters, and key products/services. Format as JSON.',
-      },
-    },
-  },
-  {
-    name: 'Communication',
-    description: 'Prompts for drafting communications',
-    prompts: {
-      email_draft: {
-        name: 'Email Draft',
-        description: 'Generate professional email drafts',
-        version: '1.0.0',
-        template:
-          'Draft a professional email with the following details: [Purpose], [Tone], [Key Points]. Keep it concise and action-oriented.',
-      },
-      follow_up: {
-        name: 'Follow-up Message',
-        description: 'Generate follow-up messages',
-        version: '1.0.0',
-        template:
-          'Create a follow-up message referencing: [Previous Interaction], [Next Steps]. Keep it friendly and professional.',
-      },
-    },
-  },
-];
-
-// Helper function to create integration services
-const createIntegrationServices = (
-  tSettings: (key: string) => string,
-  gmailStatus: IntegrationStatus | null,
-  linkedinStatus: IntegrationStatus | null,
-  macContactsStatus: IntegrationStatus | null,
-  calendarStatus: IntegrationStatus | null
-): IntegrationService[] => {
-  const services: IntegrationService[] = [
-    {
-      id: 'gmail',
-      name: tSettings('integrationServices.gmail.name'),
-      icon: Mail,
-      description: tSettings('integrationServices.gmail.description'),
-      status: gmailStatus || { connected: false },
-    },
-    {
-      id: 'linkedin',
-      name: tSettings('integrationServices.linkedin.name'),
-      icon: LinkedInIcon,
-      description: tSettings('integrationServices.linkedin.description'),
-      status: linkedinStatus || { connected: false },
-    },
-  ];
-
-  if ((window as any).electron?.platform === 'darwin') {
-    services.push({
-      id: 'macContacts',
-      name: tSettings('integrationServices.appleContacts.name'),
-      icon: User,
-      description: tSettings('integrationServices.appleContacts.description'),
-      status: macContactsStatus || { connected: false },
-    });
-  }
-
-  services.push({
-    id: 'calendar',
-    name: tSettings('integrationServices.calendar.name'),
-    icon: Calendar,
-    description: tSettings('integrationServices.calendar.description'),
-    status: calendarStatus || { connected: false },
-  });
-
-  return services;
-};
-
 /** Shape of a searchable settings item */
 interface SettingsSearchItem {
   id: string;
@@ -309,14 +217,11 @@ interface SettingsSearchItem {
 export interface UseSettingsLogicReturn {
   // State
   activeTab: string;
-  showPromptModal: boolean;
-  selectedPromptCategory: string | null;
 
   // Settings data
   settings: Settings;
   isLoading: boolean;
   isSaving: boolean;
-  saveMessage: Message | null;
 
   // Integration status
   gmailStatus: IntegrationStatus | null;
@@ -326,11 +231,11 @@ export interface UseSettingsLogicReturn {
 
   // Handlers
   setActiveTab: (tab: string) => void;
-  setShowPromptModal: (show: boolean) => void;
-  setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   updateSettings: (changes: Partial<Settings>) => void;
-  connectIntegration: (service: string) => Promise<void>;
+  connectIntegration: (
+    service: string
+  ) => Promise<void | { oauthAttemptId: string }>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -346,16 +251,25 @@ export interface UseSettingsLogicReturn {
   // Integration services
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
-
-  // Prompt management
-  availablePrompts: PromptCategory[];
-  handleSavePrompt: (
-    category: string,
-    key: string,
-    template: string
-  ) => Promise<void>;
-  handleResetPrompts: () => Promise<void>;
 }
+
+/**
+ * Story 89.2 (AD-31): the source behind each search item that leads to a
+ * hidden-source surface. Items absent from this map are never hidden.
+ */
+const SEARCH_ITEM_SOURCES: ReadonlyMap<string, string> = new Map([
+  ['gmail', 'gmail'],
+  ['linkedin', 'linkedin'],
+  ['capture-health', 'linkedin'],
+]);
+
+const isSearchItemHidden = (
+  itemId: string,
+  isHidden: (source: string) => boolean
+): boolean => {
+  const source = SEARCH_ITEM_SOURCES.get(itemId);
+  return source !== undefined && isHidden(source);
+};
 
 export function useSettingsLogic(
   themeMode: 'light' | 'dark' | 'system',
@@ -365,13 +279,14 @@ export function useSettingsLogic(
     settings,
     isLoading,
     isSaving,
-    saveMessage,
     updateSetting,
     updateSettings,
     showMessage,
   } = useSettings();
   const { tSettings } = useTranslation();
 
+  const integrationStatus = useIntegrationStatus();
+  const { isHidden } = useHiddenSources();
   const {
     gmailStatus,
     linkedinStatus,
@@ -381,21 +296,19 @@ export function useSettingsLogic(
     disconnectIntegration,
     refreshIntegration,
     loadAllStatuses,
-  } = useIntegrationStatus();
+  } = integrationStatus;
 
-  const settingsItems = buildSettingsItems(tSettings);
+  // Story 89.2 (AD-31): a search item that leads to a hidden source's
+  // surface is not offered.
+  const settingsItems = buildSettingsItems(tSettings).filter(
+    (item) => !isSearchItemHidden(item.id, isHidden)
+  );
 
   const { searchQuery, searchResults, handleSearch, activeTabIds } =
     useSettingsSearch(settingsItems);
 
   // Local state
   const [activeTab, setActiveTab] = useState<string>('general');
-  const [showPromptModal, setShowPromptModal] = useState(false);
-  const [selectedPromptCategory, setSelectedPromptCategory] = useState<
-    string | null
-  >(null);
-  const [availablePrompts, setAvailablePrompts] =
-    useState<PromptCategory[]>(DEFAULT_PROMPTS);
 
   // Load integration statuses on mount
   useEffect(() => {
@@ -412,23 +325,19 @@ export function useSettingsLogic(
   // Integration services configuration
   const integrationServices = createIntegrationServices(
     tSettings,
-    gmailStatus,
-    linkedinStatus,
-    macContactsStatus,
-    calendarStatus
+    integrationStatus,
+    isHidden
   );
 
   const integrationActions: IntegrationActions = {
-    onConnect: async (serviceId: string) => {
-      await connectIntegration(serviceId);
-    },
-    onDisconnect: async (serviceId: string) => {
-      await disconnectIntegration(serviceId);
-    },
+    onConnect: connectIntegration,
+    onDisconnect: disconnectIntegration,
     onRefresh: async (serviceId: string) => {
       logger.info('Refreshing integration:', { serviceId });
       await refreshIntegration(serviceId);
     },
+    onConsentChange: loadAllStatuses,
+    onConsentGranted: integrationStatus.refreshConsentStatus,
   };
 
   const handleTabChange = useCallback(
@@ -465,67 +374,14 @@ export function useSettingsLogic(
     [setThemeMode]
   );
 
-  // Prompt management functions
-  const handleSavePrompt = useCallback(
-    async (category: string, key: string, template: string) => {
-      try {
-        // Save to settings via IPC
-        const settingsKey = `ai_prompts_${category}_${key}`;
-        const result = await settingsClient.update({
-          [settingsKey]: template,
-        });
-
-        if (result.success) {
-          // Update local state
-          setAvailablePrompts((prev) =>
-            updatePromptInCategory(prev, category, key, template)
-          );
-
-          analyticsService.trackEvent('prompt_saved', { category, key });
-        } else {
-          throw new Error(result.error || 'Failed to save prompt');
-        }
-      } catch (error) {
-        logger.error('Failed to save prompt:', error as Record<string, any>);
-        throw error;
-      }
-    },
-    []
-  );
-
-  const handleResetPrompts = useCallback(async () => {
-    try {
-      // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await settingsClient.update({
-        ai_prompts_reset: true,
-      });
-
-      if (result.success) {
-        // Reset local state to defaults
-        setAvailablePrompts(DEFAULT_PROMPTS);
-        analyticsService.trackEvent('prompts_reset');
-        showMessage('success', tSettings('prompts.resetSuccess'));
-      } else {
-        throw new Error(result.error || 'Failed to reset prompts');
-      }
-    } catch (error) {
-      logger.error('Failed to reset prompts:', error as Record<string, any>);
-      showMessage('error', tSettings('prompts.resetError'));
-      throw error;
-    }
-  }, [showMessage, tSettings]);
-
   return {
     // State
     activeTab,
-    showPromptModal,
-    selectedPromptCategory,
 
     // Settings data
     settings,
     isLoading,
     isSaving,
-    saveMessage,
 
     // Integration status
     gmailStatus,
@@ -535,8 +391,6 @@ export function useSettingsLogic(
 
     // Handlers
     setActiveTab: handleTabChange,
-    setShowPromptModal,
-    setSelectedPromptCategory,
     updateSetting: handleUpdateSetting,
     updateSettings,
     connectIntegration,
@@ -555,10 +409,5 @@ export function useSettingsLogic(
     // Integration services
     integrationServices,
     integrationActions,
-
-    // Prompt management
-    availablePrompts,
-    handleSavePrompt,
-    handleResetPrompts,
   };
 }

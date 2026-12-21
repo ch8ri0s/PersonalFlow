@@ -4,7 +4,11 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { UserOptions, UserEntity } from '../UserService.types';
+import type {
+  UserOptions,
+  UserEntity,
+  UserPropertiesUpdate,
+} from '../UserService.types';
 
 /**
  * Build user entity data for creation
@@ -63,30 +67,11 @@ export async function checkUserExists(
  */
 export function buildUserUpdateData(
   existing: UserEntity,
-  updates: Partial<UserOptions>
+  updates: UserPropertiesUpdate
 ): Record<string, any> {
   return {
     ...existing.properties,
     ...updates,
     updated_at: new Date().toISOString(),
   };
-}
-
-/**
- * Delete user account and all associated data
- */
-export async function deleteUserAccount(
-  userId: string,
-  revokeAllSessions: () => Promise<any>,
-  deleteUserData: (userId: string) => Promise<any>,
-  deleteEntity: (id: string) => Promise<any>
-): Promise<void> {
-  // Revoke all sessions first
-  await revokeAllSessions();
-
-  // Delete user settings and preferences
-  await deleteUserData(userId);
-
-  // Delete user entity
-  await deleteEntity(userId);
 }

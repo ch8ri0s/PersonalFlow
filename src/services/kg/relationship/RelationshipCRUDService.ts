@@ -2,6 +2,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
@@ -30,18 +31,18 @@ import type {
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipCRUDService extends BaseService {
-  private stmtCache: Map<string, any> = new Map();
-  private validator: RelationshipValidator;
+  private readonly stmtCache: Map<string, any> = new Map();
+  private readonly validator: RelationshipValidator;
   private validationEnabled: boolean = true;
-  private eventEmitter: RelationshipEventEmitter;
+  private readonly eventEmitter: RelationshipEventEmitter;
   private eventsEnabled: boolean = true;
   private validationHelper: RelationValidationHelper;
-  private builderHelper: RelationBuilderHelper;
-  private dbHelper: RelationDatabaseHelper;
-  private batchHelper: BatchOperationsHelper;
-  private queryHelper: QueryOperationsHelper;
-  private relationRepo: RelationRepository;
-  private entityRepo: EntityRepository;
+  private readonly builderHelper: RelationBuilderHelper;
+  private readonly dbHelper: RelationDatabaseHelper;
+  private readonly batchHelper: BatchOperationsHelper;
+  private readonly queryHelper: QueryOperationsHelper;
+  private readonly relationRepo: RelationRepository;
+  private readonly entityRepo: EntityRepository;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipCRUDService', db as any);
@@ -133,6 +134,15 @@ export class RelationshipCRUDService extends BaseService {
    */
   clearStatementCache(): void {
     this.stmtCache.clear();
+  }
+
+  /**
+   * Types of the given entities, keyed by id. Only current (not soft-deleted)
+   * rows resolve; missing ids are absent from the map. Used to announce a
+   * relation write on its endpoints (AD-28; Story 80.2).
+   */
+  getEntityTypes(ids: readonly string[]): Map<string, string> {
+    return this.entityRepo.getTypesByIds(ids);
   }
 
   /**
@@ -448,7 +458,8 @@ export class RelationshipCRUDService extends BaseService {
    */
   async getEntityRelations(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+    direction: 'incoming' | 'outgoing' | 'both' = 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>> {
     return safeExecute(
       async () => {
@@ -456,7 +467,8 @@ export class RelationshipCRUDService extends BaseService {
           this.relationRepo,
           entityId,
           direction,
-          this.dbHelper.rowToRelation.bind(this.dbHelper)
+          this.dbHelper.rowToRelation.bind(this.dbHelper),
+          agent_scope
         );
       },
       {

@@ -4,7 +4,8 @@
  * Launches the Electron app, sets up monitors, then loops:
  *   extract page state → AI decides → execute action → record
  *
- * Usage: npx tsx scripts/e2e-explorer.ts [--max-steps=100] [--model=claude-sonnet-4-20250514]
+ * Usage: npx tsx scripts/e2e-explorer.ts [--max-steps=100] [--model=<model id>]
+ * (default model: DEFAULT_EXPLORER_MODEL in ./ai-client)
  */
 import { electronFixture } from '../../tests/e2e/fixtures/electron-app.fixture';
 import { ConsoleMonitor } from '../../tests/e2e/helpers/console-monitor';
@@ -17,7 +18,7 @@ import { TOTAL_ROUTES } from '../../tests/e2e/helpers/seed-data';
 import type { Defect, DefectEvidence } from '../../tests/e2e/helpers/types';
 import { extractPageState } from './page-state';
 import { executeAction } from './action-executor';
-import { AIClient } from './ai-client';
+import { AIClient, DEFAULT_EXPLORER_MODEL } from './ai-client';
 import type { ExplorationStep, CoverageMap, ExplorerConfig } from './types';
 
 // ─── CLI Args ─────────────────────────────────────────────────────
@@ -25,7 +26,7 @@ import type { ExplorationStep, CoverageMap, ExplorerConfig } from './types';
 function parseArgs(): ExplorerConfig {
   const args = process.argv.slice(2);
   let maxSteps = 100;
-  let model = 'claude-sonnet-4-20250514';
+  let model = DEFAULT_EXPLORER_MODEL;
 
   for (const arg of args) {
     if (arg.startsWith('--max-steps=')) {

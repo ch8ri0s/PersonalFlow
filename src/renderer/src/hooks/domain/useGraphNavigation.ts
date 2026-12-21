@@ -2,19 +2,24 @@
 /**
  * useGraphNavigation Hook
  *
- * Handles navigation from the knowledge graph to entity detail pages.
- * Supports different entity types with appropriate routing.
+ * Opens an entity's Classic detail page from the knowledge graph (a node
+ * double-click), through `navigateClassic` — the one way to a shell route,
+ * which leaves Graph mode and lands the URL (Story 86.9, AD-116). On Classic
+ * `/network` it just navigates.
  *
- * Features:
- * - Double-click to navigate to entity details
- * - Entity type-aware routing
- * - Navigation history tracking
+ * Email and Phone open their OWNING contact, resolved through the graph's
+ * `has_email` / `has_phone` edge (DW-244) — never `/contacts/<emailId>`. An
+ * identifier with no owner in the graph is not navigable.
  */
 
 import { useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { logger } from '../../utils/logger';
+import {
+  isOwnedIdentifierType,
+  resolveOwnerContactId,
+  type OwnerLookupGraph,
+} from './graphOwnerContact';
 
 /**
  * Entity type to route mapping.
@@ -27,27 +32,40 @@ import { logger } from '../../utils/logger';
 const ENTITY_ROUTES: Record<string, (id: string) => string> = {
   Contact: (id) => `/contacts/${id}`,
   Company: (id) => `/companies/${id}`,
-  Email: (id) => `/contacts/${id}`, // Email navigates to parent contact
-  Phone: (id) => `/contacts/${id}`, // Phone navigates to parent contact
 };
 
 /**
  * useGraphNavigation Hook
  *
- * @returns Navigation handlers
+ * @param graph The graph on screen — resolves an Email/Phone node's owner.
+ * @returns `navigateToEntity`, the graph's one navigation handler, and
+ *   `isOrphanIdentifier`, which says when it would do nothing for an
+ *   Email/Phone
  */
-export function useGraphNavigation() {
-  const navigate = useNavigate();
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+export function useGraphNavigation(graph?: OwnerLookupGraph | null) {
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
 
   /**
-   * Navigate to an entity's classic detail page.
+   * Open an entity's classic detail page.
    *
-   * Returns true when navigation happened, false for types without a
-   * classic page (Tag, Meeting, Note, …).
+   * Returns true when the navigation was requested (`navigateClassic` lands
+   * it), false for types without a classic page (Tag, Meeting, Note, …) and
+   * for an Email/Phone with no owning contact in the graph.
    */
   const navigateToEntity = useCallback(
     (entityId: string, entityType: string): boolean => {
+      if (isOwnedIdentifierType(entityType)) {
+        const ownerId = graph ? resolveOwnerContactId(graph, entityId) : null;
+        if (ownerId === null) {
+          logger.debug(
+            `No owning contact for ${entityType} node — staying in graph`
+          );
+          return false;
+        }
+        navigateClassic(`/contacts/${ownerId}`);
+        return true;
+      }
+
       const getRoute = ENTITY_ROUTES[entityType];
 
       if (!getRoute) {
@@ -57,78 +75,44 @@ export function useGraphNavigation() {
         return false;
       }
 
-      // Graph mode bypasses page routing entirely (AppRoutes renders
-      // GraphLayout while viewMode === 'graph'), so a bare navigate() would
-      // change the URL without changing what's on screen. Switch to classic
-      // first — same pattern as the node detail overlay's "Open in Classic".
-      switchToClassic();
-      navigate(getRoute(entityId));
+      navigateClassic(getRoute(entityId));
       return true;
     },
-    [navigate, switchToClassic]
+    [navigateClassic, graph]
   );
 
   /**
-   * Navigate to related entities (e.g., from context menu)
+   * Is this an Email/Phone with no owning contact in the graph? Navigation
+   * would do nothing, so surfaces hide their navigate action for it.
    */
-  const navigateToRelated = useCallback(
-    (entityId: string, relationType: string) => {
-      // This could be enhanced to show a filtered graph view
-      navigate(`/network?entity=${entityId}&relation=${relationType}`);
+  const isOrphanIdentifier = useCallback(
+    (entityId: string, entityType: string): boolean =>
+      isOwnedIdentifierType(entityType) &&
+      (!graph || resolveOwnerContactId(graph, entityId) === null),
+    [graph]
+  );
+
+  /**
+   * A menu's navigate action for this node, or `undefined` when navigation
+   * would do nothing (no id — a label is never an entity id — or an orphan
+   * Email/Phone), so the menu can omit the item. `onDone` runs after it.
+   */
+  const navigateActionFor = useCallback(
+    (
+      entityId: string | undefined,
+      entityType: string,
+      onDone?: () => void
+    ): (() => void) | undefined => {
+      if (!entityId || isOrphanIdentifier(entityId, entityType)) {
+        return undefined;
+      }
+      return () => {
+        navigateToEntity(entityId, entityType);
+        onDone?.();
+      };
     },
-    [navigate]
+    [isOrphanIdentifier, navigateToEntity]
   );
 
-  /**
-   * Navigate to filtered graph view
-   */
-  const navigateToFilteredGraph = useCallback(
-    (filters: {
-      entityId?: string;
-      relationType?: string;
-      tag?: string;
-      company?: string;
-      jobTitle?: string;
-    }) => {
-      const params = new URLSearchParams();
-
-      if (filters.entityId) params.set('entity', filters.entityId);
-      if (filters.relationType) params.set('relation', filters.relationType);
-      if (filters.tag) params.set('tag', filters.tag);
-      if (filters.company) params.set('company', filters.company);
-      if (filters.jobTitle) params.set('jobTitle', filters.jobTitle);
-
-      navigate(`/network?${params.toString()}`);
-    },
-    [navigate]
-  );
-
-  /**
-   * Go back to previous view
-   */
-  const goBack = useCallback(() => {
-    navigate(-1);
-  }, [navigate]);
-
-  return {
-    navigateToEntity,
-    navigateToRelated,
-    navigateToFilteredGraph,
-    goBack,
-  };
-}
-
-/**
- * Get entity route for a given entity type and ID
- */
-export function getEntityRoute(entityType: string, entityId: string): string {
-  const getRoute = ENTITY_ROUTES[entityType];
-  return getRoute ? getRoute(entityId) : `/entities/${entityId}`;
-}
-
-/**
- * Check if entity type is navigable
- */
-export function isNavigableEntity(entityType: string): boolean {
-  return entityType in ENTITY_ROUTES;
+  return { navigateToEntity, isOrphanIdentifier, navigateActionFor };
 }

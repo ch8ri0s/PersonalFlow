@@ -91,6 +91,15 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(deduplicationService.findAllDuplicates).not.toHaveBeenCalled();
   });
 
+  it('loads the candidate pool with embeddings so semantic scoring has a signal', async () => {
+    await service.detectDuplicates({ entity_type: 'Company' });
+
+    expect(entityService.searchEntities).toHaveBeenCalledWith(
+      { type: 'Company', is_current: true },
+      { include_embedding: true }
+    );
+  });
+
   it('fails when entity fetch fails', async () => {
     entityService.searchEntities.mockResolvedValue({
       success: false,
@@ -117,8 +126,52 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(deduplicationService.findAllDuplicates).toHaveBeenCalledWith(
       entities,
       'Contact',
-      0.9
+      0.9,
+      undefined
     );
+  });
+
+  it('forwards AbortSignal to findAllDuplicates (PERF-02)', async () => {
+    const entities = [contactEntity('a'), contactEntity('b')];
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: entities,
+    });
+    const controller = new AbortController();
+
+    await service.detectDuplicates({
+      entity_type: 'Contact',
+      threshold: 0.85,
+      signal: controller.signal,
+    });
+
+    expect(deduplicationService.findAllDuplicates).toHaveBeenCalledWith(
+      entities,
+      'Contact',
+      0.85,
+      controller.signal
+    );
+  });
+
+  it('propagates CANCELLED when the pipeline aborts (PERF-02)', async () => {
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: [contactEntity('a'), contactEntity('b')],
+    });
+    deduplicationService.findAllDuplicates.mockResolvedValue({
+      success: false,
+      error: 'Deduplication cancelled',
+      code: 'CANCELLED',
+    });
+
+    const result = await service.detectDuplicates({
+      entity_type: 'Contact',
+      signal: new AbortController().signal,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('CANCELLED');
+    expect(result.error).toMatch(/cancelled/i);
   });
 
   it('does not hydrate Company entities', async () => {
@@ -393,5 +446,106 @@ describe('DuplicateReviewService detection + decisions', () => {
       skipped: 4,
       dismissed: 5,
     });
+  });
+});
+
+describe('DuplicateReviewService detection — dismissed (keep_separate) clusters', () => {
+  const cluster = (ids: string[], confidence = 1) => ({
+    id: `cluster-${ids.join('-')}`,
+    entities: ids.map(contactEntity),
+    entityIds: ids,
+    size: ids.length,
+    representative: contactEntity(ids[0]),
+    representativeId: ids[0],
+    confidence,
+    matchType: 'exact',
+  });
+
+  function build(
+    clusters: any[],
+    separatePairs: Array<[string, string]>
+  ): { service: DuplicateReviewService; repo: any } {
+    const repo = {
+      find: vi.fn().mockResolvedValue([]),
+      create: vi.fn(async (g: any) => ({ ...g })),
+      addMember: vi.fn().mockResolvedValue({}),
+      deletePendingGroups: vi.fn().mockResolvedValue(0),
+    };
+    const rules = {
+      isKeepSeparate: vi.fn((a: string, b: string) =>
+        separatePairs.some(
+          ([x, y]) => (x === a && y === b) || (x === b && y === a)
+        )
+      ),
+    };
+    const service = new DuplicateReviewService(
+      repo as any,
+      {
+        findAllDuplicates: vi.fn().mockResolvedValue({
+          success: true,
+          data: { clusters, executionTime: 1 },
+        }),
+      } as any,
+      {
+        searchEntities: vi.fn().mockResolvedValue({
+          success: true,
+          data: [contactEntity('a'), contactEntity('b'), contactEntity('c')],
+        }),
+      } as any,
+      {
+        hydrateContacts: vi.fn(async (entities: any[]) => ({
+          success: true,
+          data: entities,
+        })),
+      } as any,
+      rules as any
+    );
+    return { service, repo };
+  }
+
+  it('drops a pair cluster that was dismissed', async () => {
+    const { service, repo } = build([cluster(['a', 'b'])], [['a', 'b']]);
+
+    const result = await service.detectDuplicates({ entity_type: 'Contact' });
+
+    expect(result.data?.total_groups).toBe(0);
+    expect(result.data?.duplicate_groups).toEqual([]);
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a cluster when only some of its pairs were dismissed', async () => {
+    const { service, repo } = build([cluster(['a', 'b', 'c'])], [['a', 'b']]);
+
+    const result = await service.detectDuplicates({ entity_type: 'Contact' });
+
+    expect(result.data?.total_groups).toBe(1);
+    expect(repo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a 3-member cluster whose every pair was dismissed', async () => {
+    const { service } = build(
+      [cluster(['a', 'b', 'c'])],
+      [
+        ['a', 'b'],
+        ['b', 'c'],
+        ['a', 'c'],
+      ]
+    );
+
+    const result = await service.detectDuplicates({ entity_type: 'Contact' });
+
+    expect(result.data?.total_groups).toBe(0);
+  });
+
+  it('keeps non-dismissed clusters alongside dismissed ones', async () => {
+    const { service } = build(
+      [cluster(['a', 'b']), cluster(['b', 'c'])],
+      [['a', 'b']]
+    );
+
+    const result = await service.detectDuplicates({ entity_type: 'Contact' });
+
+    expect(result.data?.total_groups).toBe(1);
+    expect(result.data?.total_entities_affected).toBe(2);
   });
 });

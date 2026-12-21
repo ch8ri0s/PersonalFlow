@@ -1,3 +1,5 @@
+> **HISTORICAL** — early brief, not the live stack. See [`instructions/README.md`](./README.md). Prefer root [`CLAUDE.md`](../CLAUDE.md) and [`src/database/migrations/`](../src/database/migrations/).
+
 # PersonalFlow Data Model
 
 Below is a proposed relational data model for PersonalFlow. All timestamps are stored in UTC. Sensitive fields (passwords, API keys, IMAP credentials, encryption metadata) are always stored encrypted.

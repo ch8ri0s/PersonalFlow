@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-08-08 # Epic 61 CLOSED on dev: final merge #720 landed red (7 e2e failures; E2E is not a required check) and was stabilized by #726 + the merge train #722/#723/#725. Also landed: e2e no-BS remediation (#722 — 199→149 tests, silent gates removed, layout barriers on __pfLayoutSettled), 8 product-bug fixes (#723 — company filter, delete-Undo/FTS triggers, note title, Create Anyway, CSV import, bulk refresh/restore, import history), GraphHiddenCountChip Escape fix (#725), committed node_modules symlink removed (#724). Dev e2e fully green for the first time since the epic merged. Session follow-ups ledgered in deferred-work.md (2026-08-08 section).
+last_updated: 12-09-2026 14:30
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -124,7 +124,7 @@ development_status:
   epic-6-retrospective: done
 
   # Epic 7: Settings, Preferences & Updates (7 stories)
-  epic-7: in-progress
+  epic-7: done # 5/7 stories done; 2 frozen/deprioritized
   7-1-configure-application-preferences: done
   7-2-manage-integrations-panel: done
   7-3-manage-user-profile: done
@@ -135,7 +135,7 @@ development_status:
   epic-7-retrospective: optional
 
   # Epic 8: Onboarding & First-Run Experience (5 stories)
-  epic-8: done
+  epic-8: done # Onboarding superseded 2026-12-07 by Epic 93 (Contact-Focused Release); that is new work, not a reopen of this epic
   8-1-first-run-welcome-and-path-selection: done
   8-2-gmail-onboarding-flow: done
   8-3-manual-contact-onboarding-flow: done
@@ -161,10 +161,10 @@ development_status:
   epic-10-retrospective: optional
 
   # Epic 11: Relationship Intelligence - Growth (5 stories)
-  epic-11: backlog
+  epic-11: in-progress # backlog→in-progress 2026-11-13: 11-2 and 11-3 merged to dev (#985, #986)
   11-1-view-meeting-history: backlog
-  11-2-calculate-relationship-strength-score: backlog
-  11-3-view-interaction-timeline: backlog
+  11-2-calculate-relationship-strength-score: done # merged #985 (ae1af685c, ancestor of dev, 2026-10-19); merged by owner, no recorded code review (CodeRabbit summary only). 2026-10-18: relationship_scores satellite + pure formula + scheduler + kg:strength:* + table sort + header chip; filter AC deferred (sort only)
+  11-3-view-interaction-timeline: done # merged #986 (f6e5aa78c, ancestor of dev, 2026-10-20); merged by owner, no recorded code review. 2026-10-18: RecordTimelineService + kg:timeline:get + contact Activity tab (docs/05-implementation/2026-10-18-record-timeline/); in_list/Task events deferred until those types exist
   11-4-network-visualization: backlog # SUPERSEDED by Epic 16 + Epic 30 (2026-07-06)
   11-5-infer-companies-from-email-content: backlog
   epic-11-retrospective: optional
@@ -212,7 +212,7 @@ development_status:
   epic-17-retrospective: optional
 
   # Epic 18: Email Content Extraction (1 story)
-  epic-18: in-progress
+  epic-18: backlog # spec-complete, never started; deprioritized in favor of Epics 50-60
   18-1-email-content-extraction-pipeline: ready-for-dev
   epic-18-retrospective: optional
 
@@ -227,7 +227,7 @@ development_status:
   epic-23-retrospective: optional
 
   # Epic 24: Premium Feature Licensing (5 stories)
-  epic-24: in-progress
+  epic-24: backlog # spec-complete, never started; deprioritized
   24-1-license-types-verification-service-and-ipc-handlers: ready-for-dev
   24-2-license-settings-panel: ready-for-dev
   24-3-premiumgate-component-and-feature-gating-hook: ready-for-dev
@@ -245,9 +245,9 @@ development_status:
   epic-28-retrospective: optional
 
   # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
-  epic-29: done
+  epic-29: done # 4/5 stories done; 29-2 was never implemented (corrected 2026-10-14, see its row). The cloud path it guards sits behind CLOUD_AI_PROVIDERS_ENABLED=false
   29-1-llm-provider-registry-foundation: done
-  29-2-privacy-middleware-and-audit-logging: done
+  29-2-privacy-middleware-and-audit-logging: ready-for-dev # CORRECTED 2026-10-14 from done. No implementation on dev: its deliverables src/services/ai/privacy/{PrivacyMiddleware,PIISanitizer,types}.ts never existed (git log -S PIISanitizer finds docs commits a0c38e2b4/e8a561242 only), and LLMProviderRegistry/AIProviderManager do no sanitizing or audit logging. Story file renamed from 29-2-privacy-middleware-audit-logging.md to match this key
   29-3-natural-language-knowledge-graph-query: done
   29-4-cloud-ai-provider-settings-ui: done
   29-5-entity-extraction-and-dedup-quality-upgrade: done
@@ -262,11 +262,21 @@ development_status:
   32-5-mcp-prompts-ai-agent-workflow-playbooks: done
   32-6-settings-and-consent-mcp-integration-control: done
   32-7-intelligence-plugin-think-tool: backlog
-  32-8-intelligence-plugin-gap-analysis-tool: backlog
+  32-8-intelligence-plugin-gap-analysis-tool: done # built 2026-10-16 by bmad-build (spec-32-8-intelligence-plugin-gap-analysis-tool.md): gap-analysis in the maintenance plugin (no AI gate, Principle 6), delegates to InsightsService gapAnalysis/gapRollup/gapReview, no contacts_missing_info (Principle 4); weekly-review step 4 calls it; What to Fix parity test. Flips to done with the PR merge
   epic-32-retrospective: optional
 
-  # Epic 19: Network Identity & Registration (6 stories)
-  epic-19: in-progress
+  # Epic 33: Closed Alpha Release Readiness (6 stories) — registered 2026-10-14 by the sprint-status consistency check; source tech-spec-closed-alpha-release-readiness.md
+  epic-33: done # all 6 stories shipped in one commit, 092c329e1 feat(alpha): Epic 33 closed alpha release readiness (2026-03-22); ⚠️ 33.2's deliverable has since regressed, see its row
+  33-1-pre-migration-db-backup: done # 092c329e1: copyFileSync backup before migrator.up() + 30-day cleanup in MainDatabaseService.ts; MainDatabaseService.backup.test.ts still on dev 2026-10-14
+  33-2-windows-signing-ci: done # shipped in 092c329e1 (WIN_CSC_LINK/WIN_CSC_KEY_PASSWORD in release.yml, reading secrets that were never created). b1dcf1cda (2026-03-29) deleted release.yml when folding into optimized-unified-ci-cd.yml; from then the Windows leg fell back to CSC_LINK and Authenticode-signed with the Apple Developer ID P12 (v2.0.4 release log). RESTORED 2026-10-14 on feature/restore-windows-signing, merged to dev via #942 (bd0a1891d): CSC_LINK scoped to macOS; WIN_CSC_LINK/WIN_CSC_KEY_PASSWORD mapped from WINDOWS_CERTIFICATE_P12/WINDOWS_CERTIFICATE_PASSWORD on the Windows leg, '' when absent (unsigned, no Apple fallback); verify-packaged-win-app.cjs --require-signature asserts Valid Authenticode when the secret exists; stray WINDOWS_CERTIFICATE_PASSWORD config read removed. ⚠️ Windows builds stay unsigned until Olivier adds the WINDOWS_CERTIFICATE_* secrets (OV/EV cert not yet purchased)
+  33-3-feedback-widget-alpha-url: done # 092c329e1: FeedbackWidget.tsx points at the alpha-feedback GitHub issue form; .github/ISSUE_TEMPLATE/alpha-feedback.md still on dev 2026-10-14
+  33-4-alpha-welcome-doc: done # 092c329e1: docs/alpha/welcome.md, still on dev 2026-10-14
+  33-5-chrome-extension-guide: done # 092c329e1: docs/alpha/chrome-extension-install.md, still on dev 2026-10-14
+  33-6-alpha-rollout-plan: done # 092c329e1: docs/alpha/rollout-plan.md, still on dev 2026-10-14
+  epic-33-retrospective: optional
+
+  # Epic 19: Network Identity & Registration (6 stories) — Network stack v1
+  epic-19: backlog # spec-complete, never started; network phase (post-ARR)
   19-1-convex-project-setup-and-clerk-authentication: ready-for-dev
   19-2-e2e-encryption-service-and-key-management: ready-for-dev
   19-3-join-the-personalflow-network: ready-for-dev
@@ -275,16 +285,16 @@ development_status:
   19-6-network-privacy-controls: ready-for-dev
   epic-19-retrospective: optional
 
-  # Epic 20: Contact Discovery (4 stories)
-  epic-20: in-progress
+  # Epic 20: Contact Discovery (4 stories) — Network stack v2
+  epic-20: backlog # spec-complete, never started; network phase (post-ARR)
   20-1-bloom-filter-server-side-generation: ready-for-dev
   20-2-download-bloom-filter-and-local-contact-check: ready-for-dev
   20-3-phase-2-hash-confirmation: ready-for-dev
   20-4-discovery-results-display: ready-for-dev
   epic-20-retrospective: optional
 
-  # Epic 21: N+2 Introductions & Permissions (7 stories)
-  epic-21: in-progress
+  # Epic 21: N+2 Introductions & Permissions (7 stories) — Network stack v3
+  epic-21: backlog # spec-complete, never started; network phase (post-ARR)
   21-1-request-n2-introduction: ready-for-dev
   21-2-intermediary-permission-request-notification: ready-for-dev
   21-3-grant-permission-and-encrypted-card-delivery: ready-for-dev
@@ -295,12 +305,12 @@ development_status:
   epic-21-retrospective: optional
 
   # Epic 22: Introduction Inbox & Network Management (1 story)
-  epic-22: in-progress
+  epic-22: backlog # spec-complete, never started; network UI (post-ARR)
   22-1-introduction-inbox-ui: ready-for-dev
   epic-22-retrospective: optional
 
   # Epic 25: Expressive Graph Queries (5 stories)
-  epic-25: in-progress
+  epic-25: backlog # spec-complete, never started; graph perf work (post-ARR)
   25-1-performance-baseline-and-benchmark-suite: ready-for-dev
   25-2-ctebuilder-recursive-cte-building-blocks: ready-for-dev
   25-3-graphquery-fluent-graph-traversal-api: ready-for-dev
@@ -309,7 +319,7 @@ development_status:
   epic-25-retrospective: optional
 
   # Epic 26: Instant Graph Navigation (4 stories)
-  epic-26: in-progress
+  epic-26: backlog # spec-complete, never started; graph perf work (post-ARR)
   26-1-in-memory-adjacency-list-build-and-populate: ready-for-dev
   26-2-multi-hop-traversal-on-in-memory-index: ready-for-dev
   26-3-incremental-index-updates: ready-for-dev
@@ -317,16 +327,25 @@ development_status:
   epic-26-retrospective: optional
 
   # Epic 30: Interactive Knowledge Graph (Sigma.js Migration) (5 stories) — on branch feature/epic30-interactive-graph
-  epic-30: in-progress
-  30-1-sigma-foundation-feature-flag-poc: review
-  30-2-expand-collapse-stable-layout: review
-  30-3-node-ux-polish-integration-audit: review
-  30-4-real-sigma-webgl-canvas: review
-  30-5-filter-lens-connected-seed: review
+  epic-30: done # CLOSED 2026-10-07: all 5 stories verified in dev (#78).
+  30-1-sigma-foundation-feature-flag-poc: done # verified in dev 2026-10-06: b18ffd0d6 (Stories 30.1–30.3) via #78
+  30-2-expand-collapse-stable-layout: done # verified in dev 2026-10-06: b18ffd0d6 (Stories 30.1–30.3) via #78
+  30-3-node-ux-polish-integration-audit: done # verified in dev 2026-10-06: b18ffd0d6 (Stories 30.1–30.3) via #78
+  30-4-real-sigma-webgl-canvas: done # verified in dev 2026-10-06: f7a463dfb via #78
+  30-5-filter-lens-connected-seed: done # verified in dev 2026-10-06: d53f2b813 + 30afdd27c (#162/#167) via #78
   epic-30-retrospective: optional
 
+  # Epic 31: Graph Intelligence Layer (5 stories) — registered 2026-10-14 by the sprint-status consistency check; story files existed since 2026-03-21 but were never tracked here
+  epic-31: done # all 5 stories implemented on dev 2026-03-21 (one commit per story, below). Later graph work reshaped parts of it: 61-6d made the legend informational, retiring 31.5 AC3's filter toggle
+  31-1-edge-visual-encoding: done # 27a5d9561 feat(graph): edge visual encoding by relation type (Story 31.1) + review fixes 74dfde9fe; ancestor of origin/dev, verified 2026-10-14
+  31-2-mode-aware-layout: done # e3d07c2a7 feat(graph): mode-aware layout — hub-spoke and layered bands (Story 31.2); ancestor of origin/dev, verified 2026-10-14
+  31-3-community-halos: done # 77ffe87c1 feat(graph): community halos via Louvain detection (Story 31.3) + review fixes 74dfde9fe; drawCommunityHalos.ts still on dev 2026-10-14
+  31-4-bridge-highlighting-degree-sizing: done # 653d015f6 feat(graph): bridge highlighting, degree sizing, halo overlay (Story 31.4) + 21b27797e review-finding test updates; ancestor of origin/dev, verified 2026-10-14
+  31-5-legend-and-tests: done # a5b0328ff (Story 31.5) + e2dc71a74 (Story 31.5 AC3 legend filter toggle); AC3's toggle later retired on purpose by 61-6d-retire-legend-filtering
+  epic-31-retrospective: optional
+
   # Epic 27: Smart Graph Visualization (4 stories)
-  epic-27: in-progress
+  epic-27: backlog # DROPPED 2026-07-06 — conflicts with Epic 30 Sigma.js migration; 27.1-2 ready-for-dev deprioritized
   27-1-frontend-performance-baseline: ready-for-dev
   27-2-backend-graph-query-endpoint: ready-for-dev
   27-3-knowledgegraphview-migration-to-backend-query: backlog # DROPPED 2026-07-06 — conflicts with Epic 30 Sigma.js migration
@@ -376,11 +395,11 @@ development_status:
   epic-39-retrospective: optional
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)
-  epic-40: in-progress # story files created 2026-05-16
-  40-1-call-site-inventory-and-latency-baseline-for-entity-writes: ready-for-dev
-  40-2-emit-observations-on-entity-property-writes: ready-for-dev
-  40-3-observability-for-entity-write-latency: ready-for-dev
-  40-4-observation-storage-growth-guard: ready-for-dev
+  epic-40: done # CLOSED 2026-11-23 (approved by Olivier): 40-1..40-4 all merged to dev (#979, #981, #1047, #1046), check:epic-close 40 clean apart from this row and the epic file; retrospective optional. PRIOR NOTE — backlog→in-progress 2026-11-13: 40-1 and 40-2 merged to dev (#979, #981); 40-3, 40-4 ready-for-dev
+  40-1-call-site-inventory-and-latency-baseline-for-entity-writes: done # merged #979 (ce2caee82, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. Inventory (7 writers) + baseline p95 0.43-0.71 ms @16k + NFR1 budget 5 ms p95, docs/05-implementation/40-1-entity-write-inventory/
+  40-2-emit-observations-on-entity-property-writes: done # merged #981 (ef6534e9f, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. writeEntityWithAudit + field_update rows (ADR-0048 shape, Contact/Company only) + idx_observations_entity_type_observed; audited p95 0.62-0.95 ms vs 5 ms budget; depends on #979 + ADR-0048 (#975)
+  40-3-observability-for-entity-write-latency: done # merged #1047 (1abfbb58a, ancestor of dev, 2026-11-15): writeEntityWithAudit logs debug {op, entity_id, field_count, duration_ms}, warn with budget_ms/overrun_ms above NFR1_P95_BUDGET_MS=5 (spec-40-3-observability-for-entity-write-latency.md)
+  40-4-observation-storage-growth-guard: done # merged #1046 (9f3a968a2, ancestor of dev, 2026-11-15): kg:system:storageStats already shipped on dev; this PR adds the renderer typings + 30/60s rate limit and reconciles the story (spec-40-4-observation-storage-growth-guard.md)
   epic-40-retrospective: optional
 
   # Epic 41: Field-Strategy Registry Refactor (4 stories)
@@ -401,12 +420,12 @@ development_status:
   epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
   epic-43-retrospective: optional
 
-  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories) — original 3 added 2026-04-26; 44.4 follow-up added 2026-05-14
-  epic-44: in-progress
+  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories)
+  epic-44: done # CLOSED 2026-10-07: all 4 stories done; 44-4 via #584 (manual AC2 parity smoke still open in its row). PRIOR NOTE — 3/4 done; 44.4 in review (manual AC2 parity gated)
   44-1-linkedin-tab-shell-and-connect-flow: done
   44-2-profile-url-display-and-search-fallback: done
   44-3-opt-in-diff-and-update-contact-from-profile: done
-  44-4-shared-extractor-and-expanded-diff-fields: review # completion pass 2026-07-06 — all tasks done except Task 3.1/3.3 (extension wrapper swap-over, gated on manual AC2 parity smoke)
+  44-4-shared-extractor-and-expanded-diff-fields: done # verified in dev 2026-10-06: 783b17dc9 via #584. PRIOR NOTE — manual AC2 parity smoke test needed
   epic-44-retrospective: optional
 
   # Epic 45: Semantic Embedding Substrate + Dedup MVP (6 stories) — verified implemented in code 2026-07-06
@@ -421,10 +440,8 @@ development_status:
   45-6-remove-dead-embedding-coordinator-stubs: done
   epic-45-retrospective: optional
 
-  # Epic 46: Email Metadata Tag-Based Linking (8 stories) — all story files present (2026-06-17)
-  # Collision resolved 2026-07-06: the Parallel Contact Research epic that also claimed 46 was
-  # renumbered to Epic 60 (see bottom). Epic 46 now unambiguously = Email Metadata Tag-Based Linking.
-  epic-46: in-progress
+  # Epic 46: Email Metadata Tag-Based Linking (8 stories) — Email tagging (post-ARR)
+  epic-46: backlog # spec-complete, never started; email linking infrastructure (post-ARR)
   46-1-email-header-envelope-contract: ready-for-dev
   46-2-subject-to-tag-matcher: ready-for-dev
   46-3-suggest-tagged-with-for-participants: ready-for-dev
@@ -435,8 +452,8 @@ development_status:
   46-8-undo-provenance-audit: ready-for-dev
   epic-46-retrospective: optional
 
-  # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — no story files yet
-  epic-47: in-progress
+  # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — Cloud VIP monitoring (post-ARR)
+  epic-47: backlog # DEFERRED 2026-12-08 with Epic 60 (hard dependency on 60-1/60-2); post Contact-Focused Release. spec-complete, never started; VIP monitoring via Parallel API (post-ARR)
   47-1-detection-mechanism-validation-spike: ready-for-dev
   47-2-curate-the-vip-watchlist: ready-for-dev
   47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: ready-for-dev
@@ -444,8 +461,8 @@ development_status:
   47-5-monitoring-controls-costs-and-visibility: ready-for-dev
   epic-47-retrospective: optional
 
-  # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — no story files yet
-  epic-48: in-progress
+  # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — KG tier upgrade (post-ARR)
+  epic-48: backlog # spec-complete, never started; KG structural/inference tier (post-ARR)
   48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
   48-2-route-imports-through-the-structural-tier-first: ready-for-dev
   48-3-gate-the-inference-tier-on-structural-coverage: ready-for-dev
@@ -453,17 +470,17 @@ development_status:
   48-5-backfill-and-structural-vs-inferred-visibility: ready-for-dev
   epic-48-retrospective: optional
 
-  # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — no story files yet
-  epic-49: in-progress
-  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: ready-for-dev
-  49-2-graph-wide-gap-rollup: ready-for-dev
-  49-3-profile-gaps-panel-in-the-contact-profile: ready-for-dev
-  49-4-dismiss-snooze-gaps: ready-for-dev
-  49-5-what-to-fix-review-surface: ready-for-dev
+  # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — Insight layer (post-ARR)
+  epic-49: done # 49-5 AC6 closed by Story 32.8 (2026-10-16); AC13 post-Epic-85 re-check stays open in deferred-work.md. PRIOR NOTE — first story in implementation 2026-10-11 (PR #933). PRIOR NOTE — spec-complete, never started; gap analysis for contacts (post-ARR)
+  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: done # code-reviewed 2026-10-14 (bmad-code-review, 4 layers): 4 decisions resolved by Olivier (recency = later of entities.last_interaction_at and newest has_note; never-contacted grace window; only a current works_at counts as a company link; GapSignal.days_since), 10 patches applied on fix/49-1-review-findings, 2 deferred (seeded perf assertion; crm-summary PersonalFlow-tk8). PRIOR NOTE: merged to dev 2026-10-14 via PR #933 (c1a6589e5); story file already says review. Not done: no code review is recorded (PR #933 had no reviews; claude-review, Preflight and E2E were red; tests/coverage/mutation were skipped), the story tasks are unchecked, the Dev Agent Record is empty, and its three Open Questions are answered only in code. Notably stale_interaction uses MAX(created_at) over Meeting/Call/Note, not entities.last_interaction_at. Next: bmad-code-review, then done. PRIOR NOTE: PR #933 open since 2026-10-11, not merged
+  49-2-graph-wide-gap-rollup: done # built 2026-10-15 by bmad-build (spec-49-2-graph-wide-gap-rollup.md): gapRollup() via shared evaluateGaps over 5 bulk reads; parity with gapAnalysis on real SQLite; crm-summary column fixed (PersonalFlow-tk8) and errors reported, not swallowed; review: 11 patched, 8 rejected, 0 deferred. Flips to done with the PR merge
+  49-3-profile-gaps-panel-in-the-contact-profile: done # built 2026-10-16 by bmad-build (spec-49-3-profile-gaps-panel-in-the-contact-profile.md): kg:intelligence:gapAnalysis channel, ProfileGapsPanel on the Information tab, focusField on ContactModal, one page-level LinkCompanyDialog; review: 15 patched, 7 rejected, 0 deferred. Flips to done with the PR merge
+  49-4-dismiss-snooze-gaps: done # built 2026-10-16 by bmad-build (spec-49-4-dismiss-snooze-gaps.md): gap_disposition observations, one suppression rule (option D continuity, read-through merge inheritance) shared by gapAnalysis and the rollup open count, kg:intelligence:gapDisposition, dismiss/snooze/undo on the panel; review: 16 patched, 7 rejected, 1 deferred. Merge after #962 and #963
+  49-5-what-to-fix-review-surface: done # built 2026-10-16 by bmad-build (spec-49-5-what-to-fix-review-surface.md): What to Fix tab on /recheck-queue + Dashboard tile, ordered and paged from the shared 49.2/49.4 pass, inline fixes and dispositions; review: 19 patched, 5 rejected. AC6 (MCP weekly-review parity) closed by Story 32.8; AC13 (post-Epic-85 re-check) ledgered in deferred-work.md. Merge after #967
   epic-49-retrospective: optional
 
   # ── Architecture-Remediation batch (Epics 50-59), merged from origin/dev 2026-07-06 ──
-  # Defined in planning-artifacts/epics.md (monolithic). No story files on disk yet → all backlog.
+  # Defined in planning-artifacts/epics.md (monolithic) — now planning-artifacts/epics/epic-50..59-*.md + program-architecture-remediation.md (sharded 2026-10-08). No story files on disk yet → all backlog.
 
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
   epic-50: done
@@ -508,18 +525,20 @@ development_status:
   53-7-full-apple-sync: done # implemented + adversarially reviewed 2026-07-19 (PR #680): 1 decision resolved (multi-value wired live), 10 patches applied, 1 low deferred; full suites + e2e green
   epic-53-retrospective: done # for 53.1–53.6; re-run optional after 53.7
 
-  # Epic 54: Outlook Contacts Sync (4 stories)
+  # Epic 54: Outlook Contacts Sync (5 stories)
   epic-54: in-progress
-  54-1-connect-a-microsoft-365-account: ready-for-dev
-  54-2-per-folder-delta-sync-into-the-engine: ready-for-dev
-  54-3-resync-first-hardening-and-photos: ready-for-dev
+  54-0-shared-sync-core-source-scoping: done # verified in dev 2026-10-06: #904 (merged 2026-10-04). PRIOR NOTE — foundation, ADR-E2 escalation raised 2026-09-19 before 54.2 starts; blocks 54.1-54.4. Spec: specs/012-sync-source-scoping/spec.md; issue PersonalFlow-bv4. Siblings (the rest of the core gaps Epic 54 ACs assume) under beads epic PersonalFlow-9ik
+  54-1-connect-a-microsoft-365-account: done # code-reviewed 2026-10-09 (bmad-code-review, branch fix/outlook-54-1-review-followups): 7 patches applied incl. the Gmail↔Outlook loopback-kill fix; 3 deferred (DW-3 registration half + 2 new ledger entries); bmad-review follow-up PR #926 (13 actions TDD-fixed; A9/A12 → DW-4/DW-5)
+  54-2-per-folder-delta-sync-into-the-engine: done # landed 2026-10-15 from an abandoned 2026-10-09 bmad-build commit (rebased onto dev) plus a bmad-review follow-up: 10 confirmed/plausible actions TDD-fixed and mutation-checked; B6-B10 → deferred-work; B17 → 54.3. Spec: spec-54-2-per-folder-delta-sync-into-the-engine.md
+  54-3-resync-first-hardening-and-photos: done # merged #1015 (5ef1616c3, ancestor of dev, 2026-11-13); code-reviewed in the PR (3 reviewers, 23 findings: 7 fixed in cfbc2a6c, 16 rejected; spec Review Triage Log). bmad-build 2026-10-31 from spec-54-3-resync-first-hardening-and-photos.md. Follow-ups in deferred-work.md (source_spec spec-54-3-*).
   54-4-outlook-write-back: ready-for-dev
+  54-5-outlook-auto-sync-triggers: done # PR #1125 (bmad-build 2026-11-30 from spec-54-5-outlook-auto-sync-triggers.md, baseline a9899305a): interval, app-focus and auto-sync-toggle triggers for the Outlook sync. Not yet listed in epic-54-outlook-contacts-sync.md (added after the epic was authored).
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)
   epic-55: done # all 6 stories merged (PR #624 + 55.2 re-review PR #639); status reconciled 2026-07-14
   55-1-last-verified-at-a-real-verification-timestamp: done # merged in PR #624 (status reconciled 2026-07-14)
-  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: done # backend shipped in PR #624; re-review pass 2026-07-13 (fixed RED handler test, AC7 tiebreaker)
+  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: done # backend shipped in PR #624; renderer consumer = slice 1-reconnect-ui (Reconnect tab on the Re-check Queue); re-review pass 2026-07-13 (fixed RED handler test, AC7 tiebreaker)
   55-3-staleness-everywhere-it-matters: done # Option A (live path) chosen by user; implemented + shipped to PR #624
 
   55-4-interaction-timestamps-from-gmail-and-calendar: done # merged in PR #624 (status reconciled 2026-07-14)
@@ -550,25 +569,25 @@ development_status:
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)
-  epic-59: review # all 4 stories implemented + opus-reviewed; AC1's live LinkedIn API spike remains human-owned, tracked via two isolated TODO(59.1-spike-live-confirm) constants
-  59-1-validation-spike-and-consent-flow: review # ACs 2-8 implemented + opus-reviewed (commit 80d0bc965); AC1 (live LinkedIn DMA API spike) contract-sourced from LinkedIn's official public Microsoft Learn docs (not a live call) — see docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md. Human action still needed: LinkedIn Developer Portal business-verification + live OAuth grant to fully close AC1.
-  59-2-connections-snapshot-into-source-records: review # implemented against sourced API contract + opus-reviewed (commit eb5a3824a), 82 tests. Two TODO(59.1-spike-live-confirm) constants in dmaSnapshotConstants.ts (exact CONNECTIONS field-key casing, quota numbers) pending live reconciliation.
-  59-3-snapshot-to-snapshot-job-change-diff: review # implemented + opus-reviewed (commit d3f60e9d3), 142 tests + 156 broader suggestions-suite regression tests, zero failures. Coalesces with 55.6's job_change suggestion type.
-  59-4-cadence-and-consent-lifecycle: review # implemented + opus-reviewed (commit 168cbc448), 178 tests. Cadence default 21 days; revocation via 401/403 classification; honest consent_expired/consent_revoked states (never collapsed to generic error).
+  epic-59: done # CLOSED 2026-10-07: all 4 stories in dev; AC1 live LinkedIn grant still human-owned (see 59-1 row). PRIOR NOTE — (epic vocabulary has no review; was review — all 4 stories are in review) all 4 stories implemented + opus-reviewed; AC1's live LinkedIn API spike remains human-owned, tracked via two isolated TODO(59.1-spike-live-confirm) constants
+  59-1-validation-spike-and-consent-flow: done # verified in dev 2026-10-06: 80d0bc965 is an ancestor of dev. PRIOR NOTE — ACs 2-8 implemented + opus-reviewed (commit 80d0bc965); AC1 (live LinkedIn DMA API spike) contract-sourced from LinkedIn's official public Microsoft Learn docs (not a live call) — see docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md. Human action still needed: LinkedIn Developer Portal business-verification + live OAuth grant to fully close AC1.
+  59-2-connections-snapshot-into-source-records: done # verified in dev 2026-10-06: eb5a3824a is an ancestor of dev. PRIOR NOTE — implemented against sourced API contract + opus-reviewed (commit eb5a3824a), 82 tests. Two TODO(59.1-spike-live-confirm) constants in dmaSnapshotConstants.ts (exact CONNECTIONS field-key casing, quota numbers) pending live reconciliation.
+  59-3-snapshot-to-snapshot-job-change-diff: done # verified in dev 2026-10-06: d3f60e9d3 is an ancestor of dev. PRIOR NOTE — implemented + opus-reviewed (commit d3f60e9d3), 142 tests + 156 broader suggestions-suite regression tests, zero failures. Coalesces with 55.6's job_change suggestion type.
+  59-4-cadence-and-consent-lifecycle: done # verified in dev 2026-10-06: 168cbc448 is an ancestor of dev. PRIOR NOTE — implemented + opus-reviewed (commit 168cbc448), 178 tests. Cadence default 21 days; revocation via 401/403 classification; honest consent_expired/consent_revoked states (never collapsed to generic error).
   epic-59-retrospective: optional
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)
   # Renumbered from Epic 46 on 2026-07-06 to resolve the collision with Email Metadata Tag-Based Linking.
-  epic-60: in-progress
-  60-1-connect-parallel-ai-with-explicit-consent: ready-for-dev
-  60-2-cost-ledger-and-monthly-spend-cap: ready-for-dev
-  60-3-research-this-contact-preview-send-and-track: ready-for-dev
-  60-4-review-research-results-as-suggestions: ready-for-dev
-  60-5-research-tasks-in-the-activity-center: ready-for-dev
+  epic-60: backlog # DEFERRED 2026-12-08 (bmad-correct-course, sprint-change-proposal-2026-12-08.md, approved by Olivier): outside the Contact-Focused Release (FR-L21 no cloud AI; AD-31/FR-L9); re-plan items are held blocks in 60-1..60-5 and applied only when the epic is re-opened. PRIOR NOTE — CORRECTED 2026-10-14 from in-progress (sprint-planning, approved by Olivier): no Parallel code on dev (no src/plugins/parallel, no parallel IntegrationType, no branch). in-progress was set automatically by ea26b1e3e on 2026-07-06 when the story files were created. 60-1 also predates Epic 62: granting consent from parallel:connect fails consent-single-writer.test.ts, Task 1.3 edits the deleted consentGate.ts, and ADR-0040 wants the strict Outlook-style boundary with createActivationConsentGate. Re-plan before starting
+  60-1-connect-parallel-ai-with-explicit-consent: backlog # held 2026-12-08, re-plan before use (see story file)
+  60-2-cost-ledger-and-monthly-spend-cap: backlog # held 2026-12-08, re-plan before use (see story file)
+  60-3-research-this-contact-preview-send-and-track: backlog # held 2026-12-08, re-plan before use (see story file)
+  60-4-review-research-results-as-suggestions: backlog # held 2026-12-08, re-plan before use (see story file)
+  60-5-research-tasks-in-the-activity-center: backlog # held 2026-12-08, re-plan before use (see story file)
   epic-60-retrospective: optional
 
   # Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera (6 stories)
-  epic-61: done # 61.1–61.6e all done; epic merged via #720 + post-merge stabilization #726/#722/#723/#725 (2026-08-08). Outstanding cleanup (61-6f: dead graphFilters.ts + shared GraphFilterOptions fields, filter-panel half-retirement) is ledgered in deferred-work.md, not a tracked story yet.
+  epic-61: done # 61.1–61.6e all done; epic merged via #720 + post-merge stabilization #726/#722/#723/#725 (2026-08-08). The outstanding dead-filter cleanup was tracked and completed: 61-6f-sweep-dead-filter-machinery (spec authored + implemented 2026-08-23).
   61-1-company-graph-fully-loaded-and-frozen: done # PR #699 merged to dev
   61-2-tag-mode-mode-toggle-and-persistence: done # implemented via bmad-dev-auto (spec-61-2-…), then a follow-up review pass (39a6011fd): typecheck/lint clean, 4102 unit tests green, 10 + 9 review findings patched, 0 intent gaps / 0 spec defects; e2e updated but not executed — run test:e2e before merge
   61-3-focus-driven-camera: done # implemented via bmad-loop (90fbaa4b7); dev cut off by session timeout, manually verified + committed; owed adversarial review run 2026-08-01 (blind+edge+auditor) — all 8 ACs met, core framing logic cleared, no critical/high bugs; one trivial fix applied (S2871 .sort() comparator), remaining LOW findings deferred (see deferred-work.md). Owes epic-wide e2e before merge.
@@ -583,47 +602,506 @@ development_status:
   61-6c-retire-network-controls: done # Group B: deleted DepthControl/RelationsFilter + NetworkControls (pure pass-through once only SearchInput remained, inlined into Network.tsx), trimmed useNetworkState to its 4 live members, NEW graphModeRelations.ts (relationsForMode = single producer for BOTH hosts), deleted the dead store twins degrees/selectedRelations/selectedTags + 16 orphaned i18n keys × 2 locales. −500/+67. The classic producer landed in NetworkGraphContainer, not Network.tsx: the page has no mode concept, and calling useGraphNodeModePersistence() a 2nd time would duplicate the settings read+persist (guarded by a mutation-tested assertion). Two deliberate behaviour changes: classic Company mode ['works_at','tagged_with']→['works_at'], and legacy allRelationships no-filter→['works_at'] (closes the fail-open documented at useGraphNodeModePersistence.ts:128-135). ⚠️ 61-6e: the allRelationships sidebar CARD is still live and now renders exactly Company mode while promising "see all connections at once" — delete the card in the same change as the union member. ⚠️ 61-6d: legendFilterOverride resets nowhere and this story made the arming click visually silent on the classic host — confirm it dies with the mechanism. Both ledgered, plus reports_to/manages/colleagues now fetched-but-unrenderable (contradicts the epic's own Company-mode definition; needs an owner). spec-61-6c-retire-network-controls.md
   61-6d-retire-legend-filtering: done # Groups C+D: legend is now informational (edge-type rows are plain divs; EDGE_TYPE_FILTER/isEdgeTypeActive/handleEdgeTypeClick and the filterOptions/onFilterChange props deleted), legendFilterOverride + the memo's override branch gone from KnowledgeGraphView, the three never-passed filterByJobTitle/Company/Tag props dropped, graphFilters.ts 304→110 lines (removeInsignificantHubs/removeOrphanedNodes + the 3 private job-title/company/tag helpers deleted; applyGraphFiltersWithCenter is now a delegation without its unused 4th param), 14 zero-consumer i18n keys × 2 locales. check:circular 5→3 — the two graph cycles needed TWO independent GraphLegend.tsx import edits (the GraphFilterOptions type-import AND the barrel→leaf useTranslation swap), not one as the spec implied. NEW GraphLegend.test.tsx (15 tests) — the component had zero tests before. ⚠️ 61-6f (still unwritten) now owns: the whole production-dead graphFilters.ts + its test, the three filterByJobTitle/Company/Tag fields on the SHARED GraphFilterOptions (useExpandCollapseGraph.ts:118-124), and the unreachable branches they feed in useGraphDeclutterDisclosure.ts:113-115 — both reviewers flagged that the surviving TYPE is what arms the trap. ⚠️ 61-6e: the filter panel is half-retired — toggleGraphFilter, graphMode.filterPanelOpen and the whole zero-consumer graphMode.keyboard block (incl. keyboard.filter "Toggle filters") survive the deletion of graphMode.filter.*. Both ledgered. spec-61-6d-retire-legend-filtering.md
   61-6e-collapse-mode-vocabulary: done # Groups E+H via bmad-dev-auto: GraphViewMode+GraphSeedMode collapsed onto GraphNodeMode (default now workRelationships; normalizeGraphNodeMode allowlist + derived LEGACY_DEFAULT kept verbatim), allRelationships card + NodeDetailsPanel/useGraphSelectionDetails + orphaned graphMode.details/nodeDetails i18n deleted (27 files, +148/−396, final 19617ec5b). Review: 5 patches, 0 loopbacks. ⚠️ deviations disclosed in spec: GraphModePage.selectViewMode had 3 live callers (kept, retyped); 2 baseline-red useExpandCollapseGraph tests repaired test-only. ⚠️ classic /network now has NO node-detail surface (accepted per intent contract). Ledgered: usage→locale i18n key gate. NOTE: 61-6d ledger flagged toggleGraphFilter/filterPanelOpen/graphMode.keyboard half-retirement as "natural owner 61-6e or 61-6f" — NOT taken here (out of spec scope), falls to 61-6f. spec-61-6e-collapse-mode-vocabulary.md
-  epic-61-retrospective: optional
+  61-6f-sweep-dead-filter-machinery: done # merged to dev via PR #821 squash 132c11357 (2026-08-24; content-verified on origin/dev — graphFilters.ts absent, retro doc present); owed graph e2e executed same day, 20/20 green (ledger entry discharged). Implemented 2026-08-23 (bmad-build run, baseline dd4dc7d66; every spec line anchor re-verified before cutting — all resolved); adversarial review pass ran same day (0 intent_gap, 0 bad_spec, 8 patches applied) — flips to done when the review loop closes. Pure deletion, no shims: graphFilters.ts (114 lines) + its 27-test suite DELETED whole; 3 phantom filterBy* fields off the shared GraphFilterOptions + the 3 unreachable areRenderFiltersActive guards; toggleGraphFilter/filterPanelOpen from types.ts + graphSlice.ts + both reset sites (closeAllGraphOverlays, switchToClassic); graphMode.keyboard × 2 locales (commandPalette.keyboard survives, verified structurally); makeModeNeighborFilter + its cascade (ModeFilterEdge, MODE_ENTITY_ALLOWLIST — sole-consumer verified; MODE_RELATION_ALLOWLIST live) + its 6-test describe; dead data-testid prop in NetworkGraphContainer. CANARY re-base done as spec'd: useGraphModeKeyboard.test.ts Escape/guard proofs re-probed on searchOverlayOpen/nodeDetailOpen/centerEntityId (24→15; the 9 deleted had the panel or the removed F shortcut as sole subject). Verified: typecheck 0, lint 0 (no suppression change), all AC greps zero-hit, both locales parse + locale-parity 9/9, check:circular 3 (unchanged backend survivors), check:components no touched-file worsening, broad graph sweep 97 files / 1702 tests green, both graph e2e specs enumerate (20 tests). Ledger: 3 deferred-work entries closed append-only; residue noted there — the useExpandCollapseGraph.helpers.ts orphan set (spreadHorizontally etc.) was never in this spec's scope and still needs its own deletion story. spec-61-6f-sweep-dead-filter-machinery.md
+  epic-61-retrospective: done
+
+  # Epic 62: Consent Asked, Enforced, and Withdrawable (added 2026-08-14).
+  # 6 stories, 61 BDD ACs, FR1–FR39 (39/39 coverage verified). Source:
+  # epics/epic-62-consent-on-activation.md. Readiness-assessed in
+  # implementation-readiness-report-2026-08-14.md: 7 of 11 findings resolved,
+  # 4 informational/accepted; status NOT re-declared READY — the epic,
+  # assessment and fixes share one author, so an independent pass is still owed.
+  # ⚠️ Story order is load-bearing, not a preference: 62.1's sealed backfill must
+  # precede gate strictness (62.3/62.4), or a failed backfill silently kills
+  # Gmail and Apple sync. 62.6 is last because it consumes the error codes
+  # 62.3/62.4 introduce — but it is a RELEASE PREREQUISITE, not an optional
+  # tail: until it ships, a consent-refused operation reports itself as a
+  # broken connection.
+  epic-62: done # CLOSED 2026-10-15 by sprint-planning (approved by Olivier, a human override of the retro's machine verdict `rejected`): all 6 stories and the retrospective are done, and every non-Olivier retro item is done. The blockers behind the verdict are fixed on dev: audit atomicity #924, disclosure lifecycle #928, retro hardening #929, component size and AppSettingsService split (item 21: 7c168666a, f77d15bff), consent read sequencing #950 (item 24). Items 26 and 27 stay open as Olivier-owned process items. PRIOR NOTE — first story created 2026-08-15
+  62-1-grandfather-existing-integrations-without-claiming-a-click: done # merged 2026-08-17 as 801de86c9 (PR #807). All 14 ACs satisfied. ⚠️ SIX KNOWN GAPS RIDE FORWARD, documented on PR #807 and ticketed: getConsentHistory + AuditLogService.getAuditLog still fail open and unbounded (event_type/integration not allowlisted — AC1 scoped to three keys); deleteUserData still over-matches every Consent row (#788, needs user_id allowlisted); revokeConsent does not take the module-level consent mutex that grantConsent does; the IPC integration-type enum (3 members) is narrower than ConsentService's IntegrationType (6); IntegrationDetailDialog cannot distinguish a grandfathered record from a user grant (owned by 62.6); and the backfill's repeated-failure surfacing is log-only, with renderer surfacing deferred to 62.6. Also tracked: #801, #802. PRIOR NOTE — sealed backfill + provenance + write serialisation; prerequisite for 62.3/62.4 strictness. ⚠️ SECURITY-RELEVANT: adversarial validation found that `Consent` is two stores in one entity type (ConsentService keys on integration_type; 5 other paths key on consent_type), and NONE of integration_type/consent_type/granted/user_id are in EntityQueryBuilder.ALLOWED_JSON_PATHS. getExtensionCaptureConsent therefore matches every Consent row and returns hardcoded granted:true — so minting ANY Consent entity opens the LinkedIn extension capture HTTP routes to users who never granted them. AC1 (allowlist fix + explicit regression test) is the precondition that makes the rest of this story safe; do not reorder it. Also: backfill moved AFTER registerHandlersWithFactory because auditLogService is null at the epic's stated hook point — Epic FR12 amended in the same PR. Two adjacent pre-existing defects documented but out of scope (revokeExtensionCaptureConsent + gmailOAuthEntities.revokeConsent are silent no-ops; deleteUserData over-matches Consent).
+  62-2-see-what-an-integration-reads-before-connecting-it: done # disclosure dialog incl. UX "You can" section (F5) + audit-info success confirmation (F6). 13 ACs / 6 tasks. ⚠️ The epic is WRONG on two points, corrected in the story: a new kg:privacy channel IS required (nothing can write a `decline` audit entry today), and FR38's "after the connect action resolves" cannot mean the gmail:startOAuth invoke, which returns as soon as the browser opens. ⚠️ AC13 enumerates four other gmail:startOAuth call sites the Integrations card gate would miss — GmailOnboarding must adopt the gate in this story or 62.3 bricks every new user.
+  62-3-gmail-data-access-requires-consent: done # token gate + shared seal-interlock predicate. 13 ACs / 5 tasks, created on docs/story-62-3 from baseline e797ada7. ⚠️ The epic and design spec are WRONG on two points, corrected in the story: (1) GmailService.getValidAccessToken is NOT the sole funnel — getMessages/getContacts call this.oauth.getValidAccessToken directly and are reachable over IPC via connector:sync → GmailConnector.fetchData, and Calendar never routes through GmailService at all (its own OAuthTokenProvider reads the same Google keychain blob), so "no remote Gmail or Calendar request is made" is unachievable here — filed as Open Question 1; (2) PluginContext has NO consentService field, so "resolve ConsentService from PluginContext" cannot be done today — this story adds it, wired from ONE instance beside auditLogService in initializeIntegrationServices. Also decided: getConsent synthesises the absent record, so the interlock classifies on (granted, revoked_at) not a null check; findConsentEntity's limit:1 makes FR31's duplicate logging unsatisfiable as written and is changed; 'CONSENT_REQUIRED' stays UPPERCASE — captureConsentGate's lowercase 'consent_required' is an HTTP body code the shipped Chrome extension branches on, a different transport, left untouched; the ai_cloud_* half of the N-6 trap is currently unreachable behind CLOUD_AI_PROVIDERS_ENABLED=false. ⚠️ AC11 disposes of the connected-but-blocked exposure that 62.2's renderer-only gating creates: gmail:startOAuth is gated in the MAIN process, covering all four call sites (GmailOnboarding, useGmailStatus, GmailSyncPanel, handleGmailReauth) and every future one.
+  62-4-apple-contacts-access-requires-consent: done # appleConsentGate inverted from revocation-only fail-open to the shared three-state interlock + per-direction write-back. 14 ACs / 5 tasks / 25 subtasks, created on docs/story-62-4 from baseline 736886da. 🚧 BLOCKING: must not merge before 62.3 (the interlock module, both code constants and the relocated seal key are all 62.3 artefacts — landing first forces the duplicated predicate FR10 exists to prevent) and transitively before 62.2 (the backfill seals unconditionally, so a fresh install is sealed with zero Consent records and only 62.2's dialog can write granted:true for mac_contacts). ⚠️ THE ONLY STORY IN THE EPIC THAT INVERTS SHIPPING BEHAVIOUR: seven passing assertions across two unit files flip from allow to refuse (appleConsentGate.test.ts:30-35, :37-40, :53-58; AppleContactsSyncService.consentGate.test.ts:145-146, :149-153, :207-218, :220-231) — 62.3 announced two. The fail-open DOC COMMENT at appleConsentGate.ts:22-31, which argues absence-as-revoked "would brick sync for every pre-Story-6-4 install", is rewritten with the code or the next reader reverts it. ⚠️ The epic is WRONG on THREE points, corrected in the story: (1) its "three entrypoints" inventory is wrong in both directions — "import from Apple" funnels through syncFromApple and is not a separate gate, while syncToApple, syncContactToApple and the engine pass are separate gates it omits (five consultations total); (2) runEngineOnce returns { success: boolean }, NOT a ServiceResult, so the epic's final AC (refuse with CONSENT_UNAVAILABLE) is UNSATISFIABLE at the engine entrypoint — the code is logged, not returned, and 62.6 must not expect to surface it from there; (3) the "granting consent must not modify macContacts.writeBackEnabled" AC is VACUOUS — ConsentService's constructor is (db, entityService, auditLogService?) and holds no settings port, so no consent write can reach that key; replaced with a static sweep over consent-writing modules plus a revoke-side behavioural assertion. Also decided: isPrivacyConsentRevoked → evaluateMacContactsConsent returning 'allow' | CONSENT_REQUIRED | CONSENT_UNAVAILABLE, and the RENAME IS MANDATORY because 'allow' is truthy and every call site refuses on truthy while vi.fn()-typed mocks hide the inversion from TypeScript; the existing harness's settings fake returns true for EVERY key, collapsing "sealed" and "write-back enabled" into one variable (AC11 requires key-switching fixtures); AppleWriteBackTap correctly stays ungated (it writes only contact_source_records and reaches Apple solely via the gated runEngineOnce); syncToApple looks like an FR32 violation but importSync.syncToApple performs NO Apple write at all — recorded and filed, not "fixed". AC14 REMOVES the ADR-011 `new ConsentService(` at AppleContactsSyncService.ts:133 (the site CLAUDE.md and the design spec both name as the real smell) and widens 62.3's gmail-scoped sweep to src/plugins/**, but a GLOBAL GUARDED_CONSTRUCTORS entry remains impossible: privacyHandlers.ts:66 sits in src/electron/handlers/, which ALLOWED_CONSTRUCTION_PATHS does not permit. 3 Open Questions, one new and material: the engine pass uploads to Apple on read consent alone (AppleSyncConnector.upload:472 / deleteRemote:518, ungated by writeBackEnabled) and the obvious fix would break FR33 because the pass is bidirectional.
+  62-5-withdraw-consent-without-disconnecting: done # merged to dev as 650afb3d2 (feat(consent): withdraw Gmail/Mac Contacts consent without disconnect (62.5)); verified ancestor of origin/dev on 2026-10-02 by sprint-planning; story file Status: done. Was recorded ready-for-dev until then. Spec note: interactive IntegrationConsentRow (Revoke / Review-and-allow) + FR39 retention copy. 10 ACs + a blocking AC0 / 5 tasks / 24 subtasks, created on docs/story-62-5 from baseline b9e96e7c. The epic's FIRST substantially UI story — component size, i18n en/fr parity, a11y and React key rules all apply. 🚧 BLOCKING on 62.2 (the disclosure dialog "Review and allow" reuses does not exist, and AC9's renderer sweep is RED ON ARRIVAL until 62.2 AC14 deletes consentGate.ts, a second live privacyClient.grantConsent caller) and on 62.3 (without the Gmail token gate a revoke blocks nothing). ⚠️ 62.4 is NOT a precondition — a correction to the epic's ordering: appleConsentGate.ts:33-38 already refuses an explicit revocation, so AC3/AC10's Apple clauses hold at this baseline; 62.4 changes how ABSENCE is treated, not a recorded "no". ⚠️ The epic and the design spec are WRONG on FIVE points, corrected in the story: (1) IntegrationDetailDialog.tsx:193-206 conditions on grantedAt alone while revokeConsent preserves granted_at (ConsentService.ts:241-251), so it renders "Consent Granted" for a REVOKED consent today — AC1 is a bug fix and the revoked fixture is the only discriminating test, which is exactly why the two existing tests (granted at :278-297, absent at :300-306) miss it; (2) check:components is RED on dev (exit 1, 69 violations) and runs in NO GitHub workflow, and IntegrationDetailDialog is 426 lines against MAX_LINES 500 and absent from the report — so the epic's "check:components passes" clause is UNACHIEVABLE, NFR9's "already near the size gate" is false, and the design spec's "already large and subject to the size gate" (:236-238) is false on both halves; AC7 replaces it with a no-new-violation delta; (3) NFR4's single-writer sweep is FALSE BY A WIDE MARGIN because `Consent` is two disjoint stores in one entity type — the epic forbids seven legitimate consent_type writers it does not own; AC9 SCOPES NFR4 to activation consents (integration_type-keyed) with three independent assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test proving no feature writer can produce an activation grant (the only one no string sweep can express, and the one that goes red if integration_type ever leaves ALLOWED_JSON_PATHS); the enumeration corrects the brief in BOTH directions — four of its nine cited sites are query filters or return literals rather than writes, and three real writers were missing (LinkedInService.ts:440, OpikService.ts:174, UserServiceHelpers.ts:42 → GdprConsentService.recordConsent), which also makes EntityQueryBuilder.ts:62-71's "five other production paths" wrong at seven; (4) the design spec's useIntegrationConsent hook DOES NOT EXIST (zero hits in src/ or tests/) and its "one store written in exactly one place per outcome" (:56-58) is false; (5) the epic's story ordering implies all four prior stories block this one. Also decided: PrivacyOperations has no getConsent and hasConsent is a boolean, so the three-state row must read through getConsents/useConsent — and because every useConsent() call site is an INDEPENDENT instance, the parent dialog's own call at :81/:104 is REMOVED rather than left beside the row's; FR22's "credentials untouched" is not buildable but breakable, so AC3's discriminator is the NEGATIVE (Revoke must never reach onDisconnect or gmail:disconnect, the path that actually dismantles the connection) — "still connected after a revoke" passes trivially; AC5 asserts revoked_at is CLEARED on re-grant, because a surviving stamp would be classified ambiguous-and-refused by 62.3's interlock; 62.2's useConsentGatedConnect must NOT be reused (it invokes a connect action and arms the pending-grant marker that would announce a consent write for the next unrelated gmail:oauth:completed) — the DIALOG is the reusable unit, the hook is not; and no existing copy contradicts FR39, the hazard is ADJACENCY — the same dialog already renders "Remove All Imported Contacts" (:377-390) and a Trash2 disconnect — so AC4 pins a forbidden-verb assertion read from en.json, not from the identity-mocked translator the panel tests use. 4 Open Questions, one blocking the copy: FR39's "export or delete" CANNOT be honestly said to a Gmail user — there is no provenance-scoped delete for Gmail, only for Mac Contacts.
+  62-6-understand-why-an-integration-stopped: done # CONSENT_REQUIRED/CONSENT_UNAVAILABLE surfacing + the FR36 caller audit. 11 ACs + blocking AC0 / 6 tasks (AC11/Task 6 added 2026-08-25: FR29's diagnostics-panel surfacing, previously orphaned — 62.1 shipped log-only and deferred here, but no AC owned it until the epic consolidation pass), created on docs/story-62-6 from baseline 6faaba0eb. ⚠️ The epic is WRONG on four points, corrected in the story: (1) FR36 says "five existing callers" — there are SEVEN (the two omitted are GmailService.ts:143/:185, the internal bypasses 62.3 AC7 had to gate); gmailHandlers.ts:113 matches the grep but is a comment, not a caller. (2) FR38's audit view rests on a LIVE DEFECT — getConsentHistory (ConsentService.ts:333-345) filters AuditLog on event_type + integration, NEITHER of which is in ALLOWED_JSON_PATHS, so both filters are silently dropped and it returns EVERY AuditLog row in the database, then maps them as consent entries. Fourth instance of the root cause behind #788/#801/#802. Decided to allowlist here rather than narrow FR38, because 62.5's revoke copy already points users at the audit log. (3) IntegrationStatus (settings/types.ts:9-24) has NO field able to express "connected but blocked" — only connected:boolean + error?:string, and error is where connection failures already land, so the epic's at-a-glance requirement needs a new consentBlocked discriminator; an implementation setting `error` passes "shows a message" and fails the thing the AC exists for. (4) The Apple engine path cannot carry a code at all (runEngineOnce returns {success;data?}, per 62.4), so its consent-blocked state is derived from the consent record, not from a refused run. Also: gmail/index.ts:63-71 collapses a refusal to null and yields nothing — the ONLY FR36 caller whose fix is a behaviour change rather than code preservation. AC0 blocks on 62.2+62.3+62.4+62.5 — this story produces no enforcement of its own. Records the SIX items Epic 62 will still not have closed when it lands (Calendar ungatable; Apple upload path ungated; macContacts:getStatus leaks three contact names unfenced; backfill grants read consent from the write toggle; source:'grandfathered' accepted over IPC; ConflictDetectionService ungated).
+  epic-62-retrospective: done
+
+  # ── macOS Extensions Phase 1 (Epics 64–67) ──────────────────────────────────
+  # Added 2026-09-02 by a registry reconciliation sweep. These epics were
+  # authored 2026-08-14 (51b5b81d1) from specs/001-macos-extensions-phase1/ but
+  # were never registered here or in epics/index.md, so Epic 65 shipped three
+  # phases untracked. Epic 63 does not exist (documented intentional gap).
+  epic-64: done # CLOSED 2026-10-07: all 9 stories verified in dev (#814, #830, #911, #914). PRIOR NOTE — personalFlowBroker foundation (9 stories). Spec hardened by adversarial review (6a353fb88, 6cb7f4f8b, dad81b721). ⚠️ Per-story reconciliation still owed: the broker socket implementation (ExtensionIntentSocketServer, socket-path length + team-ID app-group resolution) landed under Epic 65's Phase 3 commits on feature/epic-65-app-intents, which touches 64.3/64.4/64.7 territory. UPDATE 2026-10-06: all 9 stories verified in dev (#814, #830, #911, #914) and flipped to done; epic row left for an explicit close.
+  64-1-set-up-personalflowbroker-swift-package-target: done # verified in dev 2026-10-06: src/macos/personalflow-broker/Package.swift via #814
+  64-2-implement-app-group-container-setup-and-team-prefix-validation: done # verified in dev 2026-10-06: Sources/AppGroup.swift via #814 (socket name shortened in #830)
+  64-3-create-unix-domain-socket-listener: done # verified in dev 2026-10-06: Sources/SocketServer.swift via #814, single-connection hardening b76edfa3d
+  64-4-implement-json-rpc-2-0-frame-parser-and-router: done # verified in dev 2026-10-06: Sources/JSONRPC.swift + BrokerRouter.swift via #814
+  64-5-register-broker-as-launchd-agent-via-smappservice: done # verified in dev 2026-10-06: Sources/LaunchAgentRegistration.swift + src/electron/main/SMAppServiceRegistration.ts via #814 (launchd restart-within-1s AC not runtime-verified)
+  64-6-implement-electron-ipc-handler-for-kg-extension-intent: done # verified in dev 2026-10-06: src/electron/handlers/migrated/kg-extension-intent.ts + ExtensionIntentService via #814
+  64-7-establish-two-way-broker-electron-communication: done # verified in dev 2026-10-06: Sources/ElectronBridge.swift + src/electron/main/ExtensionIntentSocketServer.ts, wired by startMacosExtensionBridge in src/main/index.ts
+  64-8-implement-intent-queuing-if-electron-is-closed: done # verified in dev 2026-10-06: Sources/IntentQueue.swift via #814 (idempotency-key requeue policy b76edfa3d)
+  64-9-integrated-testing-and-validation-unit-integration: done # verified in dev 2026-10-06: broker swift test 83/83 after #911 + #914 (no CI job runs it)
+  epic-64-retrospective: optional
+  epic-65: done # CLOSED 2026-10-07: all 7 stories verified in dev (#825, #830); Spotlight discovery blocker below still applies at runtime. PRIOR NOTE — App Intents + Spotlight (7 stories). Phase 1 merged to dev as squash bd7e479fc (PR #825) — verified BY CONTENT, not reachability: the individual story commits are not ancestors of dev, but AddContactIntent/LogInteractionIntent/SearchNetworkIntent/SpotlightIndexer/BrokerClient sources are present. Phases 2–3 merged by content via squash #830 (f6deb651f) — 65-6/65-7 flipped to done 2026-10-06. Open blocker recorded in 34d8f4b59: Spotlight discovery. ⚠️ Phase 1 also committed 4826 Swift build artifacts under src/macos/app-intents/.build/ — .gitignore has per-package .build/ rules for the three sibling Swift packages but not this one.
+  65-1-set-up-app-intents-swift-target-and-framework: done # e86fc0c53, on dev via PR #825 squash
+  65-2-implement-addcontactintent: done # b566a10d2, on dev via PR #825 squash
+  65-3-implement-loginteractionintent: done # ec734da93, on dev via PR #825 squash
+  65-4-implement-searchnetworkintent: done # d8d3ee4ad, on dev via PR #825 squash
+  65-5-implement-spotlight-indexing-and-corespotlight-integration: done # cf01db3e8 + Swift 6 strict-concurrency fix a4c9c4333, on dev via PR #825 squash
+  65-6-test-coverage-for-app-intents-and-spotlight: done # verified in dev 2026-10-06 BY CONTENT: Phase 2 files identical in dev via squash #830 (f6deb651f). PRIOR NOTE — Phase 2 (a95990466, 849bc1065, 041605790) — originally on feature/epic-65-app-intents
+  65-7-integration-tests-app-store-submission-prep: done # verified in dev 2026-10-06 BY CONTENT: PrivacyInfo.xcprivacy + App Store prep files identical in dev via squash #830 (f6deb651f). PRIOR NOTE — Phase 2/3 (a95990466 App Store prep, 367d0c630 privacy manifest) — originally on feature/epic-65-app-intents
+  epic-65-retrospective: optional
+  epic-66: backlog # Share Extension (4 stories). Authored 2026-08-14; zero implementation commits.
+  66-1-set-up-share-extension-target-with-entitlements: backlog
+  66-2-implement-payload-extraction-for-urls-vcards-and-text: backlog
+  66-3-implement-share-extension-broker-rpc-and-user-feedback: backlog
+  66-4-integration-tests-app-store-submission-prep: backlog
+  epic-66-retrospective: optional
+  epic-67: backlog # Launch + Post-Launch Monitoring (3 stories). Epic 68 (epic-68-macos-extensions-app-store-launch.md) is a superseded duplicate of this epic: untracked on purpose, number never reused (row removed 2026-11-25, its status 'superseded' is outside the tracker vocabulary). Zero implementation commits. File renamed 2026-09-02 to epic-67-macos-extensions-launch.md — its old name (…-integration-testing.md) contradicted both its contents and the manifest in epics.md (now planning-artifacts/epics/program-macos-extensions.md), which had always referenced the launch name.
+  67-1-codesign-notarize-build-for-distribution: backlog
+  67-2-submit-to-app-store-and-handle-review: backlog
+  67-3-monitor-post-launch-and-support: backlog
+  epic-67-retrospective: optional
+  epic-69: in-progress # One command surface for every AI agent (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (catalog, settings panel, slim profile, Claude plugin); retired 69-1, 69-2, 69-4..69-8 (headless path, spool, pflow CLI — AD-2/AD-21/AD-25/AD-26). No implementation commits. 2026-12-07: 69-10 and 69-11 withdrawn, absorbed into Stories 92-6 and 92-2 (Contact-Focused Release); numbers retired, rows removed.
+  69-3-define-every-agent-command-once-in-a-catalog: done # built 2026-10-27 by bmad-build (spec-69-3-define-every-agent-command-once-in-a-catalog.md): agent catalog, call-time class gate, delete surface retired, NOT_AVAILABLE_TO_HOSTS; review: 6 patched, 3 deferred; remove-relation interim delete gate (2026-10-28, #1012)
+  69-9-manage-ai-agent-access-from-one-settings-panel: done # 2026-10-16: panel shell + consent/demystifier fixture (#965); review fixes recovered (527293ff, an ancestor of dev); closed 2026-11-25 by sprint planning. src/mcp/server.ts, in its code map, was later removed by 70.5 (12a597d7) as planned
+  69-12-slim-tool-profile-for-local-hosts: backlog
+  69-13-claude-plugin-for-claude-desktop-third-party-mode: backlog
+  epic-69-retrospective: optional
+  epic-70: in-progress # Agents keep working while PersonalFLOW is open (8 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (stdio proxy, ledger socket, dispatcher, tray); 70-7 lands first, 70-8 after Epic 77; retired 70-3 (pflow over the socket — AD-21). No implementation commits.
+  70-1-personalflow-listens-for-agents-on-a-private-local-connection: done
+  70-2-agent-commands-run-on-the-app-s-own-services: done # merged #1053 (e1fe264dc, ancestor of dev, 2026-11-18)
+  70-4-agent-bursts-never-freeze-the-app: done # merged #1086 (db4043904, ancestor of dev, 2026-11-24)
+  70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: done # merged #1082 (16b07f249, ancestor of dev, 2026-11-24)
+  70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: done # merged #1089 (280c23865, ancestor of dev, 2026-11-24)
+  70-7-decision-records-accepted: done # lands first in Epic 70 (FR-34, FR-35); accepted by Olivier 2026-10-27 (ADR-013 Accepted; security spec revised)
+  70-8-retire-the-headless-database-path: backlog # lands after Epic 77
+  70-9-windows-assistants-connect-over-a-pipe-only-my-account-can-open: backlog # added 2026-11-25 (sprint planning): Windows half of 70.1 (named pipe + ledger-side DACL, AD-21/AR-33), split 2026-10-28; needed before Alpha Wave 1 on Windows
+  epic-70-retrospective: optional
+  epic-71: in-progress # Each assistant has its own permissions, and I see what it did (6 stories; retitled 2026-10-05 from "See which agent did what, and undo it"). Reconciled into ../planning-artifacts/epics/program-assistant-front-end.md (per-host grants AD-25, Agent Activity, rate limits, notice); retired 71-1, 71-5, 71-7 (undo moves to 79-1, AD-24). No implementation commits.
+  71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome: done # merged #1057 (3aa669733, ancestor of dev, 2026-11-19)
+  71-3-approve-each-agent-the-first-time-it-connects: done # merged #1061 (14f548d61, ancestor of dev, 2026-11-22)
+  71-4-revoke-a-single-agent-without-breaking-the-others: done
+  71-6-review-agent-activity-in-plain-language: done
+  71-8-runaway-agents-are-stopped-and-sessions-expire: done
+  71-9-a-host-s-first-call-in-a-session-raises-a-notice: done
+  epic-71-retrospective: optional
+  epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
+  72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)
+  72-3-hidden-instructions-in-my-data-never-reach-an-agent: backlog
+  72-4-choose-what-agents-never-see: done # merged #1078 (f1a9a1601, ancestor of dev, 2026-11-23)
+  72-5-sensitive-and-system-entities-are-invisible-to-agents: done # merged #1065 (100bf8772, ancestor of dev, 2026-11-23); its review deferrals are DW-318..319 (renumbered from duplicate DW-307..308)
+  epic-72-retrospective: optional
+  epic-73: backlog # Hand off a contact to your AI agent (2 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (hand-off after Cut 2; 73-3 is the AD-26 .mcpb Bundle); retired 73-2 (recipes fold into Epic 81). No implementation commits.
+  73-1-hand-off-a-contact-or-company-to-my-ai-agent: backlog
+  73-3-install-personalflow-in-claude-desktop-with-one-click: backlog
+  epic-73-retrospective: optional
+
+  # ── Evidence Ledger program (Epics 74–76) ───────────────────────────────────
+  # Registered 2026-10-02 as placeholders; 26 stories authored 2026-10-03.
+  # Epics 75 and 76 each depend on Epic 74 only. Within Epic 74 the order is
+  # load-bearing: 74.3 creates the ledger table, 74.4 is the write path every
+  # later story calls, 74.6 migrates before any UI reads the ledger.
+  epic-74: backlog # Every Suggested Fact Shows Its Evidence (12 stories). Evidence Ledger program, stories authored 2026-10-03 in ../planning-artifacts/epics/program-evidence-ledger.md
+  74-1-evidence-is-scored-the-same-way-every-time: backlog
+  74-2-the-same-value-written-two-ways-is-recognised-as-one: backlog
+  74-3-every-proposed-fact-is-kept-in-a-ledger: backlog
+  74-4-a-value-i-entered-is-never-overwritten-by-a-source: backlog
+  74-5-a-value-i-dismissed-never-comes-back: backlog
+  74-6-what-i-already-have-carries-over-and-nothing-becomes-verified-by-backfill: backlog
+  74-7-see-what-was-observed-on-every-inbox-card: backlog
+  74-8-decide-between-two-sources-that-disagree: backlog
+  74-9-see-where-a-fields-value-came-from-on-the-contact-page: backlog
+  74-10-see-what-changed-on-a-field-and-when: backlog
+  74-11-a-models-own-confidence-can-no-longer-enter-a-decision: backlog
+  74-12-re-grade-stored-facts-when-the-weights-change: backlog
+  epic-74-retrospective: optional
+  epic-75: backlog # Sources Report What They Saw (7 stories). Evidence Ledger program, stories authored 2026-10-03 in ../planning-artifacts/epics/program-evidence-ledger.md. 2026-10-03 party review: 75-5, 75-6, 75-10 removed (FR-EL18/19 deferred to an unnumbered follow-on epic, D.1-D.3 in the program doc); numbers retired, not reused
+  75-1-linkedin-captures-say-what-the-profile-showed: backlog
+  75-2-email-and-calendar-suggestions-cite-the-reply-the-signature-or-the-meeting: backlog
+  75-3-job-change-hints-show-both-sides-of-the-disagreement: backlog
+  75-4-imported-fields-name-the-card-file-or-snapshot-they-came-from: backlog
+  75-7-agent-writes-say-which-agent-and-never-overwrite-what-i-entered: backlog # amended 2026-10-05: runs in the proposal appliers; depends on 77-4, 77-6 (79-1 for auto-approved writes), no longer on Epics 69–70
+  75-8-private-categories-of-information-never-reach-a-record: backlog
+  75-9-people-i-mention-in-chat-are-kept-for-what-i-said: backlog
+  epic-75-retrospective: optional
+  epic-76: backlog # Verified Changes Apply Themselves (depends on Epic 74; 76-5 on Epic 59) (5 stories). Evidence Ledger program, rewritten 2026-10-03 after party review (was Fill Empty Fields for Me; old keys 76-1..76-4 replaced, all were backlog)
+  76-1-a-job-change-moves-the-contact-and-one-click-undoes-it: backlog
+  76-2-choose-how-verified-changes-apply: backlog
+  76-3-verified-changes-apply-themselves: backlog
+  76-4-proposals-already-waiting-catch-up-when-they-are-verified: backlog
+  76-5-job-changes-from-my-own-linkedin-apply-themselves: backlog # depends on Stories 59.1-59.4 leaving review; open item on the dma.snapshot-field weight
+  epic-76-retrospective: optional
+
+  # ── Assistant Proposals program (Epics 77–79) ───────────────────────────────
+  # Authored 2026-10-03 in ../planning-artifacts/archive/epics-assistant-proposals.md (now superseded).
+  # Reconciled 2026-10-05 with Epics 69–73 under architecture AD-21..AD-28 into
+  # ../planning-artifacts/epics/program-assistant-front-end.md; build order and verdicts in
+  # ../planning-artifacts/reviews/sprint-change-proposal-2026-10-05.md.
+  epic-77: in-progress # Agents Propose, I Decide (7 stories); reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md; 77-6 lands first; depends on Epic 80, 70-2, 71-3, 72-5
+  77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default: done
+  77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated: done
+  77-3-propose-up-to-500-people-in-one-call: done
+  77-4-adding-and-editing-contacts-wait-for-my-approval: done
+  77-5-notes-and-relationships-wait-for-my-approval: backlog
+  77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded: done # merged #1093 (e65ba9893, ancestor of dev, 2026-11-25)
+  77-7-assistants-propose-merges: backlog
+  epic-77-retrospective: optional
+  epic-78: backlog # Agents Log What Happened (3 stories); reconciled 2026-10-05 (interactions are an observation + signal row, AD-24); depends on 77-6, 77-1
+  78-1-log-a-conversation-with-its-topic-and-next-step: backlog
+  78-2-see-how-often-i-am-in-touch-with-someone: backlog
+  78-3-my-agent-passes-on-mail-headers-it-saw: backlog
+  epic-78-retrospective: optional
+  epic-79: backlog # Let a Trusted Agent Write Directly, and Take It Back (2 stories); reconciled 2026-10-05 (undo from before_json, AD-24); depends on 77-6, 77-4, 77-5 and 71-6; Direct narrowed 2026-10-27 to add-note and record-interaction on an existing contact (../planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md D2)
+  79-1-undo-everything-one-agent-session-wrote: backlog
+  79-2-let-a-trusted-agent-write-directly-command-by-command: backlog
+  epic-79-retrospective: optional
+
+  # ── Assistant Front-End program — new epics (80–85) ─────────────────────────
+  # Assigned 2026-10-05 by the reconciliation (ceiling was 79). Canonical doc:
+  # ../planning-artifacts/epics/program-assistant-front-end.md. Epic 80 precedes any agent
+  # write; 81–84 are Cut 2 (82 and 83 run bmad-ux before dev); 85 is Cut 3.
+  epic-80: done # CLOSED 2026-11-23 (approved by Olivier): 80-1..80-4 all merged to dev (#984, #1048, #1049, #1051), check:epic-close 80 clean apart from this row and the epic file; retrospective optional. PRIOR NOTE — backlog→in-progress 2026-11-13: 80-1 merged to dev (#984). Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
+  80-1-graph-change-port-with-after-commit-delivery: done # merged #984 (adf97097f, ancestor of dev, 2026-10-19); merged by owner, no recorded code review. 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
+  80-2-entity-and-relationship-writes-announce-themselves: done # merged #1048 (87e49ca75, ancestor of dev, 2026-11-16; code-reviewed, coalesced-kg:change renderer fix included): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
+  80-3-workflow-and-integration-writes-announce-themselves: done # merged #1049 (f4698a330, ancestor of dev, 2026-11-16; code-reviewed), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed
+  80-4-suggestions-inbox-updates-live: done # merged #1051 (da9b5f12c, ancestor of dev, 2026-11-17; bmad-build oneshot, 1 review pass): useSuggestions subscribes to suggestion kg:change, polling removed
+  epic-80-retrospective: optional
+  epic-81: backlog # Skill Pack v1 with an Eval Harness (4 stories); Cut 2; depends on 69-11 (now Story 92-2), 69-12
+  81-1-meeting-and-relationship-skills: backlog
+  81-2-capture-and-review-skills: backlog
+  81-3-eval-harness-on-headless-hosts: backlog
+  81-4-claude-desktop-stand-in-and-the-manual-release-gate: backlog
+  epic-81-retrospective: optional
+  epic-82: backlog # Connect Your Assistant — reshaped 2026-12-07: 82-1 and 82-3 superseded by Epics 92 and 93, 82-2 retired (covered by 92-5 and 92-10); rows removed. Only 82-4 stays, after the Contact-Focused Release
+  82-4-first-prompt-watch-a-proposal-land: backlog
+  epic-82-retrospective: optional
+  epic-83: backlog # Review Console Triage for an Agent-Fed Inbox (2 stories); Cut 2; run bmad-ux before dev
+  83-1-batch-triage: backlog
+  83-2-dismiss-and-count-from-chat-irreversible-actions-stay-in-the-console: backlog
+  epic-83-retrospective: optional
+  epic-84: backlog # Zero-Cloud Profile, Experimental (4 stories); DEFERRED 2026-12-07 (Contact-Focused PRD §5); 84-3's evaluation method is reused by Story 91-6; AD-27
+  84-1-reference-local-agent-profile: backlog
+  84-2-zero-egress-proof: backlog
+  84-3-local-model-eval-and-the-experimental-exit-gate: backlog
+  84-4-cold-start-paths-unchanged: backlog
+  epic-84-retrospective: optional
+  epic-85: backlog # Retire Gmail Without Losing Its Signals; FR-36 overridden 2026-12-07: hiding Gmail moved to Epic 89 (Contact-Focused Release), which supersedes 85-1 and 85-2 (rows removed); 85-3..85-5 stay
+  85-3-agent-sensor-becomes-the-only-sensor: backlog
+  85-4-remove-the-gmail-code: backlog
+  85-5-copy-and-vision-cleanup: backlog
+  epic-85-retrospective: optional
+
+  # ── App Shell & Navigation Rail (Epics 86–88) ─────────────────────────────
+  # Added 2026-10-03 with the program document
+  # _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md (whole-document
+  # format, not sharded). Inputs: ux-designs/ux-PersonalFlow-2026-10-02 and
+  # architecture/architecture-PersonalFlow-shell-2026-10-03. Order 86 → 87 → 88.
+  # Renumbered 2026-10-05 from 69–71: 69–79 are taken on dev, 80–85 by the
+  # Assistant Front-End reconciliation (sprint-change-proposal-2026-10-05).
+  epic-86: done # One shell across Classic and Graph mode (10 stories)
+  86-1-sidebar-state-survives-a-mode-switch: done
+  86-2-one-modal-open-signal-and-one-text-entry-check: done
+  86-3-one-shell-for-classic-pages: done
+  86-4-shell-owned-shortcuts-and-page-context: done
+  86-5-the-graph-stays-current-after-a-create: done
+  86-6-one-action-to-leave-graph-mode: done
+  86-7-graph-mode-inside-the-same-shell: done
+  86-8-graph-code-stays-out-of-the-startup-bundle: done
+  86-9-one-way-out-of-graph-mode: done
+  86-10-escape-in-graph-mode-respects-open-dialogs: done
+  epic-86-retrospective: optional
+  epic-87: done # The new navigation rail (hover-expand, pin, ⌘B) (12 stories)
+  87-1-the-sidebar-follows-my-palette-and-dark-mode: done # built + reviewed on feature/epic-87-nav-rail (3-layer review: 7 patches, 18 rejected, 0 deferred)
+  87-2-stable-sidebar-test-ids-on-todays-sidebar: done # built + reviewed on feature/epic-87-nav-rail (7 patches, 11 rejected, 0 deferred); affected e2e green under xvfb (4 updater-network console errors pass on rerun)
+  87-3-the-new-rail-and-its-groups: done # built + reviewed on feature/epic-87-nav-rail (8 patches, 8 rejected, 0 deferred); e2e sidebar.spec active-route assertion moved to aria-current (the old class is deleted by this story)
+  87-4-badge-names-and-keyboard-navigation-in-the-rail: done # built + reviewed on feature/epic-87-nav-rail (4 patches, 10 rejected/noted, 0 deferred)
+  87-5-linkedin-enrichment-opens-beside-the-contact: done # built + reviewed on feature/epic-87-nav-rail (17 patches, 5 rejected, 0 deferred); Activity tab kept (story predates it); components/ContactEnhancement/ deleted
+  87-6-hover-and-keyboard-expand-the-rail-by-pushing-content: done # built + reviewed on feature/epic-87-nav-rail (14 patches, 2 deferred to Epic 88, rest rejected/logged)
+  87-7-wide-windows-open-pinned-smaller-ones-on-the-rail: done # oneshot on feature/epic-87-nav-rail (blind review: 7 patches, 3 rejected)
+  87-8-pin-the-sidebar-with-the-pin-the-menu-button-or-cmd-b: done # built + reviewed on feature/epic-87-nav-rail (12 patches, 8 rejected); decision: Esc closes an open tooltip first (resolves readiness AD-107 item)
+  87-9-the-command-pill-and-an-ordered-top-bar: done # built + reviewed on feature/epic-87-nav-rail (12 patches, 3 rejected, 1 deferred); macOS e2e branches unexercised locally (CI runs e2e on macOS)
+  87-10-the-same-rail-in-graph-mode: done # built + reviewed on feature/epic-87-nav-rail (13 patches, 3 rejected, 1 deferred to Epic 88); also fixed a pre-existing graph view-mode hydration race
+  87-11-the-expand-sidebar-on-hover-setting-and-the-first-run-hint: done # built + reviewed on feature/epic-87-nav-rail (14 patches, 3 rejected); graph-visual-e2e (opt-in PF_E2E_GRAPH_VISUAL) unverified locally
+  87-12-keyboard-into-and-out-of-the-linkedin-profile-view: done # built + reviewed on feature/epic-87-nav-rail (10 patches, 2 rejected, 2 deferred to UX); native-view focus round-trip needs a manual check with a live LinkedIn session
+  epic-87-retrospective: optional
+  epic-88: backlog # Knowing what runs in the background (3 stories)
+  88-1-one-announcement-region-for-screen-readers: backlog
+  88-2-the-compact-activity-row-and-the-offline-row: backlog
+  88-3-the-activity-popover: backlog
+  epic-88-retrospective: optional
+
+  # ── Contact-Focused Release (Epics 89–94) ─────────────────────────────────
+  # Added 2026-12-07 with planning-artifacts/epics/program-contact-focused-release.md
+  # (sharded into epic-89..94 files). Inputs: prds/prd-PersonalFlow-2026-11-25,
+  # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
+  # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
+  epic-89: done # Only the sources this release supports (6 stories)
+  89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
+  89-2-no-screen-offers-a-hidden-source: done
+  89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
+  89-4-assistants-are-never-pointed-to-a-hidden-source: done
+  89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: done
+  89-6-hidden-source-entry-point-inventory-and-fresh-install-check: done
+  epic-89-retrospective: optional
+  epic-90: done # Contacts in and found without any AI (8 stories)
+  90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
+  90-2-windows-export-steps-on-the-import-page: done # lands with its PR (squash-merge to dev)
+  90-3-find-a-contact-by-name-or-email-with-no-model: done # lands with its PR (squash-merge to dev)
+  90-4-find-a-contact-by-phone-whatever-the-formatting: done # lands with its PR (squash-merge to dev)
+  90-5-search-results-first-ai-beside-them: done # lands with its PR (squash-merge to dev)
+  90-6-assistants-find-the-same-contacts-as-search: done # lands with its PR (squash-merge to dev)
+  90-7-shared-setup-building-blocks: done
+  90-8-the-graph-and-contacts-list-with-nothing-set-up: done # lands with its PR (squash-merge to dev)
+  epic-90-retrospective: optional
+  epic-91: done # Local AI through Ollama (11 stories)
+  91-1-one-generation-port-with-a-pinned-model: done # Story 91.1 build (bmad-build), PR #1148 (merge authorized; flipped in the PR so the merge marks it done); spec-91-1-one-generation-port-with-a-pinned-model.md
+  91-2-one-status-read-with-eight-states: done
+  91-3-no-bundled-model-and-no-cloud-ai: done
+  91-4-in-app-chat-runs-on-local-ai: done # Story 91.4 build (bmad-build); spec-91-4-in-app-chat-runs-on-local-ai.md
+  91-5-ask-about-my-contacts-in-plain-language: done # Story 91.5 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-5-ask-about-my-contacts-in-plain-language.md
+  91-6-evaluate-the-default-model: done # Story 91.6 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-6-evaluate-the-default-model.md
+  91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
+  91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
+  91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
+  91-10-local-ai-in-settings: done # Story 91.10 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-10-local-ai-in-settings.md
+  91-11-the-ad-29-gate-in-ci: done # Story 91.11 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-11-the-ad-29-gate-in-ci.md
+  epic-91-retrospective: optional
+  epic-92: done # Connect an assistant in one confirmation (10 stories)
+  92-1-one-host-table-with-a-launch-path-that-survives-updates: done
+  92-2-the-skills-rendered-from-the-catalog: done # spec-92-2-the-skills-rendered-from-the-catalog.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev
+  92-3-one-writer-places-personalflow-in-an-assistants-config: done # spec-92-3-one-writer-places-personalflow-in-an-assistants-config.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev; host-config writer in main, kg:settings:registerAssistant; review: 8 patched, 13 rejected, DW-900..901 deferred
+  92-4-pick-an-assistant-in-settings: done
+  92-5-connect-a-named-assistant-in-one-confirmation: done # spec-92-5-connect-a-named-assistant-in-one-confirmation.md done (bmad-build 2026-12-08; review pass 1: 12 patched, 5 rejected, DW-660); this flip lands with the PR merge to dev
+  92-6-a-copyable-setup-for-any-other-assistant: done # spec-92-6-a-copyable-setup-for-any-other-assistant.md done (bmad-build 2026-12-09; review: 6 patched, 12 rejected, DW-1030..1031); this flip lands with the PR merge to dev
+  92-7-approve-an-assistant-at-its-first-connection: done # spec-92-7-approve-an-assistant-at-its-first-connection.md done (bmad-build 2026-12-10; review: 8 patched, 11 rejected, DW-1070..1073); this flip lands with the PR merge to dev
+  92-8-revoking-one-assistant-removes-its-entry: done # spec-92-8-revoking-one-assistant-removes-its-entry.md done (bmad-build 2026-12-10; review: 6 patched, 8 rejected, 1 false, DW-1110..1113); this flip lands with the PR merge to dev
+  92-9-stale-entries-are-repaired-at-launch: done # spec-92-9-stale-entries-are-repaired-at-launch.md done (bmad-build 2026-12-10; review: 6 patched, 14 rejected, 3 false, DW-1150..1153); this flip lands with the PR merge to dev
+  92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: done # spec-92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow.md done (bmad-build 2026-12-11; review: 5 patched, 11 rejected, 1 deferred, DW-1190..1192; AC4 ChatGPT Q3 run is manual and unverified); this flip lands with the PR merge to dev
+  epic-92-retrospective: optional
+  epic-93: done # A first run that shows your own graph (10 stories)
+  93-1-the-onboarding-frame: done
+  93-2-a-live-graph-pane-beside-the-steps: done
+  93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
+  93-4-sync-apple-contacts-from-step-1: done # Story 93.4 build 2026-12-11: spec done; in-row Apple consent + TCC + sync on step 1 and the empty screens; review 1 pass: 9 patched, 1 deferred (DW-1204), 8 rejected; DW-1200..1204
+  93-5-import-a-file-from-step-1: done # Story 93.5 build 2026-12-11: spec done; import-dialog over step 1 sharing ContactImportFlow with /import-contacts; review 1 pass: 7 patched, 1 deferred (DW-1224), 14 rejected; DW-1220..1224
+  93-6-create-a-contact-in-step-1: done # Story 93.6 build 2026-12-11: spec done; in-step contact-form replaces the rows, saving through kg:workflow:createContact; legacy /onboarding/manual page removed (redirect); review 1 pass: 10 patched, 1 deferred (DW-1244), 7 rejected; DW-760 closed; DW-1240..1244
+  93-7-step-2-ask-your-contacts: done # Story 93.7 build (bmad-build 2026-12-11): spec done; review: 13 patched, 4 rejected; DW-1260..1263
+  93-8-assistant-and-ollama-nodes-in-the-graph-pane: done # Story 93.8 build (bmad-build 2026-12-11): spec done; helper pills joined to "You" + caption sentences; review: 8 patched, 8 rejected; DW-1270..1275
+  93-9-step-3-setup-complete: done # Story 93.9 build (bmad-build 2026-12-11): spec done; review: 6 patched, 9 rejected, 1 deferred (DW-1281); DW-1205 recorded+closed, DW-1262 closed; DW-1280..1281
+  93-10-first-run-walkthrough-and-sm-l1-timing: done # Story 93.10 build (bmad-build 2026-12-12): spec done; SM-L1 recorded (not asserted; PF_SM_L1_BUDGET_MS opt-in), axe WCAG 2.1 A/AA at 1024x716 + 200%, fr walk; review 1 pass: 13 patched, 12 rejected; DW-1290..1291
+  epic-93-retrospective: optional
+  epic-94: backlog # Upgrade without surprises (6 stories)
+  94-1-one-upgrade-runner-starting-with-the-ai-mode: backlog
+  94-2-the-bundled-model-is-deleted-embeddings-stay: backlog
+  94-3-hidden-sources-are-disconnected-and-their-credentials-deleted: backlog
+  94-4-unfinished-onboarding-comes-first: backlog
+  94-5-one-dialog-says-what-changed: backlog
+  94-6-upgraded-install-walkthrough: backlog
+  epic-94-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:
   - epic: 53
-    action: 'Write a stacked-PR landing playbook: how to land a stacked epic on dev (bottom-up rebase or single epic branch + one PR); cross-cutting fixes go at the base/after-landing, never on stranded leaves.'
+    action:
+      'Write a stacked-PR landing playbook: how to land a stacked epic on dev
+      (bottom-up rebase or single epic branch + one PR); cross-cutting fixes go at
+      the base/after-landing, never on stranded leaves.'
     owner: 'Olivier / process'
     status: open
   - epic: 53
-    action: 'Add a sprint-status reconciliation step to epic close: flag when story specs are done but sprint-status.yaml still lags (dev-auto updates spec frontmatter, not the tracker).'
+    action:
+      'Add a sprint-status reconciliation step to epic close: flag when story
+      specs are done but sprint-status.yaml still lags (dev-auto updates spec frontmatter,
+      not the tracker).'
     owner: 'tooling'
-    status: open
+    status: done # 2026-10-14: scripts/check-sprint-status.cjs runs in the CI Quality job on every PR and fails when a story file and its tracker row disagree. That is stricter than an epic-close step, because drift is caught when it is introduced
   - epic: 53
-    action: 'Land the isFullResync unconditional-trust hardening story early in Epic 54, before a real Graph connector ships (deferred-work.md, Story 53.3 Edge Case Hunter #1).'
+    action:
+      'Land the isFullResync unconditional-trust hardening story early in Epic
+      54, before a real Graph connector ships (deferred-work.md, Story 53.3 Edge Case
+      Hunter #1).'
     owner: 'Epic 54 dev'
     status: open
   - epic: 53
-    action: 'Investigate + fix the flaky relationshipHandlers.test.ts > EngagementSuggestion test (fails on clean dev; Epic 55/56 territory).'
+    action:
+      'Investigate + fix the flaky relationshipHandlers.test.ts > EngagementSuggestion
+      test (fails on clean dev; Epic 55/56 territory).'
     owner: 'relationship/freshness owner'
     status: open
   - epic: 53
-    action: "Validate the Apple connector's macOS-CI-gated behaviors on real hardware (observer delivery, un-coalesced change streams, mid-stream dropEverything, empty-token round-trip); 53.5 is mock-verified only."
+    action:
+      "Validate the Apple connector's macOS-CI-gated behaviors on real hardware
+      (observer delivery, un-coalesced change streams, mid-stream dropEverything,
+      empty-token round-trip); 53.5 is mock-verified only."
     owner: 'Apple sync owner'
     status: open
   - epic: 57
-    action: 'Stacked dev-auto story branches: base every PR on dev with a documented merge order, OR retarget children to dev after merging the base — never merge a stacked PR into an intermediate branch (57.2/57.3 missed dev this way, fixed via PR #702).'
+    action:
+      'Stacked dev-auto story branches: base every PR on dev with a documented
+      merge order, OR retarget children to dev after merging the base — never merge
+      a stacked PR into an intermediate branch (57.2/57.3 missed dev this way, fixed
+      via PR #702).'
     owner: 'dev-auto workflow'
     status: open
   - epic: 57
-    action: "Land cross-cutting fixes (Sonar, lint, shared-file) at the base branch where the flagged code lives, not in a downstream stacked PR (the extractor/VALID_SOURCES Sonar fixes were authored in 57.2 but kept flagging 57.1's PR #697)."
+    action:
+      "Land cross-cutting fixes (Sonar, lint, shared-file) at the base branch
+      where the flagged code lives, not in a downstream stacked PR (the extractor/VALID_SOURCES
+      Sonar fixes were authored in 57.2 but kept flagging 57.1's PR #697)."
     owner: 'dev-auto workflow'
     status: open
   - epic: 57
-    action: "Flip sprint-status to done only after verifying content reached dev (merge-base --is-ancestor + signature file), and always immediately after that check — stale ready-for-dev tracking caused the 'all merged' confusion."
+    action:
+      "Flip sprint-status to done only after verifying content reached dev (merge-base
+      --is-ancestor + signature file), and always immediately after that check — stale
+      ready-for-dev tracking caused the 'all merged' confusion."
     owner: 'dev-auto / retro'
     status: open
   - epic: 57
-    action: "Treat bundle rebuild + complexity-suppressions prune as part of 'done' for any extension/shared-extractor change (extension-bundle-sync green + accurate suppressions count in the same PR)."
+    action:
+      "Treat bundle rebuild + complexity-suppressions prune as part of 'done'
+      for any extension/shared-extractor change (extension-bundle-sync green + accurate
+      suppressions count in the same PR)."
     owner: 'dev-auto workflow'
     status: open
   - epic: 57
-    action: "Add a dev-auto post-merge verification that asserts each story's signature content is an ancestor of dev (automated detection of the PR #702-class miss)."
+    action:
+      "Add a dev-auto post-merge verification that asserts each story's signature
+      content is an ancestor of dev (automated detection of the PR #702-class miss)."
     owner: 'dev-auto workflow'
     status: open
+  - id: 'epic-61-retro-item-11-fix-reset-button-leaving-click-to-isolat'
+    epic: 61
+    action:
+      'Fix Reset-button leaving click-to-isolate active: clear isolation at
+      the top of handleReset (KnowledgeGraphView.tsx) and add the missing isolate-then-Reset
+      e2e'
+    owner: 'dev loop'
+    status: done # PR #828 merged to dev as 0136f1e26 (2026-08-24, content-verified); fix landed at the SigmaGraphCanvas seam (clearIsolationForReset wrapping resetView + resetToSeedView) rather than handleReset — strictly wider coverage than the action text prescribed; user-confirmed transition
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-12-decide-fr-ng3-implement-reports_to-manag'
+    epic: 61
+    action:
+      'Decide FR-NG3: implement reports_to/manages/colleagues secondary edges
+      or amend Epic 61 to retire the FR with rationale'
+    owner: 'Olivier'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-13-make-nfr-ng6-honest-add-one-measured-lay'
+    epic: 61
+    action:
+      'Make NFR-NG6 honest: add one measured layout-timing assertion at a stated
+      scale, or reword the perf budget as aspirational'
+    owner: 'Olivier'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-14-decide-graph-search-wire-opengraphsearch'
+    epic: 61
+    action:
+      'Decide graph search: wire openGraphSearch to a trigger (resolve Cmd-K
+      coexistence) or delete GraphSearchOverlay and its wiring'
+    owner: 'Olivier'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-15-run-graph-e2e-or-a-smoke-subset-on-epic'
+    epic: 61
+    action:
+      'Run graph e2e (or a smoke subset) on epic-branch PRs so an epic merge
+      is never the suite first CI execution; consider folding tests/e2e into lint+typecheck'
+    owner: 'dev loop'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-16-author-the-useexpandcollapsegraph-helper'
+    epic: 61
+    action:
+      'Author the useExpandCollapseGraph.helpers.ts orphan-set deletion story
+      from the open 61-6f ledger entry (9 symbols + spreadHorizontally suppression)'
+    owner: 'dev loop'
+    status: done # closed by spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md (2026-11-24); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-17-add-an-epic-close-reconciliation-checkli'
+    epic: 61
+    action:
+      'Add an epic-close reconciliation checklist step: sweep epic-file status,
+      registry index, story frontmatter, and phantom-story references before closing
+      an epic'
+    owner: 'Olivier'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-61-retro-item-18-consolidate-the-duplicate-useexpandcolla'
+    epic: 61
+    action:
+      'Consolidate the duplicate useExpandCollapseGraph.helpers test suites
+      (src __tests__ + tests/unit copies with divergent fixtures)'
+    owner: 'dev loop'
+    status: done # closed by spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md (2026-11-24); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
+  - id: 'epic-62-retro-item-19-stabilize-the-consent-disclosure-lifecyc'
+    epic: 62
+    action:
+      'Stabilize the consent disclosure lifecycle and add an Electron fresh-DB
+      disclosure and detail-refresh regression'
+    owner: 'dev loop'
+    status: done # fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09): settings page stays mounted after first load, fresh-DB Electron disclosure regression; this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-20-make-consent-grant-and-revoke-mutations'
+    epic: 62
+    action:
+      'Make consent grant and revoke mutations atomic with their mandatory audit
+      writes'
+    owner: 'dev loop'
+    status: done # fixed by f22ec6d88 (spec-62-retro-20-atomic-consent-audit.md, 2026-10-08); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-21-clear-epic-62-component-size-and-appsett'
+    epic: 62
+    action: 'Clear Epic 62 component-size and AppSettingsService lint regressions'
+    owner: 'dev loop'
+    status: done # verified on dev 2026-10-14 by sprint-planning: 7c168666a cleared the three component-size violations (check:components clean, useIntegrationStatus baseline 320) and f77d15bff split AppSettingsService.ts (~423 code lines vs max-lines 500, no eslint suppression). Both are ancestors of origin/dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-22-harden-consent-backfill-inputs-unavailab'
+    epic: 62
+    action:
+      'Harden consent backfill inputs, unavailable startup wiring, and absent
+      diagnostics counters'
+    owner: 'dev loop'
+    status: done # fixed by fc31323b7 (spec-62-retro-22-backfill-hardening.md, 2026-10-09); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-23-fail-closed-on-malformed-consent-and-sea'
+    epic: 62
+    action:
+      'Fail closed on malformed consent and seal payloads through one strict
+      decoder'
+    owner: 'dev loop'
+    status: done # fixed by 98bcad3f9 (spec-62-retro-23-strict-consent-decoder.md, 2026-10-09); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-24-close-consent-snapshot-request-sequencin'
+    epic: 62
+    action:
+      'Close consent snapshot, request sequencing, pending-dialog, and OAuth
+      completion race gaps'
+    owner: 'dev loop'
+    status: done # pending-dialog replacement and early OAuth completion fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09); useConsent request sequencing, the one consent+seal snapshot, and the Apple gate's seal re-check fixed by spec-62-retro-24-consent-read-sequencing.md (2026-10-14); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-25-preserve-apple-consent-refusal-codes-thr'
+    epic: 62
+    action: 'Preserve Apple consent refusal codes through AppleContactsConnector.fetchData'
+    owner: 'dev loop'
+    status: done # fixed by 5615f7c8c (spec-62-retro-25-apple-connector-refusal-codes.md, 2026-10-09); this flip lands with the PR merge to dev
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-26-render-release-decisions-for-apple-engin'
+    epic: 62
+    action:
+      'Render release decisions for Apple engine upload, macContacts:getStatus,
+      Calendar, ConflictDetectionService, and issue 788'
+    owner: 'Olivier'
+    status: open
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
+  - id: 'epic-62-retro-item-27-automate-epic-close-reconciliation-acros'
+    epic: 62
+    action:
+      'Automate epic-close reconciliation across story specs, sprint status,
+      and landed revisions'
+    owner: 'Olivier / BMAD workflow'
+    status: open # partly covered 2026-10-14: check:sprint-status automates story specs ↔ sprint status; checking that landed revisions are ancestors of dev is still manual
+    ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'

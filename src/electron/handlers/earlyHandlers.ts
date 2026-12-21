@@ -14,16 +14,21 @@
 import { ipcMain } from 'electron';
 import InitializationManager from '../../main/initialization/InitializationManager';
 import { logger } from '../../utils/logger';
+import {
+  deriveOnboardingStatus,
+  readOnboardingStatus,
+} from '../../services/kg/helpers/onboardingStatus';
 
 /**
  * Register a lightweight onboarding handler using InitializationManager's DB.
  * Unblocks the renderer immediately (it needs kg:user:getOnboarding to exit
  * the loading spinner) instead of waiting for full service + handler init.
  *
+ * It calls the same leaf reader as `UserService.getOnboardingStatus` (AD-32:
+ * one onboarding-state reader); a read error answers `not_started`.
+ *
  * This handler is replaced by the factory-registered version once full
  * service initialization completes.
- *
- * @see UserService.getOnboardingStatus() for the canonical logic this mirrors
  */
 export function registerEarlyOnboardingHandler(): void {
   const initManager = InitializationManager.getInstance();
@@ -32,28 +37,9 @@ export function registerEarlyOnboardingHandler(): void {
 
   ipcMain.handle('kg:user:getOnboarding', async () => {
     try {
-      const row = db.db
-        .prepare(
-          `
-        SELECT json_extract(properties, '$.onboarding_completed') as completed,
-               json_extract(properties, '$.onboarding_step') as step
-        FROM entities
-        WHERE type = 'User'
-          AND json_extract(properties, '$.username') = 'admin'
-          AND is_current = 1
-        LIMIT 1
-      `
-        )
-        .get() as
-        | { completed: number | boolean | null; step: number | null }
-        | undefined;
-
-      const completed = row?.completed === 1 || row?.completed === true;
-      const step = typeof row?.step === 'number' ? row.step : 0;
-
-      return { success: true, data: { completed, step } };
+      return { success: true, data: await readOnboardingStatus(db) };
     } catch {
-      return { success: true, data: { completed: false, step: 0 } };
+      return { success: true, data: deriveOnboardingStatus(null) };
     }
   });
   logger.info('Early onboarding handler registered (pre-service-init)');

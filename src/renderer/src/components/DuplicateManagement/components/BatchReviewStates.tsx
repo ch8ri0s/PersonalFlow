@@ -78,7 +78,7 @@ export const BatchReviewLoading: React.FC = () => (
     data-testid="batch-review-loading"
   >
     <div className="text-center">
-      <LoadingSpinner size="md" centered={false} />
+      <LoadingSpinner size="md" centered={false} decorative />
       <p
         className="mt-4 text-sm text-muted-foreground"
         data-testid="batch-review-loading-text"

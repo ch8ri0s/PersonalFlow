@@ -5,6 +5,8 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
+import { consentRefusal } from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
+import { logger } from '../../../src/utils/logger';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
@@ -34,10 +36,8 @@ describe('macOS Contacts IPC Handlers', () => {
         processWriteBackQueue: vi.fn(),
         getSyncHealth: vi.fn(),
         retryQuarantined: vi.fn(),
-      },
-      conflictDetectionService: {
-        resolveConflict: vi.fn(),
-        resolveAllConflicts: vi.fn(),
+        // Story 62.4 gate consulted by requestPermission / viewContacts.
+        checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
       },
       kgSettingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
@@ -207,18 +207,60 @@ describe('macOS Contacts IPC Handlers', () => {
   });
 
   describe('macContacts:viewContacts Handler (Dev only)', () => {
-    it('should return error in non-development mode', async () => {
+    async function runInNodeEnv(nodeEnv: string): Promise<any> {
       const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'production';
+      process.env.NODE_ENV = nodeEnv;
+      try {
+        return await registeredHandlers
+          .get('macContacts:viewContacts')!
+          .handler();
+      } finally {
+        process.env.NODE_ENV = originalEnv;
+      }
+    }
 
-      const handler = registeredHandlers.get('macContacts:viewContacts');
-      const result = await handler.handler();
+    it('should return error in non-development mode without reading consent', async () => {
+      const result = await runInNodeEnv('production');
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Debug feature only available in development');
-
-      process.env.NODE_ENV = originalEnv;
+      expect(
+        (mockServices.appleSyncService as any).checkMacContactsConsent
+      ).not.toHaveBeenCalled();
     });
+
+    it('lists the address book in development when consent allows', async () => {
+      const contacts = [{ identifier: 'a' }, { identifier: 'b' }];
+      const bridge = { list: vi.fn().mockResolvedValue(contacts) };
+      (mockServices.appleSyncService as any).getMacContactsBridge = vi
+        .fn()
+        .mockReturnValue(bridge);
+
+      const result = await runInNodeEnv('development');
+
+      expect(result).toEqual({ success: true, data: { contacts, count: 2 } });
+      expect(bridge.list).toHaveBeenCalledTimes(1);
+    });
+
+    // DW-208 sibling surface: bridge.list() reads the real address book.
+    it.each(['CONSENT_REQUIRED', 'CONSENT_UNAVAILABLE'] as const)(
+      'refuses with %s before reaching the bridge in development',
+      async (decision) => {
+        const service = mockServices.appleSyncService as any;
+        service.checkMacContactsConsent.mockResolvedValue(decision);
+        const info = vi.spyOn(logger, 'info');
+
+        const result = await runInNodeEnv('development');
+
+        expect(result).toEqual(consentRefusal(decision));
+        expect(result.code).toBe(decision);
+        expect(service.getMacContactsBridge).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(
+          'macContacts:viewContacts refused: mac_contacts consent refused',
+          { code: decision }
+        );
+      }
+    );
   });
 
   describe('macContacts:requestPermission Handler', () => {
@@ -247,6 +289,103 @@ describe('macOS Contacts IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Permission denied');
+    });
+
+    // DW-209: requestPermission runs bridge.enable(), which touches the real
+    // address book — the mac_contacts gate refuses before the service call.
+    it.each(['CONSENT_REQUIRED', 'CONSENT_UNAVAILABLE'] as const)(
+      'refuses with %s without calling requestPermission',
+      async (decision) => {
+        const service = mockServices.appleSyncService as any;
+        service.checkMacContactsConsent.mockResolvedValue(decision);
+        const info = vi.spyOn(logger, 'info');
+
+        const handler = registeredHandlers.get('macContacts:requestPermission');
+        const result = await handler.handler();
+
+        expect(result).toEqual(consentRefusal(decision));
+        expect(result.code).toBe(decision);
+        expect(service.requestPermission).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(
+          'macContacts:requestPermission refused: mac_contacts consent refused',
+          { code: decision }
+        );
+      }
+    );
+
+    it('reads consent at call time, on every call', async () => {
+      const service = mockServices.appleSyncService as any;
+      service.requestPermission.mockResolvedValue({
+        success: true,
+        data: { granted: true },
+      });
+      service.checkMacContactsConsent
+        .mockResolvedValueOnce('allow')
+        .mockResolvedValueOnce('CONSENT_REQUIRED');
+      const handler = registeredHandlers.get('macContacts:requestPermission');
+
+      expect((await handler.handler()).success).toBe(true);
+      expect((await handler.handler()).code).toBe('CONSENT_REQUIRED');
+      expect(service.checkMacContactsConsent).toHaveBeenCalledTimes(2);
+      expect(service.requestPermission).toHaveBeenCalledTimes(1);
+    });
+
+    // DW-262: a grant made mid-session tells the plugin, which starts the
+    // auto-sync poll and the live watch without waiting for a restart.
+    describe('onPermissionGranted hook (DW-262)', () => {
+      function registerWithHook(): {
+        handlers: Map<string, any>;
+        onPermissionGranted: ReturnType<typeof vi.fn>;
+      } {
+        const local = makeMockFactory();
+        const onPermissionGranted = vi.fn().mockResolvedValue(undefined);
+        registerMacContactHandlers(local.factory, mockServices as any, {
+          onPermissionGranted,
+        });
+        return { handlers: local.registeredHandlers, onPermissionGranted };
+      }
+
+      it('fires once the permission is granted, and returns the result unchanged', async () => {
+        const granted = { success: true, data: { granted: true } };
+        (mockServices.appleSyncService as any).requestPermission = vi
+          .fn()
+          .mockResolvedValue(granted);
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        const result = await handlers
+          .get('macContacts:requestPermission')
+          .handler();
+
+        expect(result).toEqual(granted);
+        expect(onPermissionGranted).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['denied', { success: true, data: { granted: false } }],
+        ['failed', { success: false, error: 'helper missing' }],
+      ])('does not fire when the request was %s', async (_label, outcome) => {
+        (mockServices.appleSyncService as any).requestPermission = vi
+          .fn()
+          .mockResolvedValue(outcome);
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        await handlers.get('macContacts:requestPermission').handler();
+
+        expect(onPermissionGranted).not.toHaveBeenCalled();
+      });
+
+      it('does not fire when consent refuses the request', async () => {
+        const service = mockServices.appleSyncService as any;
+        service.checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+        service.requestPermission = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { granted: true } });
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        await handlers.get('macContacts:requestPermission').handler();
+
+        expect(onPermissionGranted).not.toHaveBeenCalled();
+      });
     });
   });
 

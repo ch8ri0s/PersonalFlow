@@ -2,180 +2,191 @@
 /**
  * get-contact tool — Full profile view of a single contact.
  * Story 32.2
+ *
+ * Emails, phones, and social ties live on relations (`has_email`,
+ * `has_phone`, `knows`, …), not on `entity.properties`. The previous
+ * implementation called `relationshipService.getRelations`, which does
+ * not exist; the throw was swallowed, so every profile came back with
+ * empty relationships and empty emails.
+ *
+ * Story 72.5: every read goes through `agentReadService` with the call's
+ * scope, so relations to hidden entities, their notes and their contact
+ * methods are absent, and `stats` count only what is shown.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
+import { GET_CONTACT } from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import {
   textResponse,
   errorResponse,
   mapEntityToContact,
+  recordNotFoundResponse,
 } from '../../../utils';
+import {
+  isNetworkRelation,
+  methodValuesFromRelations,
+} from '../../../contactRelations';
 
-const inputSchema = {
-  id: z.string().describe('Contact entity ID'),
-};
+type Reads = AgentHandlerServices['agentReadService'];
 
-/** Map a single relation to a simplified relationship object. */
-function mapRelation(rel: any, contact_id: string): Record<string, any> {
+/** Map a single network relation to a simplified relationship object. */
+function mapRelation(
+  byId: Map<string, any>,
+  rel: any,
+  contact_id: string
+): Record<string, any> {
   const is_outgoing = rel.from_entity_id === contact_id;
-  const other_entity = is_outgoing ? rel.to_entity : rel.from_entity;
   const other_id = is_outgoing ? rel.to_entity_id : rel.from_entity_id;
+  const other_entity = byId.get(other_id) ?? null;
+  const props = other_entity?.properties || {};
 
   return {
     type: rel.relation_type,
     direction: is_outgoing ? 'outgoing' : 'incoming',
     contact: {
       id: other_id,
-      first_name: other_entity?.properties?.first_name || '',
-      last_name: other_entity?.properties?.last_name || '',
+      // Story 72.4: lets the envelope declare the ref's type.
+      type: other_entity?.type ?? null,
+      first_name: props.first_name || '',
+      last_name: props.last_name || '',
+      name: other_entity?.name || props.name || null,
     },
     context: rel.properties?.context || null,
   };
 }
 
-/** Fetch and map relationships for a contact. */
-async function fetchRelationships(
-  services: ServiceContainer,
+/** Every current in-scope relation of a contact. Empty on failure. */
+async function fetchRelations(
+  reads: Reads,
+  scope: AgentReadScope,
   id: string
 ): Promise<any[]> {
   try {
-    const relResult = await (services.relationshipService as any).getRelations(
-      id
-    );
+    const relResult = await reads.getEntityRelations(scope, id, 'both');
     if (!relResult.success || !relResult.data) return [];
-
-    return relResult.data.map((rel: any) => mapRelation(rel, id));
+    return relResult.data;
   } catch {
-    // Relationships fetch failure is non-fatal
     return [];
   }
 }
 
-/** Read a single note entity's content from disk or properties. */
-async function readNoteContent(
-  services: ServiceContainer,
-  noteEntity: any
-): Promise<string | null> {
-  const filePath = noteEntity.properties?.file_path;
-  if (filePath) {
-    try {
-      const noteFile = await services.noteFileService.readNote(filePath);
-      return noteFile?.content || null;
-    } catch {
-      return null;
-    }
+/**
+ * Read emails/phones from `has_email` / `has_phone` targets. Falls back to
+ * `properties.emails` / `properties.phones` only when no method relations
+ * exist (legacy rows and unit-test fixtures).
+ */
+function hydrateContactMethods(
+  byId: Map<string, any>,
+  contact_id: string,
+  relations: any[],
+  entity: any
+): { emails: string[]; phones: string[] } {
+  const fromProps = mapEntityToContact(entity, { phones: true });
+  const methodRels = relations.filter(
+    (rel) =>
+      (rel.relation_type === 'has_email' ||
+        rel.relation_type === 'has_phone') &&
+      rel.from_entity_id === contact_id
+  );
+  if (methodRels.length === 0) {
+    return {
+      emails: fromProps.emails || [],
+      phones: fromProps.phones || [],
+    };
   }
-  // Legacy: content stored directly in properties
-  return noteEntity.properties?.content || null;
+  return methodValuesFromRelations(methodRels, contact_id, byId);
 }
 
-/** Fetch notes content for a contact via has_note relations. */
+/** Notes content for a contact, through its in-scope `has_note` relations. */
 async function fetchNotes(
-  services: ServiceContainer,
-  id: string
+  reads: Reads,
+  scope: AgentReadScope,
+  id: string,
+  relations: any[]
 ): Promise<{ notes: string; noteCount: number }> {
   try {
-    const noteRels = await (services.relationshipService as any).queryRelations(
-      {
-        from_entity_id: id,
-        relation_type: 'has_note',
-      }
-    );
+    const noteIds = relations
+      .filter((r) => r.relation_type === 'has_note' && r.from_entity_id === id)
+      .map((r) => r.to_entity_id);
+    if (noteIds.length === 0) return { notes: '', noteCount: 0 };
 
-    if (!noteRels.success || !noteRels.data || noteRels.data.length === 0) {
-      return { notes: '', noteCount: 0 };
-    }
-
-    const noteIds = noteRels.data.map((r: any) => r.to_entity_id);
-    const notesResult = await (services.entityService as any).getEntitiesByIds(
-      noteIds
-    );
-
-    if (!notesResult.success || !notesResult.data) {
-      return { notes: '', noteCount: 0 };
-    }
-
+    const noteEntities = await reads.getEntities(scope, noteIds);
     const noteContents = (
       await Promise.all(
-        notesResult.data.map((noteEntity: any) =>
-          readNoteContent(services, noteEntity)
-        )
+        noteEntities.map((note) => reads.readNoteContent(scope, note))
       )
     ).filter((c): c is string => c != null);
 
     return {
       notes: noteContents.filter(Boolean).join('\n\n---\n\n'),
-      noteCount: notesResult.data.length,
+      noteCount: noteEntities.length,
     };
   } catch {
-    // Notes fetch failure is non-fatal
     return { notes: '', noteCount: 0 };
   }
 }
 
-/** Build the full contact profile response. */
-function buildContactProfile(
-  entity: any,
-  relationships: any[],
-  notes: string,
-  noteCount: number
-): Record<string, any> {
-  return {
-    contact: mapEntityToContact(entity, {
-      phones: true,
-      linkedin: true,
-      created_at: true,
-    }),
-    relationships,
-    notes,
-    stats: {
-      total_relationships: relationships.length,
-      total_notes: noteCount,
-    },
-  };
-}
+export function createGetContactHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof GET_CONTACT> {
+  const reads = services.agentReadService;
+  return async (args, { scope }) => {
+    try {
+      const { id } = args;
 
-export function registerGetContact(
-  server: McpServer,
-  services: ServiceContainer
-): void {
-  server.registerTool(
-    'get-contact',
-    {
-      title: 'Get Contact',
-      description:
-        'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const { id } = args;
-
-        const entityResult = await (services.entityService as any).getEntity(
-          id
-        );
-        if (!entityResult.success || !entityResult.data) {
-          return errorResponse(`Contact not found: ${id}`);
-        }
-
-        const entity = entityResult.data;
-        const relationships = await fetchRelationships(services, id);
-        const { notes, noteCount } = await fetchNotes(services, id);
-        const response = buildContactProfile(
-          entity,
-          relationships,
-          notes,
-          noteCount
-        );
-
-        return textResponse(response);
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to get contact'}`
-        );
+      const entity = await reads.getEntity(scope, id);
+      if (!entity) {
+        return recordNotFoundResponse(id);
       }
+
+      const relations = await fetchRelations(reads, scope, id);
+      const networkRels = relations.filter(isNetworkRelation);
+      const neighbourIds = [
+        ...new Set(
+          relations.map((rel) =>
+            rel.from_entity_id === id ? rel.to_entity_id : rel.from_entity_id
+          )
+        ),
+      ];
+      const byId = new Map<string, any>(
+        (await reads.getEntities(scope, neighbourIds)).map((e) => [e.id, e])
+      );
+      const relationships = networkRels.map((rel) =>
+        mapRelation(byId, rel, id)
+      );
+      const methods = hydrateContactMethods(byId, id, relations, entity);
+      const { notes, noteCount } = await fetchNotes(
+        reads,
+        scope,
+        id,
+        relations
+      );
+
+      const contact = mapEntityToContact(entity, {
+        phones: true,
+        linkedin: true,
+        created_at: true,
+      });
+      contact.emails = methods.emails;
+      contact.phones = methods.phones;
+
+      return textResponse({
+        contact,
+        relationships,
+        notes,
+        stats: {
+          total_relationships: relationships.length,
+          total_notes: noteCount,
+        },
+      });
+    } catch (error: any) {
+      return errorResponse(
+        `Error: ${error.message || 'Failed to get contact'}`
+      );
     }
-  );
+  };
 }

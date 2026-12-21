@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, Plus } from 'lucide-react';
 import { Button } from '../../shadcn/button';
 import { TableCell, TableRow } from '../../Table';
@@ -28,42 +29,49 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onClearSearch,
   searchTerm,
   onCreateFromSearch,
-  createFromSearchLabel = 'Create as new',
-  noResultsMessage = 'No results match your search.',
-  clearSearchLabel = 'Clear search',
-}) => (
-  <TableRow>
-    <TableCell colSpan={columnsLength} className="h-24 text-center py-8">
-      {hasSearchFilter ? (
-        <div className="flex flex-col items-center justify-center py-6 space-y-2">
-          <Search
-            className="h-6 w-6 text-[var(--color-gray-400)]"
-            aria-hidden="true"
-          />
-          <p className="text-sm text-[var(--color-gray-500)]">
-            {noResultsMessage}
-          </p>
-          <div className="flex items-center gap-2 mt-2">
-            <Button variant="outline" size="sm" onClick={onClearSearch}>
-              {clearSearchLabel}
-            </Button>
-            {onCreateFromSearch && searchTerm && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onCreateFromSearch(searchTerm)}
-              >
-                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-                {createFromSearchLabel}: "{searchTerm}"
+  createFromSearchLabel,
+  noResultsMessage,
+  clearSearchLabel,
+}) => {
+  // Story 90.8: translated defaults; callers may still pass their own labels.
+  const { t } = useTranslation();
+  const createLabel = createFromSearchLabel ?? t('dataTable.createFromSearch');
+  return (
+    <TableRow>
+      <TableCell colSpan={columnsLength} className="h-24 text-center py-8">
+        {hasSearchFilter ? (
+          <div className="flex flex-col items-center justify-center py-6 space-y-2">
+            <Search
+              className="h-6 w-6 text-[var(--color-gray-400)]"
+              aria-hidden="true"
+            />
+            <p className="text-sm text-[var(--color-gray-500)]">
+              {noResultsMessage ?? t('dataTable.noResultsMatchSearch')}
+            </p>
+            <div className="flex items-center gap-2 mt-2">
+              <Button variant="outline" size="sm" onClick={onClearSearch}>
+                {clearSearchLabel ?? t('dataTable.clearSearch')}
               </Button>
-            )}
+              {onCreateFromSearch && searchTerm && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onCreateFromSearch(searchTerm)}
+                >
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {createLabel}: "{searchTerm}"
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-col items-center justify-center py-6">
-          <p className="text-sm text-[var(--color-gray-500)]">{emptyMessage}</p>
-        </div>
-      )}
-    </TableCell>
-  </TableRow>
-);
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6">
+            <p className="text-sm text-[var(--color-gray-500)]">
+              {emptyMessage}
+            </p>
+          </div>
+        )}
+      </TableCell>
+    </TableRow>
+  );
+};

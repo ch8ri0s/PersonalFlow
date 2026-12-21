@@ -45,7 +45,7 @@ import { DuplicateGroupRepository } from '../../../src/repositories/DuplicateGro
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
-import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../../helpers/rawDatabaseAccess';
 import { ContactHydrationService } from '../../../src/services/kg/contacts/ContactHydrationService';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 
@@ -248,11 +248,11 @@ async function setupTestContext(): Promise<TestContext> {
   );
   await duplicateReviewService.initialize();
 
-  // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
-  // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
-  // raw better-sqlite3 instance which provides it natively.
+  // FieldProvenanceRepository calls `db.prepare(...)` and `db.withTransaction(...)`
+  // directly; `rawDatabaseAccess` gives it both over the raw better-sqlite3
+  // handle (the basic `createDatabaseWrapper(db)` doesn't expose `prepare`).
   const fieldProvenanceRepo = new FieldProvenanceRepository(
-    db as unknown as IDatabaseAccess
+    rawDatabaseAccess(db)
   );
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,
@@ -627,6 +627,19 @@ describe('Duplicate Creation → Detection → Merge → DB Verification', () =>
       });
       const contact2Id = secondResult.data!.contact.id;
 
+      const emailAddressesFor = (contactId: string): string[] => {
+        const emailById = new Map(
+          h
+            .getAllEntitiesByType('Email')
+            .map((email) => [email.id, h.parseProps(email).address])
+        );
+        return h
+          .getRelations(contactId, 'has_email')
+          .map((relation) => emailById.get(relation.to_entity_id))
+          .filter((address): address is string => typeof address === 'string')
+          .sort();
+      };
+
       // Pre-merge: 2 contacts
       expect(h.getActiveEntitiesByType('Contact').length).toBe(2);
 
@@ -645,6 +658,10 @@ describe('Duplicate Creation → Detection → Merge → DB Verification', () =>
 
       // Post-merge: 1 active contact
       expect(h.getActiveEntitiesByType('Contact').length).toBe(1);
+      expect(emailAddressesFor(contact1Id)).toEqual([
+        'undo2@test.com',
+        'undo@test.com',
+      ]);
 
       // Verify merge history record
       const historyRecord = await ctx.mergeHistoryRepo.findById(mergeHistoryId);
@@ -685,6 +702,11 @@ describe('Duplicate Creation → Detection → Merge → DB Verification', () =>
       const restoredProps = h.parseProps(sourceContact!);
       expect(restoredProps.first_name).toBe('Undo');
       expect(restoredProps.last_name).toBe('Test');
+
+      // Undo must remove the loser's transferred method from the survivor,
+      // then restore it only on the original contact.
+      expect(emailAddressesFor(contact1Id)).toEqual(['undo@test.com']);
+      expect(emailAddressesFor(contact2Id)).toEqual(['undo2@test.com']);
 
       // Merge history marked as undone
       const undoneHistory = await ctx.mergeHistoryRepo.findById(mergeHistoryId);

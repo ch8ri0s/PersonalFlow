@@ -27,9 +27,14 @@ import {
   buildUserEntityData,
   checkUserExists,
   buildUserUpdateData,
-  deleteUserAccount,
 } from './helpers/UserCRUDHelper';
 import { UserSessionService } from './UserSessionService';
+import {
+  deriveOnboardingStatus,
+  readOnboardingStatus,
+  ONBOARDING_STEP_COUNT,
+  type OnboardingStatus,
+} from './helpers/onboardingStatus';
 import type {
   UserOptions,
   UserEntity,
@@ -37,6 +42,8 @@ import type {
   SessionEntity,
   AuthResult,
   UserProfile,
+  UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 // Re-export the canonical types so existing importers (the helper files
@@ -49,6 +56,8 @@ export type {
   SessionEntity,
   AuthResult,
   UserProfile,
+  UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 /**
@@ -63,8 +72,8 @@ export class UserService extends BaseService {
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private settingsService: any // Will be injected
+    private readonly entityService: any, // Will be injected
+    private readonly settingsService: any // Will be injected
   ) {
     super('UserService', db as any);
     this.sessions = new UserSessionService(entityService);
@@ -209,7 +218,7 @@ export class UserService extends BaseService {
    */
   async updateUser(
     userId: string,
-    updates: Partial<UserOptions>
+    updates: UserPropertiesUpdate
   ): Promise<ServiceResult<UserEntity>> {
     return safeExecute(
       async () => {
@@ -220,19 +229,42 @@ export class UserService extends BaseService {
 
         const updatedData = buildUserUpdateData(existingResult.data, updates);
 
+        // The entity `name` column is re-derived from `properties.full_name`
+        // by EntityUpdateService (extractEntityName), so it follows.
         const updateResult = await this.entityService.updateEntity({
           id: userId,
           data: updatedData,
           userId,
         });
 
+        if (!updateResult.success || !updateResult.data) {
+          throw new Error(
+            updateResult.error || `Failed to update user ${userId}`
+          );
+        }
+
         return updateResult.data as UserEntity;
       },
       {
         service: this.serviceName,
-        operation: 'operation',
+        operation: 'updateUser',
       }
     );
+  }
+
+  /**
+   * Apply a Settings → Profile update. The profile speaks `name`; the user
+   * entity stores it as `full_name` (see {@link UserProfileUpdate}).
+   */
+  async updateProfile(
+    userId: string,
+    profile: UserProfileUpdate
+  ): Promise<ServiceResult<UserEntity>> {
+    const { name, ...rest } = profile;
+    return this.updateUser(userId, {
+      ...rest,
+      ...(name === undefined ? {} : { full_name: name }),
+    });
   }
 
   /**
@@ -300,16 +332,6 @@ export class UserService extends BaseService {
     return this.sessions.deleteSession(token);
   }
 
-  /** Get all active sessions for a user (delegated). */
-  getUserSessions(userId: string): Promise<ServiceResult<SessionEntity[]>> {
-    return this.sessions.getUserSessions(userId);
-  }
-
-  /** Revoke (delete) every active session for a user (delegated). */
-  revokeAllUserSessions(userId: string): Promise<ServiceResult<void>> {
-    return this.sessions.revokeAllUserSessions(userId);
-  }
-
   /**
    * Get comprehensive user profile
    */
@@ -367,31 +389,30 @@ export class UserService extends BaseService {
     );
   }
 
-  /**
-   * Delete user account and all associated data
-   */
-  async deleteUser(userId: string): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        await deleteUserAccount(
-          userId,
-          () => this.revokeAllUserSessions(userId),
-          (id) => this.settingsService.deleteUserData(id),
-          (id) => this.entityService.deleteEntity(id)
-        );
-      },
-      {
-        service: this.serviceName,
-        operation: 'deleteUser',
-      }
-    );
+  private async initializeUserSystem(): Promise<void> {
+    await initializeDefaultAdminUser(this.createUser.bind(this), async () => ({
+      data: await this.findSingleUser(),
+    }));
   }
 
-  private async initializeUserSystem(): Promise<void> {
-    await initializeDefaultAdminUser(
-      this.createUser.bind(this),
-      this.findUserByUsername.bind(this)
+  /**
+   * The single User entity, or null before one exists.
+   *
+   * PersonalFLOW is single-user by construction (createUser refuses once any
+   * User exists; deferred-work.md DW-271 decision, 2026-10-16). This used to go
+   * through findUserByUsername('admin'), but `username` is not in
+   * EntityQueryBuilder.ALLOWED_JSON_PATHS: the filter was dropped with a warning
+   * on every call and the query returned the first User whatever its name (the
+   * startup user is usually named after the OS account, not 'admin'). This runs
+   * that same unfiltered query on purpose, without the warning.
+   */
+  private async findSingleUser(): Promise<UserEntity | null> {
+    const searchResult = await this.entityService.queryEntities(
+      { type: 'User', limit: 1 },
+      { service: this.serviceName, operation: 'findSingleUser' }
     );
+    const entities = searchResult.data?.entities ?? [];
+    return entities.length > 0 ? (entities[0] as UserEntity) : null;
   }
 
   /**
@@ -402,19 +423,13 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Get the current (default admin) user
+   * Get the current user: the single User entity PersonalFLOW holds.
    */
   async getCurrentUser(): Promise<ServiceResult<UserEntity | null>> {
-    return safeExecute(
-      async () => {
-        const result = await this.findUserByUsername('admin');
-        return result.data ?? null;
-      },
-      {
-        service: this.serviceName,
-        operation: 'getCurrentUser',
-      }
-    );
+    return safeExecute(async () => this.findSingleUser(), {
+      service: this.serviceName,
+      operation: 'getCurrentUser',
+    });
   }
 
   /**
@@ -466,26 +481,17 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Get onboarding status for the current user
+   * Get onboarding status for the current user — the single reader (AD-32).
+   * Delegates to the leaf `readOnboardingStatus`, which the pre-init early
+   * IPC handler also calls, so both answer the same for the same row.
    */
-  async getOnboardingStatus(): Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  > {
+  async getOnboardingStatus(): Promise<ServiceResult<OnboardingStatus>> {
     return safeExecute(
       async () => {
-        const userResult = await this.getCurrentUser();
-        if (!userResult.data) {
-          return { completed: false, step: 0 };
+        if (!this.db) {
+          throw new Error('Database not available');
         }
-
-        const props = userResult.data.properties as Record<string, any>;
-        const completed =
-          props.onboarding_completed === 1 ||
-          props.onboarding_completed === true;
-        const step =
-          typeof props.onboarding_step === 'number' ? props.onboarding_step : 0;
-
-        return { completed, step };
+        return readOnboardingStatus(this.db as IDatabaseAccess);
       },
       {
         service: this.serviceName,
@@ -495,12 +501,13 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Update onboarding step and/or mark as completed
+   * Update onboarding step and/or mark as completed. Returns the status the
+   * reader derives from the written values.
    */
   async updateOnboardingStatus(
     step: number,
     completed: boolean
-  ): Promise<ServiceResult<{ completed: boolean; step: number }>> {
+  ): Promise<ServiceResult<OnboardingStatus>> {
     return safeExecute(
       async () => {
         const userResult = await this.getCurrentUser();
@@ -526,7 +533,7 @@ export class UserService extends BaseService {
           throw new Error('Failed to update onboarding status');
         }
 
-        return { completed, step };
+        return deriveOnboardingStatus({ completed, step });
       },
       {
         service: this.serviceName,
@@ -535,15 +542,13 @@ export class UserService extends BaseService {
     );
   }
 
-  /** The final onboarding step number (manual or gmail path) */
-  static readonly ONBOARDING_FINAL_STEP = 2;
+  /** The final onboarding step number (step 3, "Setup complete") */
+  static readonly ONBOARDING_FINAL_STEP = ONBOARDING_STEP_COUNT;
 
   /**
    * Mark onboarding as fully completed
    */
-  async completeOnboarding(): Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  > {
+  async completeOnboarding(): Promise<ServiceResult<OnboardingStatus>> {
     return this.updateOnboardingStatus(UserService.ONBOARDING_FINAL_STEP, true);
   }
 

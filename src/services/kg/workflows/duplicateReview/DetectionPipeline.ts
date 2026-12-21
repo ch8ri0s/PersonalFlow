@@ -16,35 +16,62 @@ import type { DeduplicationService } from '../deduplication/DeduplicationService
 import type { EntityCluster } from '../deduplication/orchestration/ClusteringService';
 import type { DeduplicationPipelineResult } from '../deduplication/orchestration/DeduplicationOrchestrator';
 import type { DuplicateGroup } from '../../../../repositories/DuplicateGroupRepository';
+import type { AggregationRuleRepository } from '../../../../repositories/AggregationRuleRepository';
 import type { DetectDuplicatesResult } from './DuplicateReviewService.types';
 import { DuplicateGroupBuilder } from './DuplicateGroupBuilder';
 import { logger } from '../../../../utils/logger';
 
 export class DetectionPipeline {
-  private deduplicationService: DeduplicationService;
-  private entityService: EntityServiceFacade;
-  private contactHydrationService: ContactHydrationService;
-  private groupBuilder: DuplicateGroupBuilder;
+  private readonly deduplicationService: DeduplicationService;
+  private readonly entityService: EntityServiceFacade;
+  private readonly contactHydrationService: ContactHydrationService;
+  private readonly groupBuilder: DuplicateGroupBuilder;
+  private readonly aggregationRuleRepo?: AggregationRuleRepository;
 
   constructor(
     deduplicationService: DeduplicationService,
     entityService: EntityServiceFacade,
     contactHydrationService: ContactHydrationService,
-    groupBuilder: DuplicateGroupBuilder
+    groupBuilder: DuplicateGroupBuilder,
+    aggregationRuleRepo?: AggregationRuleRepository
   ) {
     this.deduplicationService = deduplicationService;
     this.entityService = entityService;
     this.contactHydrationService = contactHydrationService;
     this.groupBuilder = groupBuilder;
+    this.aggregationRuleRepo = aggregationRuleRepo;
+  }
+
+  /**
+   * Drop clusters whose every member pair carries a `keep_separate` rule (the
+   * user dismissed them as "not duplicates"). Exact-hash clusters bypass the
+   * scorer's keep-separate check, so without this a dismissed pair would be
+   * re-suggested on every scan. A cluster with at least one pair that was NOT
+   * dismissed is kept whole. No-op when no rule repo was injected.
+   */
+  private dropDismissedClusters(clusters: EntityCluster[]): EntityCluster[] {
+    const repo = this.aggregationRuleRepo;
+    if (!repo) return clusters;
+    return clusters.filter((cluster) => {
+      const ids = cluster.entityIds;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          if (!repo.isKeepSeparate(ids[i], ids[j])) return true;
+        }
+      }
+      return false;
+    });
   }
 
   private async fetchEntitiesForDeduplication(
     entity_type: 'Contact' | 'Company'
   ): Promise<ServiceResult<Entity[]>> {
-    const entitiesResult = await this.entityService.searchEntities({
-      type: entity_type,
-      is_current: true,
-    });
+    // The candidate pool is scored on `entity.embedding` (UnifiedDedupMatcher
+    // semantic signal), so opt back into the BLOB that list queries project away.
+    const entitiesResult = await this.entityService.searchEntities(
+      { type: entity_type, is_current: true },
+      { include_embedding: true }
+    );
     if (!entitiesResult.success || !entitiesResult.data) {
       return {
         success: false,
@@ -76,18 +103,21 @@ export class DetectionPipeline {
   private async runDeduplicationPipeline(
     entities: Entity[],
     entity_type: 'Contact' | 'Company',
-    threshold: number
+    threshold: number,
+    signal?: AbortSignal
   ): Promise<ServiceResult<DeduplicationPipelineResult>> {
     const deduplicationResult =
       await this.deduplicationService.findAllDuplicates(
         entities,
         entity_type,
-        threshold
+        threshold,
+        signal
       );
     if (!deduplicationResult.success || !deduplicationResult.data) {
       return {
         success: false,
         error: deduplicationResult.error || 'Deduplication pipeline failed',
+        code: deduplicationResult.code,
         data: undefined,
       };
     }
@@ -112,13 +142,23 @@ export class DetectionPipeline {
     );
   }
 
-  async executeDetectionWorkflow(
-    entity_type: 'Contact' | 'Company',
-    threshold: number,
-    detection_method: 'vector' | 'fuzzy',
-    create_groups: boolean,
-    batch_id: string | undefined
-  ): Promise<ServiceResult<DetectDuplicatesResult>> {
+  async executeDetectionWorkflow(options: {
+    entity_type: 'Contact' | 'Company';
+    threshold: number;
+    detection_method: 'vector' | 'fuzzy';
+    create_groups: boolean;
+    batch_id: string | undefined;
+    signal?: AbortSignal;
+  }): Promise<ServiceResult<DetectDuplicatesResult>> {
+    const {
+      entity_type,
+      threshold,
+      detection_method,
+      create_groups,
+      batch_id,
+      signal,
+    } = options;
+
     const entitiesResult =
       await this.fetchEntitiesForDeduplication(entity_type);
     if (!entitiesResult.success || !entitiesResult.data) {
@@ -157,10 +197,20 @@ export class DetectionPipeline {
       };
     }
 
+    if (signal?.aborted) {
+      return {
+        success: false,
+        error: 'Deduplication cancelled',
+        code: 'CANCELLED',
+        data: undefined,
+      };
+    }
+
     const pipelineResult = await this.runDeduplicationPipeline(
       entities,
       entity_type,
-      threshold
+      threshold,
+      signal
     );
     if (!pipelineResult.success || !pipelineResult.data) {
       logger.error('Deduplication pipeline failed', {
@@ -170,10 +220,12 @@ export class DetectionPipeline {
       return {
         success: false,
         error: pipelineResult.error || 'Failed to run deduplication pipeline',
+        code: pipelineResult.code,
         data: undefined,
       };
     }
-    const { clusters, executionTime } = pipelineResult.data;
+    const { executionTime } = pipelineResult.data;
+    const clusters = this.dropDismissedClusters(pipelineResult.data.clusters);
     logger.info('Deduplication: pipeline completed', {
       entity_type,
       clusters_found: clusters.length,

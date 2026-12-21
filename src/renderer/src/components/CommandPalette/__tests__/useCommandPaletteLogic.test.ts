@@ -7,24 +7,29 @@
  * - parseSearchQueryToContactData: pure function tests (no hooks)
  * - useFormatLastInteraction: hook returning a date-formatting callback
  * - useCommandPaletteLogic: orchestrator hook (navigation, commands, search)
+ *
+ * Every navigating result goes through the store's `navigateClassic` — the
+ * one way to a shell route, in both modes (Story 86.9, AD-116).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks (must be declared before vi.mock calls)
 // ---------------------------------------------------------------------------
 
 const {
-  mockNavigate,
+  mockNavigateClassic,
   mockSetSearchQuery,
   mockClearSearch,
   mockRefreshRecent,
   mockSetShowGlobalAddModal,
   mockSetShowGlobalAddCompanyModal,
+  mockNlQuery,
 } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
+  mockNlQuery: vi.fn(),
+  mockNavigateClassic: vi.fn(),
   mockSetSearchQuery: vi.fn(),
   mockClearSearch: vi.fn(),
   mockRefreshRecent: vi.fn(),
@@ -36,10 +41,6 @@ const {
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
-
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
@@ -47,6 +48,11 @@ vi.mock('react-i18next', () => ({
       return key;
     },
   }),
+}));
+
+vi.mock('../../../ipc/clients', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  intelligenceDirectClient: { nlQuery: mockNlQuery },
 }));
 
 vi.mock('../../../hooks/domain/useContactTextSearch', () => ({
@@ -66,14 +72,20 @@ vi.mock('../../../hooks/domain/useNavigationHistory', () => ({
   }),
 }));
 
-vi.mock('../../../stores/uiStore', () => ({
-  useUIStore: Object.assign(vi.fn(), {
-    getState: () => ({
-      setShowGlobalAddModal: mockSetShowGlobalAddModal,
-      setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
-    }),
-  }),
-}));
+vi.mock('../../../stores/uiStore', () => {
+  const storeState = () => ({
+    navigateClassic: mockNavigateClassic,
+    setShowGlobalAddModal: mockSetShowGlobalAddModal,
+    setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+  });
+  return {
+    useUIStore: Object.assign(
+      (selector: (state: ReturnType<typeof storeState>) => unknown) =>
+        selector(storeState()),
+      { getState: storeState }
+    ),
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Imports (after mocks are declared)
@@ -168,16 +180,29 @@ describe('COMMANDS', () => {
     const ids = COMMANDS.map((cmd) => cmd.id);
     expect(ids).toContain('create-contact');
     expect(ids).toContain('create-company');
-    expect(ids).toContain('recent');
-    expect(ids).toContain('activity');
+    expect(ids).not.toContain('recent');
+    expect(ids).not.toContain('activity');
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'tasks',
+        'duplicates',
+        'suggestions',
+        'recheck-queue',
+        'bookmarks',
+      ])
+    );
     expect(ids).toContain('settings');
     expect(ids).toContain('dashboard');
     expect(ids).toContain('contacts');
     expect(ids).toContain('companies');
   });
 
-  it('should have 8 commands', () => {
-    expect(COMMANDS).toHaveLength(8);
+  it('should have 11 commands', () => {
+    expect(COMMANDS).toHaveLength(11);
+  });
+
+  it('advertises no keyboard shortcut that the shell does not implement', () => {
+    expect(COMMANDS.filter((cmd) => cmd.shortcut)).toEqual([]);
   });
 
   it('should have labelKey and action on every command', () => {
@@ -197,12 +222,6 @@ describe('COMMANDS', () => {
     expect(createCompany?.labelKey).toBe(
       'commandPalette.commands.createCompany'
     );
-
-    const recent = COMMANDS.find((c) => c.id === 'recent');
-    expect(recent?.labelKey).toBe('commandPalette.commands.recent');
-
-    const activity = COMMANDS.find((c) => c.id === 'activity');
-    expect(activity?.labelKey).toBe('commandPalette.commands.activity');
   });
 });
 
@@ -440,7 +459,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
 
     it('should open company modal for "create-company" command', () => {
@@ -455,91 +474,31 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
 
-    it('should navigate to /dashboard for "recent" command', () => {
+    it.each([
+      ['tasks', '/tasks'],
+      ['duplicates', '/duplicates'],
+      ['suggestions', '/suggestions'],
+      ['recheck-queue', '/recheck-queue'],
+      ['bookmarks', '/bookmarks'],
+      ['settings', '/settings'],
+      ['dashboard', '/dashboard'],
+      ['contacts', '/contacts'],
+      ['companies', '/companies'],
+    ])('should navigate to %s → %s', (commandId, route) => {
       const { result } = renderHook(() =>
         useCommandPaletteLogic(true, mockOnOpenChange)
       );
 
       act(() => {
         result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'recent')!
+          COMMANDS.find((c) => c.id === commandId)!
         );
       });
 
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /dashboard for "activity" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'activity')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /settings for "settings" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'settings')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
-    });
-
-    it('should navigate to /dashboard for "dashboard" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'dashboard')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /contacts for "contacts" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'contacts')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
-    });
-
-    it('should navigate to /companies for "companies" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'companies')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/companies');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(route);
     });
 
     it('should call command.action() for unknown command ids', () => {
@@ -558,7 +517,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockAction).toHaveBeenCalledTimes(1);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
   });
 
@@ -577,7 +536,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/entity-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/entity-1');
     });
 
     it('should navigate to /companies/:id for Company type', () => {
@@ -590,7 +549,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/entity-2');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/companies/entity-2');
     });
   });
 
@@ -609,7 +568,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/entity-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/entity-1');
     });
 
     it('should navigate to /companies/:id for Company type', () => {
@@ -622,7 +581,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/entity-2');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/companies/entity-2');
     });
   });
 
@@ -764,6 +723,87 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockRefreshRecent).toHaveBeenCalled();
+    });
+  });
+});
+
+// =============================================================================
+// Story 91.5: plain-language question states
+// =============================================================================
+
+describe('useCommandPaletteLogic — NL question (Story 91.5)', () => {
+  const onOpenChange = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('an over-cap question shows tooLong and makes no IPC call', async () => {
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue(`who ${'a'.repeat(600)}?`);
+    });
+
+    expect(result.current.isNlMode).toBe(true);
+    expect(result.current.nlError).toBe('tooLong');
+    // Past the 500 ms debounce: still no call.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(mockNlQuery).not.toHaveBeenCalled();
+  });
+
+  it('a question at exactly 500 characters is sent', async () => {
+    mockNlQuery.mockResolvedValue({ success: true, data: { results: [] } });
+    const question = `who ${'a'.repeat(496)}`;
+    expect(question).toHaveLength(500);
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue(question);
+    });
+
+    await waitFor(() => expect(mockNlQuery).toHaveBeenCalledWith(question), {
+      timeout: 2000,
+    });
+    expect(result.current.nlError).toBeNull();
+  });
+
+  it.each([
+    ['NL_QUERY_TOO_LONG', 'tooLong'],
+    ['NL_QUERY_NO_PROVIDER', 'noProvider'],
+    ['NL_QUERY_PARSE_ERROR', 'parseError'],
+    ['NL_QUERY_PLAN_INVALID', 'parseError'],
+  ])('error code %s → %s', async (errorCode, expected) => {
+    mockNlQuery.mockResolvedValue({ success: false, errorCode });
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue('who works at Acme?');
+    });
+
+    await waitFor(() => expect(result.current.nlError).toBe(expected), {
+      timeout: 2000,
+    });
+  });
+
+  it('the local AI setup link closes the palette and opens the local AI guide (Story 91.9)', () => {
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.handleOpenLocalAISetup();
+    });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(mockNavigateClassic).toHaveBeenCalledWith('/settings', {
+      openLocalAIGuide: true,
     });
   });
 });

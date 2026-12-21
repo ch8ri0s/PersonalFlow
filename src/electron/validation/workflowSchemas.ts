@@ -3,12 +3,7 @@
  * Workflow operation validation schemas.
  */
 import { z } from 'zod';
-import {
-  uuidSchema,
-  entityTypeSchema,
-  emailSchema,
-  urlSchema,
-} from './commonSchemas';
+import { uuidSchema, emailSchema, urlSchema } from './commonSchemas';
 
 export const workflowCreateContactSchema = z.object({
   contact_data: z.record(z.string(), z.any()).default({}), // Contact data payload
@@ -104,34 +99,6 @@ export const workflowMergeEntitiesSchema = z.object({
   merge_relations: z.boolean().optional(),
   custom_properties: z.record(z.string(), z.any()).optional(),
   user_id: z.string().optional(),
-});
-
-export const workflowPreviewMergeSchema = z.object({
-  primary_entity_id: z.string().min(1, 'Primary entity ID is required'),
-  duplicate_entity_ids: z
-    .array(z.string())
-    .min(1, 'At least one duplicate ID required'),
-  merge_strategy: z
-    .enum(['properties', 'confidence', 'manual'])
-    .optional()
-    .default('properties'),
-});
-
-export const workflowFindMergeCandidatesSchema = z.object({
-  entity_id: z.string().min(1, 'Entity ID is required'),
-  threshold: z.number().min(0).max(1).optional().default(0.8),
-});
-
-export const workflowImportSchema = z.object({
-  data: z.any(), // Data to import (flexible format)
-  format: z.string().min(1), // Format type (csv, json, etc)
-  options: z.record(z.string(), z.any()).optional(),
-});
-
-export const workflowDeduplicateAllSchema = z.object({
-  entity_type: entityTypeSchema.optional(),
-  threshold: z.number().min(0).max(1).optional().default(0.8),
-  auto_merge: z.boolean().optional().default(false),
 });
 
 export const workflowCheckDuplicatesSchema = z.object({
@@ -328,11 +295,6 @@ export const workflowPropagateRenameSchema = z.object({
   new_name: z.string().min(1, 'New name is required'),
 });
 
-// Contact relationships
-export const workflowGetRelationshipsSchema = z.object({
-  contact_id: z.string().min(1, 'Contact ID is required'),
-});
-
 // Bulk operations schemas
 export const workflowBulkDeleteSchema = z.object({
   contact_ids: z.array(uuidSchema).min(1).max(500),
@@ -364,11 +326,6 @@ export const workflowBulkRestoreSchema = z.object({
     .max(500),
 });
 
-export const workflowBatchCreateSchema = z.object({
-  contacts: z.array(z.any()).min(1, 'At least one contact required'),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
 // Contact validation
 export const workflowValidateContactSchema = z.object({
   contact_data: z
@@ -383,61 +340,6 @@ export const workflowValidateContactSchema = z.object({
     .optional(),
 });
 
-// Export contacts
-export const workflowExportContactsSchema = z.object({
-  format: z.enum(['json', 'csv']).optional().default('json'),
-  filters: z.record(z.string(), z.any()).optional(),
-  limit: z.number().min(1).max(100000).optional().default(10000),
-  offset: z.number().min(0).optional().default(0),
-});
-
-// Add contact method (email/phone/video)
-export const workflowAddContactMethodSchema = z.object({
-  contact_id: z.string().min(1, 'Contact ID is required'),
-  method_type: z.enum(['email', 'phone', 'video']),
-  method_data: z.object({
-    address: z.string().optional(), // For email
-    number: z.string().optional(), // For phone
-    account_id: z.string().optional(), // For video
-    platform: z.string().optional(), // For video
-    is_primary: z.boolean().optional(),
-    type: z.string().optional(),
-  }),
-  user_id: z.string().optional(),
-});
-
-// Check duplicates with decision
-export const workflowCheckDuplicatesWithDecisionSchema = z.object({
-  form_data: z.object({
-    first_name: z.string().optional(),
-    last_name: z.string().optional(),
-    emails: z
-      .array(
-        z.union([
-          z.string(),
-          z.object({
-            address: z.string(),
-            is_primary: z.boolean().optional(),
-          }),
-        ])
-      )
-      .optional(),
-    phones: z
-      .array(
-        z.union([
-          z.string(),
-          z.object({
-            number: z.string(),
-            is_primary: z.boolean().optional(),
-          }),
-        ])
-      )
-      .optional(),
-  }),
-  skip_duplicate_check: z.boolean().optional().default(false),
-  background_mode: z.boolean().optional().default(false),
-});
-
 export const workflowSchemas = {
   createContact: workflowCreateContactSchema,
   updateContact: workflowUpdateContactSchema,
@@ -448,19 +350,10 @@ export const workflowSchemas = {
   deleteNote: workflowDeleteNoteSchema,
   updateNote: workflowUpdateNoteSchema,
   propagateRename: workflowPropagateRenameSchema,
-  getRelationships: workflowGetRelationshipsSchema,
   mergeEntities: workflowMergeEntitiesSchema,
-  previewMerge: workflowPreviewMergeSchema,
-  findMergeCandidates: workflowFindMergeCandidatesSchema,
-  import: workflowImportSchema,
-  deduplicateAll: workflowDeduplicateAllSchema,
-  batchCreate: workflowBatchCreateSchema,
   bulkDelete: workflowBulkDeleteSchema,
   bulkUpdateTags: workflowBulkUpdateTagsSchema,
   bulkExport: workflowBulkExportSchema,
   bulkRestore: workflowBulkRestoreSchema,
   validateContact: workflowValidateContactSchema,
-  exportContacts: workflowExportContactsSchema,
-  addContactMethod: workflowAddContactMethodSchema,
-  checkDuplicatesWithDecision: workflowCheckDuplicatesWithDecisionSchema,
 };

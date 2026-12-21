@@ -70,13 +70,17 @@ describe('TelemetrySettings', () => {
       render(<TelemetrySettings />);
 
       expect(screen.getByTestId('telemetry-settings')).toBeInTheDocument();
-      expect(screen.getByText('Loading telemetry status...')).toBeInTheDocument();
+      expect(
+        screen.getByText('Loading telemetry status...')
+      ).toBeInTheDocument();
     });
 
     it('should show "Disabled" badge when telemetry is off', () => {
       render(<TelemetrySettings />);
 
-      expect(screen.getByTestId('telemetry-status-badge').textContent).toBe('Disabled');
+      expect(screen.getByTestId('telemetry-status-badge').textContent).toBe(
+        'Disabled'
+      );
     });
 
     it('should show "Enabled" badge when telemetry is on', () => {
@@ -88,7 +92,9 @@ describe('TelemetrySettings', () => {
 
       render(<TelemetrySettings />);
 
-      expect(screen.getByTestId('telemetry-status-badge').textContent).toBe('Enabled');
+      expect(screen.getByTestId('telemetry-status-badge').textContent).toBe(
+        'Enabled'
+      );
     });
 
     it('should show opted-in date when telemetry is enabled', () => {
@@ -106,25 +112,37 @@ describe('TelemetrySettings', () => {
     it('should not show opted-in date when telemetry is disabled', () => {
       render(<TelemetrySettings />);
 
-      expect(screen.queryByTestId('telemetry-opted-in-date')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('telemetry-opted-in-date')
+      ).not.toBeInTheDocument();
     });
 
     it('should show expandable data description section', () => {
       render(<TelemetrySettings />);
 
-      const toggleButton = screen.getByTestId('telemetry-data-description-toggle');
+      const toggleButton = screen.getByTestId(
+        'telemetry-data-description-toggle'
+      );
       expect(toggleButton).toBeInTheDocument();
     });
 
     it('should expand data description when clicked', () => {
       render(<TelemetrySettings />);
 
-      const toggleButton = screen.getByTestId('telemetry-data-description-toggle');
+      const toggleButton = screen.getByTestId(
+        'telemetry-data-description-toggle'
+      );
       fireEvent.click(toggleButton);
 
-      expect(screen.getByTestId('telemetry-data-description')).toBeInTheDocument();
-      expect(screen.getByText('Anonymous counts of which features are used')).toBeInTheDocument();
-      expect(screen.getByText('No personal contact data is ever collected.')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('telemetry-data-description')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Anonymous counts of which features are used')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('No personal contact data is ever collected.')
+      ).toBeInTheDocument();
     });
 
     it('should show confirmation dialog when enabling telemetry', () => {
@@ -133,7 +151,9 @@ describe('TelemetrySettings', () => {
       const toggle = screen.getByTestId('telemetry-toggle');
       fireEvent.click(toggle);
 
-      expect(screen.getByTestId('telemetry-confirm-dialog')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('telemetry-confirm-dialog')
+      ).toBeInTheDocument();
     });
 
     it('should enable telemetry when confirmation is accepted', () => {
@@ -160,7 +180,9 @@ describe('TelemetrySettings', () => {
       const toggle = screen.getByTestId('telemetry-toggle');
       fireEvent.click(toggle);
 
-      expect(screen.queryByTestId('telemetry-confirm-dialog')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('telemetry-confirm-dialog')
+      ).not.toBeInTheDocument();
       expect(mockSetTelemetryEnabled).toHaveBeenCalledWith(false);
     });
 
@@ -170,8 +192,12 @@ describe('TelemetrySettings', () => {
       const toggle = screen.getByTestId('telemetry-toggle');
       fireEvent.click(toggle);
 
-      expect(screen.getByText('Anonymous counts of which features are used')).toBeInTheDocument();
-      expect(screen.getByText('Basic application and system information')).toBeInTheDocument();
+      expect(
+        screen.getByText('Anonymous counts of which features are used')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Basic application and system information')
+      ).toBeInTheDocument();
     });
   });
 

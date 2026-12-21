@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useActivityCenter } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 
@@ -31,6 +31,20 @@ function mockActivity(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('useActivityCenter', () => {
   let progressCallback: ((event: any) => void) | null = null;
@@ -245,6 +259,96 @@ describe('useActivityCenter', () => {
     expect(result.current.activeCount).toBe(0);
   });
 
+  // DW-280 — the consent code reaches the activity item, live and from history.
+  it('carries errorCode from a live failed progress event', async () => {
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: [mockActivity({ id: 'act-1', status: 'running' })],
+    });
+
+    const { result } = renderHook(() => useActivityCenter());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    act(() => {
+      progressCallback?.({
+        activityId: 'act-1',
+        workflowType: 'gmail_scan',
+        status: 'failed',
+        title: 'Gmail Scan',
+        notificationTier: 'persistent',
+        currentStage: null,
+        totalStages: 3,
+        completedStages: 1,
+        progressPercent: 33,
+        itemsTotal: 1500,
+        itemsProcessed: 500,
+        estimatedRemainingSeconds: null,
+        errorMessage: 'Consent for Gmail is missing or has been withdrawn',
+        errorCode: 'CONSENT_REQUIRED',
+      });
+    });
+
+    expect(result.current.activities[0].errorCode).toBe('CONSENT_REQUIRED');
+  });
+
+  it.each([
+    // The main process sends `context.error_code`; activityDirectClient
+    // deep-camelCases it to `errorCode` on the way in, so this is the real
+    // history path.
+    [
+      'stored error_code (camelCased by the client)',
+      { error_code: 'CONSENT_UNAVAILABLE' },
+      'CONSENT_UNAVAILABLE',
+    ],
+    ['no code', { source: 'gmail' }, null],
+  ])(
+    'reads errorCode from a persisted activity context (%s)',
+    async (_label, context, expected) => {
+      (
+        window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({
+            id: 'act-9',
+            status: 'failed',
+            notificationTier: 'persistent',
+            completedAt: '2026-02-18T09:00:00Z',
+            errorMessage: 'Could not verify consent for Gmail',
+            context,
+          }),
+        ],
+      });
+
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.activities[0].errorCode).toBe(expected);
+    }
+  );
+
+  it('has a null errorCode for a persisted activity without one', async () => {
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: [mockActivity({ id: 'act-1', context: { source: 'gmail' } })],
+    });
+
+    const { result } = renderHook(() => useActivityCenter());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.activities[0].errorCode).toBeNull();
+  });
+
   it('adds new activity from progress event if not previously seen', async () => {
     const { result } = renderHook(() => useActivityCenter());
 
@@ -347,6 +451,73 @@ describe('useActivityCenter', () => {
         (a) => a.status !== 'running' && a.status !== 'pending'
       )
     ).toBe(true);
+  });
+
+  // Story 89.2 (AD-31): stored rows of a workflow only Gmail produces are
+  // not listed, counted or offered for retry while Gmail is hidden.
+  describe('hidden-source workflows (Story 89.2)', () => {
+    const seed = () => {
+      (
+        window.kg.activity.getActive as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({ id: 'scan', status: 'running' }),
+          mockActivity({
+            id: 'dupes',
+            workflowType: 'duplicate_scan',
+            status: 'running',
+          }),
+        ],
+      });
+      (
+        window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({
+            id: 'source-scan',
+            workflowType: 'data_source_scan',
+            status: 'failed',
+          }),
+          mockActivity({
+            id: 'pipeline',
+            workflowType: 'suggestion_pipeline',
+            status: 'completed',
+          }),
+        ],
+      });
+    };
+
+    it('drops gmail_scan and data_source_scan rows while Gmail is hidden', async () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      seed();
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.activities.map((a) => a.id).sort()).toEqual([
+        'dupes',
+        'pipeline',
+      ]);
+      expect(result.current.activeCount).toBe(1);
+      expect(result.current.recentActivities.map((a) => a.id)).toEqual([
+        'pipeline',
+      ]);
+    });
+
+    it('lists them while the list is inactive', async () => {
+      seed();
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.activities).toHaveLength(4);
+      expect(result.current.activeCount).toBe(2);
+    });
   });
 
   // Story 15.4: Stage timestamp tracking

@@ -111,12 +111,25 @@ test.describe('Contact Search @regression @contact', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
+    // A search miss is only meaningful with at least one contact: with none,
+    // the page offers the ways in (`empty-choices`, Story 90.8) instead of the
+    // table and its search box.
+    const timestamp = Date.now().toString().slice(-6);
+    await createSearchableContact(
+      mainWindow,
+      contactsPage,
+      `NoMatchSeed${timestamp}`,
+      `Present${timestamp}`
+    );
+
     // Search for a string that should not match any contact
     await contactsPage.search(`ZZZNoMatch${Date.now()}`);
 
     // Row count should be 0 or there should be an empty state
     const rowCount = await contactsPage.getRowCount();
     expect(rowCount).toBe(0);
+    // ...and the table keeps its own message rather than the ways in.
+    await expect(mainWindow.getByTestId('empty-choices')).toHaveCount(0);
 
     await contactsPage.clearSearch();
   });
@@ -140,12 +153,11 @@ test.describe('Contact Search @regression @contact', () => {
       lastName
     );
 
-    // Runtime-verified 2026-08: the live search path DOES prefix-match — a
-    // 3-char prefix of a unique name returns the contact (despite
-    // sanitizeFtsQuery's quoted tokens; do not "fix" this to expect 0 from
-    // static reading of FullTextSearchService alone). Pin the incremental
-    // narrowing behavior: the contact is already visible at the prefix
-    // stage, and the full unique name narrows to exactly that one row.
+    // The search box queries the full-text index, which prefix-matches each
+    // typed word (`"dyn"*`, see FullTextSearchService.sanitizeFtsQuery). Pin
+    // the incremental narrowing behavior: the contact is already visible at
+    // the prefix stage, and the full unique name narrows to exactly that one
+    // row.
     await contactsPage.search(firstName.substring(0, 3), {
       expectedChange: (count) => count >= 1,
     });

@@ -20,8 +20,8 @@ import {
   type GraphEmptyStateDecision,
   type HiddenSeedCounter,
 } from '../../../src/renderer/src/hooks/domain/useGraphDeclutterDisclosure';
-import type { DeclutterMirrorSummary } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import type { DeclutterMirrorSummary } from '../../../src/renderer/src/hooks/domain/useGraphModel';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 import type { SigmaNodeAttributes } from '../../../src/renderer/src/hooks/domain/useGraphSeed';
 
 function makeSeedNode(entityType: string): SigmaNodeAttributes {
@@ -70,6 +70,16 @@ describe('areRenderFiltersActive', () => {
     expect(areRenderFiltersActive('workRelationships', undefined)).toBe(false);
   });
 
+  it('is false for an empty options object and for an empty relation filter', () => {
+    // Empty-input false probes: an options object with nothing set, and an
+    // empty relation array (= "no filter" at every consumer), must not arm
+    // the "filters are on" messaging.
+    expect(areRenderFiltersActive('tagLinked', {})).toBe(false);
+    expect(
+      areRenderFiltersActive('tagLinked', { filterByRelationType: [] })
+    ).toBe(false);
+  });
+
   it('is false when the relation filter only contains the mode’s own hub relation', () => {
     // GraphModeCanvas derives this filter FROM the mode — not user narrowing.
     expect(
@@ -94,31 +104,6 @@ describe('areRenderFiltersActive', () => {
       })
     ).toBe(true);
   });
-
-  it('is true for a job-title filter', () => {
-    expect(
-      areRenderFiltersActive('workRelationships', {
-        filterByJobTitle: 'CTO',
-      })
-    ).toBe(true);
-  });
-
-  it('is true for a company filter', () => {
-    expect(
-      areRenderFiltersActive('workRelationships', {
-        filterByCompany: 'Acme',
-      })
-    ).toBe(true);
-  });
-
-  it('is true for a non-empty tag filter, false for an empty one', () => {
-    expect(areRenderFiltersActive('tagLinked', { filterByTag: ['vip'] })).toBe(
-      true
-    );
-    expect(areRenderFiltersActive('tagLinked', { filterByTag: [] })).toBe(
-      false
-    );
-  });
 });
 
 describe('nextEmptyDecision', () => {
@@ -135,7 +120,7 @@ describe('nextEmptyDecision', () => {
     expect(decision).toEqual(CANVAS_COMPANY);
   });
 
-  it('a seed-fetch error never produces the generic empty state', () => {
+  it('a seed-fetch error produces the error shell, never the generic empty state (DW-79)', () => {
     const decision = nextEmptyDecision(GENERIC_COMPANY, {
       mode: 'workRelationships',
       seedNodes: [],
@@ -145,6 +130,131 @@ describe('nextEmptyDecision', () => {
       declutter: null,
       rearmed: false,
     });
+    expect(decision).toEqual({ state: 'error', mode: 'workRelationships' });
+  });
+
+  it('holds the same error decision object while the error persists', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: 'still down',
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: true,
+    });
+    expect(decision).toBe(held);
+  });
+
+  // DW-322 — a failed focused (ego) load shows the error shell, not an empty
+  // canvas. The view passes the focused load's error and loading state.
+  it('a failed focused-network load shows the error shell', () => {
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: 'network down',
+      isFocusedNetwork: true,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toEqual({ state: 'error', mode: 'workRelationships' });
+  });
+
+  it('a focused network with no error and an empty seed stays on the canvas, not the mode-empty shell', () => {
+    // A usable tally with no survivors would give a non-mode-topology the
+    // mode-empty shell; a focused network must still get the canvas.
+    const inputs = {
+      mode: 'workRelationships' as const,
+      seedNodes: [],
+      seedNodesMode: 'workRelationships' as const,
+      seedError: null,
+      seedLoading: false,
+      declutter: makeSummary('workRelationships', {
+        hubSurvivorCount: 0,
+        contactSurvivorCount: 0,
+      }),
+      rearmed: true,
+    };
+    expect(
+      nextEmptyDecision(CANVAS_COMPANY, { ...inputs, isFocusedNetwork: false })
+        .state
+    ).not.toBe('canvas');
+    expect(
+      nextEmptyDecision(CANVAS_COMPANY, { ...inputs, isFocusedNetwork: true })
+    ).toBe(CANVAS_COMPANY);
+  });
+
+  it('holds the focused error shell while its Retry is in flight', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: null,
+      seedLoading: true,
+      isFocusedNetwork: true,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toBe(held);
+  });
+
+  it('a focused Retry that lands returns to the canvas', () => {
+    const decision = nextEmptyDecision(
+      { state: 'error', mode: 'workRelationships' },
+      {
+        mode: 'workRelationships',
+        seedNodes: [makeSeedNode('person')],
+        seedNodesMode: null,
+        seedError: null,
+        seedLoading: false,
+        isFocusedNetwork: true,
+        declutter: null,
+        rearmed: false,
+      }
+    );
+    expect(decision).toEqual(CANVAS_COMPANY);
+  });
+
+  it('keeps the error shell while a Retry is in flight — no empty canvas in between', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: null, // refetch() clears it before the load lands
+      seedLoading: true,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: true,
+    });
+    expect(decision).toBe(held);
+  });
+
+  it('once the error clears (Retry), falls back to the canvas to be measured again', () => {
+    const decision = nextEmptyDecision(
+      { state: 'error', mode: 'workRelationships' },
+      {
+        mode: 'workRelationships',
+        seedNodes: [],
+        seedNodesMode: null, // retry in flight
+        seedError: null,
+        isFocusedNetwork: false,
+        declutter: null,
+        rearmed: false,
+      }
+    );
     expect(decision).toEqual(CANVAS_COMPANY);
   });
 
@@ -190,7 +300,7 @@ describe('nextEmptyDecision', () => {
     };
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Tag')],
       seedNodesMode: 'tagLinked',
       seedError: null,
       isFocusedNetwork: false,
@@ -207,7 +317,7 @@ describe('nextEmptyDecision', () => {
     };
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Tag')],
       seedNodesMode: 'tagLinked',
       seedError: null,
       isFocusedNetwork: false,
@@ -217,12 +327,44 @@ describe('nextEmptyDecision', () => {
     expect(decision).toBe(held);
   });
 
+  it('computes "generic" from the seeds alone when no contact exists (Story 90.8)', () => {
+    // An empty seed set never gets a declutter summary (seed-edge population
+    // is skipped), so the decision must not wait for one.
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [makeSeedNode('Company')],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toEqual({ state: 'generic', mode: 'workRelationships' });
+  });
+
+  it('holds while the seed load is in flight, even with no contact yet', () => {
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      seedLoading: true,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toBe(CANVAS_COMPANY);
+  });
+
   it('computes "mode" when seeds exist but nothing survived pruning', () => {
     const held: GraphEmptyStateDecision = {
       state: 'canvas',
       mode: 'tagLinked',
     };
-    const seedNodes = Array.from({ length: 30 }, () => makeSeedNode('Tag'));
+    const seedNodes = [
+      ...Array.from({ length: 30 }, () => makeSeedNode('Tag')),
+      ...Array.from({ length: 30 }, () => makeSeedNode('Contact')),
+    ];
     const decision = nextEmptyDecision(held, {
       mode: 'tagLinked',
       seedNodes,
@@ -230,7 +372,8 @@ describe('nextEmptyDecision', () => {
       seedError: null,
       isFocusedNetwork: false,
       declutter: makeSummary('tagLinked', {
-        hubSurvivorCount: 0, // all 30 single-contact tags pruned
+        hubSurvivorCount: 0, // no tag carried by any contact
+        contactSurvivorCount: 0, // so every untagged contact is hidden too
       }),
       rearmed: false,
     });
@@ -278,6 +421,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     seedNodes?: SigmaNodeAttributes[];
     seedNodesMode?: GraphNodeMode | null;
     seedError?: string | null;
+    seedLoading?: boolean;
     isFocusedNetwork?: boolean;
     declutter?: DeclutterMirrorSummary | null;
     graphRevision?: number;
@@ -294,6 +438,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
           seedNodes: props.seedNodes ?? [],
           seedNodesMode: props.seedNodesMode ?? null,
           seedError: props.seedError ?? null,
+          seedLoading: props.seedLoading ?? false,
           isFocusedNetwork: props.isFocusedNetwork ?? false,
           declutter: props.declutter ?? null,
           graphRevision: props.graphRevision ?? 0,
@@ -314,19 +459,47 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     expect(h.result.current.emptyDecision.state).toBe('canvas');
   });
 
-  it('mandatory: a seed-fetch error does not produce the generic empty state', () => {
+  it('mandatory: a seed-fetch error produces the error shell, not the generic empty state', () => {
     const h = setup({
       mode: 'workRelationships',
       seedNodes: [],
       seedError: 'ENOTFOUND',
     });
-    expect(h.result.current.emptyDecision.state).toBe('canvas');
+    expect(h.result.current.emptyDecision.state).toBe('error');
+  });
+
+  it('Retry: error → load in flight → seeds land, ends on the canvas (DW-79)', () => {
+    const h = setup({
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedError: 'ENOTFOUND',
+    });
+    expect(h.result.current.emptyDecision.state).toBe('error');
+
+    // refetch() clears the error before the load resolves: still the error
+    // shell while it is in flight.
+    h.rerender({
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedError: null,
+      seedLoading: true,
+    });
+    expect(h.result.current.emptyDecision.state).toBe('error');
+
+    h.rerender({
+      mode: 'workRelationships',
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
+    });
+    expect(h.result.current.emptyDecision).toEqual(CANVAS_COMPANY);
   });
 
   it('mandatory: a mode switch does not flip the decision until the new mode’s seeds arrive', () => {
     const h = setup({
       mode: 'workRelationships',
-      seedNodes: [makeSeedNode('Company')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
       seedNodesMode: 'workRelationships',
       declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
     });
@@ -337,7 +510,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     // recompute against the wrong mode's data.
     h.rerender({
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Company')],
+      seedNodes: [makeSeedNode('Contact'), makeSeedNode('Company')],
       seedNodesMode: 'workRelationships',
       declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
     });
@@ -347,7 +520,11 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     // Now the new mode's seeds and summary arrive.
     h.rerender({
       mode: 'tagLinked',
-      seedNodes: [makeSeedNode('Tag'), makeSeedNode('Tag')],
+      seedNodes: [
+        makeSeedNode('Contact'),
+        makeSeedNode('Tag'),
+        makeSeedNode('Tag'),
+      ],
       seedNodesMode: 'tagLinked',
       declutter: makeSummary('tagLinked', { hubSurvivorCount: 2 }),
     });
@@ -425,7 +602,8 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
         declutter: null,
         graphRevision: 0,
         cameraRef,
-        filterOptions: { filterByJobTitle: 'CTO' },
+        // A relation filter excluding the mode's hub relation is user narrowing.
+        filterOptions: { filterByRelationType: ['tagged_with'] },
       })
     );
     expect(result.current.filtersActive).toBe(true);

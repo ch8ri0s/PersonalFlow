@@ -15,6 +15,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
+import { toDuplicateSearchProperties } from '../../../src/electron/handlers/migrated/contactDuplicateCheckInput';
 import { FullTextSearchService } from '../../../src/services/kg/search/FullTextSearchService';
 import {
   createTestDatabase,
@@ -502,6 +503,67 @@ describe('SearchServiceFacade Integration Tests', () => {
       expect(result.data![0].highlights).toContain('email');
     });
 
+    // contact:checkDuplicates (Bulk Add / contact form pre-save check): the
+    // handler maps the schema's [{ value }] onto the stored shape. Passed
+    // through unmapped, the email/phone lookup found nothing.
+    it('finds the existing contact from a contact:checkDuplicates email and phone', async () => {
+      db.instance
+        .prepare(
+          `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+           VALUES ('dup-phone-1', 'Phone', '+41791234567', ?, 1, 1.0)`
+        )
+        .run(JSON.stringify({ number: '+41791234567' }));
+      db.instance
+        .prepare(
+          `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, confidence)
+           VALUES ('dup-rel-phone-1', 'dup-contact-2', 'dup-phone-1', 'has_phone', '{}', 1, 1.0)`
+        )
+        .run();
+      const input = {
+        first_name: 'Someone',
+        last_name: 'Else',
+        job_title: '',
+        company: '',
+      };
+
+      const byEmail = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: toDuplicateSearchProperties({
+          ...input,
+          emails: [{ value: 'duplicate@example.com' }],
+          phones: [],
+        }),
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(byEmail.data?.map((r) => r.entity.id)).toContain('dup-contact-1');
+
+      const byPhone = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: toDuplicateSearchProperties({
+          ...input,
+          emails: [],
+          phones: [{ value: '+41791234567' }],
+        }),
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(byPhone.data?.map((r) => r.entity.id)).toContain('dup-contact-2');
+
+      // The pre-fix pass-through ({ value }) matches neither.
+      const unmapped = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: {
+          ...input,
+          emails: [{ value: 'duplicate@example.com' }],
+          phones: [{ value: '+41791234567' }],
+        },
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(unmapped.data ?? []).toEqual([]);
+    });
+
     it('should find duplicate contacts by name similarity', async () => {
       const result = await facade.findDuplicateContacts(
         {
@@ -778,6 +840,46 @@ describe('SearchServiceFacade Integration Tests', () => {
       expect(ids).not.toContain('fts-2');
       // FTS path attaches a rank-derived score.
       expect(result.data![0]).toHaveProperty('score');
+    });
+
+    it('matches a word that is still being typed', async () => {
+      seedContact('fts-prefix-1', 'Olivia Schaerer');
+      seedContact('fts-prefix-2', 'Jane Bramble');
+
+      const result = await facade.fullTextSearch('Sch');
+
+      expect(result.success).toBe(true);
+      const ids = result.data!.map((r) => r.entity.id);
+      expect(ids).toContain('fts-prefix-1');
+      expect(ids).not.toContain('fts-prefix-2');
+    });
+
+    it('narrows on every typed word and never matches mid-word', async () => {
+      seedContact('fts-prefix-3', 'Olivia Schaerer');
+      seedContact('fts-prefix-4', 'Oliver Schmidt');
+
+      const both = await facade.fullTextSearch('Oli Sch');
+      expect(both.data!.map((r) => r.entity.id).sort()).toEqual([
+        'fts-prefix-3',
+        'fts-prefix-4',
+      ]);
+
+      const one = await facade.fullTextSearch('Olivia Sch');
+      expect(one.data!.map((r) => r.entity.id)).toEqual(['fts-prefix-3']);
+
+      const midWord = await facade.fullTextSearch('chaer');
+      expect(midWord.data).toEqual([]);
+    });
+
+    it('treats operators and wildcards the user typed as plain text', async () => {
+      seedContact('fts-prefix-5', 'Olivia Schaerer');
+
+      for (const query of ['Sch*', 'Olivia OR', '"Sch', 'Sch-']) {
+        const result = await facade.fullTextSearch(query);
+        expect(result.success).toBe(true);
+      }
+      const starred = await facade.fullTextSearch('Sch*');
+      expect(starred.data!.map((r) => r.entity.id)).toContain('fts-prefix-5');
     });
 
     it('rebuild repopulates FTS index consistently', async () => {

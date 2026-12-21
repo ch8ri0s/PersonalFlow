@@ -11,6 +11,7 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
+import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
 import { TransformersService } from '../../services/kg/TransformersService';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
@@ -21,10 +22,15 @@ import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
-import type { SecureConfigService } from '../../services/kg/SecureConfigService';
-import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import { broadcastLocalAIStatusChanged } from '../main/localAIStatusBroadcast';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_TEXT_MODEL,
+  spawnIsolatedInferenceForUserData,
+} from '../aiProcess/createElectronAIProcess';
 
 /**
  * Initialize AI and intelligence services
@@ -39,15 +45,15 @@ export async function initializeIntelligenceServices(
     htmlParserService: HTMLParserService;
     structuredOutputValidator: StructuredOutputValidator;
     kgSettingsService: import('../../services/kg/SettingsService').SettingsService;
-    secureConfigService: SecureConfigService;
-    consentService: ConsentService;
+    /** AD-28: announces gap dispositions and career-backfill writes. */
+    graphChangePort?: GraphChangePort;
   }
 ): Promise<{
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
-  llmRegistry: LLMProviderRegistry | null;
+  llmRegistry: LLMProviderRegistry;
 }> {
   const {
     repositoryManager,
@@ -58,71 +64,71 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
   } = dependencies;
 
-  const transformersService = new TransformersService(db, {
-    useLocalModels: true,
-    embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-    cacheModels: true,
-    modelsPath: path.join(app.getPath('userData'), 'models'),
-  });
+  const modelsPath = path.join(app.getPath('userData'), 'models');
+  const embeddingModel = DEFAULT_EMBEDDING_MODEL;
+  const textModel = DEFAULT_TEXT_MODEL;
+
+  const isolatedInference = await spawnIsolatedInferenceForUserData(
+    app.getPath('userData')
+  );
+
+  const transformersService = new TransformersService(
+    db,
+    {
+      useLocalModels: true,
+      embeddingModel,
+      textModel,
+      cacheModels: true,
+      modelsPath,
+    },
+    isolatedInference ?? undefined
+  );
   await transformersService.initialize();
   logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
-  // Initialize AIProviderManager for provider abstraction.
-  // Mode is read from `ai.mode` settings during initialize(); preferredProvider
-  // is only used as a legacy fallback if the setting is missing.
-  // modelsPath must match the directory IPC handlers probe for "installed"
-  // status (see getTextModelPath in aiProviderHandlers.ts).
+  // AIProviderManager is the single generation port (AD-29): generation goes
+  // to Ollama (model from `ai.model`), embeddings stay on Transformers.js.
+  // initialize() never throws on an absent Ollama.
   const aiProviderManager = new AIProviderManager(
     db,
     {
       preferredProvider: 'auto',
       enableFallback: true,
-      modelsPath: path.join(app.getPath('userData'), 'models'),
+      modelsPath,
+      isolatedInference: isolatedInference ?? undefined,
     },
     dependencies.kgSettingsService
   );
+  // Story 91.2: every local AI status change reaches the main window.
+  aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged);
   await aiProviderManager.initialize();
   logger.info(
-    '✓ AIProviderManager initialized (mode-aware; embeddings always local)'
+    '✓ AIProviderManager initialized (generation on Ollama; embeddings always local)'
   );
-  logger.info(`✓ Active AI provider: ${aiProviderManager.getActiveProvider()}`);
 
-  // Initialize LLMProviderRegistry (ADDITIVE — does not affect AIProviderManager)
-  // Created after AIProviderManager per story 29-1 Task 5.2
-  // Wrapped in try-catch: failure degrades gracefully (no cloud LLM, app still works)
-  let llmRegistry: LLMProviderRegistry | null = null;
-  try {
-    llmRegistry = new LLMProviderRegistry(
-      dependencies.secureConfigService,
-      dependencies.consentService,
-      dependencies.kgSettingsService
-    );
-    await llmRegistry.initialize();
-    const availableTiers = await llmRegistry.getAvailableTiers();
-    logger.info('✓ LLMProviderRegistry initialized', {
-      tiers: availableTiers,
-      hasTiers: availableTiers.length > 0,
-    });
-  } catch (error) {
-    logger.warn(
-      'LLMProviderRegistry initialization failed — cloud LLM providers unavailable',
-      {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      }
-    );
-    llmRegistry = null;
-  }
-
-  // #593: wire cloud-mode chat routing. AIProviderManager serves chat in
-  // mode='cloud' through the registry-selected provider; without this wiring
-  // the manager honestly reports chat as unavailable in cloud mode.
-  if (llmRegistry) {
-    aiProviderManager.setLLMRegistry(llmRegistry);
-  }
+  // LLMProviderRegistry is a stateless delegate over the port (AD-29): no
+  // client, cache, default model or setting of its own, so building it
+  // cannot fail.
+  const llmRegistry = new LLMProviderRegistry(aiProviderManager);
 
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
+
+  // Story 91.3: the search facade is built in core-services before the
+  // embeddings stack exists; without this, semantic search (palette and the
+  // hybrid vector lane) never ran vectors in production and answered [].
+  // The services bag types it as the structural SearchService (a leaf
+  // contract), so narrow to the facade rather than cast blindly.
+  if (kgSearchService instanceof SearchServiceFacade) {
+    kgSearchService.setSemanticDependencies(
+      transformersService,
+      vectorRepository ?? undefined
+    );
+  } else {
+    logger.warn(
+      'Semantic search not wired: kgSearchService is not a SearchServiceFacade'
+    );
+  }
 
   const entityEmbeddingService = await initializeEmbeddingPipeline(db, {
     transformersService,
@@ -144,8 +150,9 @@ export async function initializeIntelligenceServices(
     undefined, // auditLogService
     entityRepository,
     {
-      llmRegistry: llmRegistry ?? undefined,
+      llmRegistry,
       settingsService: dependencies.kgSettingsService,
+      graphChangePort: dependencies.graphChangePort,
     }
   );
   await kgIntelligenceService.initialize();
@@ -154,7 +161,7 @@ export async function initializeIntelligenceServices(
     '✓ IntelligenceService refactoring complete: 1 monolithic → 5 specialized services'
   );
   logger.info(
-    '✓ AI provider abstraction active: supports Ollama + Transformers.js with fallback'
+    '✓ AI provider abstraction active: generation via Ollama, embeddings via Transformers.js'
   );
 
   return {

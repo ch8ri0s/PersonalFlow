@@ -5,7 +5,6 @@
  * - gmail:scan:start
  * - gmail:scan:progress
  * - gmail:scan:cancel
- * - gmail:scan:status
  * - gmail:scan:createSuggestions
  */
 
@@ -140,7 +139,6 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
         'gmail:scan:start',
         'gmail:scan:progress',
         'gmail:scan:cancel',
-        'gmail:scan:status',
         'gmail:scan:createSuggestions',
         'gmail:refresh',
         'gmail:scan:last-timestamp',
@@ -250,35 +248,6 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
       const result = await handler({});
 
       expect(result.success).toBe(false);
-    });
-  });
-
-  // --- gmail:scan:status ---
-
-  describe('gmail:scan:status', () => {
-    it('returns progress when service available', async () => {
-      const handler = getHandler('gmail:scan:status');
-      const result = await handler({});
-
-      expect(result.success).toBe(true);
-      expect(result.data.status).toBe('scanning');
-    });
-
-    it('returns default idle status when service unavailable', async () => {
-      (mockServices as any).gmailScanService = null;
-      const factory = {
-        register: vi.fn((config: any) => {
-          registeredHandlers.set(config.channel, config);
-        }),
-      } as any;
-      registerGmailScanHandlers(factory, mockServices);
-
-      const handler = getHandler('gmail:scan:status');
-      const result = await handler({});
-
-      expect(result.success).toBe(true);
-      expect(result.data.status).toBe('idle');
-      expect(result.data.total_emails).toBe(0);
     });
   });
 

@@ -28,6 +28,7 @@ import {
 import { SyncConflictRepository } from '../../../../../src/services/kg/sync/SyncConflictRepository';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { ObservationRepository } from '../../../../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
@@ -75,15 +76,19 @@ describe('mapSyncSourceToConnector', () => {
     ['gmail:default', 'gmail'],
     ['linkedin:default', 'linkedin'],
     ['manual:default', 'manual'],
+    // Story 54.2: once the connector union includes 'outlook', a per-account
+    // Graph source maps by its prefix with no edit to the service.
+    ['outlook:default', 'outlook'],
+    ['outlook:00000000-aaaa-bbbb-cccc-000000000001', 'outlook'],
   ])('maps %s -> %s', (source, expected) => {
     expect(mapSyncSourceToConnector(source)).toBe(expected);
   });
 
   it('throws a typed error for a source with no known connector mapping (review finding #4)', () => {
-    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+    expect(() => mapSyncSourceToConnector('carddav:default')).toThrow(
       UnmappedSyncSourceError
     );
-    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+    expect(() => mapSyncSourceToConnector('carddav:default')).toThrow(
       /No SourceConnector mapping/
     );
   });
@@ -126,6 +131,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       INSERT INTO entities VALUES ('e1', 'Contact', 1);
     `);
     await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     // Review finding #7: exercise the real migration's up() for the
     // sync_conflicts table instead of hand-duplicating its DDL.
     await upSyncConflicts(rawDb);
@@ -183,6 +189,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       {
         entityId: 'e1',
         connector: 'manual',
+        source: 'manual',
         remoteId: 'e1',
         payload: { first_name: 'Dave', email: 'dave@example.com' },
         provenance: { source: 'manual' },
@@ -343,7 +350,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
 
   describe('review finding #4 -- unmapped sync source', () => {
     it('does not throw when every choice is local (no remote-connector mapping needed)', () => {
-      const conflict = seedOpenConflict({ source: 'outlook:default' });
+      const conflict = seedOpenConflict({ source: 'carddav:default' });
 
       const result = service.applyResolution(conflict.id, {
         perFieldChoices: { first_name: 'local' },
@@ -353,7 +360,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
     });
 
     it('throws a typed error when a remote write is actually needed for an unmapped source', () => {
-      const conflict = seedOpenConflict({ source: 'outlook:default' });
+      const conflict = seedOpenConflict({ source: 'carddav:default' });
 
       expect(() =>
         service.applyResolution(conflict.id, {
@@ -396,6 +403,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
         {
           entityId: 'e1',
           connector: 'apple',
+          source: 'apple',
           remoteId: APPLE_IDENT,
           payload: { first_name: 'David' },
           provenance: { source: 'apple' },
@@ -458,6 +466,61 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
 
       const row = conflictRepo.getById(conflict.id)!;
       expect(row.status).toBe('open');
+    });
+
+    it('writes the remote choice onto the conflict ident, not a sibling apple card on the same entity', () => {
+      // Merge re-homes the loser's apple row onto the survivor, so one
+      // entity owns two (source, remote_id) cards. Insertion order makes
+      // getByEntity().find(connector) return the first card (ident-A).
+      const IDENT_A = 'ABContact:survivor-original';
+      const IDENT_B = 'ABContact:reassigned-from-loser';
+      sourceRecordRepo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: IDENT_A,
+          payload: { first_name: 'Alice', phone: '111' },
+          provenance: { source: 'apple' },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+      sourceRecordRepo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: IDENT_B,
+          payload: { first_name: 'Alicia', phone: '222' },
+          provenance: { source: 'apple' },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+
+      const conflict = seedOpenConflict({
+        ident: IDENT_B,
+        local: { ident: IDENT_B, last_name: 'Local' },
+        remote: { ident: IDENT_B, last_name: 'Remote' },
+      });
+
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { last_name: 'remote' },
+      });
+
+      expect(result.outcome).toBe('resolved');
+
+      const cardB = sourceRecordRepo.getByConnectorRemoteId('apple', IDENT_B)!;
+      expect(cardB.payload).toMatchObject({
+        first_name: 'Alicia',
+        phone: '222',
+        last_name: 'Remote',
+      });
+
+      const cardA = sourceRecordRepo.getByConnectorRemoteId('apple', IDENT_A)!;
+      expect(cardA.payload).toEqual({ first_name: 'Alice', phone: '111' });
+      expect(cardA.payload).not.toHaveProperty('last_name');
     });
 
     it('falls back to treating the ident as the entity id for legacy conflicts (pre-cutover rows)', () => {

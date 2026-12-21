@@ -13,8 +13,9 @@
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../../ai/GenerationPort';
 import { tryEnhancedExtraction } from './ChatEnhancedExtraction';
+import type { ExtractionReadiness } from './ChatEnhancedExtraction';
 
 /**
  * Extracted fields from a chat message (snake_case for backend)
@@ -85,7 +86,9 @@ interface ChatExtractionDependencies {
   intelligenceService: ChatIntelligenceService;
   searchService: ChatSearchService;
   entityService?: ChatEntityService;
-  llmRegistry?: LLMProviderRegistry;
+  llmRegistry?: GenerationPort;
+  /** Local AI gate (Story 91.7); absent → the port is called as before. */
+  readiness?: ExtractionReadiness;
 }
 
 /**
@@ -111,13 +114,15 @@ export class ChatExtractionService {
   private readonly intelligenceService: ChatIntelligenceService;
   private readonly searchService: ChatSearchService;
   private readonly entityService?: ChatEntityService;
-  private readonly llmRegistry?: LLMProviderRegistry;
+  private readonly llmRegistry?: GenerationPort;
+  private readonly readiness?: ExtractionReadiness;
 
   constructor(dependencies: ChatExtractionDependencies) {
     this.intelligenceService = dependencies.intelligenceService;
     this.searchService = dependencies.searchService;
     this.entityService = dependencies.entityService;
     this.llmRegistry = dependencies.llmRegistry;
+    this.readiness = dependencies.readiness;
   }
 
   /**
@@ -131,7 +136,8 @@ export class ChatExtractionService {
     const enhanced = await tryEnhancedExtraction(
       message,
       ['Contact', 'Company', 'Email', 'Phone'],
-      this.llmRegistry
+      this.llmRegistry,
+      this.readiness
     );
     if (enhanced && enhanced.length > 0) {
       return { success: true, data: enhanced };

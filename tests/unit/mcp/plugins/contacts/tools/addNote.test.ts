@@ -9,16 +9,20 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerAddNote } from '../../../../../../src/mcp/plugins/contacts/tools/addNote';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
 } from '../../../../../../src/mcp/types';
 
-const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
-};
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerAddNote = catalogRegistrar('add-note');
+
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 describe('add-note tool', () => {
   let mock_server: any;
@@ -93,7 +97,9 @@ describe('add-note tool', () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Contact not found');
+    expect(result.content[0].text).toMatch(
+      /^No PersonalFLOW record with id `.+` was found\.$/
+    );
   });
 
   it('returns error when addNote service fails', async () => {

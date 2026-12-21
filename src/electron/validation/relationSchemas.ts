@@ -31,16 +31,6 @@ export const relationCreateSchema = z.object({
   properties: z.record(z.string(), z.any()).optional(),
 });
 
-export const relationGetSchema = z.object({
-  from_entity_id: uuidSchema.optional(),
-  to_entity_id: uuidSchema.optional(),
-  relation_type: relationTypeSchema.optional(),
-});
-
-export const relationDeleteSchema = z.object({
-  id: uuidSchema,
-});
-
 export const relationTraverseSchema = z.object({
   entity_id: uuidSchema,
   relation_type: relationTypeSchema.optional(),
@@ -157,6 +147,13 @@ export const contactsAtCompanySchema = z
     path: ['period_end'],
   });
 
+// ── Onboarding graph pane (Story 93.2) ─────────────────────────────────────
+
+/** The pane's compact read; the server returns at most 10,000 contacts. */
+export const onboardingGraphSchema = z.object({
+  limit: z.number().int().positive().max(10000).optional(),
+});
+
 // ── Inferred connections (co-attendance, slice 1) ──────────────────────────
 
 /** Single inference signal in slice 1. */
@@ -185,14 +182,13 @@ export const dismissInferredSchema = z.object({
 
 export const relationSchemas = {
   create: relationCreateSchema,
-  get: relationGetSchema,
-  delete: relationDeleteSchema,
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,
   graphEdges: relationGraphEdgesSchema,
   employerAsOf: employerAsOfSchema,
   contactsAtCompany: contactsAtCompanySchema,
+  onboardingGraph: onboardingGraphSchema,
   inferConnections: inferConnectionsSchema,
   promoteInferred: promoteInferredSchema,
   dismissInferred: dismissInferredSchema,

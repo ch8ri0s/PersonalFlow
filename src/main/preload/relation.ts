@@ -22,8 +22,6 @@ export const relationAPI = {
       relation_type: params.type,
       properties: params.properties,
     }),
-  get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
-  delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
   findRelations: (params: { fromEntityId: string; relationType: string }) =>
     ipcRenderer.invoke('kg:relation:query', {
       from_entity_id: params.fromEntityId,
@@ -64,4 +62,9 @@ export const relationAPI = {
       ipcRenderer.invoke('kg:relation:contactsAtCompany', params),
       transformContactAtCompanyFromBackend
     ),
+  // Story 93.2 — the onboarding graph pane's compact read. Forwarded opaquely
+  // (the typed client converts keys both ways); `{}` when called bare, since
+  // the channel's schema is an object.
+  getOnboardingGraph: (params?: Record<string, unknown>) =>
+    ipcRenderer.invoke('kg:relation:getOnboardingGraph', params ?? {}),
 };

@@ -11,11 +11,7 @@
 // ============================================================================
 
 export type ImportSessionStatus =
-  | 'pending'
-  | 'processing'
-  | 'completed'
-  | 'cancelled'
-  | 'failed';
+  'pending' | 'processing' | 'completed' | 'cancelled' | 'failed';
 
 export interface ImportSession {
   id: string;
@@ -72,6 +68,40 @@ export type PersonalFlowField =
   | 'notes'
   | 'tags';
 
+/**
+ * UI column-mapping values are camelCase (`PersonalFlowField`).
+ * KG contact properties and import validators are snake_case
+ * (`ContactImportData`). Convert at the mapping boundary so a
+ * First Name / Last Name CSV is not rejected as "missing first_name".
+ */
+export const PERSONALFLOW_FIELD_TO_KG: Record<PersonalFlowField, string> = {
+  firstName: 'first_name',
+  lastName: 'last_name',
+  email: 'email',
+  phone: 'phone',
+  company: 'company',
+  jobTitle: 'job_title',
+  notes: 'notes',
+  tags: 'tags',
+};
+
+export function toKgImportField(field: string): string {
+  if (Object.hasOwn(PERSONALFLOW_FIELD_TO_KG, field)) {
+    return PERSONALFLOW_FIELD_TO_KG[field as PersonalFlowField];
+  }
+  return field;
+}
+
+export function normalizeMappedContactData(
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const normalized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    normalized[toKgImportField(key)] = value;
+  }
+  return normalized;
+}
+
 export interface ColumnMapping {
   csv_column_name: string;
   csv_column_index: number;
@@ -95,9 +125,7 @@ export interface ColumnMappingConfig {
 // ============================================================================
 
 export type ValidationErrorType =
-  | 'missing_required'
-  | 'invalid_format'
-  | 'duplicate_in_csv';
+  'missing_required' | 'invalid_format' | 'duplicate_in_csv';
 
 export interface ValidationError {
   row_number: number;
@@ -295,10 +323,7 @@ export interface StartImportResponse {
   };
   error?: {
     code:
-      | 'INVALID_SESSION'
-      | 'NO_MAPPING'
-      | 'VALIDATION_FAILED'
-      | 'IMPORT_ERROR';
+      'INVALID_SESSION' | 'NO_MAPPING' | 'VALIDATION_FAILED' | 'IMPORT_ERROR';
     message: string;
   };
 }

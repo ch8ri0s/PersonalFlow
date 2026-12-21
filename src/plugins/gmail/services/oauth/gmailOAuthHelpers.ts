@@ -30,17 +30,30 @@ export { performTokenRefresh as performGmailTokenRefresh } from '../../../oauth-
 /**
  * Google Desktop-app OAuth scopes PersonalFLOW requests.
  *
- * Narrowed from `gmail.readonly` → `gmail.metadata` and
- * `calendar.readonly` → `calendar.events.readonly` to match actual runtime
- * access patterns (header-only Gmail reads via `format=metadata` and
- * primary-calendar event reads with no calendar list call). This keeps the
- * OAuth consent prompt honest and shortens Google verification. The single
- * Google grant covers both Gmail and Calendar read scopes.
+ * Narrowed from `gmail.readonly` → `gmail.metadata` and from `calendar` →
+ * the two narrow Calendar read scopes, to match actual runtime access
+ * patterns. This keeps the OAuth consent prompt honest and shortens Google
+ * verification. The single Google grant covers Gmail, Contacts and Calendar.
+ *
+ * Each scope is here because a live call site needs it:
+ * - `gmail.metadata` — header-only message reads (`format=metadata`, no `q`).
+ * - `contacts.readonly` — People API `people/me/connections`.
+ * - `calendar.events.readonly` — event reads on a known calendar id
+ *   (`calendars/{id}/events`, incl. the Gmail plugin's `primary` shortcut).
+ * - `calendar.calendarlist.readonly` — enumerating the account's calendars
+ *   (`users/me/calendarList`) in `GoogleCalendarConnector.listCalendars` /
+ *   `testConnection`. `calendar.events.readonly` does NOT authorize this
+ *   endpoint, and the connector turns the resulting 403 into an empty list,
+ *   so omitting it makes calendar sync silently report "0 calendars".
+ *
+ * NOTE: this list is hand-duplicated in `SecureConfigService.getOAuthFromEnv`.
+ * Change both together.
  */
 const GMAIL_OAUTH_SCOPES: readonly string[] = [
   'https://www.googleapis.com/auth/gmail.metadata',
   'https://www.googleapis.com/auth/contacts.readonly',
   'https://www.googleapis.com/auth/calendar.events.readonly',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/userinfo.email',
 ];
 
@@ -85,6 +98,21 @@ export function buildGmailOAuthConfig(credentials?: {
     auth_url: GOOGLE_AUTH_URL,
     token_url: GOOGLE_TOKEN_URL,
   };
+}
+
+/**
+ * Fail fast on a missing client_id — Vite `define` injects '' when
+ * GOOGLE_CLIENT_ID is unset at build time, which would otherwise produce a
+ * malformed auth URL and Google would reject with "Error 400: invalid_request".
+ */
+export function assertGmailClientIdConfigured(config: OAuthConfig): void {
+  if (config.client_id) return;
+  throw new Error(
+    'Gmail OAuth is not configured: GOOGLE_CLIENT_ID is empty. ' +
+      'Create .env.local at the repo root with GOOGLE_CLIENT_ID and ' +
+      'GOOGLE_CLIENT_SECRET, then fully restart `npm run dev` ' +
+      '(Vite injects these at build time).'
+  );
 }
 
 /**

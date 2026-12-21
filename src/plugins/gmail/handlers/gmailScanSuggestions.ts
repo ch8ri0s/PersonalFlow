@@ -16,15 +16,6 @@ import {
   type SuggestionCreationResult,
 } from '../../../services/kg/integrations/ContactSuggestionPipeline';
 
-const DEFAULT_SCAN_STATUS = {
-  status: 'idle' as const,
-  total_emails: 0,
-  scanned_emails: 0,
-  discovered_contacts: 0,
-  duplicates_skipped: 0,
-  started_at: '',
-};
-
 // Singleton pipeline instance
 const pipeline = new ContactSuggestionPipeline();
 
@@ -152,19 +143,6 @@ export function registerGmailScanHandlers(
   });
 
   factory.register({
-    channel: 'gmail:scan:status',
-    schema: schemas.gmail.scanStatus,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async () => {
-      const gmailScanService = services.gmailScanService;
-      if (!gmailScanService) {
-        return { success: true, data: DEFAULT_SCAN_STATUS };
-      }
-      return gmailScanService.getProgress();
-    },
-  });
-
-  factory.register({
     channel: 'gmail:scan:createSuggestions',
     schema: schemas.gmail.scanCreateSuggestions,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
@@ -235,7 +213,6 @@ export function registerGmailScanHandlers(
     'gmail:scan:start',
     'gmail:scan:progress',
     'gmail:scan:cancel',
-    'gmail:scan:status',
     'gmail:scan:createSuggestions',
     'gmail:refresh',
     'gmail:scan:last-timestamp',

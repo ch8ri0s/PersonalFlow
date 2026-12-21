@@ -2,34 +2,39 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
-import { logger } from '../../utils/logger';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { VirtualizedDataTable } from '../ui';
+import { useNavigate } from 'react-router-dom';
+import { VirtualizedDataTable, ConfirmationModal } from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
-import { ConfirmationModal } from '../ui';
-import { useColumnPersistence } from '../../hooks';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
+import { ManualMergeDialog } from '../DuplicateManagement';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
-import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
+import { useContactRowSignals } from './useContactRowSignals';
+import {
+  useTranslation,
+  useToast,
+  useDisplayDensity,
+  useColumnPersistence,
+} from '../../hooks';
 import {
   ROW_HEIGHT_AVATAR_COMFORTABLE,
   ROW_HEIGHT_AVATAR_COMPACT,
 } from '../../ui/VirtualizedDataTable/helpers';
 import { downloadExportFile } from './hooks/useBulkExportDownload';
+import { useBulkAvailableTags } from './hooks/useBulkAvailableTags';
+import { useContactTagClick } from './hooks/useContactTagClick';
 import {
   useContactTableColumns,
   getDisplayName,
 } from './useContactTableColumns';
 import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
-import { useUIStore } from '../../stores/uiStore';
-import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
-import { contactClient } from '../../ipc/clients';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
+import { withRecordColumns } from '../records/useRecordColumns';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -44,6 +49,8 @@ interface VirtualizedContactTableProps {
   onEditContact?: (contact: Contact) => void;
   /** Callback when user wants to create contact from search term (empty state) */
   onCreateFromSearch?: (searchTerm: string) => void;
+  /** Server-side search: receives the search box's term (see VirtualizedDataTable). */
+  onSearchTermChange?: (term: string) => void;
   /** Callback when bulk operation completes (for refresh) */
   onBulkOperationComplete?: () => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
@@ -63,6 +70,8 @@ interface VirtualizedContactTableProps {
   ) => void;
   /** Callback when the set of selected contact IDs changes */
   onSelectedIdsChange?: (ids: string[]) => void;
+  /** Custom-field columns (typed records), placed before row actions */
+  extraColumns?: DataTableColumnDef<Contact>[];
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -76,6 +85,7 @@ export const VirtualizedContactTable: React.FC<
   onEnhanceContact,
   onEditContact,
   onCreateFromSearch,
+  onSearchTermChange,
   onBulkOperationComplete,
   highlightMap,
   totalContacts,
@@ -83,9 +93,9 @@ export const VirtualizedContactTable: React.FC<
   onServerPaginationChange,
   onSortChange,
   onSelectedIdsChange,
+  extraColumns,
 }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { t, tContacts } = useTranslation();
   const density = useDisplayDensity();
   const estimatedRowHeight =
@@ -93,11 +103,6 @@ export const VirtualizedContactTable: React.FC<
       ? ROW_HEIGHT_AVATAR_COMPACT
       : ROW_HEIGHT_AVATAR_COMFORTABLE;
   const toast = useToast();
-  const switchToGraph = useUIStore((state) => state.switchToGraph);
-  const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const setGraphCenterEntity = useUIStore(
-    (state) => state.setGraphCenterEntity
-  );
   const [columnCalculations, setColumnCalculations] = useState<{
     [key: string]: string;
   }>({});
@@ -111,7 +116,10 @@ export const VirtualizedContactTable: React.FC<
   const [bulkRemoveTagsDialogOpen, setBulkRemoveTagsDialogOpen] =
     useState(false);
   const [bulkExportDialogOpen, setBulkExportDialogOpen] = useState(false);
-  const [availableTags, setAvailableTags] = useState<string[]>([]);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const availableTags = useBulkAvailableTags(
+    bulkTagsDialogOpen || bulkRemoveTagsDialogOpen
+  );
 
   // Bulk operations hook
   const bulkOps = useContactBulkOperations();
@@ -178,25 +186,6 @@ export const VirtualizedContactTable: React.FC<
       setRowSelection({});
     }
   }, [serverPagination?.pageIndex]);
-
-  // Fetch available tags when tags dialog opens
-  useEffect(() => {
-    if (bulkTagsDialogOpen || bulkRemoveTagsDialogOpen) {
-      contactClient
-        .getAvailableTags({ limit: 50 })
-        .then((result: { success: boolean; data?: { tags: string[] } }) => {
-          if (result?.success && result.data?.tags) {
-            setAvailableTags(result.data.tags);
-          }
-        })
-        .catch((err) => {
-          // Log error for debugging, but don't block the UI
-          logger.warn('Failed to fetch available tags for bulk operations', {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-    }
-  }, [bulkTagsDialogOpen, bulkRemoveTagsDialogOpen]);
 
   // Bulk delete handler with undo support
   const handleBulkDelete = useCallback(async () => {
@@ -380,62 +369,13 @@ export const VirtualizedContactTable: React.FC<
   });
 
   // Navigate to graph mode centered on a tag entity
-  const handleTagClick = useCallback(
-    async (tagName: string) => {
-      const UUID_RE =
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const handleTagClick = useContactTagClick();
 
-      const openTagGraph = (centerId: string | null) => {
-        setGraphCenterEntity(centerId);
-        setGraphViewMode('tagLinked');
-        switchToGraph(location.pathname);
-      };
-
-      try {
-        const result = await TagService.search(tagName);
-        const tagEntity = result.success
-          ? result.data?.find(
-              (t) => t.name?.toLowerCase() === tagName.toLowerCase()
-            )
-          : undefined;
-
-        // Only center on tag entity if it has a valid UUID
-        const validId =
-          tagEntity?.id && UUID_RE.test(tagEntity.id) ? tagEntity.id : null;
-
-        // Tell the user when the graph could not be centred. Opening an
-        // uncentred graph silently is indistinguishable from the feature
-        // working badly, which is how this stayed broken (#743).
-        if (!validId) {
-          logger.warn('Tag click could not resolve a tag entity to centre on', {
-            tagName,
-            searchSucceeded: result.success,
-          });
-          toast.warning(tContacts('tagCenterUnavailable'));
-        }
-
-        openTagGraph(validId);
-      } catch (error) {
-        logger.error('Tag click failed to resolve tag entity', {
-          tagName,
-          error,
-        });
-        toast.warning(tContacts('tagCenterUnavailable'));
-        openTagGraph(null);
-      }
-    },
-    [
-      switchToGraph,
-      setGraphViewMode,
-      setGraphCenterEntity,
-      location.pathname,
-      toast,
-      tContacts,
-    ]
-  );
+  // Story 11.2 scores + Story 72.1 Sensitive locks for the visible page
+  const rowSignals = useContactRowSignals(contacts);
 
   // Get column definitions from hook
-  const columns = useContactTableColumns({
+  const baseColumns = useContactTableColumns({
     navigate,
     onEditContact,
     onEnhanceContact,
@@ -444,7 +384,12 @@ export const VirtualizedContactTable: React.FC<
     trackContactAction: analytics.trackContactAction,
     onTagClick: handleTagClick,
     highlightMap,
+    ...rowSignals,
   });
+  const columns = useMemo(
+    () => withRecordColumns(baseColumns, extraColumns),
+    [baseColumns, extraColumns]
+  );
 
   if (isLoading) {
     return (
@@ -485,6 +430,7 @@ export const VirtualizedContactTable: React.FC<
         onBulkAddTags={() => setBulkTagsDialogOpen(true)}
         onBulkRemoveTags={() => setBulkRemoveTagsDialogOpen(true)}
         onBulkExport={() => setBulkExportDialogOpen(true)}
+        onMerge={() => setMergeDialogOpen(true)}
         isLoading={bulkOps.isLoading}
       />
 
@@ -494,6 +440,7 @@ export const VirtualizedContactTable: React.FC<
         data={contacts}
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
+        onSearchTermChange={onSearchTermChange}
         virtualized={false}
         estimatedRowHeight={estimatedRowHeight}
         serverRowCount={totalContacts}
@@ -529,7 +476,11 @@ export const VirtualizedContactTable: React.FC<
           onClose={() => actions.setDeleteModalContact(null)}
           onConfirm={() => {
             if (actions.deleteModalContact) {
-              actions.confirmDeleteContact(actions.deleteModalContact);
+              // A failed delete is reported by the page (toast) and keeps
+              // this dialog open; nothing more to do with the rejection.
+              actions
+                .confirmDeleteContact(actions.deleteModalContact)
+                .catch(() => undefined);
             }
           }}
           title={tContacts('deleteModalTitle')}
@@ -578,6 +529,19 @@ export const VirtualizedContactTable: React.FC<
         count={selectedCount}
         onConfirm={handleBulkExport}
         isExporting={bulkOps.isLoading}
+      />
+
+      {/* Manual Merge Dialog (exactly two selected contacts) */}
+      <ManualMergeDialog
+        open={mergeDialogOpen && selectedCount === 2}
+        entityIds={selectedContactIds}
+        entityType="Contact"
+        onClose={() => setMergeDialogOpen(false)}
+        onMerged={() => {
+          handleClearSelection();
+          onBulkOperationComplete?.();
+        }}
+        onUndone={() => onBulkOperationComplete?.()}
       />
     </div>
   );

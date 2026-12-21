@@ -47,11 +47,15 @@ vi.mock('../../../../src/utils/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { LinkedInService } from '../../../../src/plugins/linkedin/services/LinkedInService';
+import {
+  LinkedInService,
+  buildLinkedInConsentProperties,
+} from '../../../../src/plugins/linkedin/services/LinkedInService';
 import {
   getTokensFromKeychain,
   fetchLinkedInUserInfo,
   getValidAccessToken,
+  storeTokensInKeychain,
   LINKEDIN_OIDC_ISSUER,
 } from '../../../../src/plugins/linkedin/services/LinkedInApiHelpers';
 import { exchangePkceCodeForTokens } from '../../../../src/plugins/linkedin/services/pkceOAuthHelpers';
@@ -60,6 +64,7 @@ import { exchangePkceCodeForTokens } from '../../../../src/plugins/linkedin/serv
 const getTokensMock = getTokensFromKeychain as any;
 const fetchUserInfoMock = fetchLinkedInUserInfo as any;
 const getValidAccessTokenMock = getValidAccessToken as any;
+const storeTokensMock = storeTokensInKeychain as any;
 const exchangeTokensMock = exchangePkceCodeForTokens as any;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -380,14 +385,12 @@ describe('LinkedInService', () => {
         const svc = new LinkedInService(ctx as any);
         await svc.handleCallback('code-1', 'state-1');
 
-        expect(ctx.entityService.createEntity).toHaveBeenCalledWith(
-          'Consent',
-          expect.objectContaining({
-            consent_type: 'linkedin_integration',
-            granted: true,
-            granted_scopes: ['openid', 'profile', 'email'],
-          })
-        );
+        // Exact bag: the writer must delegate to the shared builder, so an
+        // inlined drift (e.g. an added integration_type) fails here.
+        expect(ctx.entityService.createEntity).toHaveBeenCalledWith('Consent', {
+          ...buildLinkedInConsentProperties(['openid', 'profile', 'email']),
+          granted_at: expect.any(Date),
+        });
       });
 
       it('clears the one-shot OAuth state after a successful exchange', async () => {
@@ -426,7 +429,53 @@ describe('LinkedInService', () => {
         expect(res.error).toBe(
           'Failed to get LinkedIn userinfo: 403 Forbidden'
         );
+        expect(storeTokensMock).not.toHaveBeenCalled();
         expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+      });
+
+      it('refuses a callback after Disconnect so the grant cannot come back', async () => {
+        ctx.entityService.getEntity.mockResolvedValue({
+          success: true,
+          data: { id: 'int-1', properties: { status: 'disconnected' } },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const svc = new LinkedInService(ctx as any);
+        const res = await svc.handleCallback('code-1', 'state-1');
+
+        expect(res.success).toBe(false);
+        expect(res.error).toContain('Invalid or expired OAuth state');
+        expect(exchangeTokensMock).not.toHaveBeenCalled();
+        expect(storeTokensMock).not.toHaveBeenCalled();
+        expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+        expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
+      });
+
+      it('drops a keychain write if Disconnect lands during the callback', async () => {
+        ctx.entityService.getEntity
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'pending' } },
+          })
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'pending' } },
+          })
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'disconnected' } },
+          });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const svc = new LinkedInService(ctx as any);
+        const res = await svc.handleCallback('code-1', 'state-1');
+
+        expect(res.success).toBe(false);
+        expect(storeTokensMock).toHaveBeenCalled();
+        expect(ctx.secureStorage.deletePassword).toHaveBeenCalledWith(
+          'personalflow-linkedin-oauth',
+          'int-1'
+        );
+        expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+        expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
       });
     });
 
@@ -670,6 +719,25 @@ describe('LinkedInService', () => {
         'int-1',
         expect.objectContaining({ status: 'disconnected' })
       );
+    });
+  });
+
+  describe('buildLinkedInConsentProperties', () => {
+    it('builds the exact linkedin_integration Consent bag with no activation integration_type', () => {
+      const before = Date.now();
+      const bag = buildLinkedInConsentProperties(['openid', 'profile']);
+
+      const { granted_at, ...rest } = bag;
+      expect(rest).toEqual({
+        consent_type: 'linkedin_integration',
+        granted: true,
+        purpose: 'Access LinkedIn data for professional networking',
+        granted_scopes: ['openid', 'profile'],
+        revocable: true,
+      });
+      expect(granted_at).toBeInstanceOf(Date);
+      expect((granted_at as Date).getTime()).toBeGreaterThanOrEqual(before);
+      expect(bag).not.toHaveProperty('integration_type');
     });
   });
 });

@@ -48,12 +48,20 @@ vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   normalizeEmail: vi.fn((e: string) => e.toLowerCase()),
 }));
 
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-  isAuthError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 vi.mock(
   '../../../../../src/services/kg/integrations/CompanyExtractionService',
@@ -72,6 +80,11 @@ import { GmailScanSkipCache } from '../../../../../src/plugins/gmail/services/Gm
 import { handleGmailBatchError } from '../../../../../src/plugins/gmail/services/GmailScanHelpers';
 import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 import { RATE_LIMIT_CONFIG } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+} from '../../../../../src/services/kg/privacy/consentInterlock';
 import {
   fetchMessageList,
   fetchBatchMetadata,
@@ -1184,6 +1197,71 @@ describe('GmailScanService - Rate limit handling', () => {
       expect(progress.data!.status).toBe('error');
       expect(progress.data!.error_message).toContain('Authentication expired');
     });
+
+    // DW-178 — a consent refusal on the 401 refresh must surface its code.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      '401 + refresh refused with %s rejects with ConsentGatedError carrying that code',
+      async (code) => {
+        mockIsAuthError.mockReturnValue(true);
+        (mockGmailService as any).refreshTokens = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Consent for Gmail is missing or has been withdrawn',
+          code,
+        });
+        (service as any).scanProgress = {
+          status: 'scanning',
+          total_emails: 100,
+          scanned_emails: 50,
+          discovered_contacts: 10,
+          duplicates_skipped: 0,
+          started_at: new Date().toISOString(),
+        };
+        const authError = Object.assign(new Error('401 Unauthorized'), {
+          status: 401,
+        });
+
+        const rejection = await callHandleBatchError(
+          service,
+          authError,
+          0
+        ).catch((e: unknown) => e);
+
+        expect(rejection).toBeInstanceOf(ConsentGatedError);
+        expect((rejection as ConsentGatedError).code).toBe(code);
+        expect((rejection as Error).message).toBe(
+          'Consent for Gmail is missing or has been withdrawn'
+        );
+        // The generic re-connect message is NOT written for a consent refusal.
+        expect(service.getProgress().data!.error_message).toBeUndefined();
+      }
+    );
+
+    it('401 + generic refresh failure still returns false with no error_code', async () => {
+      mockIsAuthError.mockReturnValue(true);
+      (mockGmailService as any).refreshTokens = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'invalid_grant',
+      });
+      (service as any).scanProgress = {
+        status: 'scanning',
+        total_emails: 100,
+        scanned_emails: 50,
+        discovered_contacts: 10,
+        duplicates_skipped: 0,
+        started_at: new Date().toISOString(),
+      };
+      const authError = Object.assign(new Error('401 Unauthorized'), {
+        status: 401,
+      });
+
+      const shouldRetry = await callHandleBatchError(service, authError, 0);
+
+      expect(shouldRetry).toBe(false);
+      const progress = service.getProgress().data!;
+      expect(progress.status).toBe('error');
+      expect(progress.error_message).toContain('Authentication expired');
+      expect(progress.error_code).toBeUndefined();
+    });
   });
 
   describe('rate limit integration (full scan)', () => {
@@ -1249,6 +1327,128 @@ describe('GmailScanService - Rate limit handling', () => {
         (call: any[]) => call[0].rate_limited === true
       );
       expect(rateLimitedCalls.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('DW-178: consent revoked mid-scan — 401 + refused refresh ends with error_code', async () => {
+      const progressCallback = vi.fn();
+      service.onProgress(progressCallback);
+      setupStandardEntityMocks(mockEntityService);
+      (mockGmailService as any).refreshTokens = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Consent for Gmail is missing or has been withdrawn',
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      // initializeScanProgress
+      mockFetchMessageList.mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
+      // First batch: 401
+      const authError = Object.assign(new Error('401 Unauthorized'), {
+        status: 401,
+      });
+      mockFetchMessageList.mockRejectedValueOnce(authError);
+      mockIsAuthError.mockImplementation((err) => err === authError);
+
+      await service.startScan();
+      await vi.runAllTimersAsync();
+
+      const progress = service.getProgress().data!;
+      expect(progress.status).toBe('error');
+      expect(progress.error_code).toBe(CONSENT_REQUIRED_CODE);
+      const lastEmitted =
+        progressCallback.mock.calls[progressCallback.mock.calls.length - 1][0];
+      expect(lastEmitted.status).toBe('error');
+      expect(lastEmitted.error_code).toBe(CONSENT_REQUIRED_CODE);
+      expect((mockGmailService as any).refreshTokens).toHaveBeenCalledWith(
+        'integration-123'
+      );
+    });
+
+    it('DW-178: the background catch maps a ConsentGatedError onto error_code', async () => {
+      // Bypass executeScan's own catch so only the startScan background
+      // `.catch` handles the rejection.
+      setupStandardEntityMocks(mockEntityService);
+      mockFetchMessageList.mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
+      (service as any).executeScan = vi
+        .fn()
+        .mockRejectedValue(
+          new ConsentGatedError(
+            CONSENT_UNAVAILABLE_CODE,
+            'Could not verify consent for Gmail'
+          )
+        );
+
+      await service.startScan();
+      await vi.runAllTimersAsync();
+
+      const progress = service.getProgress().data!;
+      expect(progress.status).toBe('error');
+      expect(progress.error_message).toBe('Could not verify consent for Gmail');
+      expect(progress.error_code).toBe(CONSENT_UNAVAILABLE_CODE);
+    });
+
+    it('DW-178: the background catch fails the registered activity', async () => {
+      const registry = {
+        registerActivity: vi.fn().mockReturnValue({ id: 'act-1' }),
+        updateActivity: vi.fn(),
+        failActivity: vi.fn(),
+      };
+      service.setActivityRegistry(registry as any);
+      setupStandardEntityMocks(mockEntityService);
+      mockFetchMessageList.mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
+      (service as any).executeScan = vi
+        .fn()
+        .mockRejectedValue(
+          new ConsentGatedError(
+            CONSENT_REQUIRED_CODE,
+            'Consent for Gmail is missing or has been withdrawn'
+          )
+        );
+
+      await service.startScan();
+      await vi.runAllTimersAsync();
+
+      expect(registry.failActivity).toHaveBeenCalledTimes(1);
+      // DW-280 — the consent code reaches the activity record.
+      expect(registry.failActivity).toHaveBeenCalledWith(
+        'act-1',
+        'Consent for Gmail is missing or has been withdrawn',
+        CONSENT_REQUIRED_CODE
+      );
+    });
+
+    it('DW-280: a non-consent failure fails the activity without a code', async () => {
+      const registry = {
+        registerActivity: vi.fn().mockReturnValue({ id: 'act-1' }),
+        updateActivity: vi.fn(),
+        failActivity: vi.fn(),
+      };
+      service.setActivityRegistry(registry as any);
+      setupStandardEntityMocks(mockEntityService);
+      mockFetchMessageList.mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
+      (service as any).executeScan = vi
+        .fn()
+        .mockRejectedValue(new Error('Gmail API quota exceeded'));
+
+      await service.startScan();
+      await vi.runAllTimersAsync();
+
+      expect(registry.failActivity).toHaveBeenCalledWith(
+        'act-1',
+        'Gmail API quota exceeded',
+        undefined
+      );
     });
   });
 });
@@ -1452,12 +1652,17 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // The fetchMessageList calls should include afterTimestamp
+      // The incremental cutoff must NOT reach the API: `gmail.metadata`
+      // rejects `q` outright, so it is applied client-side on `internalDate`
+      // instead (see selectMessagesAfter). Guarding the wire shape here is
+      // what stops the 400 from being reintroduced.
       const fetchCalls = mockFetchMessageList.mock.calls;
-      const callWithTimestamp = fetchCalls.find(
-        (call) => call[1]?.afterTimestamp === lastScanAt
-      );
-      expect(callWithTimestamp).toBeDefined();
+      expect(fetchCalls.length).toBeGreaterThan(0);
+      for (const call of fetchCalls) {
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
+        expect(call[1] ?? {}).not.toHaveProperty('q');
+      }
+      expect(JSON.stringify(fetchCalls)).not.toContain(lastScanAt);
     });
 
     it('does NOT pass afterTimestamp when incremental=false', async () => {
@@ -1472,10 +1677,11 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // No call should have afterTimestamp set
+      // No call may carry a cutoff — full scans have none, and the option no
+      // longer exists on the request at all.
       const fetchCalls = mockFetchMessageList.mock.calls;
       for (const call of fetchCalls) {
-        expect(call[1]?.afterTimestamp).toBeFalsy();
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
       }
     });
   });

@@ -1,0 +1,208 @@
+{
+  "_comment": "Ratchet baseline for check:components function-size violations. Entries may only shrink or disappear -- never grow, never gain new files. Regenerate after reducing a function with: npm run check:components -- --update-baseline",
+  "_limit": 100,
+  "functionSize": {
+    "src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts": [
+      {
+        "name": "useChatMessages",
+        "lines": 148
+      }
+    ],
+    "src/renderer/src/components/CompanyModal/useCompanyForm.ts": [
+      {
+        "name": "useCompanyForm",
+        "lines": 135
+      }
+    ],
+    "src/renderer/src/components/ContactIntelligence/hooks/useBulkAdd.ts": [
+      {
+        "name": "useBulkAdd",
+        "lines": 311
+      }
+    ],
+    "src/renderer/src/components/DuplicateManagement/hooks/useMergeFieldSelection.ts": [
+      {
+        "name": "useMergeFieldSelection",
+        "lines": 206
+      }
+    ],
+    "src/renderer/src/components/DuplicateManagement/hooks/useMergeReviewState.ts": [
+      {
+        "name": "extractEntities",
+        "lines": 159
+      }
+    ],
+    "src/renderer/src/components/Employment/useEmploymentEditForm.ts": [
+      {
+        "name": "useEmploymentEditForm",
+        "lines": 121
+      }
+    ],
+    "src/renderer/src/components/RelationshipGraph/hooks/useSigmaInferredEdges.ts": [
+      {
+        "name": "useSigmaInferredEdges",
+        "lines": 104
+      }
+    ],
+    "src/renderer/src/components/ai/BulkApproveConfirmDialog.tsx": [
+      {
+        "name": "LoadingSpinner",
+        "lines": 110
+      }
+    ],
+    "src/renderer/src/components/export/useExportScope.ts": [
+      {
+        "name": "useExportScope",
+        "lines": 120
+      }
+    ],
+    "src/renderer/src/components/settings/panels/hooks/useAppleSync.ts": [
+      {
+        "name": "useAppleSync",
+        "lines": 425
+      }
+    ],
+    "src/renderer/src/hooks/activity/useActivityCenter.ts": [
+      {
+        "name": "useActivityCenter",
+        "lines": 240
+      }
+    ],
+    "src/renderer/src/hooks/ai/useExtractionStatus.ts": [
+      {
+        "name": "useExtractionStatus",
+        "lines": 105
+      }
+    ],
+    "src/renderer/src/hooks/app/useConnectors.ts": [
+      {
+        "name": "useConnectors",
+        "lines": 298
+      }
+    ],
+    "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
+      {
+        "name": "useIntegrationStatus",
+        "lines": 254
+      }
+    ],
+    "src/renderer/src/hooks/app/useToast.ts": [
+      {
+        "name": "useToast",
+        "lines": 117
+      }
+    ],
+    "src/renderer/src/hooks/app/useUpdateNotification.ts": [
+      {
+        "name": "useUpdateNotification",
+        "lines": 105
+      }
+    ],
+    "src/renderer/src/hooks/app/useUserProfile.ts": [
+      {
+        "name": "useUserProfile",
+        "lines": 204
+      }
+    ],
+    "src/renderer/src/hooks/domain/useCompanyDetail.ts": [
+      {
+        "name": "useCompanyDetail",
+        "lines": 149
+      }
+    ],
+    "src/renderer/src/hooks/domain/useCompanyIntelligence.ts": [
+      {
+        "name": "useCompanyIntelligence",
+        "lines": 365
+      }
+    ],
+    "src/renderer/src/hooks/domain/useConnectionDegrees.ts": [
+      {
+        "name": "useConnectionDegrees",
+        "lines": 180
+      }
+    ],
+    "src/renderer/src/hooks/domain/useContactBulkOperations.ts": [
+      {
+        "name": "useContactBulkOperations",
+        "lines": 245
+      }
+    ],
+    "src/renderer/src/hooks/domain/useContactDelete.ts": [
+      {
+        "name": "useContactDelete",
+        "lines": 199
+      }
+    ],
+    "src/renderer/src/hooks/domain/useContactForm.ts": [
+      {
+        "name": "useContactForm",
+        "lines": 351
+      }
+    ],
+    "src/renderer/src/hooks/domain/useDuplicateDetection.ts": [
+      {
+        "name": "useDuplicateDetection",
+        "lines": 425
+      }
+    ],
+    "src/renderer/src/hooks/domain/useGraphModel.ts": [
+      {
+        "name": "useGraphModel",
+        "lines": 321
+      }
+    ],
+    "src/renderer/src/hooks/domain/useNavigationHistory.ts": [
+      {
+        "name": "useNavigationHistory",
+        "lines": 171
+      }
+    ],
+    "src/renderer/src/hooks/domain/useSavedPaths.ts": [
+      {
+        "name": "useSavedPaths",
+        "lines": 159
+      }
+    ],
+    "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": [
+      {
+        "name": "useStreamlinedWorkflow",
+        "lines": 286
+      }
+    ],
+    "src/renderer/src/hooks/mergeOperations/useMergePreview.ts": [
+      {
+        "name": "useMergePreview",
+        "lines": 101
+      }
+    ],
+    "src/renderer/src/hooks/mergeOperations/useMergeSnapshots.ts": [
+      {
+        "name": "useMergeSnapshots",
+        "lines": 113
+      }
+    ],
+    "src/renderer/src/pages/companies/useCompaniesLogic.ts": [
+      {
+        "name": "useCompaniesLogic",
+        "lines": 146
+      }
+    ],
+    "src/renderer/src/pages/contacts/useContactsLogic.ts": [
+      {
+        "name": "useContactsLogic",
+        "lines": 211
+      }
+    ],
+    "src/renderer/src/pages/settings/useSettingsLogic.ts": [
+      {
+        "name": "useSettingsLogic",
+        "lines": 161
+      },
+      {
+        "name": "buildSettingsItems",
+        "lines": 158
+      }
+    ]
+  }
+}

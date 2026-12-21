@@ -1,245 +1,366 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * add-contact tool — Create a contact with company, tags, notes in one call.
- * Story 32.2
+ * add-contact tool — Propose a contact the user asked for, with company,
+ * tags and a note, in one call. Story 32.2; Story 77.4 made it a proposal.
+ *
+ * Story 77.4: nothing is created before the user approves. In every mode the
+ * gate admits (`propose`; `direct` is treated as `propose` until Story 79.2;
+ * `off` never reaches the handler, the gate answers `TOOL_OFF`), the call
+ * queues one `ai_suggestions` row of kind `contact` and answers `proposed`
+ * with its `suggestion_id`. Approving it in the Inbox creates the contact
+ * with every field sent here (`suggestionAppliers.ts`).
+ *
+ * - Through the ledger the row is filed `agent:<host_id>` with the 77.1
+ *   provenance (`tool: 'add-contact'`) and created through the per-session
+ *   pending cap; on the headless path it keeps the legacy `mcp-agent`
+ *   source.
+ * - A visible contact owning one of the emails answers `refused` /
+ *   `already_contact` with that contact, whatever `duplicate_handling` says;
+ *   an owner the agent may not see answers `dismissed` (Story 72.5 D3), the
+ *   very answer an email the user dismissed before gets (a dismissed contact
+ *   suggestion or the FR-25 blocklist), so the two cannot be told apart. An
+ *   email already in a pending or deferred contact suggestion answers
+ *   `already_pending` with its id; without an email, a pending proposal
+ *   with the same first and last name (and company, when given) does.
+ * - A blank `first_name` or a malformed email refuses the call `invalid`;
+ *   a `linkedin_url` that is not http(s) is dropped, never stored.
+ * - A near-duplicate is never refused: the proposal is flagged
+ *   `possible_duplicate_of` (Story 77.2), by email, name and company, so a
+ *   call without an email is checked too. `create_anyway` only suppresses
+ *   the flag. There is no noise filter: the user asked for this person.
+ *
+ * Story 72.5 (D3): a `company` with the key of a hidden Company writes
+ * nothing and gets the generic failure text, the same text every genuine
+ * failure of this tool returns.
+ *
+ * The suggestion repository is reached through `proposeContact.ts`
+ * (`findPendingContactProposal`, `findDismissedEmail`,
+ * `createContactProposal`), never from here.
  */
 
 import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
-import { checkGate } from '../../../consent';
-import type { ToolGate } from '../../../consent';
-import { textResponse, errorResponse } from '../../../utils';
+import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
+import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
+import { errorResponse } from '../../../utils';
+import {
+  proposed,
+  refused,
+  writeResultResponse,
+} from '../../../catalog/writeResults';
+import {
+  corporateDomainFor,
+  createContactProposal,
+  findDismissedEmail,
+  findExistingContact,
+  findPendingByName,
+  findPendingContactProposal,
+  normalizeEmail,
+  proposalSource,
+} from './proposeContact';
 
-const inputSchema = {
-  first_name: z.string().describe('First name of the contact'),
-  last_name: z.string().optional().describe('Last name of the contact'),
-  emails: z.array(z.string()).optional().describe('Email addresses'),
-  phones: z.array(z.string()).optional().describe('Phone numbers'),
-  company: z
-    .string()
-    .optional()
-    .describe(
-      'Company name — auto-creates company entity and works_at relation if needed'
-    ),
-  job_title: z.string().optional().describe('Job title'),
-  tags: z.array(z.string()).optional().describe('Tags to apply'),
-  note: z
-    .string()
-    .optional()
-    .describe('Initial note content (written to markdown file)'),
-  how_we_met: z
-    .string()
-    .optional()
-    .describe('Context of how you met — appended to the note file'),
-  linkedin_url: z.string().optional().describe('LinkedIn profile URL'),
-  duplicate_handling: z
-    .enum(['check', 'create_anyway'])
-    .optional()
-    .describe(
-      'How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless'
-    ),
-};
+type AddContactArgs = AgentToolArgs<typeof ADD_CONTACT>;
+type ToolError = ReturnType<typeof errorResponse>;
 
-type AddContactArgs = z.infer<z.ZodObject<typeof inputSchema>>;
+/** The confidence a named company hint travels with (as `propose-contact`). */
+const COMPANY_HINT_CONFIDENCE = 0.5;
 
-/** Build contact_data for ContactWorkflowService from tool args. */
-function buildContactData(args: AddContactArgs): Record<string, any> {
-  const {
+/**
+ * The one answer for every failure of this tool, collisions included (D3).
+ * A genuine failure logs its cause to stderr by name only (never the text,
+ * which can carry contact data); a collision passes no cause.
+ */
+function addContactFailure(cause?: unknown): ToolError {
+  if (cause !== undefined) {
+    const name =
+      cause instanceof Error ? cause.name : `service error (${typeof cause})`;
+    // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+    console.error(`[agent] add-contact failed: ${name}`);
+  }
+  return errorResponse(HANDLER_FAILED_MESSAGE);
+}
+
+/** Trimmed, non-empty, de-duplicated values, in input order. */
+function cleanList(values: readonly string[] | undefined): string[] {
+  const seen = new Set<string>();
+  for (const value of values ?? []) {
+    const text = value.trim();
+    if (text) seen.add(text);
+  }
+  return [...seen];
+}
+
+function trimmed(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  return text || undefined;
+}
+
+/** `value` when it is an http(s) URL, else undefined (dropped, not stored). */
+export function httpUrl(value: string | undefined): string | undefined {
+  const text = trimmed(value);
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? text
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const EMAIL = z.email();
+
+/**
+ * Story 77.4: why the call is refused `invalid`, or null — a blank first
+ * name, or an email that is not an address. Never echoes the value.
+ */
+export function invalidInput(
+  args: AddContactArgs,
+  emails: string[]
+): string | null {
+  if (!args.first_name.trim()) return 'first_name is blank.';
+  const bad = emails.findIndex((email) => !EMAIL.safeParse(email).success);
+  return bad === -1 ? null : `emails[${bad}] is not an email address.`;
+}
+
+/** The addresses as every dedup set keys them, de-duplicated, in order. */
+export function cleanEmails(emails: readonly string[] | undefined): string[] {
+  return cleanList((emails ?? []).map(normalizeEmail));
+}
+
+/**
+ * The proposal payload: every field the assistant sent, keyed as the
+ * contact applier reads it. `email` is the first (primary) address, so the
+ * pending checks, the blocklist on dismiss and the 77.2 merge keep working;
+ * `emails` lists all of them. `note` and `how_we_met` become the contact's
+ * note on approval, never entity properties.
+ */
+export function buildProposalPayload(
+  args: AddContactArgs,
+  emails: string[]
+): Record<string, unknown> {
+  const first_name = args.first_name.trim();
+  const last_name = args.last_name?.trim() ?? '';
+  const phones = cleanList(args.phones);
+  const tags = cleanList(args.tags);
+  const company = trimmed(args.company);
+  const optional: Record<string, unknown> = {
+    email: emails[0],
+    emails: emails.length > 0 ? emails : undefined,
+    phones: phones.length > 0 ? phones : undefined,
+    company: company
+      ? {
+          company_name: company,
+          domain: emails[0] ? corporateDomainFor(emails[0]) : '',
+          confidence: COMPANY_HINT_CONFIDENCE,
+        }
+      : undefined,
+    job_title: trimmed(args.job_title),
+    tags: tags.length > 0 ? tags : undefined,
+    linkedin_url: httpUrl(args.linkedin_url),
+    note: trimmed(args.note),
+    how_we_met: trimmed(args.how_we_met),
+  };
+  return {
+    name: [first_name, last_name].filter(Boolean).join(' '),
     first_name,
     last_name,
-    emails,
-    phones,
-    company,
-    job_title,
-    tags,
-    linkedin_url,
-  } = args;
-
-  const contact_data: Record<string, any> = {
-    first_name,
-    last_name: last_name || '',
-    entity_type: 'Contact',
+    ...Object.fromEntries(
+      Object.entries(optional).filter(([, value]) => value !== undefined)
+    ),
   };
-
-  if (job_title) contact_data.job_title = job_title;
-  if (linkedin_url) contact_data.linkedin_url = linkedin_url;
-  if (company) contact_data.company = company;
-
-  if (emails && emails.length > 0) {
-    contact_data.emails = emails.map((address, i) => ({
-      address,
-      type: 'other',
-      is_primary: i === 0,
-    }));
-  }
-
-  if (phones && phones.length > 0) {
-    contact_data.phones = phones.map((number, i) => ({
-      number,
-      type: 'other',
-      is_primary: i === 0,
-    }));
-  }
-
-  if (tags && tags.length > 0) {
-    contact_data.tags = tags;
-  }
-
-  return contact_data;
 }
 
-/** Handle the duplicate-found response from ContactWorkflowService. */
-function handleDuplicateResponse(result: any): ReturnType<typeof textResponse> {
-  const dupes = result.data.duplicates.map((d: any) => ({
-    id: d.id || d.entity_id,
-    first_name: d.first_name || d.properties?.first_name,
-    last_name: d.last_name || d.properties?.last_name,
-    similarity_score: d.score || d.similarity_score,
-  }));
-
-  return textResponse({
-    duplicates_found: dupes,
-    message:
-      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
-  });
+/**
+ * `'hidden'` when an owner of one of `emails` is out of scope (that answer
+ * wins, so nothing about a private owner leaks), else the first visible
+ * owner, else null.
+ */
+async function findEmailOwner(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  emails: string[]
+): Promise<Record<string, any> | 'hidden' | null> {
+  let visible: Record<string, any> | null = null;
+  for (const email of emails) {
+    const owner = await findExistingContact(services, scope, email);
+    if (owner === 'hidden') return 'hidden';
+    visible ??= owner;
+  }
+  return visible;
 }
 
-/** Attempt to create a note for the newly created entity. */
-async function handleNoteCreation(
-  services: ServiceContainer,
-  entity_id: string,
-  note?: string,
-  how_we_met?: string
-): Promise<boolean> {
+/** Id of a pending or deferred proposal for one of `emails`, or null. */
+async function findPendingFor(
+  services: AgentHandlerServices,
+  emails: string[]
+): Promise<string | null> {
+  for (const email of emails) {
+    const id = await findPendingContactProposal(services, email);
+    if (id) return id;
+  }
+  return null;
+}
+
+/** Log a scoring failure without contact data (lazy logger). */
+async function logScoringFailure(error: unknown): Promise<void> {
   try {
-    const noteContent = [
-      how_we_met ? `## How we met\n${how_we_met}\n` : '',
-      note ? `## Notes\n${note}\n` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    await (services.contactWorkflowService as any).addNote({
-      contactId: entity_id,
-      content: noteContent,
-      title: 'Initial Notes',
-      format: 'markdown',
-    });
-    return true;
-  } catch (noteErr) {
-    // Note creation failure is non-fatal
-    // eslint-disable-next-line no-console
-    console.error('Failed to create note:', noteErr);
-    return false;
+    const { logger } = await import('../../../../utils/logger');
+    logger.warn(
+      'add-contact: duplicate scoring failed; proposal still queued',
+      { error: error instanceof Error ? error.name : typeof error }
+    );
+  } catch {
+    // Logging is best-effort; the proposal is queued either way.
   }
 }
 
-/** Handle a failed creation result — duplicates or generic error. */
-function handleCreationFailure(
-  result: any
-): ReturnType<typeof textResponse> | ReturnType<typeof errorResponse> {
-  if (result.data?.duplicates && result.data.duplicates.length > 0) {
-    return handleDuplicateResponse(result);
+/**
+ * Story 77.2: id of the in-scope contact this person may already be, by
+ * email, name and company (no email needed), or undefined. A scoring
+ * failure never blocks the proposal: it is queued unflagged.
+ */
+async function possibleDuplicateOf(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  payload: Record<string, unknown>
+): Promise<string | undefined> {
+  const company = payload.company as
+    { company_name: string; domain: string } | undefined;
+  try {
+    const id = await services.proposalDuplicateMatcher.findPossibleDuplicate(
+      scope,
+      {
+        email: payload.email as string | undefined,
+        first_name: (payload.first_name as string) || undefined,
+        last_name: (payload.last_name as string) || undefined,
+        company: company?.company_name,
+        // '' for a public or missing domain: recall the company by name.
+        company_domain: company?.domain || undefined,
+      }
+    );
+    return id ?? undefined;
+  } catch (error) {
+    await logScoringFailure(error);
+    return undefined;
   }
-  return errorResponse(
-    `Error creating contact: ${result.error || 'Unknown error'}`
+}
+
+const PROPOSED_MESSAGE =
+  'Queued for review in PersonalFLOW → Suggestions. Nothing is added until the user approves it: tell them it is waiting for their approval, not that it was added.';
+
+const FLAGGED_MESSAGE =
+  'Queued for review in PersonalFLOW → Suggestions, flagged as a possible duplicate of an existing contact (possible_duplicate_of). Nothing is added until the user decides whether it is a new contact or the same person; do not merge or re-propose.';
+
+/** Story 72.5 (D3): also the answer for an email whose owner is private. */
+const DISMISSED_MESSAGE =
+  'The user dismissed a suggestion for this person before. Not proposed; tell the user, who can add them in PersonalFLOW if they changed their mind.';
+
+const ALREADY_CONTACT_MESSAGE =
+  'This person is already a contact (one of the emails belongs to them). Nothing was proposed; use update-contact or add-note on the existing contact instead.';
+
+const ALREADY_PENDING_MESSAGE =
+  'A suggestion for this person is already waiting for the user in the Suggestions Inbox. Not re-proposed.';
+
+const PENDING_CAP_MESSAGE =
+  'This session already has the maximum number of proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.';
+
+/** One body for a dismissed email and a private owner (D3). */
+function dismissedResponse() {
+  return writeResultResponse(
+    refused('dismissed', { message: DISMISSED_MESSAGE })
   );
 }
 
-/** Process post-creation side effects (notes, company flag). */
-async function processPostCreation(
-  services: ServiceContainer,
-  result: any,
-  args: AddContactArgs
-): Promise<{ entity: any; company_created: boolean; note_created: boolean }> {
-  const entity = result.data?.entity || result.data;
-  let note_created = false;
-  const company_created = !!(args.company && result.data?.company_created);
-
-  if (entity && (args.note || args.how_we_met)) {
-    note_created = await handleNoteCreation(
-      services,
-      entity.id,
-      args.note,
-      args.how_we_met
-    );
-  }
-
-  return { entity, company_created, note_created };
-}
-
-/** Build the success response for a newly created contact. */
-function buildSuccessResponse(
-  entity: any,
-  args: AddContactArgs,
-  company_created: boolean,
-  note_created: boolean
-): ReturnType<typeof textResponse> {
-  const response: Record<string, any> = {
-    contact: {
-      id: entity.id,
-      first_name: entity.properties?.first_name || args.first_name,
-      last_name: entity.properties?.last_name || args.last_name,
-      company: args.company || null,
-      job_title: entity.properties?.job_title || args.job_title || null,
-      tags: args.tags || [],
-      emails: args.emails || [],
-      phones: args.phones || [],
-    },
-    company_created,
-    note_created,
-  };
-
-  return textResponse(response);
-}
-
-export function registerAddContact(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
-): void {
-  server.registerTool(
-    'add-contact',
-    {
-      title: 'Add Contact',
-      description:
-        'Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call.',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const denied = await checkGate(gate, 'write');
-        if (denied) return denied;
-
-        const { duplicate_handling = 'check' } = args;
-        const contact_data = buildContactData(args);
-
-        const result = await (
-          services.contactWorkflowService as any
-        ).createContact({
-          contact_data,
-          skip_duplicate_check: duplicate_handling === 'create_anyway',
-        });
-
-        if (!result.success) {
-          return handleCreationFailure(result);
-        }
-
-        const { entity, company_created, note_created } =
-          await processPostCreation(services, result, args);
-
-        return buildSuccessResponse(
-          entity,
-          args,
-          company_created,
-          note_created
-        );
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to create contact'}`
+export function createAddContactHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof ADD_CONTACT> {
+  // Every admitted mode proposes: `direct` is `propose` until Story 79.2.
+  return async (args, { scope, caller }) => {
+    try {
+      // Validate first: the answer to an invalid call must never depend on
+      // whether its company is hidden, or the refusal would reveal it (D3).
+      const emails = cleanEmails(args.emails);
+      const invalid = invalidInput(args, emails);
+      if (invalid) {
+        return writeResultResponse(
+          refused('invalid', {
+            message: `${invalid} Nothing was proposed; fix the input and try again.`,
+          })
         );
       }
+
+      // D3: a company that resolves to a hidden Company writes nothing.
+      if (
+        args.company &&
+        services.agentReadService.findCompanyCollision(scope, args.company)
+      ) {
+        return addContactFailure();
+      }
+      const owner = await findEmailOwner(services, scope, emails);
+      if (owner === 'hidden') return dismissedResponse();
+      if (owner) {
+        return writeResultResponse(
+          refused('already_contact', {
+            contact: owner,
+            message: ALREADY_CONTACT_MESSAGE,
+          })
+        );
+      }
+
+      const pending =
+        emails.length > 0
+          ? await findPendingFor(services, emails)
+          : await findPendingByName(services, {
+              first_name: args.first_name,
+              last_name: args.last_name ?? '',
+              company: trimmed(args.company),
+            });
+      if (pending) {
+        return writeResultResponse(
+          refused('already_pending', {
+            suggestion_id: pending,
+            message: ALREADY_PENDING_MESSAGE,
+          })
+        );
+      }
+      if (await findDismissedEmail(services, emails)) {
+        return dismissedResponse();
+      }
+
+      const payload = buildProposalPayload(args, emails);
+      const duplicateOf =
+        args.duplicate_handling === 'create_anyway'
+          ? undefined
+          : await possibleDuplicateOf(services, scope, payload);
+
+      const write = await createContactProposal(
+        services,
+        duplicateOf
+          ? { ...payload, possible_duplicate_of: duplicateOf }
+          : payload,
+        proposalSource(ADD_CONTACT.name, undefined, caller)
+      );
+      if (write.status === 'pending_cap') {
+        return writeResultResponse(
+          refused('pending_cap', { message: PENDING_CAP_MESSAGE })
+        );
+      }
+      return writeResultResponse(
+        proposed(
+          write.suggestion_id,
+          duplicateOf
+            ? { possible_duplicate_of: duplicateOf, message: FLAGGED_MESSAGE }
+            : { message: PROPOSED_MESSAGE }
+        )
+      );
+    } catch (error) {
+      return addContactFailure(error);
     }
-  );
+  };
 }

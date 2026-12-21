@@ -249,45 +249,48 @@
   last_verified: null
 
 - id: onboarding-welcome-screen
-  title: Welcome screen renders and offers onboarding path choices
+  title: Step 1 offers only the supported ways in (Story 93.3)
   area: workflows
   priority: 2
   steps:
     - Launch app without prior onboarding state
-    - Assert Welcome screen renders
-    - Assert Gmail / LinkedIn / Manual path options are visible and clickable
+    - Assert step 1 renders
+    - Assert Apple Contacts (macOS only) / Import a file / Create a contact rows are visible and enabled
+    - Assert no text names a hidden source
   spec: tests/e2e/workflows/onboarding-welcome-screen.spec.ts
   added: 2026-04-21
   last_verified: null
 
 - id: onboarding-manual-path
-  title: Manual onboarding path completes without requiring third-party auth
+  title: Create a contact in step 1 without third-party auth (Story 93.6)
   area: workflows
   priority: 2
   steps:
-    - Launch app
-    - Click Manual onboarding option on Welcome
-    - Complete each step of the manual flow
-    - Assert landing page is contacts and no external auth was triggered
-  spec: tests/e2e/workflows/onboarding-manual-path.spec.ts
+    - Launch app without prior onboarding state
+    - Activate the Create a contact way in; the form replaces the choices in step 1
+    - Save blank (field errors), then fill and save
+    - Assert the focused "added" line, Continue with 1 contact and the graph legend (1 contact, 1 organisation)
+    - Back to choices, Continue, Skip step 2, Open contacts on step 3
+    - Assert the contact persisted and no external auth was triggered
+  # 2026-12-11 (Story 93.6): the old /onboarding/manual page and its Skip-path
+  # spec are gone (the path redirects to step 1); the full create path holds
+  # the journey.
+  spec: tests/e2e/workflows/onboarding-manual-create-contact.spec.ts
   added: 2026-04-21
   last_verified: null
 
 - id: onboarding-gmail-path-entry
-  title: Gmail onboarding entry shows OAuth prompt and handles decline gracefully
+  title: Hidden Gmail / LinkedIn onboarding routes redirect to step 1
   area: workflows
   priority: 3
   steps:
-    - Launch app
-    - Click Gmail onboarding option on Welcome
-    - Assert GmailOnboarding screen renders with OAuth CTA
-    - Decline / back out
-    - Assert user returns to Welcome with no broken state
-  # 2026-08-07: onboarding-gmail-path-entry.spec.ts was deleted — its unique
-  # OAuth-CTA-enabled assertion now lives in the shared entry helper of the
-  # error-paths suite, whose "Cancel during connecting" test also covers the
-  # decline/back-out path with the onboarding-state read-back.
-  spec: tests/e2e/workflows/onboarding-gmail-error-paths.spec.ts
+    - Launch app without prior onboarding state
+    - Open /onboarding/gmail, then /onboarding/linkedin
+    - Assert each redirects to step 1
+  # 2026-12-08 (Story 93.3, AD-31): Gmail and LinkedIn are hidden sources, so
+  # the Gmail onboarding page is unreachable; its happy-path and error-paths
+  # specs were deleted. The journey now pins the redirect.
+  spec: tests/e2e/workflows/onboarding-welcome-screen.spec.ts
   added: 2026-04-21
   last_verified: null
 
@@ -357,3 +360,15 @@
     - Toggle auto-sync and assert the switch state changes
   spec: tests/e2e/settings/settings-integrations-apple-contacts.spec.ts
   added: 2026-07-18
+
+- id: hidden-sources-fresh-install-walk
+  title: No surface offers, names or waits on a hidden source on a fresh install (FR-L9)
+  area: workflows
+  priority: 1
+  steps:
+    - Launch on a fresh profile with onboarding bypassed and one contact
+    - Visit every Settings tab, every Suggestions status and filter menu
+    - Open the activity center, the command palette (default list and a query per hidden source), the contact page tabs and the graph modes
+    - Assert no hidden-source text, accessible name or control; no lasting busy indicator; no error toast
+  spec: tests/e2e/workflows/hidden-source-fresh-install.spec.ts
+  added: 2026-12-10

@@ -27,19 +27,22 @@ import type {
 } from './bulkImport/BulkImportTypes';
 import { BulkImportEngine } from './bulkImport/BulkImportEngine';
 import { validateImportData as validateImportDataPure } from './bulkImport/BulkImportValidation';
+import { normalizeMappedContactData } from '../../../types/bulkImport';
 
 // Re-export types for convenience (public surface — importers rely on these)
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
 export type { BulkImportResult, BulkImportProgress };
 
 export class BulkImportService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
-  private transactionManager: TransactionManager;
-  private progressCallbacks: Array<(progress: BulkImportProgress) => void> = [];
-  private duplicationHelper: BulkImportDuplication;
-  private csvHelper: BulkImportCSV;
+  private readonly entityService: any;
+  private readonly relationshipService: any;
+  private readonly searchService: any;
+  private readonly transactionManager: TransactionManager;
+  private readonly progressCallbacks: Array<
+    (progress: BulkImportProgress) => void
+  > = [];
+  private readonly duplicationHelper: BulkImportDuplication;
+  private readonly csvHelper: BulkImportCSV;
   private activityRegistryService: ActivityRegistryService | null = null;
   private validationService: any | null = null;
   private contactRelationService: ContactRelationService | null = null;
@@ -51,7 +54,7 @@ export class BulkImportService extends BaseService {
     relationshipService: any,
     searchService: any,
     transactionManager: TransactionManager,
-    private auditLogService?: AuditLogService
+    private readonly auditLogService?: AuditLogService
   ) {
     super('BulkImportService', db);
     this.entityService = entityService;
@@ -143,6 +146,44 @@ export class BulkImportService extends BaseService {
     );
   }
 
+  /**
+   * Read-only duplicate pre-check for the CSV import preview (DW-1132).
+   *
+   * Runs the SAME matcher `bulkImport` runs before each create
+   * (`BulkImportDuplication.findDuplicate` with its default threshold, on
+   * the item normalized the same way), so the preview predicts what commit
+   * will match. Writes nothing. One entry per item, in order; `match` is
+   * null when commit would find no existing contact.
+   *
+   * It cannot see rows of the same file that commit creates earlier in the
+   * run (they do not exist yet); in-file duplicates come from validation.
+   */
+  async previewDuplicates(
+    items: BulkImportItem[]
+  ): Promise<ServiceResult<Array<{ index: number; match: Entity | null }>>> {
+    return safeExecute(
+      async () => {
+        const matches: Array<{ index: number; match: Entity | null }> = [];
+        for (const [index, item] of items.entries()) {
+          const normalized: BulkImportItem = {
+            ...item,
+            data: normalizeMappedContactData(item.data),
+          };
+          const found = await this.duplicationHelper.findDuplicate(normalized);
+          matches.push({
+            index,
+            match: found.success && found.data ? found.data : null,
+          });
+        }
+        return matches;
+      },
+      {
+        service: this.serviceName,
+        operation: 'previewDuplicates',
+      }
+    );
+  }
+
   /** Notify progress callbacks */
   private notifyProgress(progress: BulkImportProgress): void {
     for (const callback of this.progressCallbacks) {
@@ -225,7 +266,6 @@ export class BulkImportService extends BaseService {
 
   /** Get import history for user (T139) */
   async getImportHistory(options: {
-    user_id?: string;
     limit?: number;
     offset?: number;
     status?: string;

@@ -28,6 +28,8 @@ import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeS
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
+import { rawDatabaseAccess } from '../helpers/rawDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
@@ -80,6 +82,21 @@ function initializeSchema(db: Database.Database): void {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Field provenance table for EntityMergeService (Story 39.1).
+  // Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
+  `);
 }
 
 /**
@@ -91,6 +108,9 @@ async function createTestContact(
     first_name: string;
     last_name: string;
     company_id?: string;
+    linkedin_url?: string;
+    job_title?: string;
+    headline?: string;
   }
 ): Promise<Entity> {
   const result = await entityService.createEntity({
@@ -100,6 +120,9 @@ async function createTestContact(
       first_name: data.first_name,
       last_name: data.last_name,
       company_id: data.company_id || null,
+      ...(data.linkedin_url ? { linkedin_url: data.linkedin_url } : {}),
+      ...(data.job_title ? { job_title: data.job_title } : {}),
+      ...(data.headline ? { headline: data.headline } : {}),
     },
   });
   if (!result.data) {
@@ -170,6 +193,35 @@ async function createTestPhone(
   return phoneResult.data.id;
 }
 
+/**
+ * Create a test meeting ID entity and link to contact
+ */
+async function createTestMeetingId(
+  entityService: EntityServiceFacade,
+  relationshipService: RelationshipServiceFacade,
+  contactId: string,
+  meetingId: string,
+  platform: string
+): Promise<string> {
+  const meetingResult = await entityService.createEntity({
+    type: 'MeetingID',
+    name: meetingId,
+    data: { meeting_id: meetingId, platform },
+  });
+  if (!meetingResult.data) {
+    throw new Error(`Failed to create meeting ID: ${meetingResult.error}`);
+  }
+
+  await relationshipService.createRelation({
+    from: contactId,
+    to: meetingResult.data.id,
+    type: 'has_meeting_id',
+    properties: { value: meetingId, platform, is_primary: false },
+  });
+
+  return meetingResult.data.id;
+}
+
 describe('Merge Field Selection Integration', () => {
   let ctx: TestContext;
   let dbService: DatabaseService;
@@ -189,6 +241,13 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
+    // FieldProvenanceRepository calls `db.prepare(...)` and
+    // `db.withTransaction(...)` directly; `rawDatabaseAccess` gives it both
+    // over the raw better-sqlite3 handle. Without this dependency every merge
+    // fails at the provenance write on an undefined repo.
+    const fieldProvenanceRepo = new FieldProvenanceRepository(
+      rawDatabaseAccess(rawDb)
+    );
     const deduplicationService = new DeduplicationService(dbService);
     await deduplicationService.initialize();
 
@@ -199,6 +258,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
 
@@ -501,6 +561,217 @@ describe('Merge Field Selection Integration', () => {
       expect(result.data!.deleted_entity_count).toBe(2);
       // phone3 should be deleted
       expect(result.data!.deleted_relation_count).toBeGreaterThanOrEqual(1);
+    });
+
+    it('transfers only selected meeting IDs through the merge workflow', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Grace',
+        last_name: 'Hopper',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Grace',
+        last_name: 'Murray Hopper',
+      });
+      const selectedMeetingId = await createTestMeetingId(
+        ctx.entityService,
+        ctx.relationshipService,
+        duplicate.id,
+        'zoom-selected',
+        'zoom'
+      );
+      const discardedMeetingId = await createTestMeetingId(
+        ctx.entityService,
+        ctx.relationshipService,
+        duplicate.id,
+        'teams-discarded',
+        'teams'
+      );
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-meeting-ids',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Grace',
+          last_name: 'Hopper',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [selectedMeetingId],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const remaining = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'outgoing'
+      );
+      expect(remaining.success).toBe(true);
+      const meetingRelations =
+        remaining.data?.filter(
+          (relation) => relation.relation_type === 'has_meeting_id'
+        ) ?? [];
+      expect(meetingRelations).toEqual([
+        expect.objectContaining({
+          from_entity_id: representative.id,
+          to_entity_id: selectedMeetingId,
+          properties: expect.objectContaining({
+            value: 'zoom-selected',
+            platform: 'zoom',
+          }),
+        }),
+      ]);
+      expect(
+        meetingRelations.some(
+          (relation) => relation.to_entity_id === discardedMeetingId
+        )
+      ).toBe(false);
+    });
+
+    it('transfers notes that field selection does not list', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+      });
+
+      const noteResult = await ctx.entityService.createEntity({
+        type: 'Note',
+        name: 'Met at a talk',
+        data: { content: 'Discussed analytical engines' },
+      });
+      expect(noteResult.data).toBeDefined();
+      await ctx.relationshipService.createRelation({
+        from: duplicate.id,
+        to: noteResult.data!.id,
+        type: 'has_note',
+      });
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-notes',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const remaining = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'outgoing'
+      );
+      expect(remaining.success).toBe(true);
+      expect(
+        remaining.data?.some(
+          (rel) =>
+            rel.relation_type === 'has_note' &&
+            rel.to_entity_id === noteResult.data!.id
+        )
+      ).toBe(true);
+    });
+
+    it('preserves incoming contact relations when the duplicate is deleted', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+      });
+      const referrer = await createTestContact(ctx.entityService, {
+        first_name: 'Charles',
+        last_name: 'Babbage',
+      });
+
+      const relationResult = await ctx.relationshipService.createRelation({
+        from: referrer.id,
+        to: duplicate.id,
+        type: 'knows',
+        properties: { context: 'Analytical Engine collaboration' },
+      });
+      expect(relationResult.data).toBeDefined();
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-incoming-relation',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const incoming = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'incoming'
+      );
+      expect(incoming.success).toBe(true);
+      expect(incoming.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            from_entity_id: referrer.id,
+            to_entity_id: representative.id,
+            relation_type: 'knows',
+            properties: expect.objectContaining({
+              context: 'Analytical Engine collaboration',
+            }),
+          }),
+        ])
+      );
+    });
+
+    it('keeps duplicate-only profile fields the N-way UI cannot select', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+        linkedin_url: 'https://linkedin.com/in/ada',
+        job_title: 'Analyst',
+        headline: 'Analytical Engine',
+      });
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-scalars',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const merged = await ctx.entityService.getEntity(representative.id);
+      expect(merged.data?.properties?.first_name).toBe('Ada');
+      expect(merged.data?.properties?.last_name).toBe('Lovelace');
+      expect(merged.data?.properties?.linkedin_url).toBe(
+        'https://linkedin.com/in/ada'
+      );
+      expect(merged.data?.properties?.job_title).toBe('Analyst');
+      expect(merged.data?.properties?.headline).toBe('Analytical Engine');
     });
   });
 });

@@ -22,13 +22,22 @@ function createMockRelationshipService() {
       relations.push(...newRelations);
     },
 
+    // Honours `direction` the way RelationQueryRepository.getEntityRelationsByDirection
+    // does. An earlier version ignored it and returned both sides for every
+    // call, which let a caller ask for 'outgoing' and still be handed incoming
+    // edges — a divergence from production these tests could never catch.
     getEntityRelations: vi.fn(
       async (
         entityId: string,
-        _direction: 'incoming' | 'outgoing' | 'both'
+        direction: 'incoming' | 'outgoing' | 'both'
       ): Promise<ServiceResult<Relation[]>> => {
+        const matchesDirection = (r: Relation): boolean => {
+          if (direction === 'outgoing') return r.from_entity_id === entityId;
+          if (direction === 'incoming') return r.to_entity_id === entityId;
+          return r.from_entity_id === entityId || r.to_entity_id === entityId;
+        };
         const entityRelations = relations.filter(
-          (r) => r.from_entity_id === entityId || r.to_entity_id === entityId
+          (r) => r.is_current !== false && matchesDirection(r)
         );
         return { success: true, data: entityRelations };
       }
@@ -198,6 +207,113 @@ describe('MergeOperationsService', () => {
       expect(result.data!.deleted_email_ids).toContain(nonSelectedEmailId);
       expect(result.data!.deleted_count).toBe(1);
       expect(result.data!.transferred_count).toBe(1);
+    });
+
+    it('should re-link selected meeting IDs from duplicate to representative', async () => {
+      const meetingEntityId = 'meeting-1';
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: meetingEntityId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-abc', platform: 'zoom' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [meetingEntityId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(meetingEntityId);
+      expect(result.data!.transferred_count).toBe(1);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representativeId,
+          to: meetingEntityId,
+          type: 'has_meeting_id',
+        })
+      );
+    });
+
+    it('should delete non-selected meeting IDs (sets is_current = 0)', async () => {
+      const selectedMeetingId = 'meeting-selected';
+      const nonSelectedMeetingId = 'meeting-not-selected';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: selectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-keep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-meeting-not-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: nonSelectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-drop' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [selectedMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.deleted_meeting_ids).toContain(nonSelectedMeetingId);
+      expect(result.data!.transferred_meeting_ids).toContain(selectedMeetingId);
+      expect(result.data!.deleted_count).toBe(1);
+      expect(result.data!.transferred_count).toBe(1);
+    });
+
+    it('should preserve meeting IDs already on representative', async () => {
+      const repMeetingId = 'meeting-rep';
+      const dupMeetingId = 'meeting-dup';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: repMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-rep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: dupMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-dup' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [repMeetingId, dupMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(dupMeetingId);
+      expect(result.data!.transferred_meeting_ids).not.toContain(repMeetingId);
     });
 
     it('should delete non-selected phones (sets is_current = 0)', async () => {
@@ -476,6 +592,306 @@ describe('MergeOperationsService', () => {
         )
       ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
     });
+
+    it('fails the merge when existing representative relations cannot be loaded', async () => {
+      mockRelationshipService.getEntityRelations.mockResolvedValueOnce({
+        success: false,
+        error: 'db locked',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(
+        /Failed to load existing relations of contact-rep/
+      );
+    });
+
+    it('fails the merge when duplicate relations cannot be loaded', async () => {
+      mockRelationshipService.getEntityRelations
+        .mockResolvedValueOnce({ success: true, data: [] })
+        .mockResolvedValueOnce({ success: false, error: 'db locked' });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to load relations of contact-dup1/);
+    });
+  });
+
+  describe('mergeRelationsSelectively remaining relations', () => {
+    it('transfers notes and employment that field selection does not list', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-note',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'note-1',
+          relation_type: 'has_note',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-job',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'company-acme',
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+          is_current: true,
+        },
+        {
+          id: 'rel-email',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'email-1',
+          relation_type: 'has_email',
+          properties: { value: 'ada@example.com' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        'contact-rep',
+        ['contact-dup'],
+        ['email-1'],
+        []
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'note-1',
+          type: 'has_note',
+        })
+      );
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'company-acme',
+          type: 'works_at',
+        })
+      );
+      const emailCreates =
+        mockRelationshipService.createRelation.mock.calls.filter(
+          (call: [{ type?: string }]) => call[0]?.type === 'has_email'
+        );
+      expect(emailCreates).toHaveLength(1);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-note'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-job'
+      );
+    });
+  });
+
+  describe('transferEntityRelations same-edge property fill', () => {
+    const representativeId = 'contact-rep';
+    const duplicateId = 'contact-dup';
+    const companyId = 'company-acme';
+
+    beforeEach(() => {
+      mockRelationshipService.relationExists.mockImplementation(
+        async (from: string, to: string, type: string) => ({
+          success: true,
+          data:
+            from === representativeId &&
+            to === companyId &&
+            type === 'works_at',
+        })
+      );
+    });
+
+    it('fills empty works_at title and is_current onto the surviving edge', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      const transferred = await service.transferEntityRelations(
+        duplicateId,
+        representativeId
+      );
+
+      expect(transferred).toBe(0);
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+      expect(mockRelationshipService.updateRelation).toHaveBeenCalledWith(
+        'rel-rep-job',
+        { properties: { title: 'Senior Engineer', is_current: true } }
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-dup-job'
+      );
+    });
+
+    it('promotes is_current without overwriting a surviving title', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Engineer' },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await service.transferEntityRelations(duplicateId, representativeId);
+
+      expect(mockRelationshipService.updateRelation).toHaveBeenCalledWith(
+        'rel-rep-job',
+        { properties: { title: 'Engineer', is_current: true } }
+      );
+    });
+
+    it('does not overwrite a non-empty surviving title when is_current is already set', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await service.transferEntityRelations(duplicateId, representativeId);
+
+      expect(mockRelationshipService.updateRelation).not.toHaveBeenCalled();
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-dup-job'
+      );
+    });
+
+    it('fails the merge when the reported surviving edge cannot be found', async () => {
+      // relationExists says rep -[works_at]-> Acme is live, but no such row is
+      // readable. Falling through would delete the duplicate's edge and lose
+      // its properties, so the merge must abort instead.
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/reports an existing works_at/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('fails the merge when the surviving edge cannot be loaded', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer' },
+          is_current: true,
+        },
+      ]);
+      // First call loads the duplicate's relations; the second is the
+      // survivor lookup inside the fill.
+      mockRelationshipService.getEntityRelations.mockImplementationOnce(
+        async () => ({
+          success: true,
+          data: [
+            {
+              id: 'rel-dup-job',
+              from_entity_id: duplicateId,
+              to_entity_id: companyId,
+              relation_type: 'works_at',
+              properties: { title: 'Senior Engineer' },
+              is_current: true,
+            } as Relation,
+          ],
+        })
+      );
+      mockRelationshipService.getEntityRelations.mockImplementationOnce(
+        async () => ({ success: false, error: 'db unavailable' })
+      );
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to load existing works_at on merge target/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('does not delete the duplicate edge when filling the survivor fails', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+      mockRelationshipService.updateRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'update failed',
+      });
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to merge properties onto existing relation/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -539,6 +955,34 @@ describe('MergeOperationsService.mergeProperties', () => {
 
       expect(merged.email).toBe('b@x.com');
     });
+
+    it('fills nested dedupe_keys the survivor does not already own', () => {
+      const primary = entity('primary', {
+        email: 'ada@x.com',
+        dedupe_keys: { email_keys: ['ada-hash'], generated_at: 't1' },
+      });
+      const duplicate = entity('dup', {
+        linkedin_url: 'https://linkedin.com/in/ada',
+        dedupe_keys: {
+          email_keys: ['other-hash'],
+          linkedin_url_key: 'ada-li-hash',
+          generated_at: 't2',
+        },
+      });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      expect(merged.linkedin_url).toBe('https://linkedin.com/in/ada');
+      expect(merged.dedupe_keys).toEqual({
+        email_keys: ['ada-hash'],
+        linkedin_url_key: 'ada-li-hash',
+        generated_at: 't1',
+      });
+    });
   });
 
   describe("strategy 'confidence'", () => {
@@ -568,6 +1012,27 @@ describe('MergeOperationsService.mergeProperties', () => {
       // A `>`→`>=` regression would let equal-confidence duplicates clobber
       // the primary non-deterministically.
       expect(merged.email).toBe('a@x.com');
+    });
+
+    it('does not fill empty primary fields when both sides default to confidence 1.0', () => {
+      // Historical sweep used to call this strategy. EntityCRUD defaults
+      // confidence to 1.0, so the strict `>` guard never copies
+      // duplicate-only scalars and they vanish with the soft-deleted loser.
+      const primary = entity('primary', { first_name: 'Ada' }, 1);
+      const duplicate = entity(
+        'dup',
+        { first_name: 'Ada', linkedin_url: 'https://linkedin.com/in/ada' },
+        1
+      );
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      expect(merged.first_name).toBe('Ada');
+      expect(merged.linkedin_url).toBeUndefined();
     });
   });
 

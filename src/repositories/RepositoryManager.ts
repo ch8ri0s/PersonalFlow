@@ -15,13 +15,35 @@ import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
 import { IVectorRepository } from './interfaces/IVectorRepository';
+import { ObservationRepository } from './ObservationRepository';
+import { ContactSourceRecordRepository } from './ContactSourceRecordRepository';
+import { FieldProvenanceRepository } from './FieldProvenanceRepository';
+import { FieldPinRepository } from './FieldPinRepository';
+import { ContactInteractionRepository } from './ContactInteractionRepository';
+import { RelationshipScoreRepository } from './RelationshipScoreRepository';
+import { EntitySensitivityRepository } from './EntitySensitivityRepository';
+import { AgentHostGrantRepository } from './AgentHostGrantRepository';
+import { AgentScopeRepository } from './AgentScopeRepository';
+import { AgentActivityRepository } from './AgentActivityRepository';
+import { RecordTimelineRepository } from './RecordTimelineRepository';
+import { GapRollupRepository } from './GapRollupRepository';
+import { CrmSummaryRepository } from './CrmSummaryRepository';
+import { ContactPhoneRepository } from './ContactPhoneRepository';
+import { ContactEmailRepository } from './ContactEmailRepository';
+import { GapDispositionRepository } from './GapDispositionRepository';
+import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
+import { DuplicateGroupRepository } from './DuplicateGroupRepository';
+import { ChatMessageRepository } from './ChatMessageRepository';
+import { SyncConflictRepository } from './SyncConflictRepository';
+import { SyncStatusRepository } from './SyncStatusRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
-  private db: IDatabaseAccess;
+  private readonly db: IDatabaseAccess;
   private entityRepository?: IEntityRepository;
   private relationRepository?: IRelationRepository;
   private vectorRepository?: IVectorRepository;
+  private readonly handlerRepos = new Map<string, unknown>();
   private initialized = false;
 
   constructor(db: IDatabaseAccess) {
@@ -174,6 +196,161 @@ export class RepositoryManager {
     return this.vectorRepository || null;
   }
 
+  getObservationRepository(): ObservationRepository {
+    return this.lazyHandlerRepo(
+      'observation',
+      () => new ObservationRepository(this.db)
+    );
+  }
+
+  getContactSourceRecordRepository(): ContactSourceRecordRepository {
+    return this.lazyHandlerRepo(
+      'contactSourceRecord',
+      () => new ContactSourceRecordRepository(this.db)
+    );
+  }
+
+  getFieldProvenanceRepository(): FieldProvenanceRepository {
+    return this.lazyHandlerRepo(
+      'fieldProvenance',
+      () => new FieldProvenanceRepository(this.db)
+    );
+  }
+
+  getFieldPinRepository(): FieldPinRepository {
+    return this.lazyHandlerRepo(
+      'fieldPin',
+      () => new FieldPinRepository(this.db)
+    );
+  }
+
+  getContactInteractionRepository(): ContactInteractionRepository {
+    return this.lazyHandlerRepo(
+      'contactInteraction',
+      () => new ContactInteractionRepository(this.db)
+    );
+  }
+
+  getRelationshipScoreRepository(): RelationshipScoreRepository {
+    return this.lazyHandlerRepo(
+      'relationshipScore',
+      () => new RelationshipScoreRepository(this.db)
+    );
+  }
+
+  /** Story 72.1: the `entity_sensitivity` satellite (AD-22). */
+  getEntitySensitivityRepository(): EntitySensitivityRepository {
+    return this.lazyHandlerRepo(
+      'entitySensitivity',
+      () => new EntitySensitivityRepository(this.db)
+    );
+  }
+
+  /** Story 71.3: the `agent_host_grants` satellite (AD-25). */
+  getAgentHostGrantRepository(): AgentHostGrantRepository {
+    return this.lazyHandlerRepo(
+      'agentHostGrant',
+      () => new AgentHostGrantRepository(this.db)
+    );
+  }
+
+  /** Story 72.5: the reads that build and check an agent's read scope. */
+  getAgentScopeRepository(): AgentScopeRepository {
+    return this.lazyHandlerRepo(
+      'agentScope',
+      () => new AgentScopeRepository(this.db)
+    );
+  }
+
+  /** Story 71.6: the read-only agent-call queries behind Agent Activity. */
+  getAgentActivityRepository(): AgentActivityRepository {
+    return this.lazyHandlerRepo(
+      'agentActivity',
+      () => new AgentActivityRepository(this.db)
+    );
+  }
+
+  /** Story 11-3: read-only per-source queries behind `kg:timeline:get`. */
+  getRecordTimelineRepository(): RecordTimelineRepository {
+    return this.lazyHandlerRepo(
+      'recordTimeline',
+      () => new RecordTimelineRepository(this.db)
+    );
+  }
+
+  getGapRollupRepository(): GapRollupRepository {
+    return this.lazyHandlerRepo(
+      'gapRollup',
+      () => new GapRollupRepository(this.db)
+    );
+  }
+
+  /** `crm-summary` metric reads (Story 70.2). */
+  getCrmSummaryRepository(): CrmSummaryRepository {
+    return this.lazyHandlerRepo(
+      'crmSummary',
+      () => new CrmSummaryRepository(this.db)
+    );
+  }
+
+  /** Contact phones for the deterministic phone search (Story 90.4). */
+  getContactPhoneRepository(): ContactPhoneRepository {
+    return this.lazyHandlerRepo(
+      'contactPhone',
+      () => new ContactPhoneRepository(this.db)
+    );
+  }
+
+  /** Contact addresses for the deterministic email search (Story 90.3). */
+  getContactEmailRepository(): ContactEmailRepository {
+    return this.lazyHandlerRepo(
+      'contactEmail',
+      () => new ContactEmailRepository(this.db)
+    );
+  }
+
+  getGapDispositionRepository(): GapDispositionRepository {
+    return this.lazyHandlerRepo(
+      'gapDisposition',
+      () => new GapDispositionRepository(this.db)
+    );
+  }
+
+  getJobChangeHintSuppressionRepository(): JobChangeHintSuppressionRepository {
+    return this.lazyHandlerRepo(
+      'jobChangeHintSuppression',
+      () => new JobChangeHintSuppressionRepository(this.db)
+    );
+  }
+
+  getDuplicateGroupRepository(): DuplicateGroupRepository {
+    return this.lazyHandlerRepo(
+      'duplicateGroup',
+      () => new DuplicateGroupRepository(this.db)
+    );
+  }
+
+  getChatMessageRepository(): ChatMessageRepository {
+    return this.lazyHandlerRepo(
+      'chatMessage',
+      () => new ChatMessageRepository(this.db)
+    );
+  }
+
+  getSyncConflictRepository(): SyncConflictRepository {
+    return this.lazyHandlerRepo(
+      'syncConflict',
+      () => new SyncConflictRepository(this.db)
+    );
+  }
+
+  getSyncStatusRepository(): SyncStatusRepository {
+    return this.lazyHandlerRepo(
+      'syncStatus',
+      () => new SyncStatusRepository(this.db)
+    );
+  }
+
   /**
    * Get all performance metrics from repositories
    */
@@ -227,7 +404,19 @@ export class RepositoryManager {
     this.entityRepository = undefined;
     this.relationRepository = undefined;
     this.vectorRepository = undefined;
+    this.handlerRepos.clear();
     logger.info('RepositoryManager shutdown completed');
+  }
+
+  private lazyHandlerRepo<T>(key: string, factory: () => T): T {
+    this.ensureInitialized();
+    const existing = this.handlerRepos.get(key);
+    if (existing) {
+      return existing as T;
+    }
+    const created = factory();
+    this.handlerRepos.set(key, created);
+    return created;
   }
 
   /**

@@ -12,6 +12,8 @@ export { useStreamlinedContactForm } from './useStreamlinedContactForm';
 
 // Contact Detail (Feature: 006)
 export { useContactDetail, contactDetailKeys } from './useContactDetail';
+export { useContactDetailPageData } from './useContactDetailPageData';
+export { useContactDetailNameEdit } from './useContactDetailNameEdit';
 export {
   useContactNavigation,
   createListContext,
@@ -46,6 +48,8 @@ export { useEntityNotes } from './useEntityNotes';
 
 // Duplicate Detection Domain
 export { useDuplicateDetection } from './useDuplicateDetection';
+export { useDuplicateScanProgress } from './useDuplicateScanProgress';
+export type { DuplicateScanProgress } from './useDuplicateScanProgress';
 
 export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 
@@ -128,7 +132,3 @@ export type { NavigationEntry } from './useNavigationHistory';
 
 // Saved Paths / Bookmarks (Story 3-9)
 export { useSavedPaths } from './useSavedPaths';
-
-// Tag Recommendations (Intelligence)
-export { useTagRecommendations } from './useTagRecommendations';
-export type { UseTagRecommendationsReturn } from './useTagRecommendations';

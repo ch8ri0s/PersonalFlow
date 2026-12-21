@@ -144,7 +144,10 @@ describe('SettingsService', () => {
           ],
         });
 
-      const result = await settingsService.getSetting('debugTraces', 'user_123');
+      const result = await settingsService.getSetting(
+        'debugTraces',
+        'user_123'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(false);
@@ -161,6 +164,18 @@ describe('SettingsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeNull();
+    });
+
+    it('propagates a failed setting query', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: false,
+        error: 'database unavailable',
+      });
+
+      const result = await settingsService.getSetting('language');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('database unavailable');
     });
   });
 
@@ -220,6 +235,65 @@ describe('SettingsService', () => {
           }),
         })
       );
+    });
+
+    it('does not create when the existing-setting query fails', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: false,
+        error: 'database unavailable',
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'language',
+        value: 'fr',
+      });
+
+      expect(result.success).toBe(false);
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed setting update', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'setting_1',
+            type: 'Setting',
+            properties: { key: 'language', value: 'en' },
+          },
+        ],
+      });
+      mockEntityService.updateEntity.mockResolvedValueOnce({
+        success: false,
+        error: 'update failed',
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'language',
+        value: 'fr',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('update failed');
+    });
+
+    it('propagates a failed setting creation', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: [],
+      });
+      mockEntityService.createEntity.mockResolvedValueOnce({
+        success: false,
+        error: 'create failed',
+      });
+
+      const result = await settingsService.setSetting({
+        key: 'language',
+        value: 'fr',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('create failed');
     });
 
     it('should handle user-specific settings', async () => {

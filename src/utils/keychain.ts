@@ -47,7 +47,7 @@ interface CredentialStore {
 }
 
 class KeychainService implements Keychain {
-  private storePath: string;
+  private readonly storePath: string;
   private storeCache: CredentialStore | null = null;
   /** Serialize all write operations to prevent concurrent read-modify-write races */
   private writeLock: Promise<void> = Promise.resolve();
@@ -65,52 +65,63 @@ class KeychainService implements Keychain {
     });
   }
   /**
-   * Load and decrypt credential store from disk
+   * Load and decrypt the credential store from disk.
+   *
+   * Throws when the store cannot be read (encryption unavailable, decrypt or
+   * parse failure). Writers call this directly: saving after a failed load
+   * would replace every stored credential with the one being written.
    */
-  private async loadStore(): Promise<CredentialStore> {
+  private async readStore(): Promise<CredentialStore> {
     // Return cached store if available
     if (this.storeCache) {
       return this.storeCache;
     }
 
-    try {
-      // Check if safeStorage is available
-      if (!safeStorage.isEncryptionAvailable()) {
-        logger.warn('safeStorage encryption not available', {
-          platform: process.platform,
-          backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
-        });
-        throw new Error(
-          'Encryption not available. This may occur before app.whenReady() is called.'
-        );
-      }
-
-      const fileExists = await fs
-        .access(this.storePath)
-        .then(() => true)
-        .catch(() => false);
-
-      if (!fileExists) {
-        // Initialize empty store
-        this.storeCache = {};
-        return this.storeCache;
-      }
-
-      const encryptedData = await fs.readFile(this.storePath, 'utf-8');
-      const decrypted = safeStorage.decryptString(
-        Buffer.from(encryptedData, 'base64')
+    // Check if safeStorage is available
+    if (!safeStorage.isEncryptionAvailable()) {
+      logger.warn('safeStorage encryption not available', {
+        platform: process.platform,
+        backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
+      });
+      throw new Error(
+        'Encryption not available. This may occur before app.whenReady() is called.'
       );
-      const store: CredentialStore = JSON.parse(decrypted);
-      this.storeCache = store;
+    }
 
-      return store;
+    const fileExists = await fs
+      .access(this.storePath)
+      .then(() => true)
+      .catch(() => false);
+
+    if (!fileExists) {
+      // Initialize empty store
+      this.storeCache = {};
+      return this.storeCache;
+    }
+
+    const encryptedData = await fs.readFile(this.storePath, 'utf-8');
+    const decrypted = safeStorage.decryptString(
+      Buffer.from(encryptedData, 'base64')
+    );
+    const store: CredentialStore = JSON.parse(decrypted);
+    this.storeCache = store;
+
+    return store;
+  }
+
+  /**
+   * Load the credential store for a read. A failed load reads as an empty
+   * store, but is not cached, so a later call retries (encryption becomes
+   * available once the app is ready).
+   */
+  private async loadStore(): Promise<CredentialStore> {
+    try {
+      return await this.readStore();
     } catch (error) {
       logger.error('Error loading credential store:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      // Return empty store on error
-      this.storeCache = {};
-      return this.storeCache;
+      return {};
     }
   }
 
@@ -215,7 +226,7 @@ class KeychainService implements Keychain {
       try {
         // Invalidate cache to force fresh read inside lock
         this.storeCache = null;
-        const store = await this.loadStore();
+        const store = await this.readStore();
         const key = this.getStoreKey(service, account);
         const now = new Date().toISOString();
 
@@ -256,7 +267,7 @@ class KeychainService implements Keychain {
       try {
         // Invalidate cache to force fresh read inside lock
         this.storeCache = null;
-        const store = await this.loadStore();
+        const store = await this.readStore();
         const key = this.getStoreKey(service, account);
 
         if (!store[key]) {

@@ -65,8 +65,8 @@ describe('Rate Limiting Tests', () => {
       expect(exceededResult.retryAfter).toBeGreaterThan(0);
     });
 
-    it('should enforce 50/min limit on kg:settings:batchUpdate', () => {
-      const limiter = rateLimiterManager.getLimiter('settings_batch_update', {
+    it('should enforce a 50/min limit', () => {
+      const limiter = rateLimiterManager.getLimiter('fifty_per_minute', {
         windowMs: 60 * 1000,
         maxRequests: 50,
       });

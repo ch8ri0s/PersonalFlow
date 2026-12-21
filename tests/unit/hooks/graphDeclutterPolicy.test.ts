@@ -13,7 +13,7 @@ import {
   summarizeDeclutterSurvivors,
   decideGraphEmptyState,
 } from '../../../src/renderer/src/hooks/domain/graphDeclutterPolicy';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 
 function addNode(
   g: MultiGraph,
@@ -40,19 +40,21 @@ function addEdge(
 }
 
 describe('getDeclutterPolicy', () => {
-  it('returns the Company-mode policy: never prune, works_at hub relation', () => {
+  it('returns the Company-mode policy: never prune hubs or contacts, works_at hub relation', () => {
     expect(getDeclutterPolicy('workRelationships')).toEqual({
       hubEntityType: 'Company',
       hubRelationType: 'works_at',
       hubMinContacts: null,
+      pruneContacts: false,
     });
   });
 
-  it('returns the Tag-mode policy: prune below 1 distinct contact', () => {
+  it('returns the Tag-mode policy: prune below 1 distinct contact, hide untagged contacts', () => {
     expect(getDeclutterPolicy('tagLinked')).toEqual({
       hubEntityType: 'Tag',
       hubRelationType: 'tagged_with',
       hubMinContacts: 1,
+      pruneContacts: true,
     });
   });
 
@@ -249,17 +251,32 @@ describe('decideGraphEmptyState', () => {
         contactSeedCount: 0,
         hubSeedCount: 0,
         hubSurvivorCount: 0,
+        contactSurvivorCount: 0,
       })
     ).toBe('generic');
   });
 
-  it('returns "mode" when seeds exist but no hub survived pruning', () => {
-    // e.g. 30 single-contact tags — plenty of seeds, all pruned.
+  it('returns "generic" when hubs exist but no contact does (Story 90.8)', () => {
+    // Companies or tags without a single contact are still an empty network:
+    // the host offers the ways in, whatever the mode.
+    expect(
+      decideGraphEmptyState({
+        contactSeedCount: 0,
+        hubSeedCount: 4,
+        hubSurvivorCount: 4,
+        contactSurvivorCount: 0,
+      })
+    ).toBe('generic');
+  });
+
+  it('returns "mode" when contacts exist but no hub and no contact survived', () => {
+    // Tag mode: 30 contacts, no tag carried by any of them.
     expect(
       decideGraphEmptyState({
         contactSeedCount: 30,
         hubSeedCount: 30,
         hubSurvivorCount: 0,
+        contactSurvivorCount: 0,
       })
     ).toBe('mode');
   });
@@ -270,19 +287,21 @@ describe('decideGraphEmptyState', () => {
         contactSeedCount: 5,
         hubSeedCount: 2,
         hubSurvivorCount: 1,
+        contactSurvivorCount: 0,
       })
     ).toBe('canvas');
   });
 
-  it('returns "mode" (not "generic") when only contacts exist and none survive', () => {
-    // Company mode: contacts exist but zero companies were ever seeded.
+  it('returns "canvas" when contacts survive with no hub at all (Story 90.8)', () => {
+    // Company mode: imported contacts, zero companies — every contact is drawn.
     expect(
       decideGraphEmptyState({
         contactSeedCount: 5,
         hubSeedCount: 0,
         hubSurvivorCount: 0,
+        contactSurvivorCount: 5,
       })
-    ).toBe('mode');
+    ).toBe('canvas');
   });
 
   it('clamps negative counts to zero rather than producing a false empty state', () => {
@@ -293,6 +312,7 @@ describe('decideGraphEmptyState', () => {
         contactSeedCount: 5,
         hubSeedCount: 2,
         hubSurvivorCount: -1,
+        contactSurvivorCount: -2,
       })
     ).toBe('mode'); // clamped to 0 survivors, not treated as "healthy"
 
@@ -301,6 +321,7 @@ describe('decideGraphEmptyState', () => {
         contactSeedCount: -3,
         hubSeedCount: -1,
         hubSurvivorCount: 0,
+        contactSurvivorCount: 0,
       })
     ).toBe('generic'); // clamped to 0 seeds, not a negative-seed edge case
   });

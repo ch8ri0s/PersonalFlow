@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   DuplicateListView,
@@ -21,9 +21,11 @@ import {
   useTranslation,
 } from '../hooks';
 import { logger } from '../utils/logger';
-import { duplicateDirectClient } from '../ipc/clients';
+import type { DuplicateListFilterState } from '../components/DuplicateManagement/hooks/useDuplicateListState';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
+import { useHistoricalSweep } from './duplicates/useHistoricalSweep';
+import { useNotifyDuplicateQueueOnRefresh } from '../hooks/domain/useNotifyDuplicateQueueOnRefresh';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { Users, History } from 'lucide-react';
 
@@ -54,6 +56,7 @@ async function handleMergeSuccess(
     mergedCount: duplicateEntityIds.length + 1,
     canUndo: true,
     mergeHistoryId,
+    onUndone: () => ctx.setRefreshKey((prev) => prev + 1),
   });
   ctx.setSelectedGroup(null);
   ctx.setRefreshKey((prev) => prev + 1);
@@ -81,6 +84,20 @@ const Duplicates: React.FC = () => {
     null
   );
   const [refreshKey, setRefreshKey] = useState(0);
+  // Every post-resolution refresh bumps refreshKey; tell the rail badge too
+  // (DW-344).
+  useNotifyDuplicateQueueOnRefresh(refreshKey);
+  // The list unmounts while a group is open and remounts after each action;
+  // its filters and page live here so a review session keeps its place.
+  const listFiltersRef = useRef<DuplicateListFilterState | undefined>(
+    undefined
+  );
+  const rememberListFilters = useCallback(
+    (filters: DuplicateListFilterState) => {
+      listFiltersRef.current = filters;
+    },
+    []
+  );
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   // Merge history state
@@ -151,39 +168,13 @@ const Duplicates: React.FC = () => {
     }
   }, [selectedGroup, dismiss, notifications]);
 
-  // Story 52.7: user-invoked historical dedup sweep over the existing corpus.
-  const [isSweeping, setIsSweeping] = useState(false);
-  const handleRunSweep = useCallback(async () => {
-    setIsSweeping(true);
-    const loadingId = notifications.showMergeLoading(
-      tDuplicates('historicalSweep.running')
-    );
-    try {
-      const result = await duplicateDirectClient.runHistoricalSweep();
-      notifications.dismissNotification(loadingId as string);
-      if (result.success && result.data) {
-        notifications.showMergeInfo(
-          tDuplicates('historicalSweep.complete'),
-          tDuplicates('historicalSweep.summary', {
-            autoMerged: result.data.autoMerged,
-            queued: result.data.queued,
-            scanned: result.data.scanned,
-          })
-        );
-        setRefreshKey((prev) => prev + 1);
-      } else {
-        notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
-      }
-    } catch (err) {
-      notifications.dismissNotification(loadingId as string);
-      logger.error('Historical sweep failed:', {
-        error: err instanceof Error ? err.message : 'Unknown error',
-      });
-      notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
-    } finally {
-      setIsSweeping(false);
-    }
-  }, [notifications, tDuplicates]);
+  // Story 52.7 / PERF-02: user-invoked (and cancellable) historical sweep.
+  const refreshList = useCallback(() => setRefreshKey((prev) => prev + 1), []);
+  const {
+    isSweeping,
+    runSweep: handleRunSweep,
+    cancelSweep: handleCancelSweep,
+  } = useHistoricalSweep({ notifications, tDuplicates, onSwept: refreshList });
 
   const handleMerge = useCallback(
     async (
@@ -231,14 +222,9 @@ const Duplicates: React.FC = () => {
   );
 
   // Merge history handlers
-  const handleUndoRequest = useCallback((mergeId: string) => {
-    setSelectedMerge((prev) => {
-      if (prev?.id === mergeId) {
-        setShowUndoDialog(true);
-        return prev;
-      }
-      return prev;
-    });
+  const handleUndoRequest = useCallback((merge: MergeHistoryType) => {
+    setSelectedMerge(merge);
+    setShowUndoDialog(true);
   }, []);
 
   const handleSelectMerge = useCallback((merge: MergeHistoryType) => {
@@ -285,7 +271,17 @@ const Duplicates: React.FC = () => {
 
   // Handle successful N-way merge
   const handleNWayMergeComplete = useCallback(
-    (mergedEntityId: string) => {
+    async (mergedEntityId: string) => {
+      // Resolve the group like the two-record merge does
+      // (handleMergeSuccess); otherwise it stays `pending` with its merged
+      // members gone.
+      if (selectedGroup) {
+        await markReviewed(
+          selectedGroup.id,
+          'merge',
+          `N-way merge into ${mergedEntityId}`
+        );
+      }
       notifications.showMergeSuccess({
         mergedCount: selectedGroup?.members?.length || 2,
         canUndo: true,
@@ -295,7 +291,7 @@ const Duplicates: React.FC = () => {
       setRefreshKey((prev) => prev + 1);
       setHistoryRefreshKey((prev) => prev + 1);
     },
-    [selectedGroup, notifications]
+    [selectedGroup, markReviewed, notifications]
   );
 
   // If a group is selected, show comparison view
@@ -401,10 +397,22 @@ const Duplicates: React.FC = () => {
                 ? tDuplicates('historicalSweep.running')
                 : tDuplicates('historicalSweep.run')}
             </button>
+            {isSweeping && (
+              <button
+                type="button"
+                onClick={handleCancelSweep}
+                className="inline-flex shrink-0 items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                data-testid="cancel-historical-sweep-button"
+              >
+                {tDuplicates('historicalSweep.cancel')}
+              </button>
+            )}
           </div>
           <DuplicateListView
             key={refreshKey}
             onSelectGroup={handleSelectGroup}
+            initialFilters={listFiltersRef.current}
+            onFiltersChange={rememberListFilters}
           />
         </TabsContent>
 

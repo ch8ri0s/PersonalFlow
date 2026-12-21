@@ -18,17 +18,14 @@ import {
   Globe,
   Tag,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
-import {
-  entityDirectClient,
-  kgRelationClient,
-  kgEntityClient,
-} from '../../ipc/clients';
+import { entityDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
+import { isOwnedIdentifierType } from '../../hooks/domain/graphOwnerContact';
+import { fetchCardExtras } from './nodeDetailFetchers';
 import { NodeDetailMemberList } from './NodeDetailMemberList';
 import type { ContactSummary } from './NodeDetailMemberList';
 
@@ -76,72 +73,6 @@ interface NodeDetailOverlayProps {
   isMemberVisible?: (contactId: string) => boolean;
   /** Re-render signal for the ref-pulled probe (Story 61.4). */
   graphRevision?: number;
-}
-
-interface EntityBatchRow {
-  id: string;
-  // kg:entity:getBatch returns hydrated flat contacts (firstName at top
-  // level); tolerate a raw-row properties bag as fallback.
-  firstName?: string;
-  lastName?: string;
-  properties?: {
-    first_name?: string;
-    last_name?: string;
-    firstName?: string;
-    lastName?: string;
-  };
-}
-
-function toContactSummary(row: EntityBatchRow): ContactSummary {
-  return {
-    id: row.id,
-    firstName:
-      row.firstName ?? row.properties?.first_name ?? row.properties?.firstName,
-    lastName:
-      row.lastName ?? row.properties?.last_name ?? row.properties?.lastName,
-  };
-}
-
-/**
- * Fetch the contacts pointing at an entity: employees for a company
- * (works_at), tagged contacts for a tag (tagged_with) — both relations are
- * stored Contact → entity.
- */
-async function fetchRelatedContacts(
-  targetId: string,
-  relationType: 'works_at' | 'tagged_with'
-): Promise<ContactSummary[]> {
-  try {
-    const relsResult = await kgRelationClient.query({
-      to_entity_id: targetId,
-      relation_type: relationType,
-      limit: 50,
-    });
-    if (
-      !relsResult?.success ||
-      !Array.isArray(relsResult.data) ||
-      relsResult.data.length === 0
-    ) {
-      return [];
-    }
-    // The invoke client deep-camelCases response rows, so the wire key may
-    // arrive as either from_entity_id or fromEntityId.
-    const contactIds: string[] = relsResult.data
-      .map((r) => {
-        const row = r as unknown as Record<string, unknown>;
-        return (row.from_entity_id ?? row.fromEntityId) as string;
-      })
-      .filter(Boolean);
-    if (contactIds.length === 0) return [];
-    const batchResult = await kgEntityClient.getBatch({ ids: contactIds });
-    if (batchResult?.success && Array.isArray(batchResult.data)) {
-      return (batchResult.data as EntityBatchRow[]).map(toContactSummary);
-    }
-    return [];
-  } catch (relError) {
-    logger.warn('Failed to fetch related contacts', { relError });
-    return [];
-  }
 }
 
 /** Extract a property value from entity properties, direct fields, or observations */
@@ -323,20 +254,27 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   graphRevision,
 }) => {
   const { tGraphMode } = useTranslation();
-  const navigate = useNavigate();
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
   const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
+  /** Owning contact of an Email / Phone entity (DW-244). */
+  const [ownerContactId, setOwnerContactId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setCompanyContacts([]);
+    setOwnerContactId(null);
+    // Moving to another node while this one's lookups are in flight must not
+    // land the old node's results — an Email's owner would open the wrong
+    // contact (DW-244).
+    let cancelled = false;
 
     const fetchEntity = async () => {
       setLoading(true);
       try {
         const result = await entityDirectClient.get({ id: entityId });
+        if (cancelled) return;
         if (result?.success && result.data) {
           const data = result.data as EntityData;
           // The clicked node's own type (via the store) wins: hydrated
@@ -348,15 +286,10 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           const resolvedType =
             knownEntityType ?? data.entityType ?? data.type ?? 'Contact';
           setEntity({ ...data, entityType: resolvedType });
-          if (resolvedType.toLowerCase() === 'company') {
-            setCompanyContacts(
-              await fetchRelatedContacts(entityId, 'works_at')
-            );
-          } else if (resolvedType.toLowerCase() === 'tag') {
-            setCompanyContacts(
-              await fetchRelatedContacts(entityId, 'tagged_with')
-            );
-          }
+          const extras = await fetchCardExtras(entityId, resolvedType);
+          if (cancelled) return;
+          setCompanyContacts(extras.members);
+          setOwnerContactId(extras.ownerContactId);
         } else {
           logger.warn('Entity not found for detail overlay', {
             entityId,
@@ -367,27 +300,32 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       } catch (error) {
         logger.error('Failed to fetch entity for detail overlay', { error });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchEntity();
+    return () => {
+      cancelled = true;
+    };
   }, [entityId, knownEntityType]);
 
+  // Story 86.9 (AD-116): the one way to a shell route leaves Graph mode and
+  // lands on the entity's page — an Email / Phone lands on its owning
+  // contact, never on `/contacts/<identifierId>` (DW-244).
   const handleOpenInClassic = () => {
-    switchToClassic();
     const entityType = entity?.entityType?.toLowerCase() || 'contacts';
+    if (isOwnedIdentifierType(entityType)) {
+      if (ownerContactId !== null) {
+        navigateClassic(`/contacts/${ownerContactId}`);
+      }
+      return;
+    }
     const route =
       entityType === 'company'
         ? `/companies/${entityId}`
         : `/contacts/${entityId}`;
-    navigate(route);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeNodeDetail();
-    }
+    navigateClassic(route);
   };
 
   const entityType = entity?.entityType || 'Contact';
@@ -397,20 +335,32 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const showMemberList =
     entity !== null && MEMBER_LIST_TYPES.has(entityType.toLowerCase());
   // Tags/Meetings/Notes have no classic detail page — "Open in Classic"
-  // would land on NotFound, so hide it for those types.
-  const canOpenInClassic = ['contact', 'company', 'email', 'phone'].includes(
-    entityType.toLowerCase()
-  );
+  // would land on NotFound, so hide it for those types. Email / Phone open
+  // their owner, so only when one resolved (DW-244).
+  const canOpenInClassic =
+    ['contact', 'company'].includes(entityType.toLowerCase()) ||
+    (isOwnedIdentifierType(entityType) && ownerContactId !== null);
 
   return (
-    <div
-      className="absolute top-4 right-4 w-[300px] z-40 bg-background border border-border rounded-xl shadow-2xl overflow-hidden"
+    // A native non-modal <dialog open>: `left-auto h-auto text-foreground`
+    // undo the user-agent dialog styles (inset-inline 0, fit-content,
+    // CanvasText), so the card keeps its top-right placement.
+    // `top-16` parks the card BELOW the graph controls bar (`GraphControls`,
+    // `top-3 right-3`, 40px buttons) that shares this corner: at `top-4` the
+    // card covered the zoom buttons and the Companies|Tags toggle, so a user
+    // could not switch mode with a card open — and how much of the toggle
+    // showed past the card's left edge varied with font metrics per OS. The
+    // max-height keeps the lowered card's tail reachable on short windows.
+    <dialog
+      open
+      className="absolute top-16 right-4 left-auto h-auto max-h-[calc(100%-5rem)] w-[300px] z-40 bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-y-auto"
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
-      role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
-      onKeyDown={handleKeyDown}
       tabIndex={-1}
       data-testid="node-detail-overlay"
+      // Escape is the graph's one handler (Story 86.10): it does not yield
+      // to a graph overlay, and closes this card with the focus and isolation.
+      data-graph-overlay=""
     >
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
@@ -468,7 +418,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           showOpenInClassic={canOpenInClassic}
         />
       )}
-    </div>
+    </dialog>
   );
 };
 

@@ -5,6 +5,7 @@
  * Backend convention: snake_case for database operations
  */
 
+import type { FieldUpdateSource } from './fieldUpdate.types';
 import type { Relation } from '../../services/kg/RelationshipService.types';
 
 export type EntityType =
@@ -22,6 +23,8 @@ export type EntityType =
   | 'Call'
   | 'Note'
   | 'Activity'
+  // Task entities (M9): hidden from graph views, path finding, dedup and search
+  | 'Task'
   // Configuration entities
   | 'Setting'
   | 'Preference'
@@ -83,11 +86,13 @@ export interface Entity {
    */
   last_verified_at?: string;
   /**
-   * Story 55.5: timestamp of the most-recent durable interaction (Gmail email /
-   * calendar meeting), denormalized from `contact_interactions`. Maintained by a
-   * single MAX-guarded UPDATE in `ContactInteractionRepository.recordInteraction`
-   * and backed by `idx_entities_last_interaction`. NULL = never interacted
-   * (sorts last). Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   * Story 55.5: timestamp of the most-recent durable interaction, denormalized
+   * from `contact_interactions`. Maintained by a single MAX-guarded UPDATE in
+   * `ContactInteractionRepository.recordInteraction` and backed by
+   * `idx_entities_last_interaction`. NULL = never interacted (sorts last).
+   * Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   * Story 89.5: counts only recorded sources (the user or an assistant) —
+   * hidden-source rows (Gmail, Calendar) never feed it.
    */
   last_interaction_at?: string;
   /** Story 55.5: `interaction_type` of the most-recent interaction (`'email'` / `'meeting'`). */
@@ -120,6 +125,8 @@ export interface UpdateEntityOptions {
   data?: EntityUpdateData;
   confidence?: number;
   userId?: string;
+  /** Recorded on `field_update` observations (Story 40.2; default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export interface EntityQueryFilter {
@@ -151,6 +158,16 @@ export interface EntityQueryFilter {
    * (row still current) match, mirroring the company detail Contacts tab.
    */
   company_id?: string;
+  /**
+   * DW-180 / #788: fail-closed mode for {@link properties}. By default a
+   * `properties` key outside the builder's `ALLOWED_JSON_PATHS` is dropped
+   * with a warning, which WIDENS the result set. When true, such a key makes
+   * the query fail (`success: false`) instead. Set it on destructive and
+   * count-before-delete callers, where a widened match would erase or count
+   * the wrong rows. Applies to both `buildEntityQuery` and `countEntities`,
+   * since both build the WHERE clause from this filter.
+   */
+  strict_properties?: boolean;
 }
 
 export interface EntityQueryOptions {
@@ -159,6 +176,13 @@ export interface EntityQueryOptions {
   order_by?: string;
   order_direction?: 'ASC' | 'DESC';
   include_deleted?: boolean;
+  /**
+   * Hydrate `entities.embedding` (a ~3 KB float32 BLOB per row). Off by
+   * default: list paths never read it, and the graph's lightweight load ships
+   * the raw rows over IPC. Opt in only when the caller reads
+   * `entity.embedding` (dedup scoring, semantic reuse).
+   */
+  include_embedding?: boolean;
 }
 
 export interface EntityQueryResult {
@@ -180,7 +204,8 @@ export interface ContactListOptions {
   has_email?: boolean;
   has_phone?: boolean;
   tag?: string;
-  order_by?: 'name' | 'company' | 'last_interaction' | 'created_at';
+  order_by?:
+    'name' | 'company' | 'last_interaction' | 'strength' | 'created_at';
   order_direction?: 'ASC' | 'DESC';
   limit?: number;
   offset?: number;

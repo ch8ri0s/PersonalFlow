@@ -1,6 +1,6 @@
 # Story 29.3: Natural Language Knowledge Graph Query
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 
@@ -233,7 +233,7 @@ If Story 29.1 is not yet implemented, mock the `ai` package in tests and create 
 
 ### References
 
-- [Source: `_bmad-output/planning-artifacts/epics.md` ## Epic 29, Story 29.3]
+- [Source: `_bmad-output/planning-artifacts/epics/epic-29-multi-tier-llm-provider.md` ## Epic 29, Story 29.3]
 - [Source: `_bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md` — Vercel AI SDK integration pattern, `generateText` + `Output.object()` API, provider registry, `wrapLanguageModel` middleware]
 - [Source: `_bmad-output/planning-artifacts/architecture.md` — AI worker isolation, IPC handler patterns, naming conventions, error handling patterns]
 - [Source: `src/services/kg/SearchServiceFacade.ts` — existing search methods for query plan execution]

@@ -2,7 +2,6 @@
  * UI Store Tests
  *
  * Comprehensive unit tests for the Zustand UI Store covering:
- * - Drawer state management
  * - Sidebar panel states
  * - AI Assistant panel state
  * - Global Add Contact modal state
@@ -18,7 +17,6 @@ import {
   selectSidebars,
   selectConfirmationModal,
   selectGlobalLoading,
-  selectDrawer,
   selectGlobalAddModal,
   selectGlobalAddCompanyModal,
   selectGraphMode,
@@ -31,8 +29,6 @@ describe('uiStore', () => {
   beforeEach(() => {
     // Reset to initial state
     useUIStore.setState({
-      drawerOpen: false,
-      selectedEntityId: null,
       detailsSidebarOpen: false,
       enhancementSidebarOpen: false,
       aiSidebarOpen: false,
@@ -51,8 +47,6 @@ describe('uiStore', () => {
         centerEntityId: null,
         selectedNodeId: null,
         zoom: 1,
-        searchOverlayOpen: false,
-        filterPanelOpen: false,
         nodeDetailOpen: false,
         graphViewMode: 'workRelationships' as const,
         graphStats: {
@@ -69,10 +63,11 @@ describe('uiStore', () => {
   // Initial State Tests
   // ===========================================================================
   describe('Initial State', () => {
-    it('should have correct initial drawer state', () => {
+    it('has no drawer state (DW-236: the unreachable drawer is gone)', () => {
       const state = useUIStore.getState();
-      expect(state.drawerOpen).toBe(false);
-      expect(state.selectedEntityId).toBeNull();
+      expect(state).not.toHaveProperty('drawerOpen');
+      expect(state).not.toHaveProperty('toggleDrawer');
+      expect(state).not.toHaveProperty('closeDrawer');
     });
 
     it('should have correct initial sidebar panel states', () => {
@@ -96,81 +91,6 @@ describe('uiStore', () => {
       const state = useUIStore.getState();
       expect(state.globalLoading).toBe(false);
       expect(state.loadingMessage).toBeNull();
-    });
-  });
-
-  // ===========================================================================
-  // Drawer Actions Tests
-  // ===========================================================================
-  describe('Drawer Actions', () => {
-    describe('toggleDrawer', () => {
-      it('should open drawer with entity ID when provided', () => {
-        const { toggleDrawer } = useUIStore.getState();
-
-        act(() => {
-          toggleDrawer('entity-123');
-        });
-
-        const state = useUIStore.getState();
-        expect(state.drawerOpen).toBe(true);
-        expect(state.selectedEntityId).toBe('entity-123');
-      });
-
-      it('should toggle drawer state when no entity ID provided', () => {
-        const { toggleDrawer } = useUIStore.getState();
-
-        // First toggle - opens
-        act(() => {
-          toggleDrawer();
-        });
-        expect(useUIStore.getState().drawerOpen).toBe(true);
-
-        // Second toggle - closes
-        act(() => {
-          toggleDrawer();
-        });
-        expect(useUIStore.getState().drawerOpen).toBe(false);
-      });
-
-      it('should update entity ID when opening with different entity', () => {
-        const { toggleDrawer } = useUIStore.getState();
-
-        act(() => {
-          toggleDrawer('entity-1');
-        });
-        expect(useUIStore.getState().selectedEntityId).toBe('entity-1');
-
-        act(() => {
-          toggleDrawer('entity-2');
-        });
-        expect(useUIStore.getState().selectedEntityId).toBe('entity-2');
-        expect(useUIStore.getState().drawerOpen).toBe(true);
-      });
-    });
-
-    describe('closeDrawer', () => {
-      it('should close the drawer', () => {
-        // Open drawer first
-        act(() => {
-          useUIStore.getState().toggleDrawer('entity-123');
-        });
-        expect(useUIStore.getState().drawerOpen).toBe(true);
-
-        // Close drawer
-        act(() => {
-          useUIStore.getState().closeDrawer();
-        });
-        expect(useUIStore.getState().drawerOpen).toBe(false);
-      });
-
-      it('should be idempotent when already closed', () => {
-        expect(useUIStore.getState().drawerOpen).toBe(false);
-
-        act(() => {
-          useUIStore.getState().closeDrawer();
-        });
-        expect(useUIStore.getState().drawerOpen).toBe(false);
-      });
     });
   });
 
@@ -221,11 +141,6 @@ describe('uiStore', () => {
           () => useUIStore.getState().detailsSidebarOpen,
         ],
         [
-          'toggleEnhancementSidebar',
-          () => useUIStore.getState().toggleEnhancementSidebar(),
-          () => useUIStore.getState().enhancementSidebarOpen,
-        ],
-        [
           'toggleAiSidebar',
           () => useUIStore.getState().toggleAiSidebar(),
           () => useUIStore.getState().aiSidebarOpen,
@@ -251,6 +166,13 @@ describe('uiStore', () => {
           expect(getFlag()).toBe(false);
         }
       );
+    });
+
+    it('has no enhancement toggle: the LinkedIn column owner is the only writer (Story 87.5)', () => {
+      expect(
+        (useUIStore.getState() as unknown as Record<string, unknown>)
+          .toggleEnhancementSidebar
+      ).toBeUndefined();
     });
 
     describe('multiple sidebars can be open simultaneously', () => {
@@ -680,28 +602,6 @@ describe('uiStore', () => {
       });
     });
 
-    describe('selectDrawer', () => {
-      it('should return drawer state with entity ID', () => {
-        act(() => {
-          useUIStore.getState().toggleDrawer('entity-456');
-        });
-
-        const drawer = selectDrawer(useUIStore.getState());
-        expect(drawer).toEqual({
-          isOpen: true,
-          entityId: 'entity-456',
-        });
-      });
-
-      it('should return closed drawer state', () => {
-        const drawer = selectDrawer(useUIStore.getState());
-        expect(drawer).toEqual({
-          isOpen: false,
-          entityId: null,
-        });
-      });
-    });
-
     describe('selectGlobalAddModal', () => {
       it('should return modal state when open and submitting', () => {
         act(() => {
@@ -823,34 +723,26 @@ describe('uiStore', () => {
       expect(useUIStore.getState().submittingContact).toBe(false);
     });
 
-    it('should handle entity detail view with drawer and sidebars', () => {
-      // 1. User clicks on entity - open drawer
-      act(() => {
-        useUIStore.getState().toggleDrawer('contact-789');
-      });
-      expect(useUIStore.getState().drawerOpen).toBe(true);
-
-      // 2. User wants more details - open details sidebar
+    it('should handle entity detail view with sidebars', () => {
+      // 1. User wants more details - open details sidebar
       act(() => {
         useUIStore.getState().setDetailsSidebarOpen(true);
       });
       expect(useUIStore.getState().detailsSidebarOpen).toBe(true);
 
-      // 3. User wants AI assistance
+      // 2. User wants AI assistance
       act(() => {
         useUIStore.getState().setAiAssistantOpen(true);
       });
       expect(useUIStore.getState().aiAssistantOpen).toBe(true);
 
-      // 4. User closes everything
+      // 3. User closes everything
       act(() => {
-        useUIStore.getState().closeDrawer();
         useUIStore.getState().setDetailsSidebarOpen(false);
         useUIStore.getState().setAiAssistantOpen(false);
       });
 
       const state = useUIStore.getState();
-      expect(state.drawerOpen).toBe(false);
       expect(state.detailsSidebarOpen).toBe(false);
       expect(state.aiAssistantOpen).toBe(false);
     });
@@ -973,25 +865,6 @@ describe('uiStore', () => {
       });
     });
 
-    describe('openGraphSearch / closeGraphSearch', () => {
-      it('opens the search overlay', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-        });
-        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(true);
-      });
-
-      it('closes the search overlay', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-        });
-        act(() => {
-          useUIStore.getState().closeGraphSearch();
-        });
-        expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
-      });
-    });
-
     describe('openNodeDetail / closeNodeDetail', () => {
       it('opens node detail with selected node ID', () => {
         act(() => {
@@ -1031,25 +904,6 @@ describe('uiStore', () => {
           useUIStore.getState().setGraphCenterEntity(null);
         });
         expect(useUIStore.getState().graphMode.centerEntityId).toBeNull();
-      });
-    });
-
-    describe('closeAllGraphOverlays', () => {
-      it('closes all graph overlays at once', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-          useUIStore.getState().toggleGraphFilter();
-          useUIStore.getState().openNodeDetail('node-1');
-        });
-
-        act(() => {
-          useUIStore.getState().closeAllGraphOverlays();
-        });
-
-        const gm = useUIStore.getState().graphMode;
-        expect(gm.searchOverlayOpen).toBe(false);
-        expect(gm.filterPanelOpen).toBe(false);
-        expect(gm.nodeDetailOpen).toBe(false);
       });
     });
   });

@@ -104,7 +104,7 @@ if (typeof window !== 'undefined') {
       // Legacy query method for backward compatibility
       query: vi.fn().mockResolvedValue({ success: true, data: null }),
 
-      // Direct createContact method (used by ContactIntelligencePanel)
+      // Direct createContact method
       createContact: vi.fn().mockResolvedValue({
         success: true,
         data: { id: 'mock-contact-id', type: 'Contact' },
@@ -139,6 +139,17 @@ if (typeof window !== 'undefined') {
         network: vi.fn().mockResolvedValue({ success: true, data: [] }),
         findRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getBatch: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        // Story 93.2: the onboarding graph pane's read — an empty graph
+        getOnboardingGraph: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            contact_total: 0,
+            organisation_total: 0,
+            contacts: [],
+            organisations: [],
+            links: [],
+          },
+        }),
       },
 
       // Unified search across all entities

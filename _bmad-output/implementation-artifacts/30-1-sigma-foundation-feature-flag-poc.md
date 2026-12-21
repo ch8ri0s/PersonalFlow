@@ -1,6 +1,6 @@
 # Story 30.1: Sigma Foundation, Feature Flag & POC
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -133,3 +133,12 @@ flag no longer exists. AC verdicts against current code:
 Retirements now fully complete: `fetchShowAllGraphData` + `MAX_GRAPH_CONTACTS`
 (dead module `graphDataFetcher.ts` and both test suites deleted 2026-07-06);
 `calculateClusteredPositions`/`calculateMultiHubPositions` verified gone.
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `b18ffd0d6` (Stories 30.1–30.3) via PR #78
+(`ae964f140`). `useGraphSeed`, `SigmaGraphCanvas`, `SigmaErrorBoundary` present;
+`useNeighborCount`, `fetchShowAllGraphData`, and the `experimental.sigmaGraph` flag are
+gone, matching the completion audit above.

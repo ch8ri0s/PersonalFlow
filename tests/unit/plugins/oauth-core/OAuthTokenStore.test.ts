@@ -92,4 +92,42 @@ describe('OAuthTokenStore', () => {
     await store.store('acct-1', tokens);
     expect(await other.get('acct-1')).toBeNull();
   });
+
+  it('storeIfGeneration persists when the write epoch is unchanged', async () => {
+    await store.store('acct-1', tokens);
+    const generation = store.currentGeneration('acct-1');
+    const next: OAuthTokens = { ...tokens, access_token: 'access-2' };
+    await expect(
+      store.storeIfGeneration('acct-1', next, generation)
+    ).resolves.toBe(true);
+    expect((await store.get('acct-1'))?.access_token).toBe('access-2');
+  });
+
+  it('storeIfGeneration no-ops after delete, including from a sibling instance', async () => {
+    await store.store('acct-1', tokens);
+    const generation = store.currentGeneration('acct-1');
+    const sibling = new OAuthTokenStore(secure.storage, SERVICE);
+    await sibling.delete('acct-1');
+    await expect(
+      store.storeIfGeneration('acct-1', tokens, generation)
+    ).resolves.toBe(false);
+    expect(await store.get('acct-1')).toBeNull();
+  });
+
+  it('store after delete (reconnect) is visible to a later storeIfGeneration', async () => {
+    await store.store('acct-1', tokens);
+    const staleGeneration = store.currentGeneration('acct-1');
+    await store.delete('acct-1');
+    const replacement: OAuthTokens = {
+      ...tokens,
+      access_token: 'access-reconnected',
+    };
+    await store.store('acct-1', replacement);
+    await expect(
+      store.storeIfGeneration('acct-1', tokens, staleGeneration)
+    ).resolves.toBe(false);
+    expect((await store.get('acct-1'))?.access_token).toBe(
+      'access-reconnected'
+    );
+  });
 });

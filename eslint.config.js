@@ -8,6 +8,169 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 import unicorn from 'eslint-plugin-unicorn';
 
+// Story 86.8 (AR1): graph hooks never travel through the hooks barrels.
+const GRAPH_HOOK_NAMES = ['useGraphSeed', 'useGraphNavigation'];
+const GRAPH_HOOK_BARREL_MESSAGE =
+  'Import useGraphSeed / useGraphNavigation from their own module (hooks/domain/useGraphSeed, hooks/domain/useGraphNavigation), never through the hooks/ or hooks/domain/ barrel — graph code stays out of the startup bundle (Story 86.8, AR1; npm run check:startup-bundle).';
+// Optional trailing `/` or `/index` (with or without an extension) after a
+// barrel directory.
+const BARREL_INDEX_SUFFIX = String.raw`(?:/|/index(?:\.[cm]?[jt]sx?)?)?$`;
+// The renderer hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`)
+// reached from outside hooks/: relative (`../hooks`, `../../hooks/domain/index`,
+// `./hooks/domain`) or aliased (`@renderer/hooks`, `@/renderer/src/hooks/domain`).
+const HOOKS_BARREL_REGEX = String.raw`^(?:(?:\.\./)+hooks(?:/domain)?|\./hooks/domain|(?:@renderer|@/renderer/src)/hooks(?:/domain)?)${BARREL_INDEX_SUFFIX}`;
+
+// The src/** no-restricted-imports patterns. Shared by every block that
+// sets the rule for a src/ subset, because flat config replaces — not
+// merges — the same rule key for the files a later block matches.
+const SRC_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: [
+      '**/ContactService.original',
+      '**/GmailAuthenticationService.original',
+    ],
+    message:
+      'Legacy duplicate detected. Use the unified service module instead.',
+  },
+  {
+    group: [
+      '**/IEntityRepository',
+      '**/repositories/interfaces/IEntityRepository',
+    ],
+    importNames: ['Entity'],
+    message:
+      'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
+  },
+  {
+    regex:
+      '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+    message:
+      "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+  },
+  {
+    // Story 86.8 (AR1): the graph hooks never travel through the renderer
+    // hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`), relative
+    // (`../hooks`, `../../hooks/domain/index`, `./hooks/domain`) or aliased
+    // (`@renderer/hooks`, `@/renderer/src/hooks/domain`). The barrels keep
+    // re-exporting them; module paths (`hooks/domain/useGraphSeed`) and
+    // every other barrel name (`type EntityNodeData`) stay allowed. A bare
+    // `./hooks` is the barrel only from src/renderer/src/ itself (see the
+    // block for those files); elsewhere it is a component's own hooks/ dir,
+    // and with `importNames` set ESLint rejects any `export * from` a
+    // matching path.
+    regex: HOOKS_BARREL_REGEX,
+    importNames: GRAPH_HOOK_NAMES,
+    message: GRAPH_HOOK_BARREL_MESSAGE,
+  },
+];
+
+// Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
+// `./domain` or `../domain` (and their `/index` forms).
+const HOOKS_INTERNAL_BARREL_PATTERN = {
+  regex: String.raw`^(?:\.\.?(?:/\.\.)*|\.\.?/(?:\.\./)*domain)${BARREL_INDEX_SUFFIX}`,
+  importNames: GRAPH_HOOK_NAMES,
+  message: GRAPH_HOOK_BARREL_MESSAGE,
+};
+
+// Import direction (Story 86.3, AD-103): relative (`../layout`,
+// `../../layout/AppShell`) and aliased (`@renderer/layout`,
+// `@/renderer/src/layout`) imports of the renderer's layout/ directory.
+const LAYOUT_IMPORT_PATTERN = {
+  regex: String.raw`^(?:(?:\.\./)+|@renderer/|@/renderer/src/)layout(?:/.*)?$`,
+  message:
+    'pages/, graph-mode/, components/ and stores/ must not import layout/ — the shell composes content, never the reverse (Story 86.3, AD-103). Move the shared piece out of layout/ or pass it in.',
+};
+
+// One way out of Graph mode (Story 86.9, AD-116): the surfaces reachable in
+// Graph mode reach shell routes only through the store's navigateClassic.
+const USE_NAVIGATE_BAN_MESSAGE =
+  "Graph-reachable surfaces never call useNavigate — reach a shell route with the UI store's navigateClassic(path), the one way to a shell route in both modes, which also leaves Graph mode without a stale page (Story 86.9, AD-116).";
+const ROUTER_PACKAGES = ['react-router-dom', 'react-router'];
+const routerImportBans = (importNames, message) =>
+  ROUTER_PACKAGES.map((name) => ({ name, importNames, message }));
+// components/sidebar/ (Classic nav items are <Link>s): useNavigate only.
+const USE_NAVIGATE_BANNED_PATHS = routerImportBans(
+  ['useNavigate'],
+  USE_NAVIGATE_BAN_MESSAGE
+);
+// The Graph-only surfaces: every router navigator, and the wrapper hooks
+// that call one, would change the URL behind the still-rendered canvas.
+const GRAPH_NAVIGATION_BAN_MESSAGE =
+  "Graph-only surfaces never navigate through the router (useNavigate, Link, NavLink, Navigate, useLinkClickHandler) or the hooks that wrap it (useEntityNavigation, useContactNavigation) — the URL would change behind the canvas. Use the UI store's navigateClassic(path), the one way to a shell route (Story 86.9, AD-116).";
+const GRAPH_NAVIGATION_BANNED_PATHS = routerImportBans(
+  ['useNavigate', 'Link', 'NavLink', 'Navigate', 'useLinkClickHandler'],
+  GRAPH_NAVIGATION_BAN_MESSAGE
+);
+const NAVIGATION_HOOK_NAMES = ['useEntityNavigation', 'useContactNavigation'];
+// The wrapper hooks by module path (`../../hooks/domain/useEntityNavigation`,
+// `./useContactNavigation`, aliased)...
+const NAVIGATION_HOOK_MODULE_PATTERN = {
+  regex: String.raw`(?:^|/)use(?:Entity|Contact)Navigation(?:\.[cm]?[jt]sx?)?$`,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+// ...and by name through the hooks barrels, from outside hooks/ (the same
+// barrel forms as the Story 86.8 graph-hooks entry)...
+const NAVIGATION_HOOK_BARREL_PATTERN = {
+  regex: HOOKS_BARREL_REGEX,
+  importNames: NAVIGATION_HOOK_NAMES,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+// ...and from inside hooks/domain/ (`.`, `..`, `./index`).
+const NAVIGATION_HOOK_INTERNAL_BARREL_PATTERN = {
+  ...HOOKS_INTERNAL_BARREL_PATTERN,
+  importNames: NAVIGATION_HOOK_NAMES,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+
+// Story 91.11 (AD-29): one port talks to Ollama. Outside the port file that
+// owns the client (src/services/ai/OllamaProvider.ts) and the constant module
+// (src/services/ai/ollamaConfig.ts), no code may import a generation client
+// (`ollama`, `ai-sdk-ollama`, `ai`, `@ai-sdk/*`) or the bundled
+// `TextGenerationService`, build a `'text-generation'` /
+// `'text2text-generation'` pipeline or hard-code the Ollama port `11434`.
+// Static, dynamic, `require` and re-export forms are all covered; the port
+// literal is matched on digit boundaries. Flat config replaces — not
+// merges — `no-restricted-syntax` for the files a later block matches, so
+// every block that sets the rule for a src/ subset spreads this list (today:
+// the renderer window.kg gate). esquery regexes cannot hold a `/`, so `\x2F`
+// stands for it. Pinned by
+// tests/unit/architecture/ad29-single-generation-port.test.ts, which also
+// scans the files ESLint does not lint.
+const AD29_MODULE_REGEX = String.raw`/^(?:(?:ollama|ai-sdk-ollama|ai)(?:\x2F.*)?|@ai-sdk\x2F.*|(?:.*\x2F)?TextGenerationService(?:\.[cm]?[jt]sx?)?)$/`;
+const AD29_IMPORT_MESSAGE =
+  'AD-29: only the generation port talks to Ollama. Do not import ollama, ai-sdk-ollama, ai, @ai-sdk/* or the bundled TextGenerationService — generate through AIProviderManager (the GenerationPort). Only src/services/ai/OllamaProvider.ts owns the client.';
+const AD29_RESTRICTED_SYNTAX = [
+  ...[
+    'ImportDeclaration',
+    'ExportNamedDeclaration',
+    'ExportAllDeclaration',
+    'ImportExpression',
+  ].map((node) => ({
+    selector: `${node}[source.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  })),
+  {
+    selector: `CallExpression[callee.name='require'][arguments.0.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  },
+  {
+    selector: `TSExternalModuleReference[expression.value=${AD29_MODULE_REGEX}]`,
+    message: AD29_IMPORT_MESSAGE,
+  },
+  {
+    selector:
+      'Literal[value=/^(?:text2text|text)-generation$/], TemplateElement[value.raw=/^(?:text2text|text)-generation$/]',
+    message:
+      "AD-29: no 'text-generation' / 'text2text-generation' pipeline — text generation runs on Ollama through AIProviderManager; the bundled pipeline is unreachable (Story 91.3).",
+  },
+  {
+    selector:
+      String.raw`Literal[value=11434], Literal[raw=/(?<!\d)11434(?!\d)/], TemplateElement[value.raw=/(?<!\d)11434(?!\d)/]`,
+    message:
+      'AD-29: do not hard-code the Ollama port 11434 — import OLLAMA_BASE_URL / OLLAMA_DEFAULT_PORT from src/services/ai/ollamaConfig.ts, the one constant module.',
+  },
+];
+
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
@@ -94,15 +257,17 @@ export default [
       'no-unused-vars': 'off',
 
       // TypeScript rules
+      // Both type-safety rules are errors. Pre-existing violations are frozen
+      // per file in eslint-suppressions.json and may only shrink.
       '@typescript-eslint/no-unused-vars': [
-        'warn',
+        'error',
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
 
@@ -199,40 +364,191 @@ export default [
 
   // Node.js built-in modules must use the `node:` protocol specifier
   // (Sonar typescript:S7772). Scoped to src/ — the src/ tree was codemodded;
-  // tests/ and scripts/ are intentionally out of scope for now. This block
-  // repeats the base no-restricted-imports patterns because flat config
-  // replaces — not merges — the same rule key (see the plugin block below,
-  // which carries its own copy of the builtin regex for src/plugins/**).
+  // tests/ and scripts/ are intentionally out of scope for now. Because flat
+  // config replaces — not merges — the same rule key, this block sets the
+  // full src/** pattern list from SRC_RESTRICTED_IMPORT_PATTERNS (the base
+  // block's patterns plus the builtin regex); the layout/ import-direction
+  // block below spreads the same list, and so does the src/plugins/** block
+  // (DW-235), which adds the plugin-boundary patterns on top.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
+        { patterns: SRC_RESTRICTED_IMPORT_PATTERNS },
+      ],
+    },
+  },
+
+  // Story 91.11 (AD-29): one generation port. Exempt only the port file that
+  // owns the Ollama client and the constant module that owns the port number
+  // (AIProviderManager.ts is the port too but needs no exemption). Must stay
+  // ahead of the renderer window.kg block, which re-spreads the list.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/services/ai/OllamaProvider.ts',
+      'src/services/ai/ollamaConfig.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...AD29_RESTRICTED_SYNTAX],
+    },
+  },
+
+  // Story 80.1 (AD-28): services import no Electron. They emit graph changes
+  // through the injected GraphChangePort; only src/electron/graphChange/
+  // talks to webContents. The two listed files predate the rule (exit
+  // condition: move them out of src/services/). Flat config replaces — not
+  // merges — the rule for matched files, so this block re-includes the
+  // src/** patterns. Pinned by tests/unit/architecture/services-no-electron-import.test.ts.
+  {
+    files: ['src/services/**/*.{ts,tsx}'],
+    ignores: [
+      'src/services/NetworkStatusService.ts',
+      'src/services/update/SimpleVersionCheckService.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'electron',
+              message:
+                'Services import no Electron (AD-28). Emit graph changes through the injected GraphChangePort (src/services/kg/graphChange); Electron access belongs in src/electron/.',
+            },
+          ],
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            {
+              group: ['electron/*', '@electron/*'],
+              message:
+                'Services import no Electron (AD-28). Emit graph changes through the injected GraphChangePort (src/services/kg/graphChange).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): from src/renderer/src/ itself (App.tsx, main.tsx), a
+  // bare `./hooks` IS the renderer hooks barrel, so these files also ban
+  // the graph hooks through it. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
         {
           patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
-              group: [
-                '**/ContactService.original',
-                '**/GmailAuthenticationService.original',
-              ],
-              message:
-                'Legacy duplicate detected. Use the unified service module instead.',
+              regex: String.raw`^\./hooks${BARREL_INDEX_SUFFIX}`,
+              importNames: GRAPH_HOOK_NAMES,
+              message: GRAPH_HOOK_BARREL_MESSAGE,
             },
-            {
-              group: [
-                '**/IEntityRepository',
-                '**/repositories/interfaces/IEntityRepository',
-              ],
-              importNames: ['Entity'],
-              message:
-                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
-            },
-            {
-              regex:
-                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
-              message:
-                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
-            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
+  // `./domain` or `../domain` (and their `/index` forms), so files there
+  // ban the graph hooks through those too. The barrels themselves are
+  // exempt — `hooks/index.ts` re-exports `useGraphNavigation` from
+  // './domain'. Flat config replaces — not merges — the rule for matched
+  // files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/hooks/**/*.{ts,tsx}'],
+    ignores: [
+      'src/renderer/src/hooks/index.ts',
+      'src/renderer/src/hooks/domain/index.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            HOOKS_INTERNAL_BARREL_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
+
+  // Import direction (Story 86.3, AD-103): content never imports the shell.
+  // `layout/` composes pages, graph-mode, components and stores; none of
+  // them may import `layout/` back. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: [
+      'src/renderer/src/{pages,graph-mode,components,stores}/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [...SRC_RESTRICTED_IMPORT_PATTERNS, LAYOUT_IMPORT_PATTERN],
+        },
+      ],
+    },
+  },
+
+  // One way out of Graph mode (Story 86.9, AD-116): the surfaces reachable in
+  // Graph mode reach shell routes only through `navigateClassic`. Flat config
+  // replaces — not merges — the rule for matched files, so each block
+  // re-includes the src/** patterns and the ban its files already had: these
+  // directories sit under the Story 86.3 layout/ block...
+  {
+    files: [
+      'src/renderer/src/graph-mode/**/*.{ts,tsx}',
+      'src/renderer/src/components/{CommandPalette,RelationshipGraph}/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: GRAPH_NAVIGATION_BANNED_PATHS,
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            LAYOUT_IMPORT_PATTERN,
+            NAVIGATION_HOOK_MODULE_PATTERN,
+            NAVIGATION_HOOK_BARREL_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
+  // ...the sidebar too, where Classic nav items stay <Link>s: useNavigate
+  // only...
+  {
+    files: ['src/renderer/src/components/sidebar/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: USE_NAVIGATE_BANNED_PATHS,
+          patterns: [...SRC_RESTRICTED_IMPORT_PATTERNS, LAYOUT_IMPORT_PATTERN],
+        },
+      ],
+    },
+  },
+  // ...and useGraphNavigation under the Story 86.8 inside-hooks/ block.
+  {
+    files: ['src/renderer/src/hooks/domain/useGraphNavigation.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: GRAPH_NAVIGATION_BANNED_PATHS,
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            HOOKS_INTERNAL_BARREL_PATTERN,
+            NAVIGATION_HOOK_MODULE_PATTERN,
+            NAVIGATION_HOOK_INTERNAL_BARREL_PATTERN,
           ],
         },
       ],
@@ -291,6 +607,8 @@ export default [
           message:
             'Do not access window.kg.* directly from the renderer (including window.kg.invoke). Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or add a new one if the channel is not yet covered. See MEMORY.md → "Typed IPC client required for all renderer calls".',
         },
+        // Flat config replaces the rule for these files: keep the AD-29 gate.
+        ...AD29_RESTRICTED_SYNTAX,
       ],
     },
   },
@@ -329,6 +647,9 @@ export default [
       'src/renderer/src/hooks/**/*.ts',
       'src/renderer/src/components/**/*.{ts,tsx}',
       'src/renderer/src/ui/**/*.{ts,tsx}',
+      // Local eval runners (eval/**): dev tooling that reads its own fixtures
+      // and writes its own output directory.
+      'eval/**/*.ts',
     ],
     rules: {
       'security/detect-non-literal-fs-filename': 'off',
@@ -396,14 +717,10 @@ export default [
         'error',
         {
           patterns: [
-            {
-              group: [
-                '**/ContactService.original',
-                '**/GmailAuthenticationService.original',
-              ],
-              message:
-                'Legacy duplicate detected. Use the unified service module instead.',
-            },
+            // The shared src/** patterns (legacy duplicates, the
+            // IEntityRepository `Entity` ban, the graph-hooks barrel ban,
+            // node: protocol, and any later addition) — DW-235.
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
               // Block absolute-path imports from core service/repo facades.
               // Relative imports (../../../services/...) are intentionally
@@ -413,25 +730,19 @@ export default [
               // via absolute module paths, not file-level relative paths.
               group: ['**/src/services/**'],
               message:
-                'Plugins must access core services through IPluginContext, not direct imports. Only import type is allowed.',
+                'Plugins must access core services through PluginContext, not direct imports. Only import type is allowed.',
               allowTypeImports: true,
             },
             {
               group: ['**/src/repositories/**'],
               message:
-                'Plugins must not import core repositories directly. Use services via IPluginContext.',
+                'Plugins must not import core repositories directly. Use services via PluginContext.',
               allowTypeImports: true,
             },
             {
               group: ['**/utils/keychain*'],
               message:
                 'Plugins must use ctx.secureStorage instead of importing keychain directly.',
-            },
-            {
-              regex:
-                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
-              message:
-                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). (Sonar typescript:S7772)",
             },
           ],
         },
@@ -453,49 +764,9 @@ export default [
     },
   },
 
-  // Relaxed rules for intelligence/analytics panels and complex modals
-  {
-    files: [
-      'src/renderer/src/components/intelligence/**/*',
-      'src/renderer/src/components/ContactIntelligence/**/*',
-      'src/renderer/src/components/ContactEnhancement/**/*',
-      'src/renderer/src/components/ContactEnrichment/**/*',
-      'src/renderer/src/components/ContactMethods/**/*',
-      'src/renderer/src/components/debug/**/*',
-      'src/renderer/src/components/DuplicateManagement/**/*',
-      'src/renderer/src/components/dialogs/**/*',
-      'src/renderer/src/components/ContactModal/**/*',
-      'src/renderer/src/components/ContactTable/**/*',
-      'src/renderer/src/components/ContactsModal.tsx',
-      'src/renderer/src/components/Drawer/**/*',
-      'src/renderer/src/components/EngagementMetrics.tsx',
-      'src/renderer/src/components/FeedbackWidget.tsx',
-      'src/renderer/src/components/RelationshipGraph/**/*',
-      'src/renderer/src/components/ServiceStatusDebug.tsx',
-      'src/renderer/src/components/SidePanel/**/*',
-      'src/renderer/src/components/Toolbar/**/*',
-      'src/renderer/src/components/UpdateNotification.tsx',
-      'src/renderer/src/components/contact/**/*',
-      'src/renderer/src/components/settings/panels/**/*',
-      'src/renderer/src/pages/**/*',
-      'src/renderer/src/hooks/**/*',
-      'src/renderer/src/stores/**/*',
-      'src/renderer/src/ui/VirtualizedDataTable/**/*',
-      'src/services/kg/crud/**/*',
-      'src/services/kg/workflows/deduplication/orchestration/**/*',
-      'src/services/kg/workflows/deduplication/DedupeKeyService.ts',
-      'src/services/kg/workflows/ContactWorkflowService.ts',
-    ],
-    rules: {
-      'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 45 }],
-      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 35)
-      'max-nested-callbacks': ['error', { max: 4 }],
-      'max-depth': ['error', { max: 7 }],
-      'react/jsx-max-depth': 'off',
-    },
-  },
+  // No directory-wide size/complexity relaxations. Pre-existing violations are
+  // frozen per file in eslint-suppressions.json and may only shrink
+  // (`npm run lint:prune`). Fix new code instead of widening a glob here.
 
   // Global ignores (replaces .eslintignore)
   {

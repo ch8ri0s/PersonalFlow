@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSettingsLogic } from '../../../src/renderer/src/pages/settings/useSettingsLogic';
 
@@ -28,6 +28,20 @@ vi.mock('../../../src/renderer/src/hooks/app/useIntegrationStatus', () => ({
 import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
 import { useSettingsSearch } from '../../../src/renderer/src/hooks/ui/useSettingsSearch';
 import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('useSettingsLogic', () => {
   const mockSettings = {
@@ -59,7 +73,6 @@ describe('useSettingsLogic', () => {
       settings: mockSettings,
       isLoading: false,
       isSaving: false,
-      saveMessage: null,
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
     });
@@ -88,8 +101,6 @@ describe('useSettingsLogic', () => {
     );
 
     expect(result.current.activeTab).toBe('general');
-    expect(result.current.showPromptModal).toBe(false);
-    expect(result.current.selectedPromptCategory).toBe(null);
     expect(result.current.settings).toEqual(mockSettings);
   });
 
@@ -149,36 +160,6 @@ describe('useSettingsLogic', () => {
     });
   });
 
-  it('should open and close prompt modal', () => {
-    const { result } = renderHook(() =>
-      useSettingsLogic('light', mockSetThemeMode)
-    );
-
-    act(() => {
-      result.current.setShowPromptModal(true);
-    });
-
-    expect(result.current.showPromptModal).toBe(true);
-
-    act(() => {
-      result.current.setShowPromptModal(false);
-    });
-
-    expect(result.current.showPromptModal).toBe(false);
-  });
-
-  it('should set selected prompt category', () => {
-    const { result } = renderHook(() =>
-      useSettingsLogic('light', mockSetThemeMode)
-    );
-
-    act(() => {
-      result.current.setSelectedPromptCategory('contacts');
-    });
-
-    expect(result.current.selectedPromptCategory).toBe('contacts');
-  });
-
   it('should navigate to tab based on search results', async () => {
     (useSettingsSearch as any).mockReturnValue({
       searchQuery: 'privacy',
@@ -201,10 +182,10 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    expect(result.current.integrationServices).toHaveLength(3); // Gmail, LinkedIn, Calendar
-    expect(result.current.integrationServices[0].id).toBe('gmail');
-    expect(result.current.integrationServices[1].id).toBe('linkedin');
-    expect(result.current.integrationServices[2].id).toBe('calendar');
+    // Outlook is always listed: its application ID is entered at connect time.
+    expect(
+      result.current.integrationServices.map((service) => service.id)
+    ).toEqual(['gmail', 'linkedin', 'calendar', 'outlook']);
   });
 
   it('should include macOS Contacts on darwin platform', () => {
@@ -222,12 +203,115 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    // Darwin: gmail, linkedin, macContacts, calendar
-    expect(result.current.integrationServices).toHaveLength(4);
-    expect(result.current.integrationServices[2]?.id).toBe('macContacts');
-    expect(result.current.integrationServices[3]?.id).toBe('calendar');
+    expect(
+      result.current.integrationServices.map((service) => service.id)
+    ).toEqual(['gmail', 'linkedin', 'macContacts', 'calendar', 'outlook']);
 
     global.window = originalWindow;
+  });
+
+  it.each([
+    ['null (not loaded yet)', null, { connected: false }],
+    [
+      'configured: false',
+      { configured: false, connected: false },
+      { configured: false, connected: false },
+    ],
+    ['configured absent', { connected: false }, { connected: false }],
+  ])(
+    'shows a disconnected Outlook card when outlookStatus is %s',
+    (_label, outlookStatus, expectedStatus) => {
+      (useIntegrationStatus as any).mockReturnValue({
+        gmailStatus: { connected: false },
+        linkedinStatus: { connected: false },
+        macContactsStatus: { connected: false },
+        outlookStatus,
+        connectIntegration: mockConnectIntegration,
+        disconnectIntegration: mockDisconnectIntegration,
+        refreshIntegration: mockRefreshIntegration,
+        loadAllStatuses: mockLoadAllStatuses,
+      });
+
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      expect(
+        result.current.integrationServices.find(
+          (service) => service.id === 'outlook'
+        )?.status
+      ).toEqual(expectedStatus);
+    }
+  );
+
+  it('keeps a connected Outlook card when the build is unconfigured', () => {
+    // Connected, then the application ID went missing: the card stays so the
+    // account can still be disconnected and its consent withdrawn.
+    (useIntegrationStatus as any).mockReturnValue({
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      outlookStatus: {
+        configured: false,
+        connected: true,
+        email: 'ada@contoso.com',
+      },
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: mockRefreshIntegration,
+      loadAllStatuses: mockLoadAllStatuses,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    const outlook = result.current.integrationServices.find(
+      (service) => service.id === 'outlook'
+    );
+    expect(outlook?.status).toEqual({
+      configured: false,
+      connected: true,
+      email: 'ada@contoso.com',
+    });
+  });
+
+  it('feeds a configured Outlook card from useIntegrationStatus().outlookStatus', () => {
+    (useIntegrationStatus as any).mockReturnValue({
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      outlookStatus: {
+        configured: true,
+        connected: true,
+        email: 'ada@contoso.com',
+      },
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: mockRefreshIntegration,
+      loadAllStatuses: mockLoadAllStatuses,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    const outlook = result.current.integrationServices.find(
+      (service) => service.id === 'outlook'
+    );
+    expect(outlook?.status).toEqual({
+      configured: true,
+      connected: true,
+      email: 'ada@contoso.com',
+    });
+    // A distinct icon — not Gmail's Mail glyph.
+    const gmail = result.current.integrationServices.find(
+      (service) => service.id === 'gmail'
+    );
+    expect(outlook?.icon).not.toBe(gmail?.icon);
+    expect(outlook?.name).toBe('Outlook');
+    expect(outlook?.description).toMatch(/Microsoft 365/);
+    expect(outlook?.description).toMatch(/read-only/);
   });
 
   it('should handle integration connection', async () => {
@@ -241,6 +325,25 @@ describe('useSettingsLogic', () => {
 
     // connectIntegration comes from useIntegrationStatus mock
     expect(mockConnectIntegration).toHaveBeenCalledWith('gmail');
+  });
+
+  // DW-252 — a grant from the connect disclosure refreshes the consent
+  // snapshot the Integrations cards are stamped from.
+  it('wires onConsentGranted to the consent snapshot refresh', async () => {
+    const mockRefreshConsentStatus = vi.fn().mockResolvedValue(undefined);
+    (useIntegrationStatus as any).mockReturnValue({
+      ...(useIntegrationStatus as any)(),
+      refreshConsentStatus: mockRefreshConsentStatus,
+    });
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await act(async () => {
+      await result.current.integrationActions.onConsentGranted?.();
+    });
+
+    expect(mockRefreshConsentStatus).toHaveBeenCalledTimes(1);
   });
 
   it('should handle integration disconnection', async () => {
@@ -274,7 +377,6 @@ describe('useSettingsLogic', () => {
       settings: mockSettings,
       isLoading: false,
       isSaving: true,
-      saveMessage: 'Saving...',
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
     });
@@ -284,7 +386,8 @@ describe('useSettingsLogic', () => {
     );
 
     expect(result.current.isSaving).toBe(true);
-    expect(result.current.saveMessage).toBe('Saving...');
+    // DW-221: messages are toasts; nothing stored is passed through.
+    expect(result.current).not.toHaveProperty('saveMessage');
   });
 
   it('should reflect integration status from useIntegrationStatus', () => {
@@ -327,5 +430,48 @@ describe('useSettingsLogic', () => {
 
     expect(result.current.searchQuery).toBe(mockSearchQuery);
     expect(result.current.searchResults).toEqual(mockSearchResults);
+  });
+
+  // Story 89.2 (AD-31): with the list active, no hidden card and no search
+  // item named after a hidden source is offered.
+  describe('hidden sources (Story 89.2)', () => {
+    const searchItemIds = (): string[] =>
+      (useSettingsSearch as any).mock.calls
+        .at(-1)[0]
+        .map((item: { id: string }) => item.id);
+
+    it('offers no hidden card or search item while the list is active', () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      const ids = result.current.integrationServices.map((s) => s.id);
+      for (const hidden of ['gmail', 'linkedin', 'calendar', 'outlook']) {
+        expect(ids).not.toContain(hidden);
+        expect(searchItemIds()).not.toContain(hidden);
+      }
+      expect(searchItemIds()).not.toContain('capture-health');
+      expect(searchItemIds()).toContain('apple-contacts');
+    });
+
+    it('offers them while the list is inactive', () => {
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      const ids = result.current.integrationServices.map((s) => s.id);
+      expect(ids).toEqual(
+        expect.arrayContaining(['gmail', 'linkedin', 'calendar', 'outlook'])
+      );
+      expect(searchItemIds()).toEqual(
+        expect.arrayContaining(['gmail', 'linkedin', 'capture-health'])
+      );
+    });
   });
 });

@@ -21,6 +21,12 @@
  */
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { GraphChangePort } from '../../../services/kg/graphChange';
+import type {
+  CompanyLookupSearch,
+  SuggestionApprovalDependencies,
+} from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
+import type { ProposalMergeApplyDeps } from '../../services/proposalMergeApply';
 
 export interface SuggestionHandlerServices {
   /**
@@ -54,4 +60,29 @@ export interface SuggestionHandlerServices {
    * that are out of scope for this pass.
    */
   kgRelationshipService: any;
+
+  /**
+   * Story 77.2: search facade — company lookup on approval and the email
+   * ownership check of "Merge into existing". Absent → companies are created
+   * as before and the merge is unavailable.
+   */
+  kgSearchService?:
+    (CompanyLookupSearch & ProposalMergeApplyDeps['searchService']) | null;
+
+  /**
+   * Story 77.4: the contact workflow facade — its `addNote` writes an
+   * approved contact proposal's note. Absent → approving a proposal with a
+   * note is refused (it stays pending).
+   */
+  kgContactWorkflowService?: Pick<
+    NonNullable<SuggestionApprovalDependencies['noteWriter']>,
+    'addNote'
+  > | null;
+
+  /**
+   * AD-28 (Story 80.3): the composition root's graph-change port, handed to
+   * `SuggestionApprovalService` so suggestion writes and confirmed conflict
+   * approvals announce themselves. Absent in test bags → no-op port.
+   */
+  graphChangePort?: GraphChangePort | null;
 }

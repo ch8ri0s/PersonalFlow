@@ -10,3 +10,6 @@ export * from './OllamaProvider';
 export * from './AIProviderManager';
 export * from './llm-types';
 export * from './LLMProviderRegistry';
+export * from './GenerationPort';
+export * from './ollamaConfig';
+export * from './LocalAIStatusService';

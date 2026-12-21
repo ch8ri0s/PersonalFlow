@@ -17,6 +17,7 @@ import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 import {
   EntityCRUDFacade,
   EntityCreateService,
@@ -37,6 +38,7 @@ import { createTransactionEnabledDatabaseWrapper } from '../helpers/facade-facto
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 import { BlockingKeyRepository } from '../../src/repositories/BlockingKeyRepository';
+import { ContactCreationWorkflow } from '../../src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow';
 
 vi.unmock('better-sqlite3');
 
@@ -58,6 +60,16 @@ const CONTACT_BLOCKING_KEYS_DDL = `
   CREATE INDEX IF NOT EXISTS idx_cbk_name_dm ON contact_blocking_keys(name_dm);
   CREATE INDEX IF NOT EXISTS idx_cbk_company_domain ON contact_blocking_keys(company_domain);
   CREATE INDEX IF NOT EXISTS idx_cbk_linkedin_url_norm ON contact_blocking_keys(linkedin_url_norm);
+  -- DW-340 child keys (20261125120000-add-contact-blocking-key-values).
+  CREATE TABLE IF NOT EXISTS contact_blocking_key_values (
+    entity_id TEXT NOT NULL,
+    kind      TEXT NOT NULL CHECK (kind IN ('email', 'phone')),
+    value     TEXT NOT NULL,
+    PRIMARY KEY (entity_id, kind, value),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbkv_kind_value
+    ON contact_blocking_key_values(kind, value);
 `;
 
 describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () => {
@@ -125,7 +137,8 @@ describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () =>
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: new EntityRepository(dbService) }
     );
     const relationshipService = new RelationshipService(dbService);
     const searchService = new SearchService(dbService);
@@ -190,6 +203,83 @@ describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () =>
     expect(keys!.companyDomain).toBeTruthy();
   });
 
+  test('records email/phone keys for the plural emails[]/phones[] shape sync and the manual form send', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Paula',
+        last_name: 'Plural',
+        emails: [
+          {
+            address: 'paula.other@example.com',
+            type: 'other',
+            is_primary: false,
+          },
+          {
+            address: 'Paula.Plural@Example.com',
+            type: 'work',
+            is_primary: true,
+          },
+        ],
+        phones: [{ number: '+41791234567', type: 'mobile', is_primary: true }],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys).not.toBeNull();
+    expect(keys!.emailNorm).toBe('paula.plural@example.com');
+    expect(keys!.phoneE164).toBe('+41791234567');
+  });
+
+  test('keys the first element when no plural entry is flagged primary (LinkedIn capture shape)', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Linus',
+        last_name: 'Capture',
+        emails: [
+          { address: 'linus@example.com', is_primary: false },
+          { address: 'linus.alt@example.com', is_primary: false },
+        ],
+        phones: [],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys!.emailNorm).toBe('linus@example.com');
+    expect(keys!.phoneE164).toBeNull();
+  });
+
+  test('writes null email/phone keys (but still a row) for empty plural lists', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Empty',
+        last_name: 'Lists',
+        emails: [],
+        phones: [],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys).not.toBeNull();
+    expect(keys!.emailNorm).toBeNull();
+    expect(keys!.phoneE164).toBeNull();
+    expect(keys!.nameDm).not.toBeNull();
+  });
+
   test('does not record blocking keys for check_only requests', async () => {
     const result = await workflow.createContact({
       contact_data: {
@@ -234,5 +324,92 @@ describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () =>
     expect(result.data!.contact!.id).toBeTruthy();
 
     upsertSpy.mockRestore();
+  });
+
+  // ── DW-282: keys recomputed from the STORED contact ─────────────────────
+
+  test('DW-282: an auto-merge at create keys the survivor from its stored state, not the payload', async () => {
+    db.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current)
+       VALUES ('survivor-1', 'Contact', 'Sam Survivor', ?, 1)`
+    ).run(
+      JSON.stringify({
+        first_name: 'Sam',
+        last_name: 'Survivor',
+        email: 'sam.stored@example.com',
+        phone: '+41791112233',
+      })
+    );
+    vi.spyOn(
+      ContactCreationWorkflow.prototype,
+      'createContact'
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        contact: { id: 'survivor-1', type: 'Contact' },
+        auto_merged: true,
+      } as never,
+    });
+
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Sam',
+        last_name: 'Survivor',
+        email: 'sam.incoming@example.com',
+      },
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity('survivor-1');
+    expect(keys!.emailNorm).toBe('sam.stored@example.com');
+    expect(keys!.phoneE164).toBe('+41791112233');
+  });
+
+  test('DW-282: an update that replaces the phone re-keys it; a title-only update keeps the same keys', async () => {
+    const created = await workflow.createContact({
+      contact_data: {
+        first_name: 'Una',
+        last_name: 'Update',
+        phone: '+41791110000',
+      },
+      skip_deduplication: true,
+      create_relations: false,
+    });
+    const contactId = created.data!.contact!.id;
+    const repo = new BlockingKeyRepository(dbService);
+    expect(repo.getByEntity(contactId)!.phoneE164).toBe('+41791110000');
+
+    const phoneUpdate = await workflow.updateContact(contactId, {
+      contact_data: { phone: '+41792220000' },
+    } as never);
+    expect(phoneUpdate.success).toBe(true);
+    const afterPhone = repo.getByEntity(contactId)!;
+    expect(afterPhone.phoneE164).toBe('+41792220000');
+
+    const titleUpdate = await workflow.updateContact(contactId, {
+      contact_data: { title: 'CTO' },
+    } as never);
+    expect(titleUpdate.success).toBe(true);
+    const afterTitle = repo.getByEntity(contactId)!;
+    expect({ ...afterTitle }).toEqual({ ...afterPhone });
+  });
+
+  test('DW-282: a key write failure never breaks updateContact', async () => {
+    const created = await workflow.createContact({
+      contact_data: { first_name: 'Rita', last_name: 'Resilient' },
+      skip_deduplication: true,
+    });
+    const upsertSpy = vi
+      .spyOn(BlockingKeyRepository.prototype, 'upsert')
+      .mockImplementation(() => {
+        throw new Error('simulated blocking-key write failure');
+      });
+
+    const result = await workflow.updateContact(created.data!.contact!.id, {
+      contact_data: { title: 'Engineer' },
+    } as never);
+
+    expect(result.success).toBe(true);
+    expect(upsertSpy).toHaveBeenCalled();
   });
 });

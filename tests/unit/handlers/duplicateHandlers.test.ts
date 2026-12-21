@@ -80,6 +80,7 @@ describe('Duplicate IPC Handlers', () => {
         'duplicate:pin-field',
         'duplicate:unpin-field',
         'duplicate:run-historical-sweep',
+        'duplicate:cancel-scan',
       ]);
     });
   });
@@ -120,6 +121,7 @@ describe('Duplicate IPC Handlers', () => {
         // from the IPC schema (vector lives on duplicate:run-scan).
         detection_method: 'fuzzy',
         create_groups: true,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -156,6 +158,7 @@ describe('Duplicate IPC Handlers', () => {
         // detection_method always 'fuzzy' — see default-options test above.
         detection_method: 'fuzzy',
         create_groups: false,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -189,6 +192,52 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'Detection failed',
       });
+    });
+
+    it('waits for a superseded scan to finish persisting before starting the replacement', async () => {
+      let resolveFirst!: (value: unknown) => void;
+      const firstResult = {
+        success: true,
+        data: {
+          duplicate_groups: [{ id: 'stale-group' }],
+          total_groups: 1,
+          total_entities_affected: 2,
+          detection_time_ms: 20,
+        },
+      };
+      const freshResult = {
+        success: true,
+        data: {
+          duplicate_groups: [{ id: 'fresh-group' }],
+          total_groups: 1,
+          total_entities_affected: 2,
+          detection_time_ms: 10,
+        },
+      };
+      const detectDuplicates =
+        mockServices.duplicatesFacade!.review.detectDuplicates;
+      detectDuplicates
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              resolveFirst = resolve;
+            })
+        )
+        .mockResolvedValueOnce(freshResult);
+      const handler = registeredHandlers.get('duplicate:find-all');
+
+      const first = handler.handler({ options: { threshold: 0.7 } });
+      await vi.waitFor(() => expect(detectDuplicates).toHaveBeenCalledTimes(1));
+      const firstSignal = detectDuplicates.mock.calls[0][0].signal;
+
+      const second = handler.handler({ options: { threshold: 0.8 } });
+      await vi.waitFor(() => expect(firstSignal.aborted).toBe(true));
+      expect(detectDuplicates).toHaveBeenCalledTimes(1);
+
+      resolveFirst(firstResult);
+      await expect(first).resolves.toEqual(firstResult);
+      await vi.waitFor(() => expect(detectDuplicates).toHaveBeenCalledTimes(2));
+      await expect(second).resolves.toEqual(freshResult);
     });
   });
 
@@ -587,10 +636,13 @@ describe('Duplicate IPC Handlers', () => {
       const result = await handler.handler({}, null, { userId: 'user-123' });
 
       expect(result).toEqual(mockResult);
-      // No auto_merge passed → undefined options (service default applies).
-      expect(
-        mockServices.duplicatesFacade!.detect.runHistoricalSweep
-      ).toHaveBeenCalledWith(undefined);
+      // No auto_merge passed → key omitted (service default applies); only
+      // the PERF-02 cancel signal rides along.
+      const options =
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep.mock
+          .calls[0][0];
+      expect(options).not.toHaveProperty('autoMerge');
+      expect(options.signal).toBeInstanceOf(AbortSignal);
     });
 
     it('forwards auto_merge=false as { autoMerge: false }', async () => {
@@ -603,7 +655,62 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(
         mockServices.duplicatesFacade!.detect.runHistoricalSweep
-      ).toHaveBeenCalledWith({ autoMerge: false });
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          autoMerge: false,
+          signal: expect.any(AbortSignal),
+        })
+      );
+    });
+
+    it('cancel-scan aborts an in-flight historical sweep (PERF-02)', async () => {
+      let resolveSweep: ((value: unknown) => void) | undefined;
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveSweep = resolve;
+            })
+        );
+
+      const sweep = registeredHandlers.get('duplicate:run-historical-sweep');
+      const sweepPromise = sweep.handler({}, null, { userId: 'u' });
+      await vi.waitFor(() =>
+        expect(
+          mockServices.duplicatesFacade!.detect.runHistoricalSweep
+        ).toHaveBeenCalledTimes(1)
+      );
+
+      const cancel = registeredHandlers.get('duplicate:cancel-scan');
+      const cancelResult = await cancel.handler({});
+      expect(cancelResult).toEqual({
+        success: true,
+        data: { cancelled: true },
+      });
+
+      const options =
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep.mock
+          .calls[0][0];
+      expect(options.signal.aborted).toBe(true);
+
+      resolveSweep?.({
+        success: true,
+        data: {
+          scanned: 500,
+          queued: 3,
+          autoMerged: 1,
+          skippedKeepSeparate: 0,
+          truncatedCandidates: 0,
+          cancelled: true,
+        },
+      });
+      const sweepResult = await sweepPromise;
+      expect(sweepResult.data.cancelled).toBe(true);
+
+      // Once the sweep settles, there is nothing left to cancel.
+      const idle = await cancel.handler({});
+      expect(idle).toEqual({ success: true, data: { cancelled: false } });
     });
   });
 
@@ -715,6 +822,59 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'DB write failed',
       });
+    });
+  });
+
+  describe('duplicate:cancel-scan Handler (PERF-02)', () => {
+    it('returns cancelled:false when no find-all is in flight', async () => {
+      const handler = registeredHandlers.get('duplicate:cancel-scan');
+      expect(handler).toBeDefined();
+      const result = await handler.handler({});
+      expect(result).toEqual({
+        success: true,
+        data: { cancelled: false },
+      });
+    });
+
+    it('aborts an in-flight find-all and returns cancelled:true', async () => {
+      let resolveDetect: ((value: unknown) => void) | undefined;
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
+        .fn()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveDetect = resolve;
+            })
+        );
+
+      const findAll = registeredHandlers.get('duplicate:find-all');
+      const findAllPromise = findAll.handler({});
+
+      // Let the handler register the AbortController
+      await vi.waitFor(() =>
+        expect(
+          mockServices.duplicatesFacade!.review.detectDuplicates
+        ).toHaveBeenCalledTimes(1)
+      );
+
+      const cancel = registeredHandlers.get('duplicate:cancel-scan');
+      const cancelResult = await cancel.handler({});
+      expect(cancelResult).toEqual({
+        success: true,
+        data: { cancelled: true },
+      });
+
+      const detectCall =
+        mockServices.duplicatesFacade!.review.detectDuplicates.mock.calls[0][0];
+      expect(detectCall.signal.aborted).toBe(true);
+
+      resolveDetect?.({
+        success: false,
+        error: 'Deduplication cancelled',
+        code: 'CANCELLED',
+      });
+      const findAllResult = await findAllPromise;
+      expect(findAllResult.code).toBe('CANCELLED');
     });
   });
 

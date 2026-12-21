@@ -10,6 +10,9 @@ import {
   type ContactSourceRecordInput,
 } from '../../../src/repositories/ContactSourceRecordRepository';
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
+import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -38,6 +41,7 @@ function makeInput(
   return {
     entityId: 'e1',
     connector: 'linkedin',
+    source: 'linkedin',
     remoteId: 'li-remote-1',
     payload: { firstName: 'Jane' },
     provenance: { fetchedAt: '2026-07-07T00:00:00Z' },
@@ -50,7 +54,12 @@ describe('ContactSourceRecordRepository', () => {
   let rawDb: Database.Database;
   let repo: ContactSourceRecordRepository;
 
-  beforeEach(() => {
+  // The DDL for `contact_source_records` is run from the REAL migrations
+  // (not hand-written) so this fixture can never drift from the live schema
+  // the way it did before Story 54.0 — the table gained `source` and its
+  // UNIQUE constraint moved to `(source, remote_id)` underneath a
+  // hand-written DDL that kept passing against the old shape.
+  beforeEach(async () => {
     rawDb = new Database(':memory:');
     rawDb.pragma('foreign_keys = ON');
     rawDb.exec(`
@@ -59,22 +68,9 @@ describe('ContactSourceRecordRepository', () => {
         type TEXT NOT NULL,
         is_current INTEGER NOT NULL DEFAULT 1
       );
-      CREATE TABLE contact_source_records (
-        id           TEXT PRIMARY KEY,
-        entity_id    TEXT NOT NULL,
-        connector    TEXT NOT NULL,
-        remote_id    TEXT,
-        payload      TEXT NOT NULL,
-        provenance   TEXT NOT NULL,
-        observed_at  INTEGER NOT NULL,
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
-      );
-      CREATE INDEX idx_contact_source_records_entity ON contact_source_records(entity_id);
-      CREATE INDEX idx_contact_source_records_conn_remote ON contact_source_records(connector, remote_id);
     `);
+    await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
     rawDb.prepare("INSERT INTO entities VALUES ('e2', 'Contact', 1)").run();
     repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
@@ -172,6 +168,193 @@ describe('ContactSourceRecordRepository', () => {
       repo.upsert(makeInput({ entityId: 'e1' }), 'linkedin');
       repo.deleteByEntity('e1');
       expect(repo.getByEntity('e1')).toHaveLength(0);
+    });
+
+    it('reassignEntityId moves every row onto the survivor and is a no-op for the same id', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'linkedin', remoteId: 'l1' }),
+        'linkedin'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'gmail', remoteId: 'g1' }),
+        'gmail'
+      );
+
+      expect(repo.reassignEntityId('e1', 'e1')).toBe(0);
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(2);
+
+      expect(repo.getByEntity('e1')).toHaveLength(0);
+      const survivor = repo.getByEntity('e2');
+      expect(survivor).toHaveLength(3);
+      expect(survivor.map((r) => r.connector).sort()).toEqual([
+        'apple',
+        'gmail',
+        'linkedin',
+      ]);
+      expect(
+        survivor
+          .filter((r) => r.connector !== 'gmail')
+          .map(
+            (r) =>
+              (r.provenance as { reassigned_from?: string[] }).reassigned_from
+          )
+      ).toEqual([['e1'], ['e1']]);
+      expect(
+        (
+          survivor.find((r) => r.connector === 'gmail')?.provenance as {
+            reassigned_from?: string[];
+          }
+        ).reassigned_from
+      ).toBeUndefined();
+    });
+
+    it('restoreReassignedEntityId moves only stamped rows back to the loser', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'gmail', remoteId: 'g1' }),
+        'gmail'
+      );
+
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.getByEntity('e2')).toHaveLength(2);
+
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e2')).toBe(0);
+
+      const restored = repo.getByEntity('e1');
+      expect(restored).toHaveLength(1);
+      expect(restored[0].connector).toBe('apple');
+      expect(
+        (restored[0].provenance as { reassigned_from?: string }).reassigned_from
+      ).toBeUndefined();
+      expect(repo.getByEntity('e2').map((r) => r.connector)).toEqual(['gmail']);
+    });
+
+    it('reassignEntityId does not abort the merge on a malformed provenance row', () => {
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('bad', 'e1', 'apple', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
+        )
+        .run();
+
+      expect(() => repo.reassignEntityId('e1', 'e2')).not.toThrow();
+      expect(repo.getByEntity('e2')).toHaveLength(1);
+    });
+
+    it('restoreReassignedEntityId does not abort the undo on a malformed sibling row', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('bad', 'e2', 'gmail', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
+        )
+        .run();
+
+      expect(() => repo.restoreReassignedEntityId('e2', 'e1')).not.toThrow();
+      expect(repo.getByEntity('e1').map((r) => r.connector)).toEqual(['apple']);
+    });
+
+    it('stamps a row whose provenance is not a JSON object so undo can still restore it', () => {
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('scalar', 'e1', 'apple', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
+        )
+        .run();
+
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+      expect(repo.getByEntity('e1')).toHaveLength(1);
+    });
+
+    it('returns a chained-merge row to its original owner when undos run LIFO', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e3', 'Contact', 1)").run();
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+
+      // e1 merged into e2, then e2 merged into e3.
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.reassignEntityId('e2', 'e3')).toBe(1);
+
+      // Undo the merges newest-first.
+      expect(repo.restoreReassignedEntityId('e3', 'e2')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+
+      expect(repo.getByEntity('e1').map((r) => r.connector)).toEqual(['apple']);
+      expect(repo.getByEntity('e2')).toHaveLength(0);
+      expect(repo.getByEntity('e3')).toHaveLength(0);
+    });
+  });
+
+  describe('getLiveByEntity / getLiveByEntities (DW-339)', () => {
+    it('skips records a sync engine tombstoned and keeps the rest', () => {
+      repo.upsert(
+        makeInput({ remoteId: 'live', provenance: { deleted: false } }),
+        'linkedin'
+      );
+      repo.upsert(
+        makeInput({ remoteId: 'gone', provenance: { deleted: true } }),
+        'linkedin'
+      );
+      repo.upsert(makeInput({ remoteId: 'plain', provenance: {} }), 'linkedin');
+
+      const live = repo.getLiveByEntity('e1').map((r) => r.remoteId);
+
+      expect(live.sort()).toEqual(['live', 'plain']);
+      // getByEntity stays unfiltered (same-source checks read every record).
+      expect(repo.getByEntity('e1')).toHaveLength(3);
+    });
+
+    it('keeps a record whose provenance is not valid JSON', () => {
+      repo.upsert(makeInput({ remoteId: 'bad' }), 'linkedin');
+      rawDb
+        .prepare(`UPDATE contact_source_records SET provenance = 'not json'`)
+        .run();
+
+      expect(repo.getLiveByEntity('e1')).toHaveLength(1);
+    });
+
+    it('reads many entities at once, past one IN-list chunk', () => {
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'a' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e2', remoteId: 'b' }), 'linkedin');
+      const filler = Array.from({ length: 600 }, (_, i) => `none-${i}`);
+
+      const records = repo.getLiveByEntities([...filler, 'e1', 'e2']);
+
+      expect(records.map((r) => r.entityId).sort()).toEqual(['e1', 'e2']);
+      expect(repo.getLiveByEntities([])).toEqual([]);
+    });
+
+    it('orders records by entity, then creation time, the same for one id or many (DW-345)', () => {
+      repo.upsert(makeInput({ entityId: 'e2', remoteId: 'b' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'late' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'early' }), 'linkedin');
+      rawDb
+        .prepare(
+          `UPDATE contact_source_records SET created_at = CASE remote_id
+             WHEN 'early' THEN 100 WHEN 'late' THEN 200 ELSE 50 END`
+        )
+        .run();
+
+      const many = repo.getLiveByEntities(['e2', 'e1']).map((r) => r.remoteId);
+      const single = repo.getLiveByEntity('e1').map((r) => r.remoteId);
+
+      expect(many).toEqual(['early', 'late', 'b']);
+      expect(single).toEqual(['early', 'late']);
     });
   });
 
@@ -282,6 +465,252 @@ describe('ContactSourceRecordRepository', () => {
 
       const after = repo.getByConnectorRemoteId('gmail', 'gmail-remote-1');
       expect(after).toEqual(before);
+    });
+  });
+
+  describe('source scoping (Story 54.0 AC7)', () => {
+    it('getBySource returns only that source, across entities', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a1',
+          payload: { n: 1 },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a2',
+          payload: { n: 2 },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      const rows = repo.getBySource('apple');
+      expect(rows.map((r) => r.remoteId).sort()).toEqual(['a1', 'a2']);
+      expect(repo.getBySource('outlook:acct-a')).toEqual([]);
+    });
+
+    it('does not collide when two sources share a remote id', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'shared',
+          payload: { side: 'apple' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'shared',
+          payload: { side: 'secondary' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      expect(repo.getBySourceRemoteId('apple', 'shared')?.payload).toEqual({
+        side: 'apple',
+      });
+      expect(
+        repo.getBySourceRemoteId('apple-secondary', 'shared')?.payload
+      ).toEqual({ side: 'secondary' });
+    });
+
+    it('getBySourceRemoteId returns null for an unknown source', () => {
+      expect(repo.getBySourceRemoteId('never-synced', 'x')).toBeNull();
+    });
+
+    it('getBySourceConnector still answers by provenance, spanning sources', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a1',
+          payload: {},
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'a2',
+          payload: {},
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      // Provenance view spans both sources; the sync view does not.
+      expect(repo.getBySourceConnector('apple')).toHaveLength(2);
+      expect(repo.getBySource('apple')).toHaveLength(1);
+    });
+  });
+
+  describe('Story 54.3 — live count, payload fields, photo pending', () => {
+    const SRC = 'outlook:u1';
+
+    function put(remoteId: string, payload: unknown, provenance: unknown = {}) {
+      repo.upsert(
+        makeInput({
+          entityId: remoteId === 'r2' ? 'e2' : 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId,
+          payload,
+          provenance,
+        }),
+        'outlook'
+      );
+    }
+
+    function status(ident: string, remoteVersion: string | null, tomb = false) {
+      rawDb
+        .prepare(
+          `INSERT INTO sync_status (source, ident, remote_version, tombstoned_at)
+           VALUES (?, ?, ?, ?)`
+        )
+        .run(SRC, ident, remoteVersion, tomb ? '2026-10-14' : null);
+    }
+
+    beforeEach(async () => {
+      await upSyncStatus(rawDb);
+    });
+
+    it('countLiveBySource skips tombstoned rows and other sources', () => {
+      put('r1', { a: 1 });
+      put('r2', { a: 2 }, { deleted: true });
+      repo.upsert(makeInput(), 'linkedin');
+
+      expect(repo.countLiveBySource(SRC)).toBe(1);
+      expect(repo.countLiveBySource('nothing')).toBe(0);
+    });
+
+    it('setPayloadFields sets and removes keys, leaving the rest; false for a missing row', () => {
+      put('r1', { first_name: 'Ada', avatar_url: 'old' });
+
+      expect(
+        repo.setPayloadFields(SRC, 'r1', {
+          photo_change_key: 'ck',
+          avatar_url: undefined,
+        })
+      ).toBe(true);
+      expect(repo.getBySourceRemoteId(SRC, 'r1')!.payload).toEqual({
+        first_name: 'Ada',
+        photo_change_key: 'ck',
+      });
+      expect(repo.setPayloadFields(SRC, 'missing', { x: 1 })).toBe(false);
+    });
+
+    it('setPayloadFields recovers a non-object payload to an object', () => {
+      put('r1', ['not', 'an', 'object']);
+      repo.setPayloadFields(SRC, 'r1', { photo_change_key: 'ck' });
+      expect(repo.getBySourceRemoteId(SRC, 'r1')!.payload).toEqual({
+        photo_change_key: 'ck',
+      });
+    });
+
+    it('a live record is photo-pending while its photo_change_key differs from remote_version', () => {
+      put('r1', { first_name: 'Ada' }); // never fetched
+      put('r2', { first_name: 'Bob', photo_change_key: 'ck2' }); // up to date
+      status('r1', 'ck1');
+      status('r2', 'ck2');
+
+      expect(repo.listPhotoPending(SRC, 10)).toEqual([
+        { ident: 'r1', change_key: 'ck1' },
+      ]);
+      expect(repo.countPhotoPending(SRC)).toBe(1);
+
+      rawDb
+        .prepare('UPDATE sync_status SET remote_version = ? WHERE ident = ?')
+        .run('ck2-new', 'r2');
+      expect(
+        repo
+          .listPhotoPending(SRC, 10)
+          .map((r) => r.ident)
+          .sort((x, y) => x.localeCompare(y))
+      ).toEqual(['r1', 'r2']);
+      const one = repo.listPhotoPending(SRC, 1);
+      expect(one).toHaveLength(1);
+      expect(['r1', 'r2']).toContain(one[0].ident);
+      expect(repo.listPhotoPending(SRC, -3)).toEqual([]);
+    });
+
+    it('a capped batch is not always the lowest idents: failing head rows cannot starve the backlog', () => {
+      for (let i = 0; i < 30; i += 1) {
+        const id = `p${String(i).padStart(2, '0')}`;
+        repo.upsert(
+          makeInput({
+            entityId: 'e1',
+            connector: 'outlook',
+            source: SRC,
+            remoteId: id,
+          }),
+          'outlook'
+        );
+        status(id, `ck-${id}`);
+      }
+      const lowest = ['p00', 'p01', 'p02', 'p03', 'p04'];
+      const seen = new Set<string>();
+      for (let run = 0; run < 20; run += 1) {
+        for (const row of repo.listPhotoPending(SRC, 5)) seen.add(row.ident);
+      }
+      // Twenty batches of 5 out of 30: always the same lowest five would leave
+      // 25 idents never offered (chance of that with random order: ~1e-100).
+      expect([...seen].some((id) => !lowest.includes(id))).toBe(true);
+      expect(seen.size).toBeGreaterThan(5);
+    });
+
+    it('never lists a tombstoned record, a tombstoned status row, a row without remote_version, or one without a status row', () => {
+      put('r1', { first_name: 'Ada' }, { deleted: true });
+      status('r1', 'ck1');
+      put('r2', { first_name: 'Bob' });
+      status('r2', 'ck2', true);
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId: 'r3',
+        }),
+        'outlook'
+      );
+      status('r3', null);
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId: 'r4',
+        }),
+        'outlook'
+      );
+
+      expect(repo.listPhotoPending(SRC, 10)).toEqual([]);
+      expect(repo.countPhotoPending(SRC)).toBe(0);
     });
   });
 });

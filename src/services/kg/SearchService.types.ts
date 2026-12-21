@@ -12,6 +12,7 @@ import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService.types';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 
 // ── Network / path / degree result types. Canonical home is this leaf module;
 // the search services and repositories that produce them re-import from here.
@@ -79,6 +80,18 @@ export interface SemanticSearchOptions extends SearchOptions {
   similarity_threshold?: number;
 }
 
+/**
+ * Story 91.3 (FR-L21): typed failure code of a semantic search.
+ * `SEMANTIC_SEARCH_NOT_READY` = vector search was requested but the
+ * embeddings model is not on disk yet; callers state it, never throw.
+ */
+export type SemanticSearchErrorCode = 'SEMANTIC_SEARCH_NOT_READY';
+
+/** A semantic search result that may carry {@link SemanticSearchErrorCode}. */
+export type SemanticSearchServiceResult<T> = ServiceResult<T> & {
+  errorCode?: SemanticSearchErrorCode;
+};
+
 export interface HybridSearchOptions {
   query: string;
   entity_types?: EntityType[];
@@ -95,6 +108,31 @@ export interface HybridSearchResult<T = Entity> extends SearchResult<T> {
   bm25_rank?: number; // 1-indexed; undefined if not in BM25 results
   vector_rank?: number; // 1-indexed; undefined if not in vector results
   boosted_terms?: string[]; // query terms that triggered name-match boost
+}
+
+/** Story 90.4: options of `findContactsByPhone`. */
+export interface ContactPhoneSearchOptions {
+  limit: number;
+  /** Extra region to read the query in; the system country is always tried. */
+  default_country?: string;
+  agent_scope?: AgentReadScope;
+}
+
+/** Story 90.4: options of `searchContacts` (text leg ∪ phone leg). */
+export interface ContactSearchOptions {
+  /** Types the text leg searches; the phone leg runs only when Contact is in. */
+  entity_types?: EntityType[];
+  limit: number;
+  agent_scope?: AgentReadScope;
+  /**
+   * Story 90.6: `false` when the caller may not see phone numbers (an
+   * assistant whose settings omit them): no phone leg, and a text hit is
+   * kept only if it still matches with the contact's phone keys removed, so
+   * a hit can never rest on a number. Default `true`.
+   */
+  match_phones?: boolean;
+  /** As `match_phones`, for email addresses (no email leg, email keys removed). */
+  match_emails?: boolean;
 }
 
 export interface DuplicateSearchOptions {
@@ -171,10 +209,11 @@ export interface SearchService {
   semanticSearch(
     options: SemanticSearchOptions,
     context?: RequestContext
-  ): Promise<ServiceResult<SearchResult[]>>;
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>>;
   hybridSearch(
     options: HybridSearchOptions,
-    context?: RequestContext
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<HybridSearchResult[]>>;
   findByProperty(
     entity_type: EntityType,
@@ -208,6 +247,14 @@ export interface SearchService {
     query: EntityQuery,
     context?: RequestContext
   ): Promise<ServiceResult<Entity[]>>;
+  findContactsByPhone(
+    query: string,
+    options: ContactPhoneSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>>;
+  searchContacts(
+    query: string,
+    options: ContactSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>>;
   searchByName(
     name: string,
     entityType?: EntityType

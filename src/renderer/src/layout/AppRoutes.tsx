@@ -2,14 +2,9 @@
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 
-import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
-import { LoadingSpinner } from '../components/LoadingSpinner';
-import { useUIStore, selectViewMode } from '../stores/uiStore';
-
-// Lazy load graph mode
-const GraphLayout = lazy(() => import('../graph-mode/GraphLayout'));
 
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
@@ -27,50 +22,23 @@ const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 const Suggestions = lazy(() => import('../pages/Suggestions'));
+const Tasks = lazy(() => import('../pages/Tasks'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
-
-// Onboarding pages (rendered outside AppLayout)
-const Welcome = lazy(() =>
-  import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
-);
-const GmailOnboarding = lazy(() =>
-  import('../pages/onboarding/GmailOnboarding').then((m) => ({
-    default: m.GmailOnboarding,
-  }))
-);
-const ManualOnboarding = lazy(() =>
-  import('../pages/onboarding/ManualOnboarding').then((m) => ({
-    default: m.ManualOnboarding,
-  }))
-);
-const LinkedInOnboarding = lazy(() =>
-  import('../pages/onboarding/LinkedInOnboarding').then((m) => ({
-    default: m.LinkedInOnboarding,
-  }))
-);
-const OnboardingComplete = lazy(() =>
-  import('../pages/onboarding/OnboardingComplete').then((m) => ({
-    default: m.OnboardingComplete,
-  }))
-);
 
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
 
-// Layout
-import { AppLayout } from './AppLayout';
+// Shell
+import { AppShell } from './AppShell';
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
-
-// Lightweight loading component for faster initial render
-const PageLoading = () => (
-  <div className="flex items-center justify-center min-h-screen">
-    <LoadingSpinner size="md" centered={false} />
-  </div>
-);
+import { useClassicRouterRegistration } from './useClassicRouterRegistration';
+import { usePageViewTracking } from '../hooks/app/usePageViewTracking';
+import { useHiddenSources } from '../hooks/app/useHiddenSources';
+import { onboardingRoutes, PageLoading } from './onboardingRoutes';
 
 /**
  * DEV-only: returns true when ?dev-welcome is in the URL or was previously
@@ -99,316 +67,215 @@ function useDevWelcomeBypass(): boolean {
 
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
-  const viewMode = useUIStore(selectViewMode);
-  const { isCompleted, loading: onboardingLoading } = useOnboarding();
+  const {
+    isCompleted,
+    currentStep,
+    loading: onboardingLoading,
+  } = useOnboarding();
   const devBypass = useDevWelcomeBypass();
+  // Story 86.6: give `navigateClassic` the router, once, in both view modes.
+  useClassicRouterRegistration();
+  usePageViewTracking();
+  // Story 89.2 (AD-31): the OAuth callback page only completes a Gmail
+  // connect (`gmailClient.completeOAuth`); while Gmail is hidden the route
+  // stays registered (an unregistered path would fall into the shell's `*`)
+  // and redirects home.
+  const { isHidden } = useHiddenSources();
+  const oauthCallbackHidden = isHidden('gmail');
 
-  // Shared element for / and /dashboard — avoids duplication
-  const dashboardOrWelcome = useMemo(
-    () =>
-      isCompleted ? (
-        <AppLayout>
-          <RouteErrorBoundary routeName="Dashboard">
-            <Suspense fallback={<PageLoading />}>
-              <Dashboard />
-            </Suspense>
-          </RouteErrorBoundary>
-        </AppLayout>
-      ) : (
-        <Navigate to="/welcome" replace />
-      ),
-    [isCompleted]
-  );
-
-  // Graph mode completely bypasses React Router page routing
-  if (viewMode === 'graph') {
-    return (
-      <Suspense fallback={<PageLoading />}>
-        <GraphLayout />
-      </Suspense>
-    );
-  }
+  // Both view modes route the same way (Story 86.7): the shell-less routes
+  // render outside the shell, so a stored Graph mode never blocks the OAuth
+  // callback or onboarding, and every other route renders the shell, whose
+  // content slot shows the graph in Graph mode.
 
   // Show loading spinner while onboarding status is being fetched
   if (onboardingLoading) {
     return <PageLoading />;
   }
 
+  // Shared element for / and /dashboard once onboarding is complete
+  const dashboard = (
+    <RouteErrorBoundary routeName="Dashboard">
+      <Dashboard />
+    </RouteErrorBoundary>
+  );
+
   return (
     <Routes>
-      {/* Onboarding gate: redirect / and /dashboard to /welcome for new users */}
-      <Route path="/" element={dashboardOrWelcome} />
-      <Route path="/dashboard" element={dashboardOrWelcome} />
-      {/* Welcome route — rendered outside AppLayout, no sidebar */}
-      <Route
-        path="/welcome"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Welcome">
-              <Suspense fallback={<PageLoading />}>
-                <Welcome />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      {/* Gmail onboarding flow — rendered outside AppLayout (Story 8-2) */}
-      <Route
-        path="/onboarding/gmail"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Gmail Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <GmailOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      {/* LinkedIn onboarding flow — rendered outside AppLayout (Story 8-5) */}
-      <Route
-        path="/onboarding/linkedin"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="LinkedIn Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <LinkedInOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      <Route
-        path="/onboarding/manual"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Manual Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <ManualOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      {/* Onboarding completion — rendered outside AppLayout (Story 8-4) */}
-      <Route
-        path="/onboarding/complete"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Onboarding Complete">
-              <Suspense fallback={<PageLoading />}>
-                <OnboardingComplete />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      <Route
-        path="/contacts"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Contacts">
-              <Suspense fallback={<PageLoading />}>
-                <Contacts />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/contacts/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Contact Detail">
-              <Suspense fallback={<PageLoading />}>
-                <ContactDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/import-contacts"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Import Contacts">
-              <Suspense fallback={<PageLoading />}>
-                <ImportContacts />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/companies"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Companies">
-              <Suspense fallback={<PageLoading />}>
-                <Companies />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/companies/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Company Detail">
-              <Suspense fallback={<PageLoading />}>
-                <CompanyDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/organizations"
-        element={<Navigate to="/companies" replace />}
-      />
-      <Route path="/reports" element={<Navigate to="/network" replace />} />
-      <Route
-        path="/network"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Network">
-              <Suspense fallback={<PageLoading />}>
-                <Network />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/duplicates"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Duplicates">
-              <Suspense fallback={<PageLoading />}>
-                <Duplicates />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/recheck-queue"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Re-check Queue">
-              <Suspense fallback={<PageLoading />}>
-                <ReCheckQueue />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/suggestions"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Suggestions">
-              <Suspense fallback={<PageLoading />}>
-                <Suggestions />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/bookmarks"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Bookmarks">
-              <Suspense fallback={<PageLoading />}>
-                <Bookmarks />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/bookmarks/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Bookmark Detail">
-              <Suspense fallback={<PageLoading />}>
-                <BookmarkDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      {/* Redirect old batch-review route to duplicates page */}
-      <Route
-        path="/batch-review/:batchId"
-        element={<Navigate to="/duplicates" replace />}
-      />
-      {/* Redirect old merge-history route to new duplicates tab */}
-      <Route
-        path="/merge-history"
-        element={<Navigate to="/duplicates?tab=history" replace />}
-      />
-      <Route
-        path="/settings"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Settings">
-              <Suspense fallback={<PageLoading />}>
-                <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
+      {/* Onboarding gate, frame and legacy pages (Story 93.1): shell-less
+          routes — no top bar, no sidebar, no palette. */}
+      {onboardingRoutes({
+        isCompleted,
+        devBypass,
+        resumeStep: currentStep,
+      })}
       <Route
         path="/oauth/callback"
         element={
-          <RouteErrorBoundary routeName="OAuth Callback">
-            <Suspense fallback={<PageLoading />}>
-              <OAuthCallback />
-            </Suspense>
-          </RouteErrorBoundary>
-        }
-      />
-      {/* Development-only routes */}
-      {process.env.NODE_ENV === 'development' && (
-        <Route
-          path="/dev/error-boundary-test"
-          element={
-            <AppLayout>
-              <RouteErrorBoundary routeName="Error Boundary Test">
-                <Suspense fallback={<PageLoading />}>
-                  <ErrorBoundaryTest />
-                </Suspense>
-              </RouteErrorBoundary>
-            </AppLayout>
-          }
-        />
-      )}
-      <Route
-        path="*"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="404">
+          oauthCallbackHidden ? (
+            <Navigate to="/" replace />
+          ) : (
+            <RouteErrorBoundary routeName="OAuth Callback" fill="screen">
               <Suspense fallback={<PageLoading />}>
-                <NotFound />
+                <OAuthCallback />
               </Suspense>
             </RouteErrorBoundary>
-          </AppLayout>
+          )
         }
       />
+
+      {/* One shell for every Classic page and for Graph mode (Stories 86.3,
+          86.7): a pathless layout route, so the chrome mounts once and stays
+          mounted across a mode switch. Its slot boundary covers the lazy
+          pages' (and the graph canvas's) loading state. */}
+      <Route
+        element={<AppShell themeMode={themeMode} setThemeMode={setThemeMode} />}
+      >
+        {isCompleted && (
+          <>
+            <Route path="/" element={dashboard} />
+            <Route path="/dashboard" element={dashboard} />
+          </>
+        )}
+        <Route
+          path="/contacts"
+          element={
+            <RouteErrorBoundary routeName="Contacts">
+              <Contacts />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/contacts/:id"
+          element={
+            <RouteErrorBoundary routeName="Contact Detail">
+              <ContactDetail />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/import-contacts"
+          element={
+            <RouteErrorBoundary routeName="Import Contacts">
+              <ImportContacts />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/companies"
+          element={
+            <RouteErrorBoundary routeName="Companies">
+              <Companies />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/companies/:id"
+          element={
+            <RouteErrorBoundary routeName="Company Detail">
+              <CompanyDetail />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/organizations"
+          element={<Navigate to="/companies" replace />}
+        />
+        <Route path="/reports" element={<Navigate to="/network" replace />} />
+        <Route
+          path="/network"
+          element={
+            <RouteErrorBoundary routeName="Network">
+              <Network />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/tasks"
+          element={
+            <RouteErrorBoundary routeName="Tasks">
+              <Tasks />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/duplicates"
+          element={
+            <RouteErrorBoundary routeName="Duplicates">
+              <Duplicates />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/recheck-queue"
+          element={
+            <RouteErrorBoundary routeName="Re-check Queue">
+              <ReCheckQueue />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/suggestions"
+          element={
+            <RouteErrorBoundary routeName="Suggestions">
+              <Suggestions />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/bookmarks"
+          element={
+            <RouteErrorBoundary routeName="Bookmarks">
+              <Bookmarks />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/bookmarks/:id"
+          element={
+            <RouteErrorBoundary routeName="Bookmark Detail">
+              <BookmarkDetail />
+            </RouteErrorBoundary>
+          }
+        />
+        {/* Redirect old batch-review route to duplicates page */}
+        <Route
+          path="/batch-review/:batchId"
+          element={<Navigate to="/duplicates" replace />}
+        />
+        {/* Redirect old merge-history route to new duplicates tab */}
+        <Route
+          path="/merge-history"
+          element={<Navigate to="/duplicates?tab=history" replace />}
+        />
+        <Route
+          path="/settings"
+          element={
+            <RouteErrorBoundary routeName="Settings">
+              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+            </RouteErrorBoundary>
+          }
+        />
+        {/* Development-only routes */}
+        {process.env.NODE_ENV === 'development' && (
+          <Route
+            path="/dev/error-boundary-test"
+            element={
+              <RouteErrorBoundary routeName="Error Boundary Test">
+                <ErrorBoundaryTest />
+              </RouteErrorBoundary>
+            }
+          />
+        )}
+        <Route
+          path="*"
+          element={
+            <RouteErrorBoundary routeName="404">
+              <NotFound />
+            </RouteErrorBoundary>
+          }
+        />
+      </Route>
     </Routes>
   );
 };

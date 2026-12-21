@@ -3,7 +3,7 @@ epicNumber: 2
 title: 'Local AI Infrastructure'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 2: Local AI Infrastructure

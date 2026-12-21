@@ -5,6 +5,11 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
+import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  agentScopedRelationSql,
+  type AgentReadScope,
+} from '../../types/kg/agentReadScope';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -195,12 +200,21 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    */
   getEntityRelationsByDirection(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both'
+    direction: 'incoming' | 'outgoing' | 'both',
+    agent_scope?: AgentReadScope
   ): Relation[] {
     let sql: string;
     const params: any[] = [];
 
-    if (direction === 'outgoing') {
+    if (agent_scope) {
+      // Story 72.5: current relations whose both endpoints are in scope.
+      let endpoint = '(r.from_entity_id = ? OR r.to_entity_id = ?)';
+      if (direction === 'outgoing') endpoint = 'r.from_entity_id = ?';
+      if (direction === 'incoming') endpoint = 'r.to_entity_id = ?';
+      sql = `SELECT r.* FROM relations r WHERE ${endpoint} AND ${agentScopedRelationSql('r')}`;
+      params.push(entityId);
+      if (direction === 'both') params.push(entityId);
+    } else if (direction === 'outgoing') {
       sql =
         'SELECT * FROM relations WHERE from_entity_id = ? AND is_current = 1';
       params.push(entityId);
@@ -226,7 +240,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * (strength lives in the properties JSON), so ordering was undefined /
    * unsupported. This honors the INTENT by sorting in JS on
    * `properties.strength ?? 0`. `strength` is surfaced on each returned
-   * relation for parity with the previous RowTransformers mapping.
+   * relation for parity with RelationDatabaseHelper.rowToRelation.
    */
   findActiveForEntity(
     entityId: string,
@@ -305,6 +319,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
         FROM relations
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
           AND is_current = 1
+          AND ${visibleRelationTypeSql()}
         ORDER BY created_at DESC
       `;
 

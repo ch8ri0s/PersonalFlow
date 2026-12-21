@@ -5,12 +5,18 @@
  * Right-click menu for a dashed inferred co-attendance edge. Shows the evidence
  * inline (visible text, not tooltip-only — screen-reader accessible per the
  * accessibility no-go) and offers Confirm / Dismiss actions.
+ *
+ * The header and the evidence sit in the positioned wrapper, outside the
+ * inner `role="menu"`, which holds only items; the menu references the
+ * evidence through `aria-describedby`. Keyboard and focus behaviour is shared
+ * with `EntityContextMenu` (`useContextMenuDismiss`, DW-246/247).
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useTranslation } from '../../hooks';
+import { useContextMenuDismiss } from './useContextMenuDismiss';
 
 export interface EdgeContextMenuProps {
   x: number;
@@ -19,6 +25,8 @@ export interface EdgeContextMenuProps {
   onClose: () => void;
   onConfirm: () => void;
   onDismiss: () => void;
+  /** Focus target when the element focused before the open is gone. */
+  getFocusFallback?: () => HTMLElement | null;
 }
 
 export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
@@ -28,36 +36,27 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
   onClose,
   onConfirm,
   onDismiss,
+  getFocusFallback,
 }) => {
   const { tGraphMode } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // Close on a click outside the menu. Clicks inside are ignored via a
-    // `contains` check rather than `stopPropagation` on the menu element, so
-    // the non-interactive container needs no click handler (a11y).
-    const handleClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && !ref.current?.contains(e.target)) {
-        onClose();
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('click', handleClick);
-    document.addEventListener('keydown', handleEscape);
-    // Move focus into the menu so keyboard users land on the actions.
-    ref.current?.focus();
-    return () => {
-      document.removeEventListener('click', handleClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [onClose]);
+  const evidenceId = useId();
+  const { restoreFocus } = useContextMenuDismiss(
+    ref,
+    onClose,
+    `${evidence}@${x},${y}`,
+    getFocusFallback
+  );
+  /** An item runs its action, then focus returns to where it was. */
+  const run = (action: () => void) => () => {
+    action();
+    restoreFocus();
+  };
 
   return (
     <div
       ref={ref}
-      role="menu"
       tabIndex={-1}
-      aria-label={tGraphMode('contextMenu.inferredLabel')}
       className="fixed z-50 bg-popover text-popover-foreground border rounded-lg shadow-lg py-1 min-w-[220px] max-w-[280px]"
       style={{ left: x, top: y }}
     >
@@ -66,24 +65,33 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
       </div>
 
       {/* Evidence — visible, not tooltip-only (a11y no-go) */}
-      <p className="px-3 py-2 text-xs text-muted-foreground whitespace-pre-line">
+      <p
+        id={evidenceId}
+        className="px-3 py-2 text-xs text-muted-foreground whitespace-pre-line"
+      >
         {evidence}
       </p>
 
-      <div className="border-t my-1" />
+      <hr className="border-0 border-t my-1" />
 
-      <EdgeMenuItem onClick={onConfirm}>
-        <Check className="h-4 w-4" />
-        {tGraphMode('contextMenu.confirmInference')}
-      </EdgeMenuItem>
-
-      <EdgeMenuItem
-        onClick={onDismiss}
-        className="text-destructive hover:bg-destructive/10"
+      <div
+        role="menu"
+        aria-label={tGraphMode('contextMenu.inferredLabel')}
+        aria-describedby={evidenceId}
       >
-        <X className="h-4 w-4" />
-        {tGraphMode('contextMenu.dismissInference')}
-      </EdgeMenuItem>
+        <EdgeMenuItem onClick={run(onConfirm)}>
+          <Check className="h-4 w-4" />
+          {tGraphMode('contextMenu.confirmInference')}
+        </EdgeMenuItem>
+
+        <EdgeMenuItem
+          onClick={run(onDismiss)}
+          className="text-destructive hover:bg-destructive/10"
+        >
+          <X className="h-4 w-4" />
+          {tGraphMode('contextMenu.dismissInference')}
+        </EdgeMenuItem>
+      </div>
     </div>
   );
 };
@@ -101,6 +109,7 @@ const EdgeMenuItem: React.FC<EdgeMenuItemProps> = ({
 }) => (
   <button
     role="menuitem"
+    tabIndex={-1}
     className={cn(
       'w-full px-3 py-2 text-sm text-left hover:bg-accent hover:text-accent-foreground flex items-center gap-2 transition-colors',
       className

@@ -86,6 +86,58 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       );
       CREATE INDEX idx_aggregation_rules_record_a ON aggregation_rules(record_a);
       CREATE INDEX idx_aggregation_rules_record_b ON aggregation_rules(record_b);
+
+      -- Merge re-homes the loser's source records onto the representative
+      -- before soft-delete (else Apple write-back tombstones the loser's
+      -- surviving 'apple' row and DELETE_REMOTEs the live macOS card). That
+      -- UPDATE runs against this same handle, so the table must exist here
+      -- or every merge in this suite throws "no such table". Mirrors
+      -- migrations/20260707000000-add-contact-source-records.ts as re-keyed by
+      -- 20260920000000-add-source-to-contact-source-records.ts, minus the
+      -- entity_id FK, which this fixture has no 'entities' table to satisfy.
+      CREATE TABLE contact_source_records (
+        id           TEXT PRIMARY KEY,
+        entity_id    TEXT NOT NULL,
+        connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
+        remote_id    TEXT,
+        payload      TEXT NOT NULL,
+        provenance   TEXT NOT NULL,
+        observed_at  INTEGER NOT NULL,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        UNIQUE (source, remote_id)
+      );
+      CREATE INDEX idx_contact_source_records_entity
+        ON contact_source_records(entity_id);
+
+      -- A successful merge also pins every field survivorship changed, so
+      -- the picks cannot be silently re-derived away. That write shares this
+      -- handle too. Mirrors migrations/20260710000000-add-contact-field-pins.ts
+      -- minus the entity_id FK (no 'entities' table in this fixture).
+      CREATE TABLE contact_field_pins (
+        entity_id  TEXT    NOT NULL,
+        field      TEXT    NOT NULL,
+        value      TEXT,
+        pinned_at  INTEGER NOT NULL,
+        PRIMARY KEY (entity_id, field)
+      );
+
+      -- Merge re-homes the loser's interactions onto the representative
+      -- (DW-55/DW-59) on this handle too. Mirrors
+      -- migrations/20260713010000-add-contact-interactions.ts minus the
+      -- contact_id FK (no 'entities' table in this fixture).
+      CREATE TABLE contact_interactions (
+        id               TEXT PRIMARY KEY,
+        contact_id       TEXT NOT NULL,
+        source           TEXT NOT NULL,
+        interaction_type TEXT NOT NULL,
+        occurred_at      TEXT NOT NULL,
+        source_ref       TEXT NOT NULL,
+        created_at       TEXT DEFAULT (datetime('now'))
+      );
+      CREATE UNIQUE INDEX idx_contact_interactions_dedup
+        ON contact_interactions(contact_id, source, source_ref);
     `);
     dbAccess = makeDbAccess(rawDb);
     ruleRepo = new AggregationRuleRepository(dbAccess);
@@ -157,7 +209,7 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
     };
 
     mockFieldProvenanceRepo = {
-      upsertBatch: vi.fn(),
+      replaceForEntity: vi.fn(),
       getByEntity: vi.fn().mockReturnValue([]),
       deleteByEntity: vi.fn(),
     };

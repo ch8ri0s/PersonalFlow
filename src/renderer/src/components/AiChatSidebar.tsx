@@ -160,8 +160,12 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({
   }, [onClose]);
 
   return (
+    // `data-shell-panel`: the graph's Escape handler, a `window` capture
+    // listener that runs before the `stopPropagation()` above, yields to an
+    // Escape typed in here (Story 86.10).
     <aside
       ref={asideRef}
+      data-shell-panel=""
       aria-label={t('aiChat.title')}
       className="h-full flex-shrink-0 flex flex-col bg-sidebar relative rounded-b-2xl"
       style={{ width }}

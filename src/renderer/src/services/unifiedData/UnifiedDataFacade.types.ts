@@ -23,9 +23,19 @@ export type {
 
 import type { EntityType } from '../../../../types/ipc';
 
+/**
+ * Entity types a renderer can subscribe to. Wider than `EntityType`: tag
+ * creates broadcast `kg:change` with `tag` (Story 86.5), task writes with
+ * `task` (M9) and suggestion writes with `suggestion` (Story 80.3), none of
+ * which any `UnifiedQuery` ever targets.
+ */
+export type SubscribableEntityType = EntityType | 'tag' | 'task' | 'suggestion';
+
 export interface Change {
   entityType: EntityType;
   operation: 'created' | 'updated' | 'deleted';
   entityId: string;
+  /** Merged ids of a coalesced broadcast (Story 80.1); `entityId` is the first. */
+  entityIds?: string[];
   data?: any;
 }

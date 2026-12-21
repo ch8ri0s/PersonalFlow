@@ -17,7 +17,6 @@
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import type { WriteBackQueueService } from '../services/WriteBackQueueService';
-import type { ConflictDetectionService } from '../services/ConflictDetectionService';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
 
 export interface MacContactHandlerServices {
@@ -25,10 +24,21 @@ export interface MacContactHandlerServices {
   appleSyncService: AppleContactsSyncService | null;
   /** Write-back queue service — Story 9-3 (PersonalFLOW → macOS Contacts). */
   writeBackQueueService: WriteBackQueueService | null;
-  /** Conflict-resolution service — Story 9-3 (concurrent edits). */
-  conflictDetectionService: ConflictDetectionService | null;
   /** Periodic auto-sync scheduler — Story 9-5; null when disabled. */
   autoSyncScheduler: AppleContactsAutoSyncScheduler | null;
   /** Settings service — used by setAutoSync handler to persist the flag. */
   kgSettingsService: SettingsService | null;
+}
+
+/**
+ * Plugin callbacks the handlers fire after a state change. Not services, so
+ * kept apart from {@link MacContactHandlerServices}.
+ */
+export interface MacContactHandlerHooks {
+  /**
+   * DW-262: called after `macContacts:requestPermission` reports the
+   * Contacts permission granted, so the plugin starts the auto-sync poll and
+   * the live watch mid-session. Fired without awaiting; must never reject.
+   */
+  onPermissionGranted?: () => Promise<void>;
 }

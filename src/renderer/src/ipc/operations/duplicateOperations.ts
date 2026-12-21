@@ -242,8 +242,11 @@ export interface DuplicateOperations {
 }
 
 /**
- * Extended duplicate operations using direct window.kg.duplicate API
- * These mirror the preload duplicateAPI methods directly
+ * Duplicate operations over window.kg.duplicate. Params here are camelCase:
+ * duplicateDirectClient snake-cases every key on the way out, and the
+ * preload (src/main/preload/duplicate.ts) reads the snake_case form. The
+ * exception is pinField / unpinField, which go through the no-transform
+ * duplicatePinClient, so their camelCase keys reach the preload unchanged.
  */
 export interface DuplicateDirectOperations {
   /**
@@ -354,7 +357,9 @@ export interface DuplicateDirectOperations {
 
   /**
    * Run the historical dedup sweep over the existing corpus (Story 52.7).
-   * Idempotent and safe to re-run. `autoMerge` defaults to true.
+   * Idempotent and safe to re-run. `autoMerge` defaults to true. A run
+   * stopped via `cancelScan` resolves successfully with `cancelled: true` and
+   * the counts for the batches it did complete (PERF-02).
    * Channel: duplicate:run-historical-sweep
    */
   runHistoricalSweep: (params?: { autoMerge?: boolean }) => Promise<
@@ -364,6 +369,14 @@ export interface DuplicateDirectOperations {
       autoMerged: number;
       skippedKeepSeparate: number;
       truncatedCandidates: number;
+      cancelled?: boolean;
     }>
   >;
+
+  /**
+   * Abort in-flight long dedup jobs — find-all and/or the historical sweep
+   * (PERF-02).
+   * Channel: duplicate:cancel-scan
+   */
+  cancelScan: () => Promise<ServiceResult<{ cancelled: boolean }>>;
 }

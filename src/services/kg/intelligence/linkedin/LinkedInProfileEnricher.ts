@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { Message } from '../../../ai/types';
+import type { ChatOptions, Message } from '../../../ai/types';
 import {
   LinkedInProfileLLMExtractor,
   type ExtractRichProfileInput,
@@ -12,23 +12,20 @@ import type { LinkedInRichProfile } from './linkedInProfileSchema';
  * validated rich profile by routing it through the app's AI provider.
  *
  * This is the single point where "wire a smarter model" is realised: it calls
- * `AIProviderManager.chat()`, which honours the `ai.mode` setting strictly —
- * mode='ollama' → local Ollama, mode='cloud' → the consented
- * LLMProviderRegistry-selected cloud provider (#593), mode='local' → in-app
- * Gemma chat (pending #565; reported chat-unavailable until then). Swapping
- * models is therefore a configuration change, not a code change. The enricher
+ * `AIProviderManager.chat()`, which always generates on the user's local
+ * Ollama (AD-29, Story 91.1) with the model from `ai.model`. Swapping models
+ * is therefore a configuration change, not a code change. The enricher
  * gates on chat servability (getAIStatus + canChat) so a missing/offline
  * model degrades to a typed `provider_unavailable` result rather than
  * throwing into the caller.
  *
- * PRIVACY: routing here follows the user's `ai.mode`. The privacy-safe default
- * is local; the caller/UI is responsible for not enabling a cloud provider for
- * LinkedIn content without explicit consent.
+ * PRIVACY: content only ever goes to the loopback Ollama endpoint; no cloud
+ * generation path exists (AD-29).
  */
 
 /** Narrow port over AIProviderManager — only what the enricher needs. */
 export interface AIProviderManagerLike {
-  chat(messages: Message[]): Promise<string>;
+  chat(messages: Message[], options?: ChatOptions): Promise<string>;
   getStatus(): Promise<{ available: boolean; provider?: string | null }>;
 }
 
@@ -52,10 +49,13 @@ export class LinkedInProfileEnricher {
   ) {
     // Default extractor adapts the manager's chat() into the narrow port the
     // extractor depends on — keeps the model choice entirely in ai.mode.
+    // `options` must be forwarded: it carries the extractor's raised retry
+    // budget for a truncated reply (DW-10).
     this.extractor =
       extractor ??
       new LinkedInProfileLLMExtractor({
-        chat: (messages: Message[]) => this.ai.chat(messages),
+        chat: (messages: Message[], options?: ChatOptions) =>
+          this.ai.chat(messages, options),
       });
   }
 

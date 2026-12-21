@@ -331,8 +331,8 @@ describe('Keyboard Navigation', () => {
 
 **Purpose**: Detect unintended visual changes in UI components.
 
-**Coverage**: 34 test cases covering:
-- Component rendering consistency (LoadingSpinner, Button, GmailSuggestionsPanel)
+**Coverage**: test cases covering:
+- Component rendering consistency (LoadingSpinner, Button)
 - Button variants (default, secondary, destructive, outline, ghost)
 - Button sizes (sm, default, lg, icon)
 - Component states (loading, error, success, disabled)

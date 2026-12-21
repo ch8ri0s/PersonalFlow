@@ -132,8 +132,26 @@ describe('Story 6-9: No Account Required', () => {
       // Root path "/" goes to Dashboard, not to a login page
       expect(routesContent).toMatch(/path=["']\/["']/);
       expect(routesContent).toMatch(/Dashboard/);
+      // Story 86.3: "/" renders the Dashboard element as a child of the one
+      // shell layout route; the only gate before it is the onboarding
+      // redirect to the resume step (Story 93.1), never a login page.
+      expect(routesContent).toMatch(/<Route\s+element=\{<AppShell\b/);
+      expect(routesContent).toMatch(/path=["']\/["'] element=\{dashboard\}/);
       // No redirect from "/" to "/login"
       expect(routesContent).not.toMatch(/Navigate\s+to=["']\/login["']/);
+
+      // The onboarding gate lives in onboardingRoutes.tsx: "/" goes to the
+      // resume step's route, which is always an onboarding step route.
+      const onboardingContent = readSourceFile(
+        '../../../src/renderer/src/layout/onboardingRoutes.tsx'
+      );
+      expect(onboardingContent).toMatch(
+        /path=["']\/["'] element=\{<Navigate to=\{resumeRoute\} replace \/>\}/
+      );
+      expect(onboardingContent).toMatch(
+        /const resumeRoute = routeForStep\(resumeStep\)/
+      );
+      expect(onboardingContent).not.toMatch(/Navigate\s+to=["']\/login["']/);
     });
   });
 
@@ -217,11 +235,11 @@ describe('Story 6-9: No Account Required', () => {
         await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn().mockResolvedValue({ success: true });
-      const findUserByUsernameFn = vi.fn().mockResolvedValue({ data: null });
+      const findExistingUserFn = vi.fn().mockResolvedValue({ data: null });
 
-      await initializeDefaultAdminUser(createUserFn, findUserByUsernameFn);
+      await initializeDefaultAdminUser(createUserFn, findExistingUserFn);
 
-      expect(findUserByUsernameFn).toHaveBeenCalledWith('admin');
+      expect(findExistingUserFn).toHaveBeenCalledTimes(1);
       expect(createUserFn).toHaveBeenCalledWith(
         expect.objectContaining({
           username: 'admin',
@@ -235,14 +253,14 @@ describe('Story 6-9: No Account Required', () => {
         await import('../../../src/services/kg/helpers/UserServiceHelpers');
 
       const createUserFn = vi.fn();
-      const findUserByUsernameFn = vi.fn().mockResolvedValue({
+      const findExistingUserFn = vi.fn().mockResolvedValue({
         data: {
           id: 'existing-user-id',
           properties: { username: 'admin' },
         },
       });
 
-      await initializeDefaultAdminUser(createUserFn, findUserByUsernameFn);
+      await initializeDefaultAdminUser(createUserFn, findExistingUserFn);
 
       expect(createUserFn).not.toHaveBeenCalled();
     });
@@ -353,12 +371,15 @@ describe('Story 6-9: No Account Required', () => {
         '../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx'
       );
 
-      // The refactored panel uses collapsible sections for privacy sub-panels
+      // The refactored panel uses collapsible sections for privacy sub-panels.
+      // Per-integration consent is NOT one of them — it lives on the
+      // Integrations tab (IntegrationDetailDialog), which owns both the
+      // consent state and the data-access manifest for each integration.
       expect(content).toMatch(/privacy-settings-panel/);
       expect(content).toMatch(/DataStoragePanel/);
-      expect(content).toMatch(/ConsentToggle/);
       expect(content).toMatch(/TelemetrySettings/);
       expect(content).toMatch(/AuditLogView/);
+      expect(content).not.toMatch(/ConsentToggle/);
     });
   });
 });

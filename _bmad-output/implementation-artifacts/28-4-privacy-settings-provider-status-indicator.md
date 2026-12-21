@@ -1,6 +1,6 @@
 # Story 28.4: Privacy Settings Provider Status Indicator
 
-Status: review
+Status: done
 
 ## Story
 

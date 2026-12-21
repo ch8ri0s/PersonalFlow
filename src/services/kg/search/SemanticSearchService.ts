@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { isHiddenEntityType } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { SemanticSearchServiceResult } from '../SearchService.types';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
@@ -12,6 +14,18 @@ import { trackSearchOperation } from '../../../utils/metrics';
 import { logService } from '../../../utils/logging';
 import { EntityRepository } from '../../../repositories/EntityRepository';
 import { RelationRepository } from '../../../repositories/RelationRepository';
+
+/**
+ * The vector index filters on a single type. With several requested types,
+ * ask it unfiltered and let hydration keep the requested ones
+ * (matchesEntityTypeFilter): filtering on the first type alone dropped every
+ * Company from the command palette's Contact + Company search.
+ */
+function indexTypeFilter(
+  entityTypes: EntityType[] | undefined
+): EntityType | undefined {
+  return entityTypes?.length === 1 ? entityTypes[0] : undefined;
+}
 
 export interface SearchOptions {
   query: string;
@@ -36,14 +50,22 @@ export interface SearchResult<T = Entity> {
 }
 
 /**
+ * Story 72.5: how many times a scoped vector search widens its window
+ * (2x, 4x, … the page) to fill a page past hidden hits.
+ */
+const SCOPED_VECTOR_MAX_ROUNDS = 5;
+
+/**
  * SemanticSearchService
  * Handles vector-based semantic search operations using embeddings
  */
 export class SemanticSearchService extends BaseService {
+  // Not readonly: production builds the search facade before the
+  // embeddings stack exists and injects it later (setVectorDependencies).
   private transformersService?: TransformersService;
   private vectorRepository?: IVectorRepository;
-  private entityRepository: EntityRepository;
-  private relationRepository: RelationRepository;
+  private readonly entityRepository: EntityRepository;
+  private readonly relationRepository: RelationRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -62,13 +84,54 @@ export class SemanticSearchService extends BaseService {
   }
 
   /**
+   * Inject the embeddings stack after construction (Story 91.3). The search
+   * facade is built in core-services, before intelligence-services creates
+   * TransformersService, so without this call production semantic search
+   * never ran vectors and always answered [].
+   */
+  setVectorDependencies(
+    transformersService: TransformersService,
+    vectorRepository?: IVectorRepository
+  ): void {
+    this.transformersService = transformersService;
+    this.vectorRepository = vectorRepository;
+  }
+
+  /**
    * Semantic search using vector embeddings
    */
   async semanticSearch(
     options: SemanticSearchOptions,
-    context?: RequestContext
-  ): Promise<ServiceResult<SearchResult[]>> {
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('semanticSearch');
+
+    // Story 91.3 (FR-L21): vector search needs the embeddings model on disk.
+    // Checked by file presence BEFORE any embed() — embedding a query with
+    // the model absent would start a download. Not retried: a missing model
+    // is a state, not a transient failure.
+    if (
+      options.use_embeddings &&
+      this.transformersService &&
+      this.vectorRepository &&
+      !this.transformersService.isEmbeddingModelPresent()
+    ) {
+      logService.info(
+        'Semantic search not ready: embeddings model absent',
+        reqContext,
+        {
+          service: 'SemanticSearchService',
+          operation: 'semanticSearch',
+        }
+      );
+      return {
+        success: false,
+        error:
+          'Semantic search is not ready: the embeddings model is not on disk',
+        errorCode: 'SEMANTIC_SEARCH_NOT_READY',
+      };
+    }
 
     // Log semantic search operation
     logService.debug('Performing semantic search', reqContext, {
@@ -91,7 +154,7 @@ export class SemanticSearchService extends BaseService {
           this.transformersService &&
           this.vectorRepository
         ) {
-          const results = await this.vectorSemanticSearch(options);
+          const results = await this.vectorSemanticSearch(options, agent_scope);
           const duration = performance.now() - startTime;
 
           trackSearchOperation('semantic', results.length, duration);
@@ -128,7 +191,8 @@ export class SemanticSearchService extends BaseService {
    * Vector-based semantic search implementation
    */
   async vectorSemanticSearch(
-    options: SemanticSearchOptions
+    options: SemanticSearchOptions,
+    agent_scope?: AgentReadScope
   ): Promise<SearchResult[]> {
     // Check if required services are available
     if (!this.transformersService || !this.vectorRepository) {
@@ -153,18 +217,32 @@ export class SemanticSearchService extends BaseService {
 
       const queryEmbedding = embeddingResult.data.embedding;
 
-      // 2. Search for similar entities using VectorRepository
-      const vectorResults = await this.vectorRepository.searchSimilar(
-        queryEmbedding,
-        {
-          limit: options.limit || 20,
-          similarityThreshold: options.similarity_threshold,
-          entityType: options.entity_types?.[0], // Use first type if multiple specified
-        }
-      );
-
-      // 3. Hydrate entities and build SearchResult objects
-      const results = await this.hydrateVectorResults(vectorResults, options);
+      // 2-3. Search for similar entities, then hydrate them. Story 72.5:
+      // when scoped, hidden hits are dropped at hydration, so the index is
+      // asked again with a doubled window until the page is full or the
+      // index has nothing more (bounded rounds).
+      const limit = options.limit || 20;
+      let window = agent_scope ? limit * 2 : limit;
+      let results: SearchResult[] = [];
+      for (let round = 0; round < SCOPED_VECTOR_MAX_ROUNDS; round++) {
+        const vectorResults = await this.vectorRepository.searchSimilar(
+          queryEmbedding,
+          {
+            limit: window,
+            similarityThreshold: options.similarity_threshold,
+            entityType: indexTypeFilter(options.entity_types),
+          }
+        );
+        results = await this.hydrateVectorResults(
+          vectorResults,
+          options,
+          agent_scope
+        );
+        const exhausted = vectorResults.length < window;
+        if (!agent_scope || results.length >= limit || exhausted) break;
+        window *= 2;
+      }
+      if (agent_scope) results = results.slice(0, limit);
 
       logger.info('Vector semantic search completed', {
         query: options.query,
@@ -188,12 +266,13 @@ export class SemanticSearchService extends BaseService {
    */
   private async hydrateVectorResults(
     vectorResults: Array<{ id: string; similarity?: number }>,
-    options: SemanticSearchOptions
+    options: SemanticSearchOptions,
+    agent_scope?: AgentReadScope
   ): Promise<SearchResult[]> {
     if (vectorResults.length === 0) return [];
 
     const ids = vectorResults.map((r) => r.id);
-    const entity_map = this.batchFetchEntities(ids);
+    const entity_map = this.batchFetchEntities(ids, agent_scope);
     const relations_map = options.include_relations
       ? this.batchFetchRelations(ids, entity_map)
       : undefined;
@@ -221,8 +300,14 @@ export class SemanticSearchService extends BaseService {
     return results;
   }
 
-  private batchFetchEntities(ids: string[]): Map<string, Entity> {
-    const entities = this.entityRepository.batchGetByIds(ids);
+  private batchFetchEntities(
+    ids: string[],
+    agent_scope?: AgentReadScope
+  ): Map<string, Entity> {
+    // Story 72.5 (D2): scoped hits also drop contacts whose company is hidden.
+    const entities = agent_scope
+      ? this.entityRepository.batchGetAgentCompanyVisible(ids, agent_scope)
+      : this.entityRepository.batchGetByIds(ids);
     return new Map(entities.map((entity) => [entity.id, entity]));
   }
 
@@ -249,6 +334,9 @@ export class SemanticSearchService extends BaseService {
     entity: Entity,
     entityTypes?: EntityType[]
   ): boolean {
+    if (isHiddenEntityType(entity.type)) {
+      return false;
+    }
     if (!entityTypes || entityTypes.length === 0) {
       return true;
     }

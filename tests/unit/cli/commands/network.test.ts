@@ -1,133 +1,39 @@
-import { describe, it, expect, vi } from 'vitest';
-import { runNetwork } from '../../../../src/cli/commands/network';
-import { ErrorCode } from '../../../../src/cli/lib/output';
+import { describe, it, expect } from 'vitest';
+import {
+  runNetwork,
+  networkInputSchema,
+} from '../../../../src/cli/commands/network';
+import { fakeCaller } from './fakeCaller';
 
-describe('runNetwork', () => {
-  it('returns network connections at depth 1', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi
-          .fn()
-          .mockResolvedValueOnce({
-            success: true,
-            data: {
-              id: 'center-id',
-              entity_type: 'Contact',
-              properties: { first_name: 'Jane', last_name: 'Doe' },
-            },
-          })
-          .mockResolvedValueOnce({
-            success: true,
-            data: {
-              id: 'conn-1',
-              entity_type: 'Company',
-              properties: { name: 'Acme Corp' },
-            },
-          }),
-      },
-      relationshipService: {
-        getEntityRelations: vi.fn().mockResolvedValue({
-          success: true,
-          data: [
-            {
-              from_entity_id: 'center-id',
-              to_entity_id: 'conn-1',
-              relation_type: 'works_at',
-              properties: {},
-            },
-          ],
-        }),
-      },
-    } as any;
-
-    const result = await runNetwork(mockServices, 'standalone', {
-      entity_id: 'center-id',
-      depth: 1,
+describe('runNetwork → get-network', () => {
+  it('maps entity_id to contact_id and passes depth', async () => {
+    const data = { center: { id: 'c1' }, connections: [], total: 0 };
+    const agent = fakeCaller({ isError: false, data });
+    const result = await runNetwork(agent, 'standalone', {
+      entity_id: 'c1',
+      depth: 2,
     });
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.center.entity_id).toBe('center-id');
-      expect(result.data.connections).toHaveLength(1);
-      expect(result.data.connections[0].entity_id).toBe('conn-1');
-      expect(result.data.connections[0].relation).toBe('works_at');
-      expect(result.data.connections[0].depth).toBe(1);
-      expect(result.data.total).toBe(1);
-    }
+    expect(agent.call).toHaveBeenCalledWith('get-network', {
+      contact_id: 'c1',
+      depth: 2,
+    });
+    expect(result).toEqual({ ok: true, mode: 'standalone', data });
   });
 
-  it('returns ENTITY_NOT_FOUND for missing center entity', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({ success: false }),
-      },
-      relationshipService: {},
-    } as any;
-
-    const result = await runNetwork(mockServices, 'standalone', {
-      entity_id: 'missing',
-      depth: 1,
-    });
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe(ErrorCode.ENTITY_NOT_FOUND);
-    }
+  it('accepts depth 1–2 only, defaulting to 1, from flag strings', () => {
+    expect(networkInputSchema.parse({ entity_id: 'c1' }).depth).toBe(1);
+    expect(
+      networkInputSchema.parse({ entity_id: 'c1', depth: '2' }).depth
+    ).toBe(2);
+    expect(
+      networkInputSchema.safeParse({ entity_id: 'c1', depth: '3' }).success
+    ).toBe(false);
   });
 
-  it('filters by relation_type when specified', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi
-          .fn()
-          .mockResolvedValueOnce({
-            success: true,
-            data: {
-              id: 'c-id',
-              entity_type: 'Contact',
-              properties: { first_name: 'Jane' },
-            },
-          })
-          .mockResolvedValueOnce({
-            success: true,
-            data: {
-              id: 'r-1',
-              entity_type: 'Company',
-              properties: { name: 'Acme' },
-            },
-          }),
-      },
-      relationshipService: {
-        getEntityRelations: vi.fn().mockResolvedValue({
-          success: true,
-          data: [
-            {
-              from_entity_id: 'c-id',
-              to_entity_id: 'r-1',
-              relation_type: 'works_at',
-              properties: {},
-            },
-            {
-              from_entity_id: 'c-id',
-              to_entity_id: 'r-2',
-              relation_type: 'knows',
-              properties: {},
-            },
-          ],
-        }),
-      },
-    } as any;
-
-    const result = await runNetwork(mockServices, 'standalone', {
-      entity_id: 'c-id',
-      depth: 1,
-      relation_type: 'works_at',
-    });
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.connections).toHaveLength(1);
-      expect(result.data.connections[0].relation).toBe('works_at');
-    }
+  it('rejects relation_type, which the tool cannot filter on', () => {
+    expect(
+      networkInputSchema.safeParse({ entity_id: 'c1', relation_type: 'knows' })
+        .success
+    ).toBe(false);
   });
 });

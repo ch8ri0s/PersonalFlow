@@ -36,7 +36,11 @@ import { EntityExtractionService } from '../../../src/services/kg/transformers/e
 import { DuplicationAnalysisService } from '../../../src/services/kg/transformers/extraction/DuplicationAnalysisService';
 import { SenderClassificationService } from '../../../src/services/kg/transformers/extraction/SenderClassificationService';
 import { LinkedInProfileLLMExtractor } from '../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
-import type { Message } from '../../../src/services/ai/types';
+import {
+  LOCAL_CHAT_MAX_NEW_TOKENS,
+  type ChatOptions,
+  type Message,
+} from '../../../src/services/ai/types';
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -83,10 +87,15 @@ function getServices(): Promise<EvalServices> {
     // pipeline and the Gemma chat template folds the system turn itself —
     // this is exactly what TransformersProvider.chat() ships, so the eval
     // measures production behavior (the pre-51.2 flattening shim is gone).
+    // Same default budget AND the same per-call override (DW-10: the
+    // extractor raises it only to retry a reply cut off by the budget).
     const chatPort = {
-      chat: async (messages: Message[]): Promise<string> => {
+      chat: async (
+        messages: Message[],
+        options?: ChatOptions
+      ): Promise<string> => {
         const result = await textGeneration.generateChat(messages, {
-          max_new_tokens: 512,
+          max_new_tokens: options?.max_new_tokens ?? LOCAL_CHAT_MAX_NEW_TOKENS,
         });
         if (!result.success || !result.data) {
           // ServiceResult.error is typed string | undefined — no narrowing needed.
@@ -185,6 +194,35 @@ async function runClassification(
   };
 }
 
+type RichProfileResult = Awaited<
+  ReturnType<LinkedInProfileLLMExtractor['extractRichProfile']>
+>;
+
+/**
+ * Scorers read only success/profile/error. `detail` (the validation issues)
+ * and the raw replies are carried so a failing fixture in out/latest.json
+ * says why it failed, not only `schema_validation_failed`.
+ */
+function richProfileOutput(result: RichProfileResult): unknown {
+  const failure = result as {
+    detail?: unknown;
+    raw?: unknown;
+    rawFirstAttempt?: unknown;
+  };
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+    ...(result.success
+      ? {}
+      : {
+          detail: failure.detail ?? null,
+          raw: failure.raw ?? null,
+          raw_first_attempt: failure.rawFirstAttempt ?? null,
+        }),
+  };
+}
+
 async function runLinkedInText(
   services: EvalServices,
   input: CapabilityInput
@@ -193,11 +231,7 @@ async function runLinkedInText(
     visibleText: requiredString(input.visible_text),
     profileUrl: optionalString(input.profile_url),
   });
-  return {
-    success: result.success,
-    profile: result.data ?? null,
-    error: result.error ?? null,
-  };
+  return richProfileOutput(result);
 }
 
 // Story 51.7 (AC1): rich-profile fixtures exercise the SAME shipped
@@ -212,11 +246,7 @@ async function runRichProfile(
     voyagerJson: input.voyager_json,
     profileUrl: optionalString(input.profile_url),
   });
-  return {
-    success: result.success,
-    profile: result.data ?? null,
-    error: result.error ?? null,
-  };
+  return richProfileOutput(result);
 }
 
 // Story 51.7 (AC2) code review follow-up (D1): each fixture's payload is

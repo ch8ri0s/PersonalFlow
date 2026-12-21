@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Mail,
-  Shield,
-  CheckCircle,
-  XCircle,
-  Users,
-  Building2,
-  ArrowLeft,
-  PartyPopper,
-} from 'lucide-react';
+import { Mail, Shield, Users, Building2, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
+import { gmailClient, settingsClient } from '../../ipc/clients';
+import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
+import { pollOAuthStatus } from './gmailOAuthPolling';
+import { subscribeToGmailOAuthFailure } from '../../hooks/app/gmailOAuthCompletionStore';
+import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
+import { GMAIL_OAUTH_TIMEOUT_CODE } from '../../../../shared/ipcChannelAllowlist';
+import {
+  GmailOnboardingErrorPanel,
+  GmailOnboardingSummaryPanel,
+  type DiscoveryResults,
+} from './GmailOnboardingPanels';
 
 /** Wizard step identifiers */
 type WizardStep = 'explanation' | 'connecting' | 'discovery' | 'summary';
-
-/** Discovery results from Gmail scan */
-interface DiscoveryResults {
-  contactsFound: number;
-  companiesFound: number;
-}
 
 /**
  * Story 5.12: Minimal subset of GmailScanProgress (defined in
@@ -35,11 +32,27 @@ interface LatestProgressState {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
   discoveredContacts?: number;
   errorMessage?: string;
+  /** DW-202: consent refusal code when consent stopped the scan. */
+  errorCode?: string;
+}
+
+/**
+ * Translated copy for a failed loopback attempt (`failure.error` is
+ * main-process English). DW-311 — a timed-out sign-in gets its own copy.
+ */
+function gmailFailureMessage(
+  code: string | undefined,
+  t: (key: string) => string
+): string {
+  if (code === GMAIL_OAUTH_TIMEOUT_CODE) {
+    return t('companies.gmailSignInTimedOut');
+  }
+  return consentRefusalMessage(code, t) ?? t('onboarding.gmail.error.message');
 }
 
 /**
  * GmailOnboarding — Multi-step wizard for Gmail-based onboarding.
- * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ * Renders OUTSIDE the AppShell (full-screen, no sidebar).
  *
  * Steps:
  *   1. explanation  — Privacy info + Connect CTA
@@ -51,8 +64,11 @@ interface LatestProgressState {
  */
 export const GmailOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   const [step, setStep] = useState<WizardStep>('explanation');
   const [error, setError] = useState<string | null>(null);
@@ -71,12 +87,16 @@ export const GmailOnboarding: React.FC = () => {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   // Ref to track the OAuth polling interval
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollInFlightRef = useRef(false);
+  const activeOAuthAttemptRef = useRef<string | null>(null);
+  const pollFailuresRef = useRef(0);
 
   useEffect(() => {
     // Mark onboarding step 1 (Gmail flow entered)
     updateStep(1);
     return () => {
       mountedRef.current = false;
+      activeOAuthAttemptRef.current = null;
       // Clean up any progress listener on unmount
       if (unsubscribeRef.current) {
         unsubscribeRef.current();
@@ -91,65 +111,111 @@ export const GmailOnboarding: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // DW-201: a denied or failed loopback callback for the attempt this wizard
+  // is waiting on stops the poll and shows the error panel.
+  useEffect(
+    () =>
+      subscribeToGmailOAuthFailure((failure) => {
+        if (failure.oauthAttemptId !== activeOAuthAttemptRef.current) return;
+        activeOAuthAttemptRef.current = null;
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+        // `failure.error` is main-process English: show translated copy only.
+        if (mountedRef.current) {
+          setError(gmailFailureMessage(failure.code, t));
+        }
+      }),
+    [t]
+  );
+
   /**
    * Start the OAuth flow via gmail:startOAuth.
    * Opens Google consent in the system browser (RFC 8252).
    * Then polls gmail:getStatus to detect when the callback completes.
    */
-  const handleConnect = useCallback(async () => {
+  const startOAuthFlow = useCallback(async () => {
     setError(null);
+    // DW-202: a stale consent-stopped scan must not put the CTA on an OAuth error.
+    setLatestProgress(null);
     setStep('connecting');
 
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const authResult = await window.kg.invoke('gmail:startOAuth', {});
+      const authResult = await gmailClient.startOAuth();
 
-      if (!mountedRef.current) return;
-
-      if (!authResult?.success) {
-        setError(
+      if (!authResult?.success || !authResult.data) {
+        const message =
           typeof authResult?.error === 'string'
             ? authResult.error
-            : t('onboarding.gmail.error.message')
-        );
-        return;
+            : t('onboarding.gmail.error.message');
+        if (mountedRef.current) setError(message);
+        throw new Error(message);
       }
+      const oauthAttemptId = authResult.data.state;
+      if (!oauthAttemptId.trim()) {
+        throw new Error(t('onboarding.gmail.error.message'));
+      }
+      activeOAuthAttemptRef.current = oauthAttemptId;
+      pollFailuresRef.current = 0;
 
       // OAuth URL opened in system browser — poll until user completes consent
-      pollIntervalRef.current = setInterval(async () => {
-        if (!mountedRef.current) {
-          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-          return;
-        }
-
-        try {
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-          const statusResult = await window.kg.invoke('gmail:getStatus', {});
-          if (statusResult?.success && statusResult.data?.connected) {
-            // OAuth completed — stop polling and start discovery
-            if (pollIntervalRef.current) {
-              clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-            }
-            if (mountedRef.current) {
+      if (mountedRef.current) {
+        pollIntervalRef.current = setInterval(() => {
+          if (!mountedRef.current) {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            return;
+          }
+          void pollOAuthStatus({
+            attemptId: oauthAttemptId,
+            activeAttemptRef: activeOAuthAttemptRef,
+            inFlightRef: pollInFlightRef,
+            failureCountRef: pollFailuresRef,
+            fallbackError: t('onboarding.gmail.error.message'),
+            onConnected: () => {
+              activeOAuthAttemptRef.current = null;
+              if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+              }
+              if (!mountedRef.current) return;
               setStep('discovery');
               startDiscovery().catch(() => {
                 if (mountedRef.current) {
                   setError(t('onboarding.gmail.error.message'));
                 }
               });
-            }
-          }
-        } catch {
-          // Ignore polling errors — keep trying
-        }
-      }, 2000);
-    } catch {
+            },
+            onFailure: (message) => {
+              if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+              }
+              if (mountedRef.current) setError(message);
+            },
+          });
+        }, 2000);
+      }
+      return { oauthAttemptId };
+    } catch (error) {
       if (!mountedRef.current) return;
-      setError(t('onboarding.gmail.error.message'));
+      setError(
+        error instanceof Error
+          ? error.message
+          : t('onboarding.gmail.error.message')
+      );
+      throw error;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
+
+  // Story 62.2 AC13: first-run activation goes through the same disclosure
+  // gate as the Integrations card — otherwise 62.3's strict token gate would
+  // brick every new user.
+  const handleConnect = useCallback(
+    () => requestConnect('gmail', startOAuthFlow),
+    [requestConnect, startOAuthFlow]
+  );
 
   /**
    * Start the Gmail contact discovery scan.
@@ -178,6 +244,7 @@ export const GmailOnboarding: React.FC = () => {
           status: progress.status,
           discoveredContacts: progress.discoveredContacts,
           errorMessage: progress.errorMessage,
+          errorCode: progress.errorCode,
         });
 
         setResults({
@@ -195,8 +262,10 @@ export const GmailOnboarding: React.FC = () => {
           // stuck on the spinner.
           fetchFinalResults();
         } else if (progress.status === 'error') {
+          // DW-202: a consent stop shows translated copy, never the raw English.
           setError(
-            progress.errorMessage || t('onboarding.gmail.error.message')
+            consentRefusalMessage(progress.errorCode, t) ??
+              (progress.errorMessage || t('onboarding.gmail.error.message'))
           );
         }
       });
@@ -244,16 +313,20 @@ export const GmailOnboarding: React.FC = () => {
    */
   const queueDeepScanPending = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const completed = await window.kg.invoke('kg:settings:get', {
+      const completed = await settingsClient.get({
         key: 'gmail_deep_scan_completed_at',
       });
-      if (completed?.success && completed.data?.value) {
+      const completedValue =
+        completed.data &&
+        typeof completed.data === 'object' &&
+        'value' in completed.data
+          ? (completed.data as { value?: unknown }).value
+          : completed.data;
+      if (completed?.success && completedValue) {
         // Already ran a deep scan once — don't re-queue.
         return;
       }
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:settings:update', {
+      await settingsClient.update({
         key: 'gmail_deep_scan_pending',
         value: 'true',
       });
@@ -346,6 +419,8 @@ export const GmailOnboarding: React.FC = () => {
 
   /** Cancel OAuth and return to explanation step */
   const handleCancelConnect = useCallback(() => {
+    // A later denial in the still-open Google tab must not reopen the error.
+    activeOAuthAttemptRef.current = null;
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -378,8 +453,8 @@ export const GmailOnboarding: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic]);
 
   /**
    * Continue from summary → AI Suggestions review.
@@ -392,13 +467,19 @@ export const GmailOnboarding: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/suggestions');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/suggestions');
+  }, [completeOnboarding, navigateClassic]);
 
   /** Go back to welcome */
   const handleBackToWelcome = useCallback(() => {
     navigate('/welcome');
   }, [navigate]);
+
+  // DW-202: startDiscovery and startOAuthFlow reset latestProgress, so this
+  // never outlives the consent-stopped scan or reaches an OAuth failure.
+  const scanStoppedByConsent =
+    latestProgress?.status === 'error' &&
+    consentRefusalMessage(latestProgress.errorCode, t) !== null;
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -408,41 +489,18 @@ export const GmailOnboarding: React.FC = () => {
       style={{ background: 'var(--gradient-hero)' }}
       data-testid="gmail-onboarding"
     >
+      {/* Consent disclosure before OAuth (Story 62.2 AC13) */}
+      {consentDialog}
+
       {/* Error overlay — shown on any step */}
       {error && (
-        <div
-          className="w-full max-w-lg text-center"
-          data-testid="gmail-onboarding-error"
-        >
-          <XCircle
-            className="w-16 h-16 mx-auto mb-4 text-destructive"
-            aria-hidden="true"
-          />
-          <h2 className="text-2xl font-semibold text-foreground mb-2">
-            {t('onboarding.gmail.error.title')}
-          </h2>
-          <p className="text-muted-foreground mb-6">{error}</p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button
-              onClick={handleRetry}
-              className="px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.retry')}
-            </button>
-            <button
-              onClick={handleTryManual}
-              className="px-6 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.tryManual')}
-            </button>
-            <button
-              onClick={handleSkip}
-              className="px-6 py-2 rounded-lg text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.skip')}
-            </button>
-          </div>
-        </div>
+        <GmailOnboardingErrorPanel
+          message={error}
+          onRetry={handleRetry}
+          onTryManual={handleTryManual}
+          onSkip={handleSkip}
+          showConsentCta={scanStoppedByConsent}
+        />
       )}
 
       {/* Step: Explanation */}
@@ -596,57 +654,10 @@ export const GmailOnboarding: React.FC = () => {
 
       {/* Step: Summary */}
       {!error && step === 'summary' && (
-        <div
-          className="w-full max-w-lg text-center"
-          data-testid="gmail-onboarding-summary"
-        >
-          <div className="flex justify-center mb-4">
-            {results.contactsFound > 0 ? (
-              <PartyPopper
-                className="w-16 h-16 text-primary"
-                aria-hidden="true"
-              />
-            ) : (
-              <CheckCircle
-                className="w-16 h-16 text-success-600"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-          <h2 className="text-2xl font-semibold text-foreground mb-2">
-            {t('onboarding.gmail.summary.title')}
-          </h2>
-
-          {/* Stats */}
-          <div className="flex justify-center gap-8 my-6">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-primary">
-                {results.contactsFound}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {t('onboarding.gmail.summary.contacts')}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-primary">
-                {results.companiesFound}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {t('onboarding.gmail.summary.companies')}
-              </div>
-            </div>
-          </div>
-
-          {/* Continue button */}
-          <button
-            onClick={handleContinue}
-            className="w-full px-6 py-3 rounded-lg text-white hover:opacity-90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            style={{ background: '#FA9819' }}
-            data-testid="gmail-continue-button"
-          >
-            {t('onboarding.gmail.summary.continue')}
-          </button>
-        </div>
+        <GmailOnboardingSummaryPanel
+          results={results}
+          onContinue={handleContinue}
+        />
       )}
     </div>
   );

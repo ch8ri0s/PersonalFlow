@@ -21,19 +21,30 @@
  * that emits N backend change notifications for the same entity type
  * collapses into ONE `Change[]` delivery per subscriber instead of N
  * separate refetch-triggering calls. Each `notify()` call resets the
- * shared timer (classic trailing debounce), so a continuous burst flushes
- * once, shortly after the burst ends.
+ * shared timer (classic trailing debounce), so a burst flushes once,
+ * shortly after it ends. A burst that never goes quiet (a long sync that
+ * commits more often than the window) still flushes at the latest
+ * `NOTIFY_MAX_WAIT_MS` after its first buffered change, so live views such
+ * as the onboarding graph pane (Story 93.2) fill during the sync instead of
+ * jumping once it ends.
  *
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
 import { logger } from '../../utils/logger';
-import type { Change, EntityType } from './UnifiedDataFacade.types';
+import { kgChangeClient } from '../../ipc/clients';
+import type {
+  Change,
+  EntityType,
+  SubscribableEntityType,
+} from './UnifiedDataFacade.types';
 
 type ChangeCallback = (changes: Change[]) => void;
 
 export class UnifiedDataSubscriptionManager {
   /** Trailing debounce window for coalescing `notify()` calls, in ms. */
   private static readonly NOTIFY_DEBOUNCE_MS = 150;
+  /** Longest a buffered change waits during a burst that never goes quiet. */
+  private static readonly NOTIFY_MAX_WAIT_MS = 1000;
 
   private readonly subscribers = new Map<string, ChangeCallback[]>();
   private readonly backendSubscriptions = new Set<string>();
@@ -44,6 +55,8 @@ export class UnifiedDataSubscriptionManager {
   /** Changes buffered since the last flush, grouped by entity type. */
   private pendingChangesByType = new Map<EntityType, Change[]>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first change of the current buffer arrived. */
+  private firstPendingAt = 0;
 
   constructor() {
     // globalThis.crypto.randomUUID() matches the convention in
@@ -73,7 +86,10 @@ export class UnifiedDataSubscriptionManager {
    * the same callback can be subscribed multiple times and each call
    * returns its own teardown handle.
    */
-  subscribe(entityType: EntityType, callback: ChangeCallback): () => void {
+  subscribe(
+    entityType: SubscribableEntityType,
+    callback: ChangeCallback
+  ): () => void {
     const key = `${entityType}:*`;
 
     if (!this.subscribers.has(key)) {
@@ -108,12 +124,24 @@ export class UnifiedDataSubscriptionManager {
       this.pendingChangesByType.set(change.entityType, [change]);
     }
 
+    const now = Date.now();
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
+    } else {
+      this.firstPendingAt = now;
     }
+    const deadline =
+      this.firstPendingAt + UnifiedDataSubscriptionManager.NOTIFY_MAX_WAIT_MS;
+    const delay = Math.max(
+      0,
+      Math.min(
+        UnifiedDataSubscriptionManager.NOTIFY_DEBOUNCE_MS,
+        deadline - now
+      )
+    );
     this.debounceTimer = setTimeout(() => {
       this.flushPendingChanges();
-    }, UnifiedDataSubscriptionManager.NOTIFY_DEBOUNCE_MS);
+    }, delay);
   }
 
   /** Deliver every buffered change batch, one call per entity type. */
@@ -146,15 +174,15 @@ export class UnifiedDataSubscriptionManager {
     });
   }
 
-  private async subscribeToBackend(entityType: EntityType): Promise<void> {
+  private async subscribeToBackend(
+    entityType: SubscribableEntityType
+  ): Promise<void> {
     if (!this.initialized || this.backendSubscriptions.has(entityType)) {
       return;
     }
 
     try {
-      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:subscribe', {
+      await kgChangeClient.subscribe({
         entityType,
         subscriberId: this.subscriberId,
       });
@@ -176,15 +204,15 @@ export class UnifiedDataSubscriptionManager {
     }
   }
 
-  private async unsubscribeFromBackend(entityType: EntityType): Promise<void> {
+  private async unsubscribeFromBackend(
+    entityType: SubscribableEntityType
+  ): Promise<void> {
     if (!this.initialized || !this.backendSubscriptions.has(entityType)) {
       return;
     }
 
     try {
-      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:unsubscribe', {
+      await kgChangeClient.unsubscribe({
         entityType,
         subscriberId: this.subscriberId,
       });

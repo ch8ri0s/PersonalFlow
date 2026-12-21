@@ -69,10 +69,53 @@ interface FieldResolutionContext {
 /**
  * Maps a `contact_source_records` connector to the `MergeSource` used in
  * provenance rows. 'apple' -> 'apple_contacts'; every other connector value
- * (linkedin/gmail/manual) is already a valid `MergeSource`.
+ * (linkedin/gmail/manual/outlook) is already a valid `MergeSource`. Outlook
+ * (Story 54.2) must stay in `MergeSource`: `toMergeSource` maps anything it
+ * does not know to 'manual', which would outrank every real connector.
  */
 function connectorToSource(connector: SourceConnector): MergeSource {
   return connector === 'apple' ? 'apple_contacts' : toMergeSource(connector);
+}
+
+/**
+ * Raw-record keys that are sync bookkeeping, never contact content: they are
+ * not projected into the golden view (Story 54.3 — the photo change key).
+ */
+const NON_CONTENT_FIELDS = new Set(['photo_change_key']);
+
+/**
+ * Fields a connector may only FILL (Story 54.3, owner decision 3): its value
+ * wins only when the contact's stored property is empty and no other source
+ * supplies one. An Outlook photo therefore never displaces a LinkedIn or
+ * Apple photo, nor one the contact already has.
+ */
+const FILL_ONLY_FIELDS: ReadonlyMap<
+  string,
+  ReadonlySet<SourceConnector>
+> = new Map([['avatar_url', new Set<SourceConnector>(['outlook'])]]);
+
+/** Drop fill-only candidates when the field is already filled otherwise. */
+function applyFillOnly(
+  field: string,
+  candidates: Array<FieldCandidate & { connector?: SourceConnector }>,
+  existingProperties: Record<string, unknown>
+): FieldCandidate[] {
+  const fillOnly = FILL_ONLY_FIELDS.get(field);
+  const strip = (
+    list: Array<FieldCandidate & { connector?: SourceConnector }>
+  ): FieldCandidate[] =>
+    list.map(({ connector: _connector, ...candidate }) => candidate);
+  if (!fillOnly) return strip(candidates);
+  const isFillOnly = (c: { connector?: SourceConnector }): boolean =>
+    c.connector !== undefined && fillOnly.has(c.connector);
+  const filledElsewhere =
+    !isEmptyValue(existingProperties[field]) ||
+    candidates.some((candidate) => !isFillOnly(candidate));
+  return strip(
+    filledElsewhere
+      ? candidates.filter((candidate) => !isFillOnly(candidate))
+      : candidates
+  );
 }
 
 function buildDefaultRegistry(sourcePriority: string[]): FieldStrategyRegistry {
@@ -153,7 +196,7 @@ export class SurvivorshipService {
       const payload = record.payload;
       if (payload && typeof payload === 'object') {
         for (const key of Object.keys(payload as Record<string, unknown>)) {
-          fields.add(key);
+          if (!NON_CONTENT_FIELDS.has(key)) fields.add(key);
         }
       }
     }
@@ -168,10 +211,15 @@ export class SurvivorshipService {
 
   private buildCandidates(
     field: string,
-    sourceRecords: ContactSourceRecord[],
+    context: Pick<
+      FieldResolutionContext,
+      'sourceRecords' | 'existingProperties'
+    >,
     pin: FieldPin | undefined
   ): FieldCandidate[] {
-    const candidates: FieldCandidate[] = [];
+    const { sourceRecords, existingProperties } = context;
+    const candidates: Array<FieldCandidate & { connector?: SourceConnector }> =
+      [];
 
     for (const record of sourceRecords) {
       const payload = record.payload as Record<string, unknown> | null;
@@ -186,6 +234,7 @@ export class SurvivorshipService {
         source: connectorToSource(record.connector),
         observedAt: record.observedAt,
         confidence: 1,
+        connector: record.connector,
       });
     }
 
@@ -199,7 +248,7 @@ export class SurvivorshipService {
       });
     }
 
-    return candidates;
+    return applyFillOnly(field, candidates, existingProperties);
   }
 
   private resolveField(field: string, context: FieldResolutionContext): void {
@@ -212,7 +261,7 @@ export class SurvivorshipService {
     } = context;
     const candidates = this.buildCandidates(
       field,
-      sourceRecords,
+      { sourceRecords, existingProperties },
       pinsByField.get(field)
     );
 

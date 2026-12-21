@@ -4,15 +4,19 @@
  */
 
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type { Entity } from '../EntityService.types';
+import type { DeleteEntityOptions, Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
 import type { TransactionManager } from '../TransactionManager';
+import type { GraphChangePort } from '../graphChange/GraphChangePort';
+import type { BlockingKeyRekeyer } from './deduplication/blocking/rekeyContacts';
 import type {
   QueryRelationOptions,
   Relation,
 } from '../RelationshipService.types';
+
+export type { BlockingKeyRekeyer };
 
 type CreateEntityOptions = { userId?: string };
 
@@ -26,13 +30,13 @@ export interface EntityServiceLike {
   ): Promise<ServiceResult<Entity>>;
   updateEntity(
     idOrOptions:
-      | string
-      | { id: string; data: Record<string, unknown>; userId?: string },
+      string | { id: string; data: Record<string, unknown>; userId?: string },
     updates?: Record<string, unknown>
   ): Promise<ServiceResult<Entity>>;
   deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
   getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
   /**
@@ -51,10 +55,7 @@ export interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string,
     directionOrOptions?:
-      | 'incoming'
-      | 'outgoing'
-      | 'both'
-      | Partial<QueryRelationOptions>
+      'incoming' | 'outgoing' | 'both' | Partial<QueryRelationOptions>
   ): Promise<ServiceResult<Relation[]>>;
   createRelation(options: {
     from: string;
@@ -63,6 +64,7 @@ export interface RelationshipServiceLike {
     properties?: Record<string, unknown>;
     userId?: string;
   }): Promise<ServiceResult<unknown>>;
+  deleteRelation(id: string, userId?: string): Promise<ServiceResult<unknown>>;
 }
 
 /** Minimal interface for DeduplicationService dependency (avoids circular imports) */
@@ -108,4 +110,12 @@ export interface EntityMergeServiceDependencies {
   fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
   deduplicationService: DeduplicationServiceLike;
+  /** Announces the survivor after undo (AD-28). Defaults to the no-op port. */
+  graphChangePort?: GraphChangePort;
+  /**
+   * DW-301: the stored-state blocking-key service. When given, the survivor
+   * and the losers of a committed merge (and every contact an undo restores)
+   * are re-keyed after commit. Omitted → keys are left as they were.
+   */
+  blockingKeyService?: BlockingKeyRekeyer;
 }

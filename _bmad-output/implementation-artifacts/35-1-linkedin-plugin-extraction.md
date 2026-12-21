@@ -1,6 +1,6 @@
 # Story 35.1: LinkedIn Plugin Extraction
 
-Status: review
+Status: done
 
 ## Senior Developer Review (AI)
 
@@ -291,7 +291,7 @@ Check what Story 34.4 decided. If neither approach was chosen, escalate — this
 
 ### References
 
-- Epic 35 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-35-linkedin-plugin-extraction), lines 5263–5357
+- Epic 35 specification: [`_bmad-output/planning-artifacts/epics/epic-35-linkedin-plugin.md`](../planning-artifacts/epics/epic-35-linkedin-plugin.md#epic-35-linkedin-plugin-extraction), lines 5263–5357
 - Story 34.4 (hard dependency): [`_bmad-output/implementation-artifacts/34-4-iplugincontext-validation-against-linkedin-requirements.md`](./34-4-iplugincontext-validation-against-linkedin-requirements.md) — identifies the three gap areas
 - Story 34.2 (reference pattern): [`_bmad-output/implementation-artifacts/34-2-gmail-plugin-extraction.md`](./34-2-gmail-plugin-extraction.md) — Gmail is the template
 - Story 34.1 (done): [`_bmad-output/implementation-artifacts/34-1-plugin-core-infrastructure.md`](./34-1-plugin-core-infrastructure.md) — plugin core

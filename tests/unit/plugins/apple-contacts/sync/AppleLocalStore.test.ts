@@ -13,6 +13,7 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import {
   AppleLocalStore,
@@ -77,6 +78,7 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
       );
     `);
     await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
     store = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
   });
@@ -173,6 +175,26 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
     expect(row?.payload).toMatchObject({ first_name: 'Ann' }); // last-known payload kept
   });
 
+  it('write() after tombstone() clears the delete marker so list()/read() see the ident again', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    await store.tombstone('c1');
+    expect(store.read('c1')).toBeUndefined();
+
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+
+    expect(
+      isAppleSourceRecordTombstoned(repo.getByConnectorRemoteId('apple', 'c1')!)
+    ).toBe(false);
+    expect(store.read('c1')?.payload).toMatchObject({ first_name: 'Ann' });
+    expect(store.list().map((r) => r.ident)).toEqual(['c1']);
+  });
+
   it('tombstone() on a never-written ident is a no-op (never fabricates a row)', async () => {
     await store.tombstone('never-existed');
     expect(repo.getByConnectorRemoteId('apple', 'never-existed')).toBeNull();
@@ -187,6 +209,7 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
       {
         entityId,
         connector: 'linkedin',
+        source: 'linkedin',
         remoteId: 'li-1',
         payload: { linkedin_url: 'https://linkedin.com/in/x' },
         provenance: { source: 'linkedin' },
@@ -211,6 +234,84 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
     const linkedinRow = repo.getByConnectorRemoteId('linkedin', 'li-1');
     expect(linkedinRow?.payload).toEqual({
       linkedin_url: 'https://linkedin.com/in/x',
+    });
+  });
+
+  it('records every entity it writes or newly tombstones in the touched set (DW-302)', async () => {
+    const touched = new Set<string>();
+    const tracking = new AppleLocalStore(
+      repo,
+      makeFakeEntityResolver(rawDb),
+      'apple',
+      touched
+    );
+
+    await tracking.write({ ident: 'c1', payload: { ident: 'c1' } });
+    const [entityId] = [...touched];
+    expect(entityId).toBeDefined();
+
+    touched.clear();
+    await tracking.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    expect([...touched]).toEqual([entityId]);
+
+    touched.clear();
+    await tracking.tombstone('c1');
+    expect([...touched]).toEqual([entityId]);
+
+    // Re-tombstoning an already-tombstoned row changes nothing.
+    touched.clear();
+    await tracking.tombstone('c1');
+    await tracking.tombstone('never-written');
+    expect(touched.size).toBe(0);
+  });
+
+  describe('source binding (Story 54.0 AC6)', () => {
+    it('exposes the source it was constructed with', () => {
+      const scoped = new AppleLocalStore(
+        repo,
+        makeFakeEntityResolver(rawDb),
+        'apple'
+      );
+      expect(scoped.source).toBe('apple');
+    });
+
+    it('defaults to the apple source when none is supplied', () => {
+      const scoped = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
+      expect(scoped.source).toBe('apple');
+    });
+
+    it('does not see records belonging to another source', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'other',
+          payload: { first_name: 'Hidden' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      expect(store.list()).toEqual([]);
+      expect(store.read('other')).toBeUndefined();
+    });
+
+    it('writes carry its own source', async () => {
+      const scoped = new AppleLocalStore(
+        repo,
+        makeFakeEntityResolver(rawDb),
+        'apple'
+      );
+      await scoped.write({ ident: 'a1', payload: { first_name: 'Ada' } });
+
+      expect(repo.getBySourceRemoteId('apple', 'a1')).not.toBeNull();
+      expect(repo.getBySourceRemoteId('apple-secondary', 'a1')).toBeNull();
     });
   });
 });

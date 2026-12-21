@@ -29,7 +29,10 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-import { loadVectorExtension } from '../../../../src/main/db/helpers/vector-extension-loader';
+import {
+  getVectorExtensionCandidates,
+  loadVectorExtension,
+} from '../../../../src/main/db/helpers/vector-extension-loader';
 
 // Helper: build a mock BetterSqlite3.Database
 function makeDb(loadExtensionImpl?: () => void) {
@@ -120,26 +123,15 @@ describe('loadVectorExtension — path resolution', () => {
     expect(db.loadExtension).toHaveBeenCalledWith(devPath);
   });
 
-  it('loads prod path when dev path is absent and returns true', () => {
-    const devPath = path.join(
-      process.cwd(),
-      'node_modules',
-      `sqlite-vec-darwin-${process.arch}`,
-      'vec0.dylib'
-    );
+  it('does not look in <resourcesPath>/node_modules (no packaged layout puts it there)', () => {
+    mockExistsSync.mockReturnValue(false);
 
-    // dev path → false; everything else (prod path) → true
-    mockExistsSync.mockImplementation((p: string) => p !== devPath);
+    loadVectorExtension(makeDb());
 
-    const db = makeDb();
-    const result = loadVectorExtension(db);
-
-    expect(result).toBe(true);
-    expect(db.loadExtension).toHaveBeenCalledTimes(1);
-
-    const loadedPath: string = db.loadExtension.mock.calls[0][0];
-    expect(loadedPath).toContain('vec0.dylib');
-    expect(loadedPath).not.toBe(devPath);
+    const paths = mockExistsSync.mock.calls.map((c: any[]) => c[0] as string);
+    for (const p of paths) {
+      expect(p).not.toMatch(/Resources[\\/]node_modules/);
+    }
   });
 
   it('returns false when neither dev nor prod path exists', () => {
@@ -182,5 +174,124 @@ describe('loadVectorExtension — package name construction', () => {
     const paths = mockExistsSync.mock.calls.map((c: any[]) => c[0] as string);
     expect(paths.length).toBeGreaterThan(0);
     expect(paths.some((p) => p.includes('sqlite-vec-linux-x64'))).toBe(true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Packaged layout. electron-builder keeps vec0.<ext> listed in app.asar but
+// writes the real file to Resources/app.asar.unpacked/ — a shared library
+// inside app.asar cannot be dlopen()ed. A packaged app launched from Finder
+// runs with cwd "/", so the cwd candidate never matches there.
+
+const PACKAGED_RESOURCES = path.join(
+  path.sep,
+  'Applications',
+  'PersonalFLOW.app',
+  'Contents',
+  'Resources'
+);
+
+describe('getVectorExtensionCandidates', () => {
+  it('puts the app.asar.unpacked library first in a packaged app', () => {
+    const candidates = getVectorExtensionCandidates({
+      platform: 'darwin',
+      arch: 'arm64',
+      cwd: path.sep,
+      resources_path: PACKAGED_RESOURCES,
+    });
+
+    expect(candidates[0]).toBe(
+      path.join(
+        PACKAGED_RESOURCES,
+        'app.asar.unpacked',
+        'node_modules',
+        'sqlite-vec-darwin-arm64',
+        'vec0.dylib'
+      )
+    );
+  });
+
+  it('never points inside app.asar itself', () => {
+    const candidates = getVectorExtensionCandidates({
+      platform: 'darwin',
+      arch: 'arm64',
+      cwd: path.sep,
+      resources_path: PACKAGED_RESOURCES,
+    });
+
+    for (const candidate of candidates) {
+      expect(candidate.split(path.sep)).not.toContain('app.asar');
+    }
+  });
+
+  it('keeps the cwd node_modules candidate for development', () => {
+    const cwd = path.join(path.sep, 'repo');
+    const candidates = getVectorExtensionCandidates({
+      platform: 'darwin',
+      arch: 'arm64',
+      cwd,
+      resources_path: undefined,
+    });
+
+    expect(candidates).toEqual([
+      path.join(cwd, 'node_modules', 'sqlite-vec-darwin-arm64', 'vec0.dylib'),
+    ]);
+  });
+
+  it('uses the sqlite-vec-windows-<arch> package name on win32', () => {
+    const candidates = getVectorExtensionCandidates({
+      platform: 'win32',
+      arch: 'x64',
+      cwd: path.join(path.sep, 'repo'),
+      resources_path: PACKAGED_RESOURCES,
+    });
+
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const candidate of candidates) {
+      expect(candidate).toContain(
+        path.join('sqlite-vec-windows-x64', 'vec0.dll')
+      );
+    }
+  });
+});
+
+describe('loadVectorExtension — packaged app', () => {
+  const originalResourcesPath = process.resourcesPath;
+  const originalCwd = process.cwd;
+
+  afterEach(() => {
+    Object.defineProperty(process, 'resourcesPath', {
+      value: originalResourcesPath,
+      configurable: true,
+      writable: true,
+    });
+    process.cwd = originalCwd;
+  });
+
+  it('loads the library from app.asar.unpacked when launched with cwd "/"', () => {
+    setPlatform('darwin');
+    Object.defineProperty(process, 'arch', {
+      value: 'arm64',
+      configurable: true,
+    });
+    Object.defineProperty(process, 'resourcesPath', {
+      value: PACKAGED_RESOURCES,
+      configurable: true,
+      writable: true,
+    });
+    process.cwd = () => path.sep;
+    const unpacked = path.join(
+      PACKAGED_RESOURCES,
+      'app.asar.unpacked',
+      'node_modules',
+      'sqlite-vec-darwin-arm64',
+      'vec0.dylib'
+    );
+    // Only the file electron-builder actually writes to disk exists.
+    mockExistsSync.mockImplementation((p: string) => p === unpacked);
+    const db = makeDb();
+
+    expect(loadVectorExtension(db)).toBe(true);
+    expect(db.loadExtension).toHaveBeenCalledWith(unpacked);
   });
 });

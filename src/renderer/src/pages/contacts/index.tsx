@@ -13,7 +13,6 @@ import { TableCard } from '../../components/organisms/TableCard';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
-import { SearchEmptyState } from '../../components/contacts';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import {
@@ -30,6 +29,12 @@ import type {
 } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { entityDirectClient } from '../../ipc/clients';
+import { TypedRecordsToolbar } from '../../components/records/TypedRecordsToolbar';
+import { useTypedRecords } from '../../components/records/useTypedRecords';
+import { useRecordColumns } from '../../components/records/useRecordColumns';
+import { SearchMoreResultsHint } from '../../components/shared/SearchMoreResultsHint';
+import { NoContactsChoices } from './NoContactsChoices';
+import { isNoContactsState } from './noContactsState';
 
 /**
  * Map one text-search result to the table's `Contact` shape. `searchClient`
@@ -64,6 +69,7 @@ function searchResultToContact(result: ContactSearchResult): Contact {
 export const ContactsPage: React.FC = () => {
   const { tContacts, tCommon, t } = useTranslation();
   const contactsLogic = useContactsLogic();
+  const records = useTypedRecords();
   const [selectedContactIds, setSelectedContactIds] = React.useState<string[]>(
     []
   );
@@ -74,7 +80,6 @@ export const ContactsPage: React.FC = () => {
     submitting,
     localError,
     companyFilter,
-    companyFilterName: _companyFilterName,
     handleCompanyFilterChange,
     verificationStale,
     toggleVerificationStale,
@@ -85,13 +90,28 @@ export const ContactsPage: React.FC = () => {
     showExportDialog,
     setShowExportDialog,
     handleCreateFromSearch,
-    // Text search (used by Command Palette and empty state)
+    // Text search, driven by the table's search box (`onSearchTermChange`)
     searchQuery,
-    searchResults,
-    isSearching,
+    setSearchQuery,
+    searchResults: allSearchResults,
     hasSearched,
-    clearSearch,
+    searchHasMore,
   } = contactsLogic;
+
+  // The table searches contacts only (Story 90.3); companies are still
+  // dropped defensively, as the hook's result type allows them.
+  const searchResults = useMemo(
+    () => allSearchResults?.filter((r) => r.entity.type !== 'Company') ?? [],
+    [allSearchResults]
+  );
+
+  // A merge or bulk delete changes which contacts exist: reload the page
+  // and, when a search is active, the search results the table shows.
+  const { refetch: refetchContacts, refreshSearch } = contactsLogic;
+  const handleBulkOperationComplete = useCallback(() => {
+    refetchContacts();
+    refreshSearch();
+  }, [refetchContacts, refreshSearch]);
 
   // Sort change handler — updates Zustand store and resets to page 1
   const handleSortChange = useCallback(
@@ -130,23 +150,32 @@ export const ContactsPage: React.FC = () => {
 
   // Determine which contacts to show: search results or all contacts
   const displayContacts = useMemo(() => {
-    if (searchQuery && searchQuery.length > 0) {
-      return searchResultContacts;
-    }
+    if (records.filterActive) return records.filtered.contacts;
+    // Until the first answer arrives, keep the current page on screen rather
+    // than flashing an empty table.
+    if (searchQuery && hasSearched) return searchResultContacts;
     return contacts;
-  }, [searchQuery, searchResultContacts, contacts]);
+  }, [
+    records.filterActive,
+    records.filtered.contacts,
+    searchQuery,
+    hasSearched,
+    searchResultContacts,
+    contacts,
+  ]);
+  const recordColumns = useRecordColumns(
+    records.attributes,
+    displayContacts ?? []
+  );
 
   // Determine loading state
-  const isLoadingContacts = loading || isSearching;
+  // Not `isSearching`: the loading state replaces the table, search box
+  // included, which would drop focus on every keystroke.
+  const isLoadingContacts = loading || records.filtered.loading;
 
   const isSearchActive = Boolean(searchQuery && searchQuery.length > 0);
-
-  // Determine if we should show the empty search state (AC #4)
-  const showSearchEmptyState =
-    isSearchActive &&
-    hasSearched &&
-    !isSearching &&
-    displayContacts.length === 0;
+  // Typed-records filter mode renders in-memory rows, like text search.
+  const isInMemory = isSearchActive || records.filterActive;
 
   const resolveExportContactIds = useCallback(
     async (scope: ExportScope): Promise<string[]> => {
@@ -186,7 +215,7 @@ export const ContactsPage: React.FC = () => {
   // In text-search mode the table renders in-memory results, so server-side
   // pagination/sort are disabled (props omitted). Collapsing these into one
   // object keeps the JSX flat (one branch instead of four ternaries).
-  const serverTableProps = isSearchActive
+  const serverTableProps = isInMemory
     ? {}
     : {
         totalContacts: contactsLogic.totalContacts,
@@ -194,6 +223,17 @@ export const ContactsPage: React.FC = () => {
         onServerPaginationChange: contactsLogic.setPagination,
         onSortChange: handleSortChange,
       };
+
+  const noContacts = isNoContactsState({
+    loading: isLoadingContacts,
+    hasError: Boolean(error || localError),
+    searchQuery: searchQuery ?? '',
+    companyFilter,
+    verificationStale,
+    recordsFilterActive: records.filterActive,
+    contactCount: contacts?.length ?? 0,
+    totalContacts: contactsLogic.totalContacts,
+  });
 
   if (loading && !contacts?.length) {
     return (
@@ -220,7 +260,7 @@ export const ContactsPage: React.FC = () => {
   return (
     <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
       <PageHeader
-        title={`${tContacts('title')} · ${isSearchActive ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
+        title={`${tContacts('title')} · ${isInMemory ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
         actions={
           <div className="flex items-center gap-4">
             <CompanyFilterDropdown
@@ -255,43 +295,48 @@ export const ContactsPage: React.FC = () => {
         }
         data-testid="page-contacts-header"
       />
+      <TypedRecordsToolbar records={records} />
+      <SearchMoreResultsHint
+        visible={isSearchActive && hasSearched && searchHasMore}
+        shownCount={searchResults.length}
+        className="px-4 pb-2"
+      />
       <div
         className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"
       >
-        <TableCard title="" data-testid="page-contacts-table-card">
-          {showSearchEmptyState ? (
-            <SearchEmptyState
-              searchQuery={searchQuery}
-              onCreateContact={handleCreateFromSearch}
-              onClearSearch={clearSearch}
-              noResultsMessage={t('accessibility.noResultsFound', {
-                defaultValue: 'No results found',
-              })}
-              clearSearchLabel={t('accessibility.clearSearch', {
-                defaultValue: 'Clear search',
-              })}
-              createContactLabel={t('accessibility.createAsNewContact', {
-                defaultValue: 'Create as new contact',
-              })}
-            />
-          ) : (
+        {noContacts ? (
+          <div className="flex h-full items-center justify-center overflow-y-auto p-6">
+            <NoContactsChoices onCreateContact={handleAddContact} />
+          </div>
+        ) : (
+          <TableCard title="" data-testid="page-contacts-table-card">
             <VirtualizedContactTable
               contacts={displayContacts ?? []}
               onEditContact={handleEditContact}
               onDeleteContact={handleDeleteContact}
               onCreateFromSearch={handleCreateFromSearch}
+              onSearchTermChange={setSearchQuery}
               isLoading={isLoadingContacts}
               error={localError}
               highlightMap={searchHighlightMap}
               {...serverTableProps}
               onSelectedIdsChange={setSelectedContactIds}
+              onBulkOperationComplete={handleBulkOperationComplete}
+              extraColumns={recordColumns}
               data-testid="page-contacts-table"
             />
-          )}
-        </TableCard>
+          </TableCard>
+        )}
       </div>
-      <ContactModals {...contactsLogic} />
+      <ContactModals
+        showAddModal={contactsLogic.showAddModal}
+        showEditModal={contactsLogic.showEditModal}
+        editingContact={contactsLogic.editingContact}
+        onCloseModals={contactsLogic.handleCloseModals}
+        refetch={contactsLogic.refetch}
+        initialContactData={contactsLogic.initialContactData}
+      />
       {showExportDialog && (
         <ExportDialog
           open={showExportDialog}

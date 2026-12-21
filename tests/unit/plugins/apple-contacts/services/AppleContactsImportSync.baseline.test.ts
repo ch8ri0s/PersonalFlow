@@ -68,6 +68,11 @@ const RECORD: MacContactRecord = {
 function makeDeps(overrides: Partial<importSync.ImportSyncDeps> = {}) {
   let idCounter = 0;
   const savedStates: SyncState[] = [];
+  const upsertedRecords: Array<{
+    entityId: string;
+    remoteId: string | null;
+    payload: unknown;
+  }> = [];
 
   const deps: importSync.ImportSyncDeps = {
     entityService: {
@@ -106,14 +111,26 @@ function makeDeps(overrides: Partial<importSync.ImportSyncDeps> = {}) {
     saveSyncState: vi.fn().mockImplementation(async (state: SyncState) => {
       savedStates.push(state);
     }),
-    getContactMethods: vi
-      .fn()
-      .mockResolvedValue({ success: true, data: { emails: [], phones: [] } }),
     getSyncStates: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    sourceRecordRepo: {
+      upsert: vi.fn(
+        (record: {
+          entityId: string;
+          remoteId: string | null;
+          payload: unknown;
+        }) => {
+          upsertedRecords.push({
+            entityId: record.entityId,
+            remoteId: record.remoteId,
+            payload: record.payload,
+          });
+        }
+      ),
+    },
     ...overrides,
   };
 
-  return { deps, savedStates };
+  return { deps, savedStates, upsertedRecords };
 }
 
 beforeEach(() => {
@@ -161,68 +178,67 @@ describe('AppleContactsImportSync — baseline written at import time (#591 root
       contactBaseline.buildContactSnapshot(RECORD)
     );
   });
+});
 
-  it('syncToApple writes a baseline reflecting the pushed contact content', async () => {
-    const { deps, savedStates } = makeDeps({
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            id: CONTACT_ID,
-            type: 'Contact',
-            name: 'Grace Hopper',
-            properties: {
-              first_name: 'Grace',
-              last_name: 'Hopper',
-              company: 'US Navy',
-              title: 'Admiral',
-              apple_identifier: 'apple-id-2',
-            },
-          },
-        }),
-      } as any,
-      getContactMethods: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          emails: [
-            { properties: { address: 'grace@example.com', type: 'work' } },
-          ],
-          phones: [
-            { properties: { number: '+1 555 010 1906', type: 'mobile' } },
-          ],
-        },
-      }),
-    });
+describe('AppleContactsImportSync — engine raw-layer link (Settings Import)', () => {
+  it('syncFromApple upserts an apple contact_source_records row so the engine can reuse the contact', async () => {
+    const { deps, upsertedRecords } = makeDeps();
 
-    const result = await importSync.syncToApple(deps, CONTACT_ID);
+    const result = await importSync.syncFromApple(deps);
 
     expect(result.success).toBe(true);
-    expect(savedStates).toHaveLength(1);
-    const state = savedStates[0];
-
-    // Non-circular oracle: equivalent bridge-shaped record written by hand.
-    const equivalentRecord: MacContactRecord = {
-      id: 'apple-id-2',
-      first_name: 'Grace',
-      last_name: 'Hopper',
-      organization: 'US Navy',
-      job_title: 'Admiral',
-      methods: [
-        { method_type: 'email', value: 'grace@example.com' },
-        { method_type: 'phone', value: '+1 555 010 1906' },
-      ],
-    };
-    expect(state.change_token).toBe(
-      contactBaseline.computeContactHash(equivalentRecord)
-    );
-    expect(state.metadata.field_snapshot).toEqual({
-      given_name: 'Grace',
-      family_name: 'Hopper',
-      organization_name: 'US Navy',
-      job_title: 'Admiral',
-      emails: ['grace@example.com'],
-      phones: ['+1 555 010 1906'],
+    expect(upsertedRecords).toHaveLength(1);
+    expect(upsertedRecords[0]).toMatchObject({
+      entityId: CONTACT_ID,
+      remoteId: 'apple-id-1',
     });
-    expect(state.sync_direction).toBe('to_apple');
+    expect(upsertedRecords[0].payload).toEqual(
+      contactBaseline.appleContactToEnginePayload(
+        formatConversion.macRecordToAppleContact(RECORD)
+      )
+    );
+    const payload = upsertedRecords[0].payload as {
+      methods: Array<{ method_type: string; value: string }>;
+    };
+    expect(payload.methods).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          method_type: 'email',
+          value: 'ada@example.com',
+        }),
+      ])
+    );
+  });
+
+  it('mapAppleContact upserts the same engine payload', async () => {
+    const { deps, upsertedRecords } = makeDeps();
+    const appleContact = formatConversion.macRecordToAppleContact(RECORD);
+
+    const result = await importSync.mapAppleContact(deps, appleContact);
+
+    expect(result.success).toBe(true);
+    expect(upsertedRecords).toEqual([
+      {
+        entityId: CONTACT_ID,
+        remoteId: 'apple-id-1',
+        payload: contactBaseline.appleContactToEnginePayload(appleContact),
+      },
+    ]);
+  });
+
+  it('still succeeds when the raw-layer upsert throws (KG contact already written)', async () => {
+    const { deps } = makeDeps({
+      sourceRecordRepo: {
+        upsert: vi.fn(() => {
+          throw new Error('UNIQUE constraint failed');
+        }),
+      },
+    });
+
+    const result = await importSync.syncFromApple(deps);
+
+    expect(result.success).toBe(true);
+    expect(result.data?.created).toBe(1);
+    expect(result.data?.errors).toBe(0);
   });
 });

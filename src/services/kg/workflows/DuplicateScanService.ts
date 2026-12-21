@@ -4,6 +4,10 @@
 import { DatabaseService as DatabaseServiceBase } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../types/kg';
+import {
+  agentScopedEntitySql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import type {
   DuplicateScanOptions,
   DuplicateScanResult,
@@ -14,18 +18,34 @@ import type {
 } from '../../../types/duplicate';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  entityToFsRecord,
-  buildMatchReasonsFromBreakdown,
-} from './duplicateMatchStrategies';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { buildMatchReasonsFromBreakdown } from './duplicateMatchStrategies';
 import { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
+import {
+  contactsInPairs,
+  createScanStateLoader,
+  scanPairOf,
+  type ScanState,
+  type ScanStateLoader,
+  type ScanStoredStateReader,
+} from './duplicateScanFields';
 import type { FsBand } from './deduplication/scoring/FellegiSunterMatcher';
 import { DEFAULT_DEDUP_CONFIG } from './deduplication/config';
 import {
   maybeRunDeepGmailScan,
   type DeepScanDeps,
 } from './DuplicateScanDeepGmail';
+import {
+  abortIfRequested,
+  cancelledPipelineResult,
+} from './deduplication/orchestration/DeduplicationOrchestratorHelpers';
+import { keepCurrentPairs } from './duplicateScan/keepCurrentPairs';
+import {
+  STORE_CURRENT_PAIR_SQL,
+  storeCurrentPairParams,
+} from './duplicateScan/storeCurrentPairs';
 
 // Story 5.14: re-export so call sites can import DeepScanDeps from the
 // service without reaching into the helper module.
@@ -33,6 +53,15 @@ export type {
   DeepScanDeps,
   GmailScanServiceLike,
 } from './DuplicateScanDeepGmail';
+
+/**
+ * Story 70.4: the pair loop hands the event loop a turn every this many
+ * scored pairs (the `ComparisonService` precedent), so a large block never
+ * runs as one long synchronous stretch on main. The contacts are read in
+ * full before the loop, so no yield falls inside a statement or a
+ * transaction, and the pairs and their order are unchanged.
+ */
+export const SCAN_YIELD_CHUNK_PAIRS = 250;
 
 // Database row interface for type safety
 interface DuplicateSuggestionRow {
@@ -72,9 +101,24 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private readonly unifiedMatcher: UnifiedDedupMatcher;
 
-  constructor(db: DatabaseService, unifiedMatcher?: UnifiedDedupMatcher) {
+  /**
+   * DW-358: loads the stored state (fields, live connectors) pairs are
+   * scored on, once per scan (see `duplicateScanFields`). The reader is
+   * injectable for tests.
+   */
+  private readonly loadScanState: ScanStateLoader;
+
+  constructor(
+    db: DatabaseService,
+    unifiedMatcher?: UnifiedDedupMatcher,
+    storedStateReader?: ScanStoredStateReader
+  ) {
     super('DuplicateScanService', db);
     this.unifiedMatcher = unifiedMatcher ?? new UnifiedDedupMatcher();
+    this.loadScanState = createScanStateLoader(
+      db as unknown as IDatabaseAccess,
+      storedStateReader
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -98,14 +142,19 @@ export class DuplicateScanService extends DatabaseServiceBase {
    * Run full scan for duplicate detection across all contacts
    */
   async runFullScan(
-    options: DuplicateScanOptions = {}
+    options: DuplicateScanOptions = {},
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<DuplicateScanResult>> {
     // Story 5.14: post-onboarding deep-scan prelude. Awaits Gmail full-scan
     // completion before falling through to the existing dedup pipeline so
     // dedup runs against the now-complete contact graph (AC2-AC6, AC8).
     await maybeRunDeepGmailScan(this.deepScanDeps);
 
-    return safeExecute(
+    // PERF-02 — honour AbortSignal before entering the block walk
+    const earlyAbort = abortIfRequested(options.signal);
+    if (earlyAbort) return earlyAbort;
+
+    const result = await safeExecute(
       async () => {
         const startTime = Date.now();
         const scanId = uuidv4();
@@ -121,18 +170,32 @@ export class DuplicateScanService extends DatabaseServiceBase {
           // strategy subset.
           similarity_threshold = DEFAULT_DEDUP_CONFIG.thresholds
             .reviewThreshold,
+          persist = true,
         } = options;
 
-        const contacts = await this.getAllContacts(entity_types);
+        const contacts = await this.getAllContacts(entity_types, agent_scope);
         const blocks = this.createBlocks(contacts);
-        const suggestions = await this.processBlocks(
-          blocks,
-          similarity_threshold,
-          startTime,
-          timeout_ms
+        // Story 72.5: same truthiness test as `getAllContacts`.
+        const state = await this.loadScanState(contactsInPairs(blocks), {
+          agentScoped: Boolean(agent_scope),
+          signal: options.signal,
+          deadline: startTime + timeout_ms,
+        });
+        // DW-325: drop pairs naming a contact deleted while the scan ran, so
+        // a `persist: false` caller (the agent tool) never sees one either.
+        const suggestions = this.keepCurrentPairs(
+          await this.processBlocks(blocks, {
+            similarityThreshold: similarity_threshold,
+            startTime,
+            timeoutMs: timeout_ms,
+            signal: options.signal,
+            state,
+          })
         );
 
-        await this.storeDuplicateSuggestions(suggestions);
+        if (persist) {
+          await this.storeDuplicateSuggestions(suggestions);
+        }
 
         const elapsed = Date.now() - startTime;
 
@@ -152,6 +215,13 @@ export class DuplicateScanService extends DatabaseServiceBase {
         context: 'runFullScan',
       }
     );
+
+    // safeExecute maps thrown cancel errors to a plain failure — restore
+    // the CANCELLED code so IPC/UI can distinguish abort from hard errors.
+    if (!result.success && result.error === 'Deduplication cancelled') {
+      return cancelledPipelineResult();
+    }
+    return result;
   }
 
   /**
@@ -159,25 +229,34 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private async processBlocks(
     blocks: Map<string, Entity[]>,
-    similarityThreshold: number,
-    startTime: number,
-    timeoutMs: number
+    scan: {
+      similarityThreshold: number;
+      startTime: number;
+      timeoutMs: number;
+      signal?: AbortSignal;
+      state: ScanState;
+    }
   ): Promise<DuplicateSuggestion[]> {
+    const { similarityThreshold, startTime, timeoutMs, signal, state } = scan;
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
+    const progress = { pairs: 0 };
 
     for (const [, blockContacts] of blocks.entries()) {
+      if (signal?.aborted) {
+        throw new Error('Deduplication cancelled');
+      }
       if (Date.now() - startTime > timeoutMs) {
         logger.warn('Full scan timeout reached, stopping early');
         break;
       }
 
-      this.processBlockPairs(
-        blockContacts,
-        similarityThreshold,
+      await this.processBlockPairs(blockContacts, similarityThreshold, {
         processedPairs,
-        suggestions
-      );
+        suggestions,
+        progress,
+        state,
+      });
     }
 
     return suggestions;
@@ -190,29 +269,26 @@ export class DuplicateScanService extends DatabaseServiceBase {
    * weighted average. Both contacts here always have real entity ids, so
    * `sameSource`/`keepSeparate` resolve fully (unlike the creation-time
    * caller, which scores an unpersisted contact).
+   *
+   * DW-358: both sides are scored on their stored state through the shared
+   * pair builder, as in the full sweep. The `properties.source` strings are
+   * still passed: the matcher uses them only when a side's live records
+   * cannot be read (not loaded, and no repository wired or its read threw)
+   * and neither side is known to have none. A side with no live record is
+   * not same-source (DW-361).
    */
   private scoreContactPair(
     contact1: Entity,
-    contact2: Entity
+    contact2: Entity,
+    state: ScanState
   ): {
     confidence: number;
     matchReasons: MatchReason[];
     band: FsBand;
     keepSeparate: boolean;
   } {
-    const record1 = entityToFsRecord(contact1);
-    const record2 = entityToFsRecord(contact2);
-    const source1 =
-      (contact1.properties?.source as string | undefined) ?? contact1.source;
-    const source2 =
-      (contact2.properties?.source as string | undefined) ?? contact2.source;
-
-    const scored = this.unifiedMatcher.scorePair(record1, record2, {
-      aId: contact1.id,
-      bId: contact2.id,
-      aSource: source1,
-      bSource: source2,
-    });
+    const { records, ids } = scanPairOf(contact1, contact2, state);
+    const scored = this.unifiedMatcher.scorePair(records[0], records[1], ids);
 
     return {
       confidence: scored.overall,
@@ -223,14 +299,20 @@ export class DuplicateScanService extends DatabaseServiceBase {
   }
 
   /**
-   * Process all pairs within a single block
+   * Process all pairs within a single block. Yields to the event loop every
+   * {@link SCAN_YIELD_CHUNK_PAIRS} scored pairs, counted across blocks.
    */
-  private processBlockPairs(
+  private async processBlockPairs(
     blockContacts: Entity[],
     similarityThreshold: number,
-    processedPairs: Set<string>,
-    suggestions: DuplicateSuggestion[]
-  ): void {
+    acc: {
+      processedPairs: Set<string>;
+      suggestions: DuplicateSuggestion[];
+      progress: { pairs: number };
+      state: ScanState;
+    }
+  ): Promise<void> {
+    const { processedPairs, suggestions, progress, state } = acc;
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -240,33 +322,56 @@ export class DuplicateScanService extends DatabaseServiceBase {
         if (processedPairs.has(pairKey)) continue;
         processedPairs.add(pairKey);
 
-        const { confidence, matchReasons, keepSeparate } =
-          this.scoreContactPair(contact1, contact2);
+        progress.pairs += 1;
+        if (progress.pairs % SCAN_YIELD_CHUNK_PAIRS === 0) {
+          await yieldToEventLoop();
+        }
 
-        // A `keepSeparate` aggregation rule is a hard negative — always skip.
-        // Otherwise the caller's `similarity_threshold` is the surfacing floor
-        // (not the fixed review band), so a caller who lowers it genuinely
-        // sees more candidates. (Story 52.4 review)
-        if (keepSeparate) continue;
-        if (confidence < similarityThreshold) continue;
-        if (matchReasons.length === 0) continue;
-
-        suggestions.push(
-          this.createDuplicateSuggestion(
-            contact1.id,
-            contact2.id,
-            confidence,
-            matchReasons
-          )
+        const suggestion = this.suggestionForPair(
+          [contact1, contact2],
+          similarityThreshold,
+          state
         );
+        if (suggestion) suggestions.push(suggestion);
       }
     }
+  }
+
+  /** Scores one pair; the suggestion to surface, or null. */
+  private suggestionForPair(
+    [contact1, contact2]: readonly [Entity, Entity],
+    similarityThreshold: number,
+    state: ScanState
+  ): DuplicateSuggestion | null {
+    const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
+      contact1,
+      contact2,
+      state
+    );
+
+    // A `keepSeparate` aggregation rule is a hard negative — always skip.
+    // Otherwise the caller's `similarity_threshold` is the surfacing floor
+    // (not the fixed review band), so a caller who lowers it genuinely
+    // sees more candidates. (Story 52.4 review)
+    if (keepSeparate) return null;
+    if (confidence < similarityThreshold) return null;
+    if (matchReasons.length === 0) return null;
+
+    return this.createDuplicateSuggestion(
+      contact1.id,
+      contact2.id,
+      confidence,
+      matchReasons
+    );
   }
 
   /**
    * Get all contacts from database
    */
-  private async getAllContacts(entityTypes: string[]): Promise<Entity[]> {
+  private async getAllContacts(
+    entityTypes: string[],
+    agent_scope?: AgentReadScope
+  ): Promise<Entity[]> {
     const validTypes = ['Contact', 'Company'];
     const sanitizedTypes = entityTypes.filter((t) => validTypes.includes(t));
 
@@ -277,7 +382,15 @@ export class DuplicateScanService extends DatabaseServiceBase {
     }
 
     const placeholders = sanitizedTypes.map(() => '?').join(',');
-    const query = `
+    // Story 72.5: an agent scan never reads an out-of-scope candidate.
+    const query = agent_scope
+      ? `
+      SELECT e.* FROM entities e
+      WHERE e.type IN (${placeholders})
+        AND ${agentScopedEntitySql('e')}
+      ORDER BY e.id
+    `
+      : `
       SELECT * FROM entities
       WHERE type IN (${placeholders})
         AND is_current = 1
@@ -380,29 +493,22 @@ export class DuplicateScanService extends DatabaseServiceBase {
     suggestions: DuplicateSuggestion[]
   ): Promise<void> {
     if (suggestions.length === 0) return;
-
-    const stmt = `
-      INSERT INTO duplicate_suggestions
-        (id, contact1_id, contact2_id, confidence, match_reasons, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(contact1_id, contact2_id) DO UPDATE SET
-        confidence = excluded.confidence,
-        match_reasons = excluded.match_reasons,
-        updated_at = excluded.updated_at
-    `;
-
+    // DW-325: written only if both contacts are still current (one statement).
     for (const suggestion of suggestions) {
-      this.executeStatement(stmt, [
-        suggestion.id,
-        suggestion.contact1_id,
-        suggestion.contact2_id,
-        suggestion.confidence,
-        JSON.stringify(suggestion.match_reasons),
-        suggestion.status,
-        suggestion.created_at,
-        suggestion.updated_at,
-      ]);
+      this.executeStatement(
+        STORE_CURRENT_PAIR_SQL,
+        storeCurrentPairParams(suggestion)
+      );
     }
+  }
+
+  /** DW-325: the pairs whose two contacts are both still current. */
+  private keepCurrentPairs(
+    suggestions: DuplicateSuggestion[]
+  ): DuplicateSuggestion[] {
+    return keepCurrentPairs(suggestions, (sql, params) =>
+      this.executeQuery<{ id: string }>(sql, params)
+    );
   }
 
   /**
@@ -413,15 +519,19 @@ export class DuplicateScanService extends DatabaseServiceBase {
   ): Promise<ServiceResult<DuplicateSuggestion[]>> {
     return safeExecute(
       async () => {
-        let query = 'SELECT * FROM duplicate_suggestions';
+        // DW-325: hide rows naming a contact that is no longer current
+        // (soft-deleted); the stale rows stay, they are just not listed.
+        let query = `SELECT ds.* FROM duplicate_suggestions ds
+          WHERE EXISTS (SELECT 1 FROM entities e1 WHERE e1.id = ds.contact1_id AND e1.is_current = 1)
+            AND EXISTS (SELECT 1 FROM entities e2 WHERE e2.id = ds.contact2_id AND e2.is_current = 1)`;
         const params: string[] = [];
 
         if (status) {
-          query += ' WHERE status = ?';
+          query += ' AND ds.status = ?';
           params.push(status);
         }
 
-        query += ' ORDER BY confidence DESC, created_at DESC';
+        query += ' ORDER BY ds.confidence DESC, ds.created_at DESC';
 
         const rows = this.executeQuery<DuplicateSuggestionRow>(query, params);
 
@@ -478,14 +588,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
           }
         }
 
-        const otherContacts = await this.getRecentContacts(
-          contact_id,
-          time_window_days
-        );
-        const suggestions = this.compareAgainstContacts(
-          parsedContact,
-          otherContacts,
-          similarity_threshold
+        const otherContacts = (
+          await this.getRecentContacts(contact_id, time_window_days)
+        ).map((other) => this.parseEntityProperties(other));
+        const suggestions = this.keepCurrentPairs(
+          this.compareAgainstContacts(parsedContact, otherContacts, {
+            similarityThreshold: similarity_threshold,
+            state: await this.loadScanState([parsedContact, ...otherContacts]),
+          })
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -541,15 +651,18 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private compareAgainstContacts(
     parsedContact: Entity,
     otherContacts: Entity[],
-    similarityThreshold: number
+    {
+      similarityThreshold,
+      state,
+    }: { similarityThreshold: number; state: ScanState }
   ): DuplicateSuggestion[] {
     const suggestions: DuplicateSuggestion[] = [];
 
-    for (const other of otherContacts) {
-      const parsedOther = this.parseEntityProperties(other);
+    for (const parsedOther of otherContacts) {
       const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
-        parsedOther
+        parsedOther,
+        state
       );
 
       // keepSeparate is a hard negative; otherwise the caller's threshold is

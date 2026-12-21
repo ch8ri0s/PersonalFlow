@@ -25,11 +25,11 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 
 ## Technology Stack & Versions
 
-- **Electron ^42.0.0** · **React ^19.1.0** · **TypeScript ^6.0.2** (strict) · Node **≥22.13** · electron-vite ^5.0.0
-- **better-sqlite3-multiple-ciphers ^12.11.1** (encrypted SQLite, WAL) · keytar for credentials
+- **Electron ^42.0.0** · **React ^19.1.0** · **TypeScript ^6.0.2** (strict) · Node **≥22.14** · electron-vite ^5.0.0
+- **better-sqlite3-multiple-ciphers ^13.0.3** (encrypted SQLite, WAL) · Electron `safeStorage` via `src/utils/keychain.ts` (not keytar)
 - **@huggingface/transformers ^4.1.0** (NOT the legacy `@xenova/transformers` package) · Vercel `ai` SDK ^7.0.5 · local models: `onnx-community/gemma-3-1b-it-ONNX` (q4, generation), `Xenova/all-MiniLM-L6-v2` (384-dim embeddings) · `AIProviderManager` modes: `local` (default) / `ollama`
 - Tailwind ^4.2.1 + shadcn/ui · Zod ^4.3.6 · Vitest ^4.1.6 · i18next ^26.3.1 · ESLint ^9 flat config (`--max-warnings=0`)
-- ⚠️ **Version drift**: CLAUDE.md cites older versions (Electron 41, TS 5.9) — `package.json` is the truth; never trust prose counts/versions.
+- ⚠️ **Version drift**: `package.json` is the truth; never trust prose counts/versions. Architecture spine stack table last distilled 2026-09-02.
 
 ## Critical Implementation Rules
 
@@ -40,7 +40,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 - **Dedup thresholds**: `config/DeduplicationConfig.ts` is canonical (auto 0.93 / review 0.65); the 0.8 service default and 0.7 creation-time values are known legacy divergence _(unified by Story 52.4)_.
 - **Merge semantics**: `MergeOperationsService.mergeProperties` decides stored **values**; `GoldenRecordBuilder` is a pure computation whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored _(unified by Story 52.5)_.
 - Root `TECHNICAL_DEBT_ANALYSIS.md` / `TEST_DEBT_ANALYSIS.md` / `PERFORMANCE_ANALYSIS.md` are **HISTORICAL (2025-11)** — do not cite as current.
-- Active program: **Epics 50–59** in `_bmad-output/planning-artifacts/epics.md` (execution order 58 → 50 ∥ 51 → 52 → 53 → 54; checkpoints R1–R4; issues #563–#576). Historical registry: `_bmad-output/planning-artifacts/epics/index.md` (Epics 1–49).
+- Active program: **Epics 50–59** in `_bmad-output/planning-artifacts/epics/program-architecture-remediation.md` (execution order 58 → 50 ∥ 51 → 52 → 53 → 54; checkpoints R1–R4; issues #563–#576). Epic registry: `_bmad-output/planning-artifacts/epics/index.md` — one `epic-NN-*.md` file per epic, `program-*.md` for what a multi-epic program shares. Folder map: `_bmad-output/planning-artifacts/README.md`.
 
 ### Language-Specific Rules (TypeScript)
 
@@ -56,8 +56,8 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 - **A new `kg:*` channel turns TWO tests red**: the contract-integrity snapshot (`vitest -u`, verify the diff is ONLY your channel) and the handler file's registration-count test. Fix both in the same PR.
 - `window.kg.system` is a **function** (`kg:system:operation`), not a namespace — new system channels expose on the `kg` root.
 - New renderer code uses typed IPC clients (`src/renderer/src/ipc/clients.ts`), never raw `window.kg.invoke` (migration in progress — don't add new direct calls).
-- Plugins access core services **only via `IPluginContext`** (ADR-011). ESLint only blocks absolute-path imports — do NOT add relative `../services/…` imports even though lint would allow them.
-- Main process owns SQLite + AI inference; renderer is a pure React SPA behind the preload bridge.
+- Plugins receive host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`). ADR-011 (Accepted 2026-05-18) collapsed `IPluginContext` into it; the old name no longer appears anywhere in `src/` and survives only in historical planning artifacts (epics 34–37 and their story files), which are left as written. ESLint blocks **absolute-path** imports of `src/services/**` / `src/repositories/**` with `allowTypeImports: true`, while **relative** imports are intentionally exempt — `eslint.config.js` states the reason inline: connector plugins need shared utilities (`CompanyExtractionService`, `ContactSuggestionPipeline`, scanning infra), so the boundary targets absolute barrel imports, not file-level relative paths. ~100 relative service imports exist in `src/plugins/**` today (~75% `import type`), so a relative import is normal, not a violation. The real boundary smell is a plugin **constructing** a core service instead of receiving it — `AppleContactsSyncService` calls `new ConsentService(db, entityService)`; `appleConsentGate` shows the preferred shape, taking `Pick<ConsentService, 'getConsent'>` as an injected parameter with a type-only import.
+- Main process owns SQLite (single writer). Renderer is a pure React SPA behind the preload bridge. Inference must not block or kill the writer process (architecture AD-14: `utilityProcess`; in-process embedding queues are not isolation).
 
 ### React Rules
 
@@ -68,7 +68,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 
 ### Testing Rules
 
-- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not require `npm run rebuild:node`.
+- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not depend on a real SQLite binding.
 - **Never run `--coverage` on the blocking renderer suite** — v8 instrumentation flakes `userEvent`/`waitFor` tests; coverage lives in a separate non-blocking CI job.
 - Stryker mutation baseline on the dedup domain: **49.84%, `break=45`** — do not regress; coverage-on-new-code gate applies (ADR-014).
 - Extension changes: re-run `build:extension-bundle` and `extension-bundle-sync.test.ts`.

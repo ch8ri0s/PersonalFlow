@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>FMWK</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>NSPrincipalClass</key>
+	<string></string>
+	<!-- App Intents framework shortcut permissions -->
+	<key>NSAppIntentsUserDescription</key>
+	<string>PersonalFlow intents for Spotlight, Shortcuts, and Apple Intelligence</string>
+	<!-- App Groups entitlement for Electron IPC communication -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(TeamIdentifierPrefix)com.personalflow.crm.group</string>
+	</array>
+	<!-- CoreSpotlight framework permission -->
+	<key>NSSpotlightServices</key>
+	<true/>
+	<!-- App Intents framework permission -->
+	<key>NSAppIntentsUsageDescription</key>
+	<string>PersonalFlow uses App Intents to enable Spotlight and Shortcuts integration</string>
+</dict>
+</plist>

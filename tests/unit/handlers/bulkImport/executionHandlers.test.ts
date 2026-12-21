@@ -138,6 +138,7 @@ describe('executionHandlers', () => {
           created: [],
           errors: [],
           session_id: 'session-123',
+          cancelled: false,
         },
       });
 
@@ -151,10 +152,37 @@ describe('executionHandlers', () => {
         ],
         batch_size: 50,
         auto_deduplicate: true, // duplicate_handling !== 'create_anyway'
+        duplicate_handling: 'skip',
         create_relations: true,
         user_id: 'user-1',
         source: 'csv_import_session-123',
         abort_signal: expect.any(AbortSignal),
+        refuse_invalid_email: true,
+      });
+    });
+
+    it('keeps the engine skipped list off the CSV response (Story 90.1)', async () => {
+      setupParsableSession();
+      (services.bulkImportService.bulkImport as any).mockResolvedValue({
+        success: true,
+        data: { total_processed: 1, created: [], skipped: [{ id: 'c1' }] },
+      });
+
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleMappings,
+        import_options: { duplicate_handling: 'skip' },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: {
+          total_processed: 1,
+          created: [],
+          session_id: 'session-123',
+          cancelled: false,
+        },
       });
     });
 
@@ -277,7 +305,10 @@ describe('executionHandlers', () => {
       ).rejects.toThrow('Import aborted by user');
     });
 
-    it('broadcasts kg:change once per distinct entity type, using the FIRST entity id of each type', async () => {
+    // Story 80.2: the import writes through EntityServiceFacade, which
+    // announces each batch after its COMMIT (graph-change-entity-writes
+    // integration test); the handler no longer broadcasts.
+    it('returns the import result without broadcasting kg:change itself', async () => {
       setupParsableSession();
       (services.bulkImportService.bulkImport as any).mockResolvedValue({
         success: true,
@@ -295,23 +326,16 @@ describe('executionHandlers', () => {
       });
 
       const config = registeredHandlers.get('bulk-import:execute')!;
-      await config.handler({
+      const result = await config.handler({
         session_id: 'session-123',
         mappings: sampleMappings,
         import_options: {},
       });
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).toHaveBeenNthCalledWith(1, {
-        entityType: 'Contact',
-        operation: 'created',
-        entityId: 'contact-1', // first Contact, not contact-2 or contact-3
-      });
-      expect(broadcastKgChange).toHaveBeenNthCalledWith(2, {
-        entityType: 'Company',
-        operation: 'created',
-        entityId: 'company-1',
-      });
+      expect(result.success).toBe(true);
+      expect(result.data.session_id).toBe('session-123');
+      expect(result.data.created).toHaveLength(3);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('does not broadcast when created/updated/merged are all empty or missing', async () => {
@@ -418,7 +442,12 @@ describe('executionHandlers', () => {
     it('returns {cancelled:false} as a SUCCESSFUL response when no import is in flight', async () => {
       const config = registeredHandlers.get('bulk-import:cancel-import')!;
       const result = await config.handler({ session_id: 'never-started' });
-      expect(result).toEqual({ success: true, data: { cancelled: false } });
+      // DW-1132 re-review: the stop is kept for a run that may not have
+      // reached main yet, and says so, so the renderer keeps "Stopping…".
+      expect(result).toEqual({
+        success: true,
+        data: { cancelled: false, queued: true },
+      });
     });
 
     it('reuses the getProgress session_id schema and rejects an empty session_id', () => {
@@ -481,6 +510,165 @@ describe('executionHandlers', () => {
         success: true,
         data: { cancelled: false },
       });
+    });
+
+    /** Start an execute whose bulkImport waits; resolves it on demand. */
+    async function pendingExecute(sessionId: string) {
+      setupParsableSession();
+      let capturedSignal: AbortSignal | undefined;
+      let resolveImport!: (value: any) => void;
+      (services.bulkImportService.bulkImport as any).mockImplementation(
+        (options: any) => {
+          capturedSignal = options.abort_signal;
+          return new Promise((resolve) => {
+            resolveImport = resolve;
+          });
+        }
+      );
+      const executePromise = registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: sessionId,
+          mappings: sampleMappings,
+          import_options: {},
+        });
+      await vi.waitFor(() => expect(capturedSignal).toBeDefined());
+      return { executePromise, resolve: (value: any) => resolveImport(value) };
+    }
+
+    it('DW-1132: a stop before every row ran answers cancelled:true with the partial counts', async () => {
+      const run = await pendingExecute('session-stop');
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-stop' });
+
+      // The engine stops between batches and resolves with what it saved:
+      // the one parsed row was never processed.
+      run.resolve({
+        success: true,
+        data: { total_processed: 0, created: [], errors: [] },
+      });
+
+      await expect(run.executePromise).resolves.toEqual({
+        success: true,
+        data: {
+          total_processed: 0,
+          created: [],
+          errors: [],
+          session_id: 'session-stop',
+          cancelled: true,
+        },
+      });
+    });
+
+    it('DW-1132: a stop that lands after the last row is not reported as a stop', async () => {
+      const run = await pendingExecute('session-late-stop');
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-late-stop' });
+
+      run.resolve({
+        success: true,
+        data: { total_processed: 1, created: [{ id: 'c1' }], errors: [] },
+      });
+
+      const result = await run.executePromise;
+      expect(result.data.cancelled).toBe(false);
+    });
+
+    /** bulkImport resolves at once, recording the signal it was given. */
+    function recordSignal() {
+      const signals: AbortSignal[] = [];
+      (services.bulkImportService.bulkImport as any).mockImplementation(
+        async (options: any) => {
+          signals.push(options.abort_signal);
+          return {
+            success: true,
+            data: {
+              total_processed: options.abort_signal.aborted ? 0 : 1,
+              created: [],
+              errors: [],
+            },
+          };
+        }
+      );
+      return signals;
+    }
+
+    it('DW-1132 review: Stop while execute is still re-reading the file stops the import', async () => {
+      setupParsableSession();
+      let releaseSession!: () => void;
+      (services.entityService.getEntity as any).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            releaseSession = () => resolve(sessionEntity);
+          })
+      );
+      const signals = recordSignal();
+
+      const executePromise = registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: 'session-early-stop',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+      await vi.waitFor(() => expect(releaseSession).toBeDefined());
+
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-early-stop' });
+      releaseSession();
+
+      const result = await executePromise;
+      expect(signals[0].aborted).toBe(true);
+      expect(result.data.cancelled).toBe(true);
+    });
+
+    it('DW-1132 review: Stop that reaches main before execute starts still stops it', async () => {
+      setupParsableSession();
+      const signals = recordSignal();
+
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-stop-first' });
+      const result = await registeredHandlers
+        .get('bulk-import:execute')!
+        .handler({
+          session_id: 'session-stop-first',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+
+      expect(signals[0].aborted).toBe(true);
+      expect(result.data.cancelled).toBe(true);
+
+      // The early stop is used up: the next run is not stopped.
+      await registeredHandlers.get('bulk-import:execute')!.handler({
+        session_id: 'session-stop-first',
+        mappings: sampleMappings,
+        import_options: {},
+      });
+      expect(signals[1].aborted).toBe(false);
+    });
+
+    it('DW-1132 review: a Stop that arrives after the import finished does not stop a later run', async () => {
+      setupParsableSession();
+      const signals = recordSignal();
+      const run = () =>
+        registeredHandlers.get('bulk-import:execute')!.handler({
+          session_id: 'session-after',
+          mappings: sampleMappings,
+          import_options: {},
+        });
+
+      await run();
+      await registeredHandlers
+        .get('bulk-import:cancel-import')!
+        .handler({ session_id: 'session-after' });
+      await run();
+
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
     });
 
     it('cleans up the inflight map even when bulkImport throws (finally block)', async () => {

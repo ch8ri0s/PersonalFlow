@@ -63,6 +63,11 @@ export class AppleContactsAutoSyncScheduler {
       return;
     }
 
+    // DW-262: start() now also runs on a mid-session grant, so two starts can
+    // overlap the awaits above. Only the first may arm the poll; a second
+    // interval would leak, because stop() clears just one.
+    if (this.poll_interval) return;
+
     this.poll_interval = setInterval(() => {
       void this.tick();
     }, this.poll_ms);

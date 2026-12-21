@@ -16,12 +16,19 @@
  * - `data` with a zero-capture window → reported, but nothing captured yet.
  */
 
-import React, { FC } from 'react';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { useCaptureDiagnostics } from '../../../hooks/app/useCaptureDiagnostics';
 import type { CaptureDiagnostics } from '../../../ipc/operations/linkedinOperations';
+import { settingsClient } from '../../../ipc/clients';
+import { useHiddenSources } from '../../../hooks/app/useHiddenSources';
+import {
+  CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
+  decodeConsentBackfillFailureCount,
+} from '../../../../../services/kg/privacy/consentInterlock';
 import ConnectorSyncHealthList from './diagnostics/ConnectorSyncHealthList';
 import {
   computeSelectorFailureRate,
@@ -247,7 +254,52 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
   'data-testid': dataTestId,
 }) => {
   const { tSettings } = useTranslation();
-  const { data, loading, error, refresh } = useCaptureDiagnostics();
+  // Story 89.2 (AD-31): the capture snapshot comes from the LinkedIn
+  // extension, so it is neither read nor shown while that source is hidden.
+  const { isHidden } = useHiddenSources();
+  const captureVisible = !isHidden('linkedin');
+  const { data, loading, error, refresh } = useCaptureDiagnostics({
+    enabled: captureVisible,
+  });
+  const [backfillFailures, setBackfillFailures] = useState(0);
+  const [backfillReadError, setBackfillReadError] = useState(false);
+  const backfillRequestRef = useRef(0);
+
+  const loadBackfillFailures = useCallback(async () => {
+    const requestId = ++backfillRequestRef.current;
+    try {
+      const result = await settingsClient.get({
+        key: CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+      });
+      if (requestId !== backfillRequestRef.current) return;
+      if (!result.success) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      // The backfill's own decoder: an absent counter reads as 0 (no failed
+      // run yet), never as "status unavailable".
+      const count = decodeConsentBackfillFailureCount(result.data);
+      if (count === null) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      setBackfillFailures(count);
+      setBackfillReadError(false);
+    } catch {
+      if (requestId === backfillRequestRef.current) {
+        setBackfillReadError(true);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBackfillFailures();
+  }, [loadBackfillFailures]);
+
+  const showBackfillWarning =
+    backfillFailures >= CONSENT_BACKFILL_FAILURE_THRESHOLD;
 
   return (
     <div
@@ -264,7 +316,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           </p>
           {/* Staleness qualifier: the numbers are a snapshot pushed by the
               extension, not a live reading. */}
-          {data && (
+          {captureVisible && data && (
             <p
               className="text-xs text-muted-foreground mt-1"
               data-testid="diagnostics-last-reported"
@@ -280,7 +332,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           variant="outline"
           size="sm"
           onClick={() => {
-            void refresh();
+            void Promise.all([refresh(), loadBackfillFailures()]);
           }}
           disabled={loading}
           aria-label={tSettings('diagnostics.refresh')}
@@ -291,12 +343,46 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
         </Button>
       </div>
 
-      <CaptureSnapshot
-        data={data}
-        loading={loading}
-        error={error}
-        t={tSettings}
-      />
+      {showBackfillWarning && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-warning"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.title')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.description', {
+              count: backfillFailures,
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {backfillReadError && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-unavailable"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.unavailableTitle')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.unavailableDescription')}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {captureVisible && (
+        <CaptureSnapshot
+          data={data}
+          loading={loading}
+          error={error}
+          t={tSettings}
+        />
+      )}
 
       <ConnectorSyncHealthList />
     </div>

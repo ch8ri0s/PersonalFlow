@@ -17,39 +17,48 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
-import type { SettingsService } from '../SettingsService';
+import type { GenerationPort } from '../../ai/GenerationPort';
 import type {
   DeduplicationOptions,
   DuplicationGroup,
 } from '../IntelligenceService.types';
 import type { DuplicationAnalysis } from '../../ai/types';
-import {
-  readDedupFlags,
-  analyzeDuplicationViaLLM,
-} from './helpers/LLMExtractionHelpers';
+import { analyzeDuplicationViaLLM } from './helpers/LLMExtractionHelpers';
+import { isReadyOrUngated } from '../../ai/localAIReadiness';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { bufferToFloat32 } from '../workflows/deduplication/scoring/bufferToFloat32';
 import { logger } from '../../../utils/logger';
 
 interface DuplicationLLMDependencies {
-  llmRegistry?: LLMProviderRegistry;
-  settingsService?: SettingsService;
+  llmRegistry?: GenerationPort;
+}
+
+/**
+ * Story 91.8: a verdict the band could not decide — never a duplicate, always
+ * for review (never auto-merged, never `llm_verified`).
+ */
+function reviewVerdict(reasoning: string, method: string): DuplicationAnalysis {
+  return {
+    isDuplicate: false,
+    confidence: 0,
+    reasoning,
+    method,
+    requiresReview: true,
+  };
 }
 
 export class DuplicationIntelligenceService extends BaseService {
-  private readonly llmRegistry?: LLMProviderRegistry;
-  private readonly settingsService?: SettingsService;
+  private readonly llmRegistry?: GenerationPort;
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
+    private readonly entityService: any, // Will be injected
+    private readonly searchService: any, // Will be injected
+    private readonly aiProvider?: AIProviderManager, // AI provider abstraction
     llmDeps?: DuplicationLLMDependencies
   ) {
     super('DuplicationIntelligenceService', db as any);
     this.llmRegistry = llmDeps?.llmRegistry;
-    this.settingsService = llmDeps?.settingsService;
   }
 
   protected async initializeService(): Promise<void> {
@@ -97,63 +106,68 @@ export class DuplicationIntelligenceService extends BaseService {
   }
 
   /**
-   * Analyze two entity texts for duplication using LLM via registry (Story 29.5)
-   * Feature-flag gated: uses LLMProviderRegistry when ai.useRegistryForDedup is true.
-   * Falls back to existing AIProviderManager path otherwise.
+   * The dedup LLM band (Story 29.5; collapsed by Story 91.8, AD-29).
+   *
+   * 1. Readiness gate first: when the one status read is not `ready` (or
+   *    throws), nothing is called and the verdict is for review.
+   * 2. Port wired → the structured port path (`task: 'dedup'`), whatever
+   *    `ai.useRegistryForDedup` says. A failure is a review verdict; the
+   *    manager path is NOT tried (no second request to a down Ollama).
+   * 3. No port → `AIProviderManager.analyzeForDuplication` (gated itself).
+   *
+   * A verdict that is not a model answer given while ready carries
+   * `isDuplicate: false` + `requiresReview: true`.
    */
   async analyzeDuplication(
     text1: string,
     text2: string
   ): Promise<DuplicationAnalysis> {
-    const { useRegistry, forceRegistry } = await readDedupFlags(
-      this.settingsService
-    );
+    if (!(await this.isGenerationReady())) {
+      return reviewVerdict('Local AI not ready', 'none');
+    }
 
-    if ((useRegistry || forceRegistry) && this.llmRegistry) {
-      const modelId = await this.llmRegistry.selectModel('dedup');
-      if (modelId) {
-        try {
-          const result = await analyzeDuplicationViaLLM(
-            text1,
-            text2,
-            this.llmRegistry
-          );
-          logger.info('Dedup analysis via LLM registry', {
-            provider: modelId.split(':')[0],
-            isDuplicate: result.isDuplicate,
-          });
-          return result; // Mutually exclusive — do NOT also call SLM (AC #6)
-        } catch (err) {
-          logger.warn('LLM registry dedup failed, falling back', { err });
-          if (forceRegistry) {
-            return {
-              isDuplicate: false,
-              confidence: 0,
-              reasoning: 'AI provider unavailable',
-              method: 'error',
-            };
+    if (this.llmRegistry) {
+      try {
+        const result = await analyzeDuplicationViaLLM(
+          text1,
+          text2,
+          this.llmRegistry
+        );
+        logger.info('Dedup analysis via generation port', {
+          provider: 'ollama',
+          isDuplicate: result.isDuplicate,
+        });
+        return result;
+      } catch (err) {
+        logger.warn(
+          'Dedup analysis via generation port failed: pair left for review',
+          {
+            err,
           }
-        }
-      } else if (forceRegistry) {
-        return {
-          isDuplicate: false,
-          confidence: 0,
-          reasoning: 'AI provider unavailable',
-          method: 'error',
-        };
+        );
+        return reviewVerdict('AI provider unavailable', 'error');
       }
     }
 
     if (!this.aiProvider) {
-      return {
-        isDuplicate: false,
-        confidence: 0,
-        reasoning: 'No AI provider available',
-        method: 'none',
-      };
+      return reviewVerdict('No AI provider available', 'none');
     }
 
     return this.aiProvider.analyzeForDuplication(text1, text2);
+  }
+
+  /**
+   * `state === 'ready'` from the one status read; a read that throws is not
+   * ready. No status reader wired (test doubles) → ungated.
+   */
+  private async isGenerationReady(): Promise<boolean> {
+    const ready = await isReadyOrUngated(this.aiProvider);
+    if (!ready) {
+      logger.debug(
+        'analyzeDuplication: local AI not ready, skipping the model'
+      );
+    }
+    return ready;
   }
 
   /**
@@ -264,17 +278,6 @@ export class DuplicationIntelligenceService extends BaseService {
   private static readonly EMBEDDING_DIMENSIONS = 384;
 
   /**
-   * Reinterpret a SQLite BLOB-as-Buffer as a Float32Array view over the same
-   * underlying bytes. Mirrors
-   * `workflows/duplicateMatchStrategies.ts#bufferToFloat32`. Returns null when
-   * there is no buffer or it isn't 4-byte aligned.
-   */
-  private bufferToFloat32(buf?: Buffer): Float32Array | null {
-    if (!buf || buf.byteLength % 4 !== 0) return null;
-    return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-  }
-
-  /**
    * Generate embeddings for all entities, reusing the persisted
    * `entities.embedding` BLOB (Story 45 embedding pipeline) whenever an
    * entity already carries one of the expected dimensionality, and only
@@ -289,7 +292,7 @@ export class DuplicationIntelligenceService extends BaseService {
     const embeddingMap = new Map<string, Float32Array>();
 
     for (const entity of entities) {
-      const stored = this.bufferToFloat32(entity.embedding);
+      const stored = bufferToFloat32(entity.embedding);
       if (
         stored?.length === DuplicationIntelligenceService.EMBEDDING_DIMENSIONS
       ) {

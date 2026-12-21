@@ -157,3 +157,30 @@ export function buildAppleContactBaseline(
 ): ContactBaseline {
   return buildContactBaseline(appleContactToBaselineRecord(contact));
 }
+
+/**
+ * Engine raw-record payload for a Settings / Welcome import.
+ *
+ * `AppleContactsImportSync` used to persist only `apple_sync_state`. The live
+ * engine (`makeDefaultEntityResolver`) keys off `contact_source_records`, so
+ * the next CNChangeHistory pass minted a second Contact per ident. The payload
+ * shape matches `appleContactToRawRecord` / `extractNormalizedEmails` so Patch
+ * B can still re-bind when the engine's per-container ident differs from the
+ * unified-card id the list/import path stores.
+ */
+export function appleContactToEnginePayload(
+  contact: AppleContact
+): Record<string, unknown> {
+  const baseline = appleContactToBaselineRecord(contact);
+  return {
+    ident: contact.identifier,
+    first_name: baseline.first_name ?? null,
+    last_name: baseline.last_name ?? null,
+    middle_name: contact.middleName ?? null,
+    organization: baseline.organization ?? null,
+    job_title: baseline.job_title ?? null,
+    department: contact.departmentName ?? null,
+    note: contact.note ?? null,
+    methods: baseline.methods,
+  };
+}

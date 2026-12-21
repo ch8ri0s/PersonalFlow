@@ -95,7 +95,6 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
       notes: duplicate.notes || '',
       emails,
       phones,
-      linkedInUrl: duplicate.linkedin || '',
     };
   }, [duplicate]);
 

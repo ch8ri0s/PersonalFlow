@@ -22,12 +22,16 @@ import type {
   ImportConflict,
 } from '../../../types/sync';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { MacContactsBridge } from '../native/MacContactsBridge';
 import { logger } from '../../../utils/logger';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
-import * as formatConversion from './AppleContactsFormatConversion';
 import * as companyHandler from './AppleContactsCompanyHandler';
-import { buildAppleContactBaseline } from './contact-baseline';
+import {
+  appleContactToEnginePayload,
+  buildAppleContactBaseline,
+} from './contact-baseline';
+import { APPLE_SOURCE_CONNECTOR } from '../sync/AppleLocalStore';
 
 /** Dependencies required by import/sync operations */
 export interface ImportSyncDeps {
@@ -42,13 +46,59 @@ export interface ImportSyncDeps {
   macRecordToAppleContact: (record: any) => AppleContact;
   getSyncStateByAppleId: (appleId: string) => Promise<SyncState | null>;
   saveSyncState: (state: SyncState) => Promise<void>;
-  getContactMethods: (
-    contactId: string
-  ) => Promise<ServiceResult<{ emails: Entity[]; phones: Entity[] }>>;
   getSyncStates: (filter?: {
     status?: string;
     direction?: string;
   }) => Promise<ServiceResult<SyncState[]>>;
+  /**
+   * Story 53.6+ engine raw layer. Settings / Welcome import must upsert an
+   * `apple` source record so `makeDefaultEntityResolver` reuses the contact
+   * instead of minting a duplicate on the next engine pass. Optional so
+   * pre-engine unit tests that don't wire the repo keep working.
+   */
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'upsert'>;
+}
+
+/**
+ * Bind a Settings/Welcome-imported Contact onto `contact_source_records` so
+ * the live engine reuses it. Failures are logged, not thrown: the KG contact
+ * is already written, and a hard fail here would mark a successful import as
+ * an error without rolling that write back.
+ */
+function linkImportedAppleContact(
+  deps: ImportSyncDeps,
+  contactId: string,
+  appleContact: AppleContact
+): void {
+  if (!deps.sourceRecordRepo) return;
+  const observedAt = Date.now();
+  try {
+    deps.sourceRecordRepo.upsert(
+      {
+        entityId: contactId,
+        connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
+        remoteId: appleContact.identifier,
+        payload: appleContactToEnginePayload(appleContact),
+        provenance: {
+          source: APPLE_SOURCE_CONNECTOR,
+          method: 'settings-import',
+          observed_at: observedAt,
+        },
+        observedAt,
+      },
+      APPLE_SOURCE_CONNECTOR
+    );
+  } catch (error) {
+    logger.warn(
+      'Failed to link imported Apple contact onto the engine raw layer',
+      {
+        contactId,
+        identifier: appleContact.identifier,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    );
+  }
 }
 
 /** Update existing contact when email match found (AC #2).
@@ -310,6 +360,7 @@ async function processImportContact(
       metadata: { field_snapshot: baseline.field_snapshot },
     };
     await deps.saveSyncState(syncState);
+    linkImportedAppleContact(deps, contactId, appleContact);
 
     result.total_processed++;
   } catch (error) {
@@ -433,61 +484,6 @@ export async function syncFromApple(
   }
 }
 
-/** Sync a single contact to Apple Contacts */
-export async function syncToApple(
-  deps: ImportSyncDeps,
-  contactId: string
-): Promise<ServiceResult<SyncState>> {
-  if (!deps.isMacOS()) {
-    return {
-      success: false,
-      error: 'Apple Contacts sync is only available on macOS',
-    };
-  }
-
-  try {
-    const contactResult = await deps.entityService.getEntity(contactId);
-    if (!contactResult.success || !contactResult.data) {
-      return { success: false, error: 'Contact not found' };
-    }
-
-    const contact = contactResult.data;
-    const methodsResult = await deps.getContactMethods(contactId);
-    if (!methodsResult.success) {
-      return { success: false, error: 'Failed to get contact methods' };
-    }
-
-    const appleContact = formatConversion.convertToAppleContact(
-      contact,
-      methodsResult.data!,
-      () => deps.generateId()
-    );
-
-    logger.info('Syncing contact to Apple', { contactId, appleContact });
-
-    // Baseline from the contact content we push to Apple, so the detector
-    // does not re-detect our own state as an Apple-side change (#591).
-    const baseline = buildAppleContactBaseline(appleContact);
-    const syncState: SyncState = {
-      id: deps.generateId(),
-      contact_id: contactId,
-      apple_identifier: appleContact.identifier,
-      change_token: baseline.change_token,
-      last_synced: new Date(),
-      sync_status: 'synced',
-      sync_direction: 'to_apple',
-      metadata: { field_snapshot: baseline.field_snapshot },
-    };
-
-    await deps.saveSyncState(syncState);
-
-    return { success: true, data: syncState };
-  } catch (error) {
-    logger.error('Sync to Apple error:', error as Error);
-    return { success: false, error: (error as Error).message };
-  }
-}
-
 /** Map Apple Contact to PersonalFLOW Contact entity */
 export async function mapAppleContact(
   deps: ImportSyncDeps,
@@ -573,6 +569,7 @@ export async function mapAppleContact(
       };
 
       await deps.saveSyncState(syncState);
+      linkImportedAppleContact(deps, contact.id, appleContact);
 
       return { success: true, data: contact };
     });

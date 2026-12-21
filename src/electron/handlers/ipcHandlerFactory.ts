@@ -6,12 +6,22 @@
  */
 
 import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
-import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
-import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
+import {
+  bindServiceRequirement,
+  type Requirements,
+  type RequiringHandler,
+} from './serviceRequirement';
+
+export {
+  allServices,
+  bindServiceRequirement,
+  type Requirements,
+  type ServiceRequirement,
+} from './serviceRequirement';
 
 // Import metrics and logging
 import { trackIPCRequest } from '../../utils/metrics';
@@ -31,16 +41,18 @@ export interface RateLimitConfig {
   windowMs: number;
 }
 
-export interface IPCHandlerConfig<TParams, TResult> {
+export interface IPCHandlerConfig<
+  TParams,
+  TResult,
+  TReq extends Requirements = never,
+> {
   channel: string;
   schema?: z.ZodSchema<TParams>;
   requireAuth?: boolean;
   rateLimit?: RateLimitConfig;
-  handler: (
-    params: TParams,
-    event: IpcMainInvokeEvent,
-    context: RequestContext
-  ) => Promise<ServiceResult<TResult>>;
+  /** Service(s) the handler needs; see `ServiceRequirement`. */
+  requires?: TReq;
+  handler: RequiringHandler<TParams, TResult, TReq>;
 }
 
 interface RateLimitEntry {
@@ -49,7 +61,10 @@ interface RateLimitEntry {
 }
 
 export class IPCHandlerFactory {
-  private readonly handlers = new Map<string, IPCHandlerConfig<any, any>>();
+  private readonly handlers = new Map<
+    string,
+    IPCHandlerConfig<any, any, any>
+  >();
   private readonly rateLimits = new Map<string, Map<string, RateLimitEntry>>();
   private readonly registeredChannels = new Set<string>();
   private readonly userSessionManager: UserSessionManager;
@@ -80,8 +95,11 @@ export class IPCHandlerFactory {
    * Register a type-safe IPC handler with automatic error handling
    */
   // eslint-disable-next-line max-lines-per-function -- Handler registration requires comprehensive error handling and validation
-  register<TParams, TResult>(config: IPCHandlerConfig<TParams, TResult>): void {
-    const { channel, schema, requireAuth, rateLimit, handler } = config;
+  register<TParams, TResult, const TReq extends Requirements = never>(
+    config: IPCHandlerConfig<TParams, TResult, TReq>
+  ): void {
+    const { channel, schema, requireAuth, rateLimit } = config;
+    const handler = bindServiceRequirement(config);
 
     // Prevent duplicate registration within the factory
     if (this.registeredChannels.has(channel)) {
@@ -111,6 +129,7 @@ export class IPCHandlerFactory {
       hasSchema: !!schema,
       requireAuth: !!requireAuth,
       hasRateLimit: !!rateLimit,
+      requiresService: !!config.requires,
       rateLimit: rateLimit
         ? {
             maxRequests: rateLimit.maxRequests,
@@ -241,7 +260,9 @@ export class IPCHandlerFactory {
                 requestId: requestContext.requestId,
                 correlationId: requestContext.correlationId,
                 errors: validation.error.issues,
-                params: params, // Log the actual parameters for debugging
+                // Redacted like every other log line: a rejected vCard import
+                // would otherwise write whole address books at warn level.
+                params: this.sanitizeParams(params),
               });
               return {
                 success: false,
@@ -506,6 +527,9 @@ export class IPCHandlerFactory {
       'client_secret',
       'refresh_token',
       'access_token',
+      // Story 90.1: whole vCard files (`bulk-import:import-vcard` is audited)
+      'content_base64',
+      'contentBase64',
     ];
 
     for (const key of Object.keys(sanitized)) {

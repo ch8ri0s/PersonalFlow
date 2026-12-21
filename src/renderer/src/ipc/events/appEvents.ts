@@ -8,4 +8,12 @@ export interface AppEvents {
   'app:networkStatusChanged': {
     is_online: boolean;
   };
+  /** Story 70.6: the tray's Agent Activity entry (no payload). */
+  'app:open-agent-activity': undefined;
+  /** Story 71.9: a pending host's first-call notice (no payload). */
+  'app:open-agent-access': undefined;
+  /** Story 71.6: the auditor wrote an agent call row (no payload). */
+  'app:agent-activity-recorded': undefined;
+  /** Story 92.7: an Assistant Host grant changed (no payload). */
+  'app:agent-host-grants-changed': undefined;
 }

@@ -19,11 +19,11 @@ import { ContactRelationService } from '../../services/kg/workflows/ContactRelat
 import { DuplicateReviewService } from '../../services/kg/workflows/DuplicateReviewService';
 import { DeduplicationService } from '../../services/kg/workflows/deduplication/DeduplicationService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
-import { BlockingKeyRepository } from '../../repositories/BlockingKeyRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -32,7 +32,7 @@ import { ContactHydrationService } from '../../services/kg/contacts/ContactHydra
 import { UnifiedDedupMatcher } from '../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../../services/kg/workflows/deduplication/AggregateRecomputeService';
-import { BlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import { createStoredStateBlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 import { HistoricalDedupSweep } from '../../services/kg/workflows/deduplication/HistoricalDedupSweep';
 
 /**
@@ -48,6 +48,7 @@ export async function initializeWorkflowServices(
     transactionManager: TransactionManager;
     validationService: ValidationService;
     opikService: OpikService;
+    graphChangePort?: GraphChangePort;
   }
 ): Promise<{
   kgWorkflowService: AIWorkflowService;
@@ -112,6 +113,14 @@ export async function initializeWorkflowServices(
   await deduplicationService.initialize();
   logger.info('DeduplicationService initialized');
 
+  // DW-282: the stored-state blocking-key service (Email/Phone relations,
+  // properties and live source records). One instance is shared by
+  // the merge service (DW-301: re-key after merge/undo) and the sweep below.
+  const blockingKeyService = createStoredStateBlockingKeyService(
+    db,
+    contactSourceRecordRepo
+  );
+
   const kgEntityMergeService = new EntityMergeService(db, {
     entityService: kgEntityService,
     relationshipService: kgRelationshipService,
@@ -120,6 +129,8 @@ export async function initializeWorkflowServices(
     snapshotRepo,
     fieldProvenanceRepo,
     deduplicationService,
+    graphChangePort: dependencies.graphChangePort,
+    blockingKeyService,
   });
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
@@ -147,6 +158,8 @@ export async function initializeWorkflowServices(
     // Story 52.4 Phase 3: route creation-time auto-merge decisions through
     // the same UnifiedDedupMatcher instance built above.
     unifiedMatcher: unifiedDedupMatcher,
+    // DW-303: announce review groups the background check queues.
+    graphChangePort: dependencies.graphChangePort,
   });
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
@@ -177,9 +190,9 @@ export async function initializeWorkflowServices(
   // Not invoked here — the composition root wires it into
   // `DuplicateDetectionService.setHistoricalDedupSweep()` (a later init
   // phase) so it's reachable via `runHistoricalSweep()`.
-  const blockingKeyService = new BlockingKeyService({
-    repo: new BlockingKeyRepository(db),
-  });
+  // DW-282: the targeted per-contact check recomputes keys and scores pairs
+  // from stored state — it reuses the stored-state `blockingKeyService`
+  // built above for the merge service.
   const historicalDedupSweep = new HistoricalDedupSweep({
     db,
     matcher: unifiedDedupMatcher,

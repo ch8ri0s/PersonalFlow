@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ContactClassifier } from '../../../../../src/services/kg/integrations/ContactClassifier';
+import { isRoleEmailAddress } from '../../../../../src/shared/matching/roleEmailAddresses';
 
 describe('ContactClassifier', () => {
   const classifier = new ContactClassifier();
@@ -149,6 +150,16 @@ describe('ContactClassifier', () => {
       const result = classifier.classify('john@acme.com');
       expect(result.classification).toBe('business_contact');
       expect(result.should_create_suggestion).toBe(true);
+    });
+  });
+
+  // DW-359: the classifier matches the exact local part (no +tag
+  // stripping); only dedup scoring strips the tag.
+  describe('+tag handling (DW-359)', () => {
+    it('does not classify info+x@ as mailing_list, while dedup treats it as a role address', () => {
+      const result = classifier.classify('info+x@acme.com');
+      expect(result.classification).not.toBe('mailing_list');
+      expect(isRoleEmailAddress('info+x@acme.com')).toBe(true);
     });
   });
 

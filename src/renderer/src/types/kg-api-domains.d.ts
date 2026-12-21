@@ -8,7 +8,11 @@
  */
 
 import type { ServiceResult, UnsubscribeFunction } from './kg-api-core';
-import type { CareerBackfillResult } from '../ipc/operations/intelligenceOperations';
+import type {
+  CareerBackfillResult,
+  GapType,
+} from '../ipc/operations/intelligenceOperations';
+import type { OnboardingStatusResult } from '../ipc/operations/miscOperations';
 
 // Extraction queue status
 export interface ExtractionQueueStatus {
@@ -69,9 +73,6 @@ export interface AIStatus {
 // Intelligence operations
 export interface IntelligenceOperations {
   generateText: (prompt: string, options?: any) => Promise<ServiceResult>;
-  enrichEntity: (entityId: string, options?: any) => Promise<ServiceResult>;
-  extractEntities: (text: string, options?: any) => Promise<ServiceResult>;
-  generateEmbedding: (text: string) => Promise<ServiceResult>;
 
   // Extraction queue operations
   extractionQueueStatus: () => Promise<ServiceResult<ExtractionQueueStatus>>;
@@ -116,6 +117,31 @@ export interface IntelligenceOperations {
   // Natural language KG query (Story 29.3)
   nlQuery: (query: string) => Promise<ServiceResult>;
 
+  // Story 49.3 — per-contact gap analysis (snake_case GapSignal[] payload;
+  // renderer code goes through intelligenceDirectClient for camelCase).
+  gapAnalysis: (params: {
+    entity_id: string;
+    include_dismissed?: boolean;
+  }) => Promise<ServiceResult>;
+
+  // Story 49.5 — one page of the "What to Fix" list (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapReview: (params: {
+    page?: number;
+    page_size?: number;
+    focus_entity_ids?: string[];
+  }) => Promise<ServiceResult>;
+
+  // Story 49.4 — dismiss / snooze / clear one gap (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapDisposition: (params: {
+    entity_id: string;
+    gap_type: GapType;
+    action: 'dismiss' | 'snooze' | 'clear';
+    snooze_days?: number;
+    reason?: string;
+  }) => Promise<ServiceResult>;
+
   // Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
   backfillCareerHistory: (params: {
     contact_id: string;
@@ -146,13 +172,11 @@ export interface UserOperations {
   update: (data: any) => Promise<ServiceResult>;
   getPreferences: () => Promise<ServiceResult>;
   setPreference: (key: string, value: any) => Promise<ServiceResult>;
-  getOnboarding: () => Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  >;
+  getOnboarding: () => Promise<ServiceResult<OnboardingStatusResult>>;
   updateOnboarding: (
     step: number,
     completed: boolean
-  ) => Promise<ServiceResult<{ completed: boolean; step: number }>>;
+  ) => Promise<ServiceResult<OnboardingStatusResult>>;
 }
 
 // Bulk operation result types
@@ -379,6 +403,8 @@ export interface GmailScanProgress {
   startedAt: string;
   estimatedRemainingSeconds?: number;
   errorMessage?: string;
+  /** DW-202: consent refusal code (`CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE`) when consent stopped the scan. */
+  errorCode?: string;
   scanRatePerMinute?: number;
   /** Story 5.6: Rate limit status */
   rateLimited?: boolean;
@@ -398,7 +424,6 @@ export interface GmailScanOperations {
   }) => Promise<ServiceResult<void>>;
   getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;
-  getStatus: () => Promise<ServiceResult<GmailScanProgress>>;
   createSuggestions: () => Promise<
     ServiceResult<{ total_discovered: number; suggestions_created: number }> // snake_case: raw IPC response
   >;
@@ -430,6 +455,8 @@ export interface ActivityProgressEvent {
   itemsProcessed: number;
   estimatedRemainingSeconds: number | null;
   errorMessage: string | null;
+  /** DW-280 — machine failure code (e.g. `CONSENT_REQUIRED`), when one exists. */
+  errorCode?: string | null;
 }
 
 // Activity operations (Stories 15.1, 15.3)
@@ -460,11 +487,12 @@ export interface ActivityOperations {
   getRecent: (params?: {
     limit?: number;
   }) => Promise<ServiceResult<ActivitySummary[]>>;
+  // Raw preload shape: activityDirectClient snake-cases `activityId` on the way in.
   cancel: (params: {
-    activityId: string;
+    activity_id: string;
   }) => Promise<ServiceResult<{ cancelled: boolean }>>;
   retry: (params: {
-    activityId: string;
+    activity_id: string;
   }) => Promise<ServiceResult<ActivitySummary>>;
   onProgress: (
     callback: (event: ActivityProgressEvent) => void

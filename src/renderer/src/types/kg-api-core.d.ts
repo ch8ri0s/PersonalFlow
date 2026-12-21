@@ -26,6 +26,17 @@ export interface ServiceReadinessStatus {
   totalServices: number;
 }
 
+/** snake_case: preload passes the `kg:system:storageStats` result through untransformed (mirrors `StorageStats`). */
+export interface StorageStatsResult {
+  total_db_bytes: number;
+  observations_bytes: number;
+  observations_ratio: number;
+  observations_row_count: number;
+  /** Present iff observations_ratio > 0.1 (NFR3). */
+  warning?: 'NFR3_BREACH';
+  message?: string;
+}
+
 // Entity types
 export type EntityType =
   | 'User'
@@ -85,7 +96,6 @@ export interface EntityOperations {
     id: string;
     deletedAt: string;
   }) => Promise<ServiceResult<boolean>>;
-  search: (params: { query: any }) => Promise<ServiceResult>;
   getByType: (params: {
     type: string;
     filters?: any;
@@ -119,8 +129,6 @@ export interface RelationOperations {
     type: string;
     properties?: any;
   }) => Promise<ServiceResult>;
-  get: (id: string) => Promise<ServiceResult>;
-  delete: (id: string) => Promise<ServiceResult>;
   findRelations: (params: {
     fromEntityId: string;
     relationType: string;
@@ -148,6 +156,10 @@ export interface RelationOperations {
     date: string;
     periodEnd?: string;
   }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
+  /** Story 93.2 — the onboarding graph pane's compact read. */
+  getOnboardingGraph: (params?: {
+    limit?: number;
+  }) => Promise<ServiceResult<OnboardingGraphView>>;
 }
 
 /** A `works_at` active on a point in time (renderer camelCase view). Story 56.2. */
@@ -171,27 +183,16 @@ export interface ContactAtCompanyView {
   endDate: string | null;
 }
 
-// Company Dashboard types
-export interface CompanyDashboardOptions {
-  search?: string;
-  industry?: string;
-  limit?: number;
-  offset?: number;
-  orderBy?: 'name' | 'contact_count' | 'created_at';
-  orderDirection?: 'ASC' | 'DESC';
-}
-
-export interface CompanyDashboardItem {
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  sector?: string;
-  website?: string;
-  location?: string;
-  contact_count: number;
-  created_at: string;
-  updated_at: string;
+/**
+ * The onboarding graph pane's snapshot (Story 93.2), camelCase. Totals are
+ * true counts; the arrays are capped and in arrival order (oldest first).
+ */
+export interface OnboardingGraphView {
+  contactTotal: number;
+  organisationTotal: number;
+  contacts: Array<{ id: string }>;
+  organisations: Array<{ id: string; name: string }>;
+  links: Array<{ contactId: string; organisationId: string }>;
 }
 
 // Semantic search options for IPC calls
@@ -269,13 +270,7 @@ export interface SearchOperations {
     query: string,
     options?: SemanticSearchIPCOptions
   ) => Promise<ServiceResult>;
-  byEmail: (email: string) => Promise<ServiceResult>;
-  byPhone: (phone: string) => Promise<ServiceResult>;
-  duplicates: (entityId: string) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
-  companyDashboard: (
-    params?: CompanyDashboardOptions
-  ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (
     fromEntityId: string,
@@ -404,6 +399,4 @@ export interface WorkflowOperations {
     primaryEntityId: string;
     duplicateEntityIds: string[];
   }) => Promise<ServiceResult>;
-  importData: (params: { data: any; format: string }) => Promise<ServiceResult>;
-  deduplicateAll: () => Promise<ServiceResult>;
 }

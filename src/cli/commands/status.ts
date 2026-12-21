@@ -1,47 +1,38 @@
 // SPDX-License-Identifier: EUPL-1.2
+/**
+ * `pflow status`: version, mode and database path are local; the counts come
+ * from the `crm-summary` agent tool, so they are scoped like any agent read.
+ * A refused call does not fail the command: `agent_access` names the code
+ * (`MCP_DISABLED`, `HOST_NOT_ENABLED`, …) and no counts are reported.
+ */
 
-import type { ServiceContainer } from '../../mcp/types';
+import type { AgentToolCaller } from '../lib/agentCall';
 import type { Mode, SuccessResponse } from '../lib/output';
 import { successEnvelope } from '../lib/output';
+import { MCP_SERVER_INFO } from '../../mcp/serverInfo';
 
-/** Read version from package.json at build time. */
-const VERSION = '0.5.3';
-
-async function safeCount(
-  services: ServiceContainer,
-  sql: string
-): Promise<number> {
-  try {
-    // Canonical IDatabaseAccess seam — no raw better-sqlite3 handle reach-through.
-    const row = await services.db.get(sql);
-    return row?.count || 0;
-  } catch {
-    return 0;
-  }
-}
+/** `agent_access` when the summary call was admitted. */
+export const AGENT_ACCESS_OK = 'ok';
 
 export async function runStatus(
-  services: ServiceContainer,
+  agent: AgentToolCaller,
   mode: Mode,
   dbPath: string
 ): Promise<SuccessResponse> {
-  const entities = await safeCount(
-    services,
-    'SELECT COUNT(*) as count FROM entities WHERE is_current = 1'
-  );
-  const relations = await safeCount(
-    services,
-    'SELECT COUNT(*) as count FROM relations WHERE is_current = 1'
-  );
-
+  const local = { version: MCP_SERVER_INFO.version, mode, db_path: dbPath };
+  const summary = await agent.call('crm-summary', {});
+  if (summary.isError) {
+    return successEnvelope(
+      {
+        ...local,
+        agent_access: summary.code,
+        agent_access_message: summary.message,
+      },
+      mode
+    );
+  }
   return successEnvelope(
-    {
-      version: VERSION,
-      mode,
-      db_path: dbPath,
-      entities,
-      relations,
-    },
+    { ...local, agent_access: AGENT_ACCESS_OK, summary: summary.data },
     mode
   );
 }

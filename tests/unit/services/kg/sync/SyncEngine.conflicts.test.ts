@@ -47,7 +47,7 @@ describe('SyncEngine ConflictSink wiring (Story 53.2, AC2/AC6)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     sink = new FakeConflictSink();
     engine = new SyncEngine({ statusRepo: status, localStore: local, sink });
   });

@@ -15,6 +15,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": false,
     "outDir": "dist-cli",
+    "rootDir": "src",
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
     "allowJs": true,
@@ -58,9 +59,6 @@
     "src/repositories/index.ts",
     "src/database/migrationsTest.ts",
     "src/utils/promptLoader.ts",
-    "src/mcp/server.ts",
-    "src/mcp/plugins/**/*",
-    "src/mcp/base.plugin.ts",
     "src/plugins/**/*",
     "src/services/kg/integrations/connectors/**/*"
   ]

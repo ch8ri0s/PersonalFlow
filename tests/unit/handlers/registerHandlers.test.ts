@@ -85,6 +85,20 @@ vi.mock('../../../src/electron/handlers/migrated/searchHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/settingsHandlers', () => ({
   registerSettingsHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/agentSkillHandlers', () => ({
+  registerAgentSkillHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/openAtLoginHandlers', () => ({
+  registerOpenAtLoginHandlers: vi.fn(),
+}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/assistantRegistrationHandlers',
+  () => ({ registerAssistantRegistrationHandlers: vi.fn() })
+);
+vi.mock(
+  '../../../src/electron/handlers/migrated/assistantConnectHandlers',
+  () => ({ registerAssistantConnectHandlers: vi.fn() })
+);
 vi.mock(
   '../../../src/electron/handlers/migrated/contactWorkflowHandlers',
   () => ({ registerContactWorkflowHandlers: vi.fn() })
@@ -93,17 +107,9 @@ vi.mock(
   '../../../src/electron/handlers/migrated/mergeWorkflowHandlers',
   () => ({ registerMergeWorkflowHandlers: vi.fn() })
 );
-vi.mock(
-  '../../../src/electron/handlers/migrated/importWorkflowHandlers',
-  () => ({ registerImportWorkflowHandlers: vi.fn() })
-);
 vi.mock('../../../src/electron/handlers/migrated/intelligenceHandlers', () => ({
   registerIntelligenceHandlers: vi.fn(),
 }));
-vi.mock(
-  '../../../src/electron/handlers/migrated/contactIntelligenceHandlers',
-  () => ({ registerContactIntelligenceHandlers: vi.fn() })
-);
 vi.mock('../../../src/electron/handlers/migrated/userHandlers', () => ({
   registerUserHandlers: vi.fn(),
 }));
@@ -116,12 +122,12 @@ vi.mock('../../../src/electron/handlers/migrated/linkedinHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/macContactHandlers', () => ({
   registerMacContactHandlers: vi.fn(),
 }));
-vi.mock('../../../src/electron/handlers/migrated/aiHandlers', () => ({
-  registerAiHandlers: vi.fn(),
-}));
-vi.mock('../../../src/electron/handlers/migrated/aiProviderHandlers', () => ({
-  registerAiProviderHandlers: vi.fn(),
-}));
+vi.mock(
+  '../../../src/electron/handlers/migrated/localAIStatusHandlers',
+  () => ({
+    registerLocalAIStatusHandlers: vi.fn(),
+  })
+);
 vi.mock('../../../src/electron/handlers/migrated/systemHandlers', () => ({
   registerSystemHandlers: vi.fn(),
 }));
@@ -185,6 +191,9 @@ vi.mock('../../../src/electron/handlers/migrated/activityHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/tagHandlers', () => ({
   registerTagHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/taskHandlers', () => ({
+  registerTaskHandlers: vi.fn(),
+}));
 vi.mock('../../../src/electron/handlers/migrated/bulkImportHandlers', () => ({
   registerBulkImportHandlers: vi.fn(),
 }));
@@ -194,6 +203,28 @@ vi.mock(
   '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers',
   () => ({ registerEmailTagWorkflowHandlers: vi.fn() })
 );
+
+// Story 89.1: mocked so the AD-31 gate tests below can see which hidden-source
+// groups register; strength must survive the email-tag gate.
+vi.mock('../../../src/electron/handlers/migrated/linkedinTabHandlers', () => ({
+  registerLinkedInTabHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/strengthHandlers', () => ({
+  registerStrengthHandlers: vi.fn(),
+}));
+
+// Story 89.1: every suite here pins today's wiring with the AD-31 list
+// inactive; the 'hidden sources' suite switches it on.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
+// Mocked so the typed-records wiring test below can inspect its services.
+vi.mock('../../../src/electron/handlers/migrated/recordsHandlers', () => ({
+  registerRecordsHandlers: vi.fn(),
+}));
 
 // DuplicateGroupRepository and MergeFieldSelectionService are instantiated
 // inside registerPrivacyAndExportHandlers when services.db is truthy.
@@ -206,6 +237,67 @@ vi.mock(
     MergeFieldSelectionService: class MockMergeFieldSelectionService {},
   })
 );
+
+beforeEach(async () => {
+  const { setHiddenSources } = await import('../../helpers/hiddenSourcesMock');
+  setHiddenSources([]);
+});
+
+describe('hidden sources never register (Story 89.1, AD-31)', () => {
+  async function boot(hidden: readonly string[]) {
+    const [
+      { setHiddenSources },
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerEmailTagWorkflowHandlers },
+      { registerLinkedInTabHandlers },
+      { registerStrengthHandlers },
+    ] = await Promise.all([
+      import('../../helpers/hiddenSourcesMock'),
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
+      import('../../../src/electron/handlers/migrated/linkedinTabHandlers'),
+      import('../../../src/electron/handlers/migrated/strengthHandlers'),
+    ]);
+    setHiddenSources(hidden);
+    vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
+    vi.mocked(registerLinkedInTabHandlers).mockClear();
+    vi.mocked(registerStrengthHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, suggestionRepository: null, kgUserService: null } as any,
+      {} as any
+    );
+    await shutdownHandlers();
+    return {
+      emailTag: vi.mocked(registerEmailTagWorkflowHandlers),
+      linkedinTab: vi.mocked(registerLinkedInTabHandlers),
+      strength: vi.mocked(registerStrengthHandlers),
+    };
+  }
+
+  it('skips the LinkedIn tab and email-tag groups but keeps strength when the list is active', async () => {
+    const { emailTag, linkedinTab, strength } = await boot([
+      'gmail',
+      'linkedin',
+      'calendar',
+      'outlook',
+    ]);
+    expect(linkedinTab).not.toHaveBeenCalled();
+    expect(emailTag).not.toHaveBeenCalled();
+    expect(strength).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers both groups when the list is inactive', async () => {
+    const { emailTag, linkedinTab } = await boot([]);
+    expect(linkedinTab).toHaveBeenCalledTimes(1);
+    expect(emailTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the email-tag group while one of its sources (calendar) is visible', async () => {
+    const { emailTag, linkedinTab } = await boot(['gmail', 'linkedin']);
+    expect(emailTag).toHaveBeenCalledTimes(1);
+    expect(linkedinTab).not.toHaveBeenCalled();
+  });
+});
 
 describe('registerSystemHandlersOnly', () => {
   // vi.resetModules() forces a fresh re-evaluation of the ENTIRE handler
@@ -230,6 +322,75 @@ describe('shutdownHandlers', () => {
   });
 });
 
+describe('agent skill handlers (Story 92.2)', () => {
+  it('registers the agent skill group once, even without a database', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerAgentSkillHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/agentSkillHandlers'),
+    ]);
+    vi.mocked(registerAgentSkillHandlers).mockClear();
+
+    await registerHandlersWithFactory(
+      { db: null, kgUserService: null } as any,
+      {} as any
+    );
+
+    expect(registerAgentSkillHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+});
+
+describe('open at login handlers', () => {
+  it('registers the open-at-login group once, even without a database', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerOpenAtLoginHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/openAtLoginHandlers'),
+    ]);
+    vi.mocked(registerOpenAtLoginHandlers).mockClear();
+
+    await registerHandlersWithFactory(
+      { db: null, kgUserService: null } as any,
+      {} as any
+    );
+
+    expect(registerOpenAtLoginHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+});
+
+describe('typed-records production wiring (slice 1a)', () => {
+  it('registers the records handlers with live services when a db is ready', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerRecordsHandlers },
+      { AttributeValueService },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/recordsHandlers'),
+      import('../../../src/services/kg/records/AttributeValueService'),
+    ]);
+    vi.mocked(registerRecordsHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    expect(registerRecordsHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerRecordsHandlers).mock.calls[0][1];
+    expect(deps.attributeValues).toBeInstanceOf(AttributeValueService);
+
+    await shutdownHandlers();
+  });
+});
+
 describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
   // A one-line condition regression here would silently kill interaction
   // recording + job-change hints (the workflow degrades to tag-only without
@@ -244,9 +405,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { JobChangeHintService },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
       import('../../../src/services/kg/workflows/JobChangeHintService'),
     ]);
@@ -279,9 +438,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { registerEmailTagWorkflowHandlers },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
     ]);
 
     vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
@@ -308,9 +465,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { ContactInteractionRepository },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
     ]);
 
@@ -329,6 +484,92 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       ContactInteractionRepository
     );
     expect(deps.jobChangeHintService).toBeNull();
+
+    await shutdownHandlers();
+  });
+});
+
+describe('manual-edit survivorship tap production wiring (PR #892)', () => {
+  // Deleting the four injected repos at registerHandlers.ts leaves every unit
+  // test green and diff coverage at 100% — registerAndLog *executes* the arrow
+  // without anything asserting its argument — while silently reverting the
+  // survivorship fix. So the wiring is pinned here.
+  it('hands the contact-workflow handlers the real survivorship repositories', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerContactWorkflowHandlers },
+      { ContactSourceRecordRepository },
+      { FieldProvenanceRepository },
+      { FieldPinRepository },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
+      import('../../../src/repositories/ContactSourceRecordRepository'),
+      import('../../../src/repositories/FieldProvenanceRepository'),
+      import('../../../src/repositories/FieldPinRepository'),
+    ]);
+
+    vi.mocked(registerContactWorkflowHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: null,
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const deps = vi.mocked(registerContactWorkflowHandlers).mock
+      .calls[0][1] as any;
+    expect(deps.contactSourceRecordRepository).toBeInstanceOf(
+      ContactSourceRecordRepository
+    );
+    expect(deps.fieldProvenanceRepository).toBeInstanceOf(
+      FieldProvenanceRepository
+    );
+    expect(deps.fieldPinRepository).toBeInstanceOf(FieldPinRepository);
+    expect(deps.survivorshipService).toBeTruthy();
+
+    await shutdownHandlers();
+  });
+
+  // Both edit paths accumulate into the SAME (manual, entityId) row. If they
+  // were handed different repository instances the shared-state promise in
+  // contact-workflow-services.types.ts would be silently broken.
+  it('shares one repository instance between the entity and contact-workflow taps', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerContactWorkflowHandlers },
+      { registerEntityHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
+      import('../../../src/electron/handlers/migrated/entityHandlers'),
+    ]);
+
+    vi.mocked(registerContactWorkflowHandlers).mockClear();
+    vi.mocked(registerEntityHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: null,
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const workflowDeps = vi.mocked(registerContactWorkflowHandlers).mock
+      .calls[0][1] as any;
+    const entityDeps = vi.mocked(registerEntityHandlers).mock
+      .calls[0][1] as any;
+
+    expect(workflowDeps.contactSourceRecordRepository).toBe(
+      entityDeps.contactSourceRecordRepository
+    );
+    expect(workflowDeps.fieldProvenanceRepository).toBe(
+      entityDeps.fieldProvenanceRepository
+    );
+    expect(workflowDeps.survivorshipService).toBe(
+      entityDeps.survivorshipService
+    );
 
     await shutdownHandlers();
   });
@@ -376,5 +617,96 @@ describe('shutdownHandlers — with active factory', () => {
     await shutdownHandlers(); // second call — factory is now null, must be a no-op
 
     expect(mockUnregisterAll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('task handler wiring (M9)', () => {
+  it('registers the local AI status handlers once (DW-823 retired the cloud-key and hardware groups)', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerLocalAIStatusHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/localAIStatusHandlers'),
+    ]);
+    vi.mocked(registerLocalAIStatusHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, kgEntityService: {}, kgRelationshipService: {} } as any,
+      {} as any
+    );
+    expect(registerLocalAIStatusHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+
+  it('registers the task handlers with a TaskService built from the KG services', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerTaskHandlers },
+      { TaskService },
+      { notifyTaskWrite },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/taskHandlers'),
+      import('../../../src/services/kg/tasks/TaskService'),
+      import('../../../src/electron/taskReminders'),
+    ]);
+    vi.mocked(registerTaskHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, kgEntityService: {}, kgRelationshipService: {} } as any,
+      {} as any
+    );
+    expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerTaskHandlers).mock.calls[0][1] as any;
+    expect(deps.taskService).toBeInstanceOf(TaskService);
+    // Task writes re-arm the reminder scheduler.
+    expect(deps.onTasksChanged).toBe(notifyTaskWrite);
+    await shutdownHandlers();
+  });
+
+  it('passes no TaskService when the KG services are missing (parseDue still works)', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerTaskHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/taskHandlers'),
+    ]);
+    vi.mocked(registerTaskHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    const deps = vi.mocked(registerTaskHandlers).mock.calls[0][1] as any;
+    expect(deps.taskService).toBeNull();
+    await shutdownHandlers();
+  });
+});
+
+describe('assistant registration wiring (Story 92.3)', () => {
+  it('registers the kg:settings:registerAssistant group once', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerAssistantRegistrationHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/assistantRegistrationHandlers'),
+    ]);
+    vi.mocked(registerAssistantRegistrationHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    expect(registerAssistantRegistrationHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+});
+
+describe('assistant connect wiring (Story 92.5)', () => {
+  it('registers the kg:settings:connectAssistant group once', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerAssistantConnectHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/assistantConnectHandlers'),
+    ]);
+    vi.mocked(registerAssistantConnectHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    expect(registerAssistantConnectHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
   });
 });

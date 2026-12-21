@@ -27,11 +27,7 @@ export { TagService } from './TagService';
 
 // Additional service types
 export type {
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
 } from './CompanyService';
-
-export type { TagCluster, TagRecommendation } from './TagService';
 
 // Types
 export type {
@@ -53,8 +49,6 @@ export type {
   UpdateContactInput,
   CreateCompanyInput,
   UpdateCompanyInput,
-  CreateTagInput,
-  UpdateTagInput,
 
   // Query types
   PaginationParams,

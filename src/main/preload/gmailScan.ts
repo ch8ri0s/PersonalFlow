@@ -27,8 +27,6 @@ export const gmailScanAPI = {
   getProgress: () =>
     transformScanProgressResult(ipcRenderer.invoke('gmail:scan:progress', {})),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
-  getStatus: () =>
-    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:status', {})),
   createSuggestions: () =>
     ipcRenderer.invoke('gmail:scan:createSuggestions', {}),
   getContactSuggestions: (params?: { limit?: number; offset?: number }) =>

@@ -28,8 +28,7 @@ export interface MergeWorkflowHandlerServices {
   /**
    * DuplicatesFacade — workflow-tier facade composing detect/review/merge.
    * The merge-workflow handlers consume the `merge` namespace exclusively
-   * (EntityMergeService), backing `kg:workflow:mergeEntities`,
-   * `kg:workflow:previewMerge`, and `kg:workflow:findMergeCandidates`.
+   * (EntityMergeService), backing `kg:workflow:mergeEntities`.
    *
    * Migrated from the per-service `kgEntityMergeService` field as part
    * of PR 3c (deepening series final cleanup).

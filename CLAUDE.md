@@ -6,11 +6,11 @@ This file provides guidance to Claude Code when working with PersonalFLOW.
 
 PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure whose core is **entities, relations, observations** (plus satellite tables — enumerate `src/database/migrations/` for the full schema).
 
-**Stack**: enumerate `package.json` — it is the version truth. Never trust hardcoded versions in prose (they drift; e.g. current majors are Electron 42 / TS 6, not older numbers a doc may cite).
+**Stack**: enumerate `package.json` — it is the version truth. Never trust hardcoded versions in prose; they drift.
 
 **Architecture**: service facades + factory-pattern IPC handlers + repository pattern — enumerate `src/electron/handlers/migrated/` for the handler set rather than trusting a file count.
 
-> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture spine: [`/_bmad-output/planning-artifacts/architecture.md`](/_bmad-output/planning-artifacts/architecture.md)
 
 ## Critical Rules
 
@@ -20,7 +20,7 @@ PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 
 - SQL/services/handlers: `first_name`, `is_current`, `linkedin_url`
 - React/hooks/components: `firstName`, `isCurrent`, `linkedinUrl`
-- Transformer layer converts between the two
+- Typed IPC clients (`src/renderer/src/ipc/`) and residual preload helpers convert at the bridge — never inside services (AD-5)
 
 > Complete guide: [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
 
@@ -49,17 +49,19 @@ import { EntityService } from '../services/kg/EntityServiceFacade'; // Tests: im
 
 ### Options Object Pattern
 
-Functions with >4 parameters must use an options object (ESLint `max-params` rule, max 5).
+More than 5 positional parameters fail ESLint `max-params`; pass an options object instead.
 
 ## Source-of-Truth Map (trust in this order)
 
 When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
 
+- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, amended since; the AD-* entries). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
 - **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
 - **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system, and `src/electron/ai-worker/` no longer exists.
-- **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
-- **Service architecture docs** → `docs/04-specification/01-service-architecture.md` and the "7 services / 3 tables" model in older ADRs/epics/docs are **SUPERSEDED** — the implemented reality is facades + factory handlers + repositories (enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`).
+- **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (public entry; values live in `config/defaults.ts` — auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
+- **Service layout** → facades + factory handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`. Do not implement the old "7 services / 3 tables" model.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
+- **`instructions/`** → **HISTORICAL** early brief (REST / LangChain). See `instructions/README.md`. Live guidance is this file + nested `src/**/CLAUDE.md`.
 
 ## Architecture
 
@@ -74,7 +76,7 @@ Layer layouts are not listed here — enumerate the directories, and read the ne
 
 **Specs**: `specs/NNN-feature/` dirs (spec-kit layout: `spec.md`, `plan.md`, `tasks.md`, `contracts/`) hold per-feature contracts and design — check there before inventing types. `/src/electron/contracts/` does NOT exist.
 
-**Plugin boundary**: `src/plugins/**` reaches core services ONLY through `IPluginContext` — never import `src/services/` or `src/repositories/` directly (ESLint `no-restricted-imports` enforces this; `src/plugins/core/` is exempt).
+**Plugin boundary**: `src/plugins/**` receives host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`) — ADR-011 removed the old `IPluginContext` name. ESLint `no-restricted-imports` blocks only **absolute-path** imports of `src/services/**` / `src/repositories/**`, with `allowTypeImports: true`; **relative** imports are deliberately exempt (rationale inline in `eslint.config.js`), and ~100 exist today, so a relative import is not a violation. `src/plugins/core/` is exempt entirely. The real smell is a plugin **constructing** a core service instead of receiving it injected — `AppleContactsSyncService` (constructor-injected `consentService`) and `appleConsentGate` show the preferred shape.
 
 ## Key Patterns
 
@@ -86,9 +88,9 @@ Pattern detail lives in the nested guide for the layer it applies to — modal s
 
 ### Commands
 
-Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs, `SKIP_REBUILD=true`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs only a related, observe-only subset — run it locally).
+Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs: plain `vitest run`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs a related, **blocking** subset — still run the full suite locally when unsure), `check:epic-close` (run `npm run check:epic-close -- <epic>` before an epic retrospective: reconciles story/spec/tracker/epic-file statuses and checks each done story's `final_revision` reached dev; on demand, not CI).
 
-**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); Stryker `mutation:diff` (observe-only for now). Details: `tests/CLAUDE.md`.
+**CI gates a PR must clear** (beyond typecheck/lint): the list and the unit-vs-integration CI split live in `tests/CLAUDE.md` — read it before assuming a test runs (or not) on PRs.
 
 ### Git Flow
 
@@ -99,7 +101,7 @@ Protected branches: `main` (production), `dev` (integration) — no direct push.
 
 ### Issue Tracking & Review
 
-- Issues are tracked with **beads** (`bd ready`, `bd sync`) — workflow + end-of-session "Landing the Plane" ritual: see `AGENTS.md`.
+- Follow-up tracking (`deferred-work.md`, `sprint-status.yaml`, the Beads archive where `PersonalFlow-xxx` IDs resolve) and the end-of-session "Landing the Plane" ritual: see `AGENTS.md`.
 - Code review checklist: **`REVIEW.md`** (repo root) — used by `/code-review`, human reviewers, and CI reviewers.
 
 ### Planning Documents
@@ -113,54 +115,14 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 - **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding
 - **Self-improvement**: After any user correction, update MEMORY.md with a rule that prevents repeating the mistake
 
+### Pragmatic Programmer principles
+
+- **Fix small problems as soon as you see them** (no broken windows). A stale comment, a dead import, a wrong i18n key, a typo or an obviously wrong line in a file you are already touching gets fixed in the same change, not logged. Only problems that are too big, risky or out of scope for the current change go to `deferred-work.md` as a DW entry.
+- **Prototype to learn, tracer bullets to ship.** A prototype answers one question (does this API behave as assumed, is this layout usable, is this query fast enough) and is thrown away: keep it in `.scratch/` or a throwaway branch, never merge it. Shipping work is built as a tracer bullet: a thin, production-quality slice that runs end to end through the real layers (UI → typed IPC client → handler → service → repository → SQLite), with tests, then widened. Don't build one layer fully before the path works end to end.
+
 ---
 
 > Documentation: [`/docs/04-specification/`](/docs/04-specification/) (specs) | [`/docs/05-implementation/`](/docs/05-implementation/) (impl details)
-
-<!-- gitnexus:start -->
-
-# GitNexus — Code Intelligence
-
-This project is indexed by GitNexus as **PersonalFlow** (57021 symbols, 88126 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
-
-> If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
-
-## Always Do
-
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `gitnexus_detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
-
-## Never Do
-
-- NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
-- NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
-
-## Resources
-
-| Resource                                      | Use for                                  |
-| --------------------------------------------- | ---------------------------------------- |
-| `gitnexus://repo/PersonalFlow/context`        | Codebase overview, check index freshness |
-| `gitnexus://repo/PersonalFlow/clusters`       | All functional areas                     |
-| `gitnexus://repo/PersonalFlow/processes`      | All execution flows                      |
-| `gitnexus://repo/PersonalFlow/process/{name}` | Step-by-step execution trace             |
-
-## CLI
-
-| Task                                         | Read this skill file                                        |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md`       |
-| Blast radius / "What breaks if I change X?"  | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?"             | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md`       |
-| Rename / extract / split / refactor          | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md`     |
-| Tools, resources, schema reference           | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md`           |
-| Index, status, clean, wiki CLI commands      | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md`             |
-
-<!-- gitnexus:end -->
 
 # GBrain — Cross-Session Knowledge
 
@@ -171,10 +133,20 @@ A shared knowledge brain (Supabase + pgvector, 768-d nomic embeddings) accessed 
 | Need                                                               | Use                                                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------- |
 | "What did we decide / discuss before?" — memory, transcripts, docs | **gbrain** (`search`, `recall`, `query`, `get_page`) |
-| Code impact / callers / callees / execution flows (authoritative)  | **GitNexus**                                         |
+| Code impact / callers / callees / call paths (authoritative)       | **CodeGraph** (`codegraph_explore`)                  |
 | Exact string or file                                               | **Grep**                                             |
 
-gbrain's `code_*` surfaces overlap GitNexus but are thinner — GitNexus stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
+gbrain's `code_*` surfaces overlap CodeGraph but are thinner — CodeGraph stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
+
+**GitNexus is gone.** Do not call `gitnexus_*` tools, read `.claude/skills/gitnexus/`, or treat a missing GitNexus MCP as a gap. The replacement is **CodeGraph** (`.codegraph/`).
+
+## CodeGraph
+
+- One tool: `codegraph_explore` (MCP) or `codegraph explore "<question or symbols>"` / `codegraph node <symbol|file>` (shell).
+- Reach for it **before** grep/find when locating code or checking who calls what. One call returns verbatim line-numbered source plus call paths and blast radius.
+
+- It reports what it found, not what it missed. For negative or exhaustive claims ("nothing else calls X", "this is dead"), confirm with grep before asserting.
+- **Check freshness first.** The file watcher only runs while the CodeGraph daemon is alive, and it exits after 5 minutes idle — so anything landing while it is down (`git pull`, another worktree, overnight work) is silently missed. A stale index does not error; it answers "no indexed file matches" for code that exists. Run `codegraph sync` (incremental, ~1s) after pulling or at session start; `codegraph status` shows the current state.
 
 ## Capture habit
 

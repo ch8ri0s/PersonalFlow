@@ -2,14 +2,21 @@
 import React from 'react';
 
 import { Avatar, AvatarFallback } from '../../../ui';
+import { SensitiveLockIndicator } from '../../privacy/SensitiveLockIndicator';
 import type { DisplayCompany } from '../normalizeCompany';
 
 interface NameCellProps {
   company: DisplayCompany;
   onNavigate: (companyId: string) => void;
+  /** Story 72.1: private from AI assistants — shows the lock beside the name. */
+  sensitive?: boolean;
 }
 
-export const NameCell: React.FC<NameCellProps> = ({ company, onNavigate }) => (
+export const NameCell: React.FC<NameCellProps> = ({
+  company,
+  onNavigate,
+  sensitive = false,
+}) => (
   <div
     className="flex items-center space-x-3 py-2 cursor-pointer hover:bg-accent/50 -mx-4 px-4 rounded-md transition-colors"
     onClick={() => onNavigate(company.id)}
@@ -33,10 +40,11 @@ export const NameCell: React.FC<NameCellProps> = ({ company, onNavigate }) => (
     </Avatar>
     <div className="flex-1 min-w-0">
       <p
-        className="text-sm font-medium text-foreground truncate"
+        className="flex items-center gap-1 text-sm font-medium text-foreground"
         data-testid={`virtualized-companies-table-name-${company.id}`}
       >
-        {company.name || 'Unknown Company'}
+        <span className="truncate">{company.name || 'Unknown Company'}</span>
+        {sensitive && <SensitiveLockIndicator />}
       </p>
       {company.domain && (
         <p

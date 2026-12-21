@@ -9,6 +9,7 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { WORKFLOW_STAGES } from './activityConstants';
+import { activityStepFailureText } from './activityErrorMessage';
 import type {
   ActivityItem,
   StageTimestamp,
@@ -63,6 +64,7 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
 
   const isActivityCompleted = activity.status === 'completed';
   const isFailed = activity.status === 'failed';
+  const failureText = activityStepFailureText(activity, t);
   const isCancelled = activity.status === 'cancelled';
 
   const steps = Array.from({ length: stageCount }, (_, i) => {
@@ -76,12 +78,7 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
     const isCurrent = !isActivityCompleted && i === activity.completedStages;
 
     let status:
-      | 'completed'
-      | 'running'
-      | 'pending'
-      | 'failed'
-      | 'cancelled'
-      | 'skipped';
+      'completed' | 'running' | 'pending' | 'failed' | 'cancelled' | 'skipped';
     if (isStageCompleted) {
       status = 'completed';
     } else if (isCurrent) {
@@ -139,13 +136,13 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
         );
       })}
 
-      {/* Error message below the failed step */}
-      {isFailed && activity.errorMessage && (
+      {/* Error message below the failed step (consent copy for a consent code, DW-280) */}
+      {failureText && (
         <li
           className="text-xs text-error-500 pl-6 mt-0.5"
-          aria-label={activity.errorMessage}
+          aria-label={failureText}
         >
-          {activity.errorMessage}
+          {failureText}
         </li>
       )}
     </ol>

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SuggestionWorkflowService } from '../../../../../../src/services/kg/workflows/suggestionApproval/SuggestionWorkflowService';
 import type { AISuggestion } from '../../../../../../src/repositories/AISuggestionRepository';
 import type { AddSuppressionInput } from '../../../../../../src/repositories/JobChangeHintSuppressionRepository.types';
+import { createRecordingGraphChangePort } from '../../../../../../src/services/kg/graphChange';
 
 /**
  * Story 55.6 — accept/dismiss of a `job_change` hint, unit-tested with fully
@@ -163,7 +164,7 @@ describe('SuggestionWorkflowService — linkedin_dma job_change (Story 59.3)', (
       approve,
       createAuditEntry: vi.fn(async () => undefined),
     } as never;
-    const broadcaster = vi.fn();
+    const graphChangePort = createRecordingGraphChangePort();
 
     const service = new SuggestionWorkflowService(
       undefined,
@@ -172,7 +173,7 @@ describe('SuggestionWorkflowService — linkedin_dma job_change (Story 59.3)', (
       {
         entityService: { createEntity: vi.fn() },
         linkedInDmaJobChangeApplier: applier,
-        fieldConflictBroadcaster: broadcaster,
+        graphChangePort,
       }
     );
 
@@ -182,8 +183,59 @@ describe('SuggestionWorkflowService — linkedin_dma job_change (Story 59.3)', (
     expect(applier).toHaveBeenCalledWith(suggestion.payload);
     expect(approve).toHaveBeenCalledWith('s-dma', 'user-1');
     expect(result.data?.suggestion.status).toBe('approved');
-    // Standalone payload carries a top-level entity_id -> broadcast fires.
-    expect(broadcaster).toHaveBeenCalledWith('entity-1');
+    // The contact (payload `contact_id`) is announced through the port.
+    expect(graphChangePort.changes).toEqual([
+      {
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: ['entity-1'],
+      },
+    ]);
+  });
+
+  it('approving a COALESCED hint (top-level contact_id only) applies the DMA change and announces that contact', async () => {
+    const base = jobChangeSuggestion();
+    const coalesced = {
+      ...base,
+      id: 's-coalesced-approve',
+      payload: {
+        ...base.payload,
+        linkedin_dma: dmaJobChangeSuggestion().payload.linkedin_dma,
+      },
+    } as AISuggestion;
+    expect(coalesced.payload).not.toHaveProperty('entity_id');
+    const applier = vi.fn(async () => ({ success: true }));
+    const suggestionRepo = {
+      findByIdAsEntity: vi.fn(async () => coalesced),
+      approve: vi.fn(async () => ({ ...coalesced, status: 'approved' })),
+    } as never;
+    const graphChangePort = createRecordingGraphChangePort();
+
+    const service = new SuggestionWorkflowService(
+      undefined,
+      suggestionRepo,
+      { addToBlocklist: vi.fn() } as never,
+      {
+        entityService: { createEntity: vi.fn() },
+        linkedInDmaJobChangeApplier: applier,
+        graphChangePort,
+      }
+    );
+
+    const result = await service.approveSuggestion(
+      's-coalesced-approve',
+      'user-1'
+    );
+
+    expect(result.success).toBe(true);
+    expect(applier).toHaveBeenCalledWith(coalesced.payload);
+    expect(graphChangePort.changes).toEqual([
+      {
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: [base.payload.contact_id],
+      },
+    ]);
   });
 
   it('a plain 55.6 hint (no linkedin_dma evidence) still no-ops through the old path, never the DMA applier', async () => {

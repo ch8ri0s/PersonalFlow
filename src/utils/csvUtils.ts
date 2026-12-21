@@ -51,8 +51,11 @@ export function readFileSample(
   const fd = fs.openSync(filePath, 'r');
   try {
     const buffer = Buffer.alloc(sampleSize);
-    fs.readSync(fd, buffer, 0, sampleSize, 0);
-    return buffer;
+    const bytesRead = fs.readSync(fd, buffer, 0, sampleSize, 0);
+    // A file shorter than the sample leaves the tail zero-filled. Return only
+    // the bytes read, or callers see trailing NULs: estimateRowCount divided
+    // by the padded length and returned 0 for small files.
+    return buffer.subarray(0, bytesRead);
   } finally {
     fs.closeSync(fd);
   }

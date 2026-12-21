@@ -10,13 +10,16 @@ const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { UpdateHandlerServices } from './update-services.types';
 import { logger } from '../../../utils/logger';
+import {
+  beginAppQuit,
+  cancelAppQuit,
+} from '../../main/appLifecycle/backgroundMode';
 import { SimpleVersionCheckService } from '../../../services/update/SimpleVersionCheckService';
 
 // Simple state management (singleton pattern for stateful auto-updater)
 let versionCheckService: SimpleVersionCheckService | null = null;
 let isCheckingUpdate = false;
 let isDownloading = false;
-let downloadProgress = 0;
 let isInitialized = false;
 
 /**
@@ -63,7 +66,6 @@ function configureAutoUpdater(): void {
 
   // Forward download progress to renderer (channel must match renderer listeners)
   autoUpdater.on('download-progress', (progress) => {
-    downloadProgress = progress.percent;
     sendToAllWindows('download-progress', {
       percent: progress.percent,
       bytesPerSecond: progress.bytesPerSecond,
@@ -248,7 +250,6 @@ export function registerUpdateHandlers(
         }
 
         isDownloading = true;
-        downloadProgress = 0;
 
         logger.info('Starting update download');
         await autoUpdater.downloadUpdate();
@@ -278,7 +279,18 @@ export function registerUpdateHandlers(
 
         // Schedule restart after response is sent
         process.nextTick(() => {
-          autoUpdater.quitAndInstall(false, true);
+          // Story 70.6 (D8): mark the quit before quitAndInstall closes the
+          // windows, so close-to-tray never holds the update back.
+          beginAppQuit();
+          try {
+            autoUpdater.quitAndInstall(false, true);
+          } catch (error) {
+            // No quit happened: close-to-tray and window-all-closed work again.
+            cancelAppQuit();
+            logger.error('quitAndInstall failed', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         });
 
         return { success: true };
@@ -291,23 +303,6 @@ export function registerUpdateHandlers(
           error: error instanceof Error ? error.message : 'Install failed',
         };
       }
-    },
-  });
-
-  // ===== GET UPDATE STATUS =====
-  factory.register({
-    channel: 'version:getStatus',
-    schema: undefined,
-    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    handler: async () => {
-      return {
-        success: true,
-        data: {
-          isChecking: isCheckingUpdate,
-          isDownloading,
-          downloadProgress,
-        },
-      };
     },
   });
 
@@ -333,7 +328,6 @@ export function cleanupUpdateHandlers(): void {
   isInitialized = false;
   isCheckingUpdate = false;
   isDownloading = false;
-  downloadProgress = 0;
 
   logger.info('Update handlers cleaned up');
 }

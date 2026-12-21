@@ -6,7 +6,7 @@
  * driving every method through the canonical IDatabaseAccess run()/get()/all()
  * API rather than the raw better-sqlite3 handle. Also covers the service's
  * fault-tolerance contract: a missing db or a missing table degrades silently
- * instead of throwing.
+ * instead of throwing, and no log line carries the email address (DW-334).
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -18,21 +18,11 @@ import Database from 'better-sqlite3';
 import { SuggestionBlocklistService } from '../../../../../../src/services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 import { createDatabaseWrapper } from '../../../../../helpers/facade-factory';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
+import { logger } from '../../../../../../src/utils/logger';
+import { DISMISSED_EMAIL_BLOCKLIST_DDL } from '../../../../../helpers/blocklist-schema';
 
-// Mirrors the dismissed_email_blocklist schema after all three migrations
-// (base table + reason column + unique email index).
-const BLOCKLIST_SCHEMA = `
-  CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed'
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
-`;
+// The live schema (see tests/helpers/blocklist-schema.ts), not a hand copy.
+const BLOCKLIST_SCHEMA = DISMISSED_EMAIL_BLOCKLIST_DDL;
 
 describe('SuggestionBlocklistService', () => {
   let db: Database.Database;
@@ -82,6 +72,16 @@ describe('SuggestionBlocklistService', () => {
       expect(row.dismissed_by).toBe('system');
     });
 
+    it('lets SQLite assign the integer id', async () => {
+      await service.addToBlocklist('a@b.com');
+      await service.addToBlocklist('c@d.com');
+
+      const ids = db
+        .prepare('SELECT id FROM dismissed_email_blocklist ORDER BY id')
+        .all() as Array<{ id: number }>;
+      expect(ids.map((r) => r.id)).toEqual([1, 2]);
+    });
+
     it('is idempotent — INSERT OR IGNORE skips a duplicate email', async () => {
       await service.addToBlocklist('dup@example.com');
       await service.addToBlocklist('dup@example.com', 'second attempt');
@@ -104,18 +104,73 @@ describe('SuggestionBlocklistService', () => {
     });
   });
 
+  // ── findBlockedEmails (Story 77.3) ──────────────────────────────────────────
+
+  describe('findBlockedEmails', () => {
+    it('returns which of the addresses are blocked, lower-cased', async () => {
+      await service.addToBlocklist('ada@example.com');
+      await service.addToBlocklist('bob@example.com');
+
+      const blocked = await service.findBlockedEmails([
+        ' ADA@example.com ',
+        'carl@example.com',
+        'bob@example.com',
+        'bob@example.com',
+      ]);
+      expect([...blocked].sort((a, b) => a.localeCompare(b))).toEqual([
+        'ada@example.com',
+        'bob@example.com',
+      ]);
+    });
+
+    it('reads more addresses than one IN list holds', async () => {
+      await service.addToBlocklist('last@example.com');
+      const emails = Array.from(
+        { length: 1200 },
+        (_, i) => `p${i}@example.com`
+      );
+      emails.push('last@example.com');
+      expect([...(await service.findBlockedEmails(emails))]).toEqual([
+        'last@example.com',
+      ]);
+    });
+
+    it('answers an empty set for no addresses, no db, or a failed read', async () => {
+      expect((await service.findBlockedEmails([])).size).toBe(0);
+      expect(
+        (
+          await new SuggestionBlocklistService(undefined).findBlockedEmails([
+            'a@b.com',
+          ])
+        ).size
+      ).toBe(0);
+      db.exec('DROP TABLE dismissed_email_blocklist');
+      expect((await service.findBlockedEmails(['a@b.com'])).size).toBe(0);
+    });
+  });
+
   // ── getBlockedEmails ─────────────────────────────────────────────────────────
 
   describe('getBlockedEmails', () => {
-    // Insert directly with explicit dismissed_at so DESC ordering is deterministic.
-    function seed(email: string, dismissedAt: string): void {
+    // Insert directly with explicit created_at so DESC ordering is deterministic.
+    function seed(email: string, createdAt: string): void {
       db.prepare(
-        `INSERT INTO dismissed_email_blocklist (id, email, dismissed_at)
-         VALUES (?, ?, ?)`
-      ).run(`id-${email}`, email, dismissedAt);
+        `INSERT INTO dismissed_email_blocklist (email, created_at)
+         VALUES (?, ?)`
+      ).run(email, createdAt);
     }
 
-    it('returns all blocked emails ordered by dismissed_at DESC', async () => {
+    it('returns the newest of two rows written in the same second first', async () => {
+      seed('first@example.com', '2026-06-01 00:00:00');
+      seed('second@example.com', '2026-06-01 00:00:00');
+
+      expect(await service.getBlockedEmails()).toEqual([
+        'second@example.com',
+        'first@example.com',
+      ]);
+    });
+
+    it('returns all blocked emails ordered by created_at DESC', async () => {
       seed('old@example.com', '2026-01-01 00:00:00');
       seed('mid@example.com', '2026-03-01 00:00:00');
       seed('new@example.com', '2026-06-01 00:00:00');
@@ -183,6 +238,33 @@ describe('SuggestionBlocklistService', () => {
       expect(await svc.getBlockedEmails()).toEqual([]);
       expect(await svc.removeFromBlocklist('x@y.com')).toBe(false);
 
+      freshDb.close();
+    });
+
+    it('never logs the email address when a call fails', async () => {
+      const freshDb = new Database(':memory:'); // no schema: every call fails
+      const svc = new SuggestionBlocklistService(
+        createDatabaseWrapper(freshDb) as IDatabaseAccess
+      );
+      const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      await svc.addToBlocklist('Secret.Person@Example.com');
+      await svc.isEmailBlocked('Secret.Person@Example.com');
+      await svc.getBlockedEmails();
+      await svc.removeFromBlocklist('Secret.Person@Example.com');
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledTimes(3);
+      const logged = JSON.stringify([
+        ...errorSpy.mock.calls,
+        ...warnSpy.mock.calls,
+      ]).toLowerCase();
+      expect(logged).not.toContain('secret.person');
+      expect(logged).toContain('no such table');
+
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
       freshDb.close();
     });
   });

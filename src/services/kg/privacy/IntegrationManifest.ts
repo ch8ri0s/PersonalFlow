@@ -150,6 +150,69 @@ const LINKEDIN_MANIFEST: IntegrationManifestEntry = {
   learn_more_content_key: 'manifest.linkedin.learnMore',
 };
 
+/**
+ * Outlook (Microsoft 365) integration manifest — Story 54.1.
+ *
+ * Read-only `Contacts.Read` (+ `User.Read` for the account lookup), contact
+ * photos included since Story 54.3 (same scope). v1 never
+ * requests write access, mail or calendar scopes.
+ */
+const OUTLOOK_MANIFEST: IntegrationManifestEntry = {
+  integration_type: 'outlook',
+  display_name_key: 'manifest.outlook.displayName',
+  summary_key: 'manifest.outlook.summary',
+  sync_direction: 'read_only',
+  sync_direction_key: 'manifest.syncDirection.readOnly',
+  accessed_data: [
+    {
+      label_key: 'manifest.outlook.accessed.contactNames',
+      description_key: 'manifest.outlook.accessed.contactNamesDesc',
+    },
+    {
+      label_key: 'manifest.outlook.accessed.emailAddresses',
+      description_key: 'manifest.outlook.accessed.emailAddressesDesc',
+    },
+    {
+      label_key: 'manifest.outlook.accessed.phoneNumbers',
+      description_key: 'manifest.outlook.accessed.phoneNumbersDesc',
+    },
+    {
+      label_key: 'manifest.outlook.accessed.companyInfo',
+      description_key: 'manifest.outlook.accessed.companyInfoDesc',
+    },
+    {
+      // Story 54.3 — each contact's photo (`/photo/$value`), downscaled and
+      // shown only when no other source supplies one.
+      label_key: 'manifest.outlook.accessed.contactPhotos',
+      description_key: 'manifest.outlook.accessed.contactPhotosDesc',
+    },
+    {
+      label_key: 'manifest.outlook.accessed.accountEmail',
+      description_key: 'manifest.outlook.accessed.accountEmailDesc',
+    },
+  ],
+  not_accessed_data: [
+    {
+      label_key: 'manifest.outlook.notAccessed.emailMessages',
+      description_key: 'manifest.outlook.notAccessed.emailMessagesDesc',
+    },
+    {
+      label_key: 'manifest.outlook.notAccessed.calendar',
+      description_key: 'manifest.outlook.notAccessed.calendarDesc',
+    },
+    {
+      label_key: 'manifest.outlook.notAccessed.files',
+      description_key: 'manifest.outlook.notAccessed.filesDesc',
+    },
+    {
+      label_key: 'manifest.outlook.notAccessed.contactWrites',
+      description_key: 'manifest.outlook.notAccessed.contactWritesDesc',
+    },
+  ],
+  data_flow_description_key: 'manifest.outlook.dataFlow',
+  learn_more_content_key: 'manifest.outlook.learnMore',
+};
+
 /** MCP (AI Agent Access) integration manifest */
 const MCP_MANIFEST: IntegrationManifestEntry = {
   integration_type: 'mcp',
@@ -189,12 +252,24 @@ const MCP_MANIFEST: IntegrationManifestEntry = {
   learn_more_content_key: 'manifest.mcp.learnMore',
 };
 
+/**
+ * Story 71.3: an Assistant Host (`IntegrationType` `agent_host`). Every host
+ * reads and writes through the same agent surface, so it reuses the `mcp`
+ * keys instead of a second copy of the same disclosure.
+ */
+const AGENT_HOST_MANIFEST: IntegrationManifestEntry = {
+  ...MCP_MANIFEST,
+  integration_type: 'agent_host',
+};
+
 /** Registry of all integration manifests indexed by integration type */
 export const INTEGRATION_MANIFESTS: Record<string, IntegrationManifestEntry> = {
   gmail: GMAIL_MANIFEST,
   mac_contacts: MAC_CONTACTS_MANIFEST,
   linkedin: LINKEDIN_MANIFEST,
+  outlook: OUTLOOK_MANIFEST,
   mcp: MCP_MANIFEST,
+  agent_host: AGENT_HOST_MANIFEST,
 };
 
 /**
@@ -205,11 +280,4 @@ export function getIntegrationManifest(
   integrationType: string
 ): IntegrationManifestEntry | null {
   return INTEGRATION_MANIFESTS[integrationType] || null;
-}
-
-/**
- * Get all integration manifests
- */
-export function getAllIntegrationManifests(): IntegrationManifestEntry[] {
-  return Object.values(INTEGRATION_MANIFESTS);
 }

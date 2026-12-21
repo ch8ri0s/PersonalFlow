@@ -13,16 +13,18 @@ import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
 import { useOpenLinkedInExtensionFolder } from '../../hooks/app/useOpenLinkedInExtensionFolder';
+import { systemClient } from '../../ipc/clients';
 
 /** Wizard step identifiers */
 type WizardStep = 'install' | 'connect' | 'capture';
 
 /**
  * LinkedInOnboarding — Multi-step wizard for LinkedIn Chrome Extension onboarding.
- * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ * Renders OUTSIDE the AppShell (full-screen, no sidebar).
  *
  * Steps:
  *   1. install   — Sideloading instructions + open extension folder
@@ -31,6 +33,8 @@ type WizardStep = 'install' | 'connect' | 'capture';
  */
 export const LinkedInOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
 
@@ -92,8 +96,7 @@ export const LinkedInOnboarding: React.FC = () => {
 
   const handleOpenLinkedIn = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('system:openExternal', {
+      await systemClient.openExternal({
         url: 'https://www.linkedin.com',
       });
     } catch {
@@ -112,8 +115,8 @@ export const LinkedInOnboarding: React.FC = () => {
     } catch {
       // Best-effort
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate, stopPolling]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic, stopPolling]);
 
   const handleTryDifferent = useCallback(() => {
     stopPolling();
@@ -293,6 +296,7 @@ export const LinkedInOnboarding: React.FC = () => {
               <LoadingSpinner
                 size="xl"
                 centered={false}
+                decorative
                 className="mx-auto mb-4"
               />
               <h2 className="text-2xl font-semibold text-foreground mb-2">

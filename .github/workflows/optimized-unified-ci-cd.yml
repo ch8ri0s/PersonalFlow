@@ -3,6 +3,14 @@ name: CI/CD
 on:
   pull_request:
     branches: [main, dev]
+  # PR CI tests the PR head, not its merge with dev, so two green PRs can still
+  # land a red dev (2026-12-05: #1123 + #1120 broke agentGate.test.ts, found
+  # only when the next PR inherited it). A push to dev runs the cheap Linux
+  # gates (Quality + unit Tests) on what actually landed. Build and E2E stay
+  # off for pushes (see Decide strategy): outside PRs they run on hosted
+  # macOS, and the nightly covers the full suite.
+  push:
+    branches: [dev]
   release:
     types: [published]
   workflow_dispatch:
@@ -17,6 +25,24 @@ on:
         required: false
         default: 'false'
         type: boolean
+      # Run the platform packaging jobs WITHOUT publishing, so a packaging
+      # failure can be reproduced in minutes instead of costing a release.
+      # The Windows job in particular only ever ran on a published release, so
+      # every fix attempt required minting a new version to test it.
+      platform_build:
+        description: 'Run platform packaging (no publish, artifacts uploaded)'
+        required: false
+        default: 'false'
+        type: boolean
+      platform:
+        description: 'Which platform to package when platform_build is set'
+        required: false
+        default: 'Windows'
+        type: choice
+        options:
+          - Windows
+          - macOS
+          - both
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,23 +59,48 @@ jobs:
   # --- Change detection ---
   preflight:
     name: Preflight
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
       should_run_e2e: ${{ steps.decide.outputs.should_run_e2e }}
       should_build: ${{ steps.decide.outputs.should_build }}
       should_security_scan: ${{ steps.decide.outputs.should_security_scan }}
+      # JSON matrix for the release job. Computed here because the `matrix`
+      # context is NOT available in a job-level `if:` — the condition is
+      # evaluated before the matrix expands — so platform selection has to
+      # happen by building the matrix rather than filtering it.
+      platform_matrix: ${{ steps.decide.outputs.platform_matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      # Folded in from the former legacy-check.yml workflow, which paid a full
+      # runner + `npm ci` per PR for a script that needs neither: it is plain
+      # node + ripgrep. Non-blocking, as before. Without rg on PATH the script
+      # finds nothing and passes silently, so say so instead.
+      - name: Legacy markers scan (non-blocking)
+        run: |
+          if ! command -v rg >/dev/null; then
+            echo "::warning::ripgrep not on PATH, legacy markers scan skipped"
+          elif ! node scripts/check-legacy-markers.cjs; then
+            echo "::warning::New legacy markers found (non-blocking). Run 'npm run legacy:baseline:update' to update the baseline."
+          fi
 
       - name: Detect changes
         id: changes
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            # Diff what this push brought in. `before` is all zeros for a new
+            # branch and can be unreachable after a force-push; fall back to
+            # the parent so a push never diffs against main (= everything).
+            BASE="${{ github.event.before }}"
+            if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              BASE="HEAD~1"
+            fi
           elif [ "${{ github.ref_name }}" = "main" ]; then
             BASE="HEAD~1"
           else
@@ -64,7 +115,9 @@ jobs:
           # Workflow definition changes must also run the pipeline they define.
           echo "src=$(echo "$CHANGED" | grep -cE '^src/|^\.github/workflows/' || true)" >> $GITHUB_OUTPUT
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
-          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite' || true)" >> $GITHUB_OUTPUT
+          # scripts/ and eslint.config.js hold CI gates (check:startup-bundle,
+          # the ESLint import bans) whose own tests and Build-job step must run.
+          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite|^scripts/|eslint\.config' || true)" >> $GITHUB_OUTPUT
           # Extension + e2e-suite changes don't match ^src/ but must run e2e —
           # an extensions/-only PR previously ran NO tests at all.
           echo "extension=$(echo "$CHANGED" | grep -cE '^extensions/' || true)" >> $GITHUB_OUTPUT
@@ -80,6 +133,8 @@ jobs:
           E2E=${{ steps.changes.outputs.e2e }}
           SKIP=${{ github.event.inputs.skip_tests || 'false' }}
           FORCE=${{ github.event.inputs.force_build || 'false' }}
+          PLATFORM_BUILD=${{ github.event.inputs.platform_build || 'false' }}
+          PLATFORM=${{ github.event.inputs.platform || 'Windows' }}
 
           if [ "$SKIP" = "true" ]; then
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
@@ -89,7 +144,10 @@ jobs:
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
           fi
 
-          if [ "$SKIP" = "true" ]; then
+          # A push to dev runs only Quality + Tests (see the push trigger).
+          IS_PUSH=$([ "${{ github.event_name }}" = "push" ] && echo true || echo false)
+
+          if [ "$SKIP" = "true" ] || [ "$IS_PUSH" = "true" ]; then
             echo "should_run_e2e=false" >> $GITHUB_OUTPUT
           elif [ "$SRC" -gt 0 ] || [ "$TESTS" -gt 0 ] || [ "$CONFIG" -gt 0 ] || [ "$EXTENSION" -gt 0 ] || [ "$E2E" -gt 0 ]; then
             echo "should_run_e2e=true" >> $GITHUB_OUTPUT
@@ -97,7 +155,13 @@ jobs:
             echo "should_run_e2e=false" >> $GITHUB_OUTPUT
           fi
 
-          if [ "$FORCE" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
+          # platform_build must force a build: the release job requires
+          # needs.build.result == 'success', so a dispatch with no source
+          # changes would otherwise skip Build and silently never package
+          # anything — the dispatch would appear to run and do nothing.
+          if [ "$IS_PUSH" = "true" ]; then
+            echo "should_build=false" >> $GITHUB_OUTPUT
+          elif [ "$FORCE" = "true" ] || [ "$PLATFORM_BUILD" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
           else
             echo "should_build=false" >> $GITHUB_OUTPUT
@@ -109,10 +173,22 @@ jobs:
             echo "should_security_scan=false" >> $GITHUB_OUTPUT
           fi
 
+          # A real release always packages both platforms. A dispatch packages
+          # only what was asked for, so a Windows-only reproduction does not
+          # also pay for a ~40 min macOS notarisation.
+          BOTH='[{"os":"macos-latest","platform":"macOS"},{"os":"windows-latest","platform":"Windows"}]'
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$PLATFORM_BUILD" != "true" ] || [ "$PLATFORM" = "both" ]; then
+            echo "platform_matrix=$BOTH" >> $GITHUB_OUTPUT
+          elif [ "$PLATFORM" = "macOS" ]; then
+            echo 'platform_matrix=[{"os":"macos-latest","platform":"macOS"}]' >> $GITHUB_OUTPUT
+          else
+            echo 'platform_matrix=[{"os":"windows-latest","platform":"Windows"}]' >> $GITHUB_OUTPUT
+          fi
+
   # --- Typecheck + lint + security (Linux, cheap) ---
   quality:
     name: Quality
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: preflight
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
@@ -133,6 +209,13 @@ jobs:
       - name: Repository test-coverage invariant
         run: npm run check:repo-coverage
 
+      # Component size limits (500 code lines/file, 100/function, JSX depth 6,
+      # 10 props). CLAUDE.md has listed this as a PR gate for a long time, but
+      # it was never actually wired into a workflow -- the script exits 1 on
+      # violation and nothing ran it, so the limits drifted.
+      - name: Component size limits
+        run: npm run check:components
+
       - name: Security audit
         run: |
           npm audit --audit-level moderate --json > audit.json || true
@@ -142,30 +225,53 @@ jobs:
             exit 1
           fi
 
+  # --- BMAD tracker consistency (no install: the checker is dependency-free) ---
+  # Outside Quality on purpose: Quality is skipped when no src/config changed,
+  # and a PR touching only story files or sprint-status.yaml is exactly when
+  # the two drift. sprint-status.yaml is hand-maintained; story files and
+  # tracker rows had drifted by 100+ entries before this ran. Deliberate
+  # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
+  sprint-status:
+    name: Sprint-status consistency
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-sprint-status.cjs
+
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 15
+    # The full unit suite takes ~11 min on a 2-core hosted ubuntu runner
+    # (PR #1003, 2026-11-10), against ~6 min on macOS. 25 keeps the limit
+    # for catching a hung run without failing a slow but healthy one.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules (incl. node-ABI rebuilt natives) cached on the exact
-      # lockfile hash — a hit skips `npm ci` (~45s) AND `rebuild:node` (~3min).
+      # node_modules cached on the exact lockfile hash — a hit skips `npm ci`.
+      # The SQLite drivers ship Node-API prebuilds inside their tarballs, so
+      # `--ignore-scripts` still installs a binding that loads under Node.
+      # runner.arch is part of every node_modules / Playwright cache key: the
+      # self-hosted Linux pool is arm64 and GitHub's ubuntu-latest is x64, and
+      # an x64 tree restored on arm64 has no rollup or esbuild binary to load.
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Run tests
         run: npm run test:ci:unit
@@ -183,10 +289,13 @@ jobs:
   # outcome. SonarCloud stays on Automatic Analysis.
   coverage-gate:
     name: New-code coverage gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 25
+    # The fast path takes ~2 min. The full-suite fallback runs the ~11 min
+    # unit suite under v8 coverage on a 2-core runner, which costs more than
+    # the old 25 min allowed.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -201,10 +310,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
 
       # FAST PATH (soundness argument): run only the unit tests RELATED (via
@@ -246,6 +353,7 @@ jobs:
           DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
           DIFF_COVERAGE_MIN: '80'
           DIFF_COVERAGE_ENFORCE: '1'
+          DIFF_COVERAGE_STRICT: '1' # Fail when changed src files are absent from unit lcov
       - name: Unit tests with coverage — full-suite fallback (fast verdict failed)
         if: steps.fast_gate.outcome == 'failure'
         run: npm run test:ci:unit -- --coverage --retry=2 || true
@@ -260,18 +368,16 @@ jobs:
           DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
           DIFF_COVERAGE_MIN: '80'
           DIFF_COVERAGE_ENFORCE: '1' # ADR-014 Phase 2: BLOCK PRs < 80% on new code
-
-  # --- PR-scoped mutation gate — "test the tests", OBSERVE phase ---
+          DIFF_COVERAGE_STRICT: '1'
+  # --- PR-scoped mutation gate — "test the tests", ENFORCING (QA-02) ---
   # Runs Stryker only on changed files that fall inside the mutation
   # allowlist (stryker.config.json: dedup core, IPC transforms,
   # normalization). Where the coverage gate asks "are changed lines
   # executed?", this asks "would the tests notice if the changed logic
-  # were wrong?". Observe-only for now: the wrapper script exits 0 unless
-  # MUTATION_ENFORCE=1. Flip to enforcing once a few PRs have built a
-  # score baseline (same ratchet as ADR-014). Nightly runs the full scope.
+  # were wrong?". Failures BLOCK the PR when MUTATION_ENFORCE=1.
   mutation-gate:
-    name: Mutation gate (observe)
-    runs-on: ubuntu-latest
+    name: Mutation gate
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
@@ -284,7 +390,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # Mutation scope is pure TS with mocked native deps — no rebuild needed.
+      # Several dedup tests in the Stryker include set open real SQLite
+      # (`vi.unmock('better-sqlite3')`). The driver's Node-API prebuild ships
+      # in its tarball, so `--ignore-scripts` still leaves a loadable binding.
       - run: npm ci --prefer-offline --ignore-scripts
       - name: PR-scoped mutation run
         run: npm run mutation:diff
@@ -292,18 +400,17 @@ jobs:
           CI: true
           NODE_ENV: test
           MUTATION_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
-          # MUTATION_ENFORCE: '1'   # set to BLOCK PRs whose changed core logic has weak tests
+          MUTATION_ENFORCE: '1'
 
-  # --- PR-scoped related integration tests — OBSERVE phase ---
+  # --- PR-scoped related integration tests — ENFORCING (QA-01 / Phase 1) ---
   # The integration suite (real SQLite, tests/integration/**) historically ran
   # NIGHTLY ONLY, so a dedup/merge/sync change could merge with its own tests
   # never executed on the PR. This job runs just the integration tests related
   # (static module graph) to the PR's changed source files — typically minutes,
-  # not the full-suite cost. Observe-only for now, same ratchet pattern as the
-  # mutation gate: flip the `exit 0` to `exit 1` once signal/noise is proven.
+  # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
-    name: Integration (related, observe)
-    runs-on: ubuntu-latest
+    name: Integration (related)
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -321,20 +428,22 @@ jobs:
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
         if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
-        if: steps.nm.outputs.cache-hit != 'true'
-      - name: Related integration tests (node-db project)
+      # Both SQLite projects: node-db-isolated holds the integration files whose
+      # vi.mock() factories collide under node-db's isolate:false (among them
+      # consent-revoke-gate.test.ts, the real-SQLite consent suite), so naming
+      # node-db alone left them nightly-only (DW-266/267).
+      - name: Related integration tests (node-db + node-db-isolated projects)
         run: |
           git diff --name-only --diff-filter=ACMR \
             "${{ github.event.pull_request.base.sha }}"...HEAD -- \
             'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
             | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
           if [ -s changed-src.txt ]; then
-            xargs npx --no-install vitest related --run --passWithNoTests --project node-db < changed-src.txt \
-              || { echo "::warning::Related integration tests FAILED — observe phase, not blocking yet. Reproduce locally with 'npm run test:integration'."; exit 0; }
+            xargs npx --no-install vitest related --run --passWithNoTests \
+              --project node-db --project node-db-isolated < changed-src.txt
           else
             echo "No changed product source — nothing related to run."
           fi
@@ -342,13 +451,31 @@ jobs:
           CI: true
           NODE_ENV: test
           NODE_OPTIONS: '--max-old-space-size=8192'
+          # Drop tests/performance/** from node-db here: wall-clock budgets fail
+          # on runner load, not regressions. They still run nightly
+          # (nightly-tests.yml `performance` job). See vitest.config.ts.
+          PF_EXCLUDE_PERF: '1'
 
-  # --- Build validation (macOS only — no Windows on push/PR) ---
+  # --- Build validation (no Windows on push/PR) ---
+  # Self-hosted macOS (PF_MACOS_RUNS_ON). Fork PRs never reach the persistent
+  # self-hosted runner: they run on hosted ubuntu-latest, which bills 1x
+  # where hosted macOS bills 10x. Nothing here is platform-specific
+  # (build:electron + the bundle checks).
+  #
+  # PF_E2E_RUNS_ON (repository variable, optional) moves same-repo PR runs of
+  # build + E2E off macOS, e.g. to "ubuntu-latest" (1x billing, xvfb-ready).
+  # It applies to pull_request events only: a release and a manual dispatch
+  # keep PF_MACOS_RUNS_ON, so a release is still gated by a macOS E2E pass.
+  # build, e2e-shards and e2e-extension must share one runs-on expression:
+  # the shards reuse this job's bundle, which holds OS-specific natives.
+  #
+  # Also runs whenever E2E runs (not only on should_build): it produces the
+  # Electron bundle the E2E shards download instead of each rebuilding it.
   build:
     name: Build
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    if: always() && (needs.preflight.outputs.should_build == 'true' || needs.preflight.outputs.should_run_e2e == 'true') && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -361,32 +488,54 @@ jobs:
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-electron-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run build:electron
+      # Story 86.8 (AR1): Classic mode starts without the graph engine — fail
+      # when the renderer entry chunk's static import closure reaches
+      # vendor-graph, sigma, graphology or components/RelationshipGraph.
+      - name: Check startup bundle stays free of graph code
+        run: npm run check:startup-bundle
       - name: Validate artifacts
         run: |
           test -f dist-electron/main/index.js || { echo "Main process missing"; exit 1; }
           test -d dist-electron/preload || { echo "Preload missing"; exit 1; }
           test -d dist || { echo "Renderer missing"; exit 1; }
 
+      # The E2E shards launch exactly this bundle (dist-electron/main/index.js
+      # + the renderer in dist/). One day is enough: only this run reads it.
+      - name: Upload Electron bundle for E2E
+        if: needs.preflight.outputs.should_run_e2e == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-bundle
+          path: |
+            dist/
+            dist-electron/
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Verify packaged mac bundle
+        if: runner.os == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs
 
-  # --- Playwright e2e (macOS — full electron + chrome-extension projects) ---
-  # Gates PR + dev merges so test-only regressions like the mockChannel
-  # function-serialization bug in onboarding-gmail-error-paths can't ship
+  # --- Playwright e2e (full electron + chrome-extension projects) ---
+  # Gates PR + dev merges so test-only regressions like a mockChannel
+  # helper that silently failed to serialize its handler function can't ship
   # silently again. Same suite as `npm run test:e2e` locally, but SHARDED:
   # playwright.config.ts pins workers=1 (Electron apps need sequential
   # execution per machine), so the ~26min suite is split ACROSS runners
   # instead — 3 shards ≈ wall-clock ÷ 3. The `e2e` aggregator job below
   # keeps the single "E2E" status check name stable for branch protection.
+  #
+  # Same runner split as `build`: self-hosted macOS, fork PRs on hosted
+  # ubuntu-latest under xvfb. The steps branch on runner.os so either works.
   e2e-shards:
     name: E2E Shard
-    runs-on: macos-latest
-    needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    needs: [preflight, quality, build]
+    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped') && needs.build.result == 'success'
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -398,34 +547,41 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules with electron-ABI natives (built by postinstall) cached
-      # on the lockfile hash — a hit skips the ~3min scripted `npm ci`.
+      # node_modules (with the electron binary its install script downloads)
+      # cached on the lockfile hash — a hit skips the scripted `npm ci`.
       - name: Cache node_modules (electron ABI)
         id: nm
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
-      # `npm ci` (no --ignore-scripts) runs the project's postinstall:
-      # `electron-builder install-app-deps && rebuild-native.cjs electron`.
-      # Required so Playwright can launch the real electron binary.
+          key: nm-electron-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      # `npm ci` without --ignore-scripts, so electron's own install script
+      # downloads the binary Playwright launches.
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
-          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      # Cache the compiled native-module builds keyed on the lockfile so any
-      # `native-cache-manager ensure` ABI switch is a tar-restore, never a
-      # from-source compile of better-sqlite3(-multiple-ciphers) on macOS.
-      - name: Cache native module builds (.native-cache)
-        uses: actions/cache@v4
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # On Linux, --with-deps apt-installs Chromium's shared libraries (which
+      # Electron needs too) plus xvfb for the virtual display below. Only on
+      # GitHub-hosted runners: self-hosted pf-linux containers run with
+      # no-new-privileges (sudo is blocked) and ship these deps preinstalled.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      # Reuse the Build job's bundle rather than running electron-vite three
+      # times (once per shard). The download is allowed to fail, because
+      # artifact storage is GitHub-hosted and can be refused separately from
+      # the runners (billing). When it fails, the shard builds the bundle itself.
+      - name: Download Electron bundle from Build
+        id: bundle
+        continue-on-error: true
+        uses: actions/download-artifact@v4
         with:
-          path: .native-cache
-          key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
-      - run: npx --no-install electron-vite build
+          name: electron-bundle
+      - name: Build Electron bundle (fallback)
+        if: steps.bundle.outcome != 'success'
+        run: npx --no-install electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
       # and don't match GitHub's `macos-latest` runner's pixel output
@@ -437,36 +593,47 @@ jobs:
       # e2e-slow job instead.
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
-          node scripts/native-cache-manager.cjs ensure electron
-          npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
+          # Electron is headed; on Linux it needs a virtual X display.
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
+          $XVFB npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NODE_ENV: test
+      # The Electron main-process log lives outside the per-launch userData
+      # dir (electron-log writes to the app's default log dir), so it is one
+      # file covering every launch in the shard. Copy it next to the traces
+      # so a timed-out IPC call can be matched to what the main process did.
+      # Linux only: hosted runners are ephemeral, so the dir holds nothing but
+      # this job's seeded test data. On the persistent self-hosted macOS
+      # runner ~/Library/Logs/Electron can carry earlier jobs' or local dev
+      # runs' logs, which must not end up in a downloadable artifact.
+      - name: Collect Electron main-process log
+        if: always() && runner.os == 'Linux'
+        run: |
+          mkdir -p tests/e2e-results/electron-logs
+          cp -r ~/.config/Electron/logs/. tests/e2e-results/electron-logs/ 2>/dev/null || true
+      # Also on success: a shard that went green through retries still left
+      # failed-attempt traces, and those are the only evidence of a flake.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: e2e-results-shard-${{ matrix.shard }}
           path: |
             tests/e2e-results/
             playwright-report/
+          if-no-files-found: ignore
           retention-days: 7
 
   # --- Playwright e2e (chrome-extension project — its OWN parallel job) ---
   # The chrome-extension spec drives the LinkedIn extension against the local
-  # HTTP server backed by an in-memory KG (better-sqlite3, node ABI). It never
-  # launches the real Electron binary, so — unlike the electron shards — it
-  # needs node-ABI natives, NOT electron-ABI ones, and no `electron-vite build`.
-  # Previously it ran sequentially on e2e-shard 1 AFTER that shard's electron
-  # tests, and each run had to `native-cache-manager ensure node` (an ABI
-  # switch that compiled better-sqlite3(-multiple-ciphers) from source because
-  # .native-cache was never persisted) — making shard 1 ~14m37s vs ~7m37s for
-  # the other shards. Splitting it into this parallel job removes that ~6-7min
-  # tail from the E2E critical path. Here we build node-ABI natives directly
-  # (rebuild:node) and cache node_modules on the lockfile hash, so no ABI
-  # switch is ever needed.
+  # HTTP server backed by an in-memory KG (better-sqlite3 under plain Node). It
+  # never launches the real Electron binary, so it needs neither the electron
+  # download nor `electron-vite build`. It runs as its own parallel job so it
+  # stays off the electron shards' critical path.
   e2e-extension:
     name: E2E Extension
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -476,25 +643,22 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules with node-ABI natives cached on the lockfile hash. A hit
-      # skips both `npm ci` and the one-time `rebuild:node` compile. This is the
-      # macOS twin of the `tests` job's `nm-node-*` cache (that one is Linux).
+      # node_modules cached on the lockfile hash. A hit skips `npm ci`. On
+      # Linux this is the same cache entry the `tests` job builds (same recipe).
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
-          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
       # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
       # here rather than in the shard matrix: this job runs exactly once per
       # PR whenever e2e is triggered, so spec type errors gate merges (via the
@@ -502,13 +666,15 @@ jobs:
       - name: TypeScript (e2e specs)
         run: npm run typecheck:e2e
 
-      # Node-ABI natives are already in place (no `native-cache-manager ensure`
-      # switch). register-electron-stub remaps the `electron` import so the
+      # register-electron-stub remaps the `electron` import so the
       # server harness runs under plain Node.
+      # Extensions load only in headed Chromium, hence xvfb on Linux.
       - name: Run e2e (chrome-extension project)
         run: |
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
           NODE_OPTIONS="--import ./tests/e2e-extension/helpers/register-electron-stub.mjs" \
-            npx --no-install playwright test --project=chrome-extension --grep-invert @visual
+            $XVFB npx --no-install playwright test --project=chrome-extension --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test
@@ -526,17 +692,26 @@ jobs:
   # depending on one check name.
   e2e:
     name: E2E
-    runs-on: ubuntu-latest
-    needs: [e2e-shards, e2e-extension]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    needs: [preflight, build, e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2
     steps:
       - name: Verdict
         run: |
+          BUILD="${{ needs.build.result }}"
           SHARDS="${{ needs.e2e-shards.result }}"
           EXTENSION="${{ needs.e2e-extension.result }}"
+          echo "build: $BUILD"
           echo "e2e shards: $SHARDS"
           echo "e2e extension: $EXTENSION"
+          # The shards need Build's bundle, so a failed Build skips them. A
+          # skipped shard counts as a pass below, so check Build here to keep
+          # E2E from going green when nothing ran.
+          if [ "${{ needs.preflight.outputs.should_run_e2e }}" = "true" ] \
+            && { [ "$BUILD" = "failure" ] || [ "$BUILD" = "cancelled" ]; }; then
+            exit 1
+          fi
           for RESULT in "$SHARDS" "$EXTENSION"; do
             if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
               exit 1
@@ -546,16 +721,31 @@ jobs:
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
-    needs: [tests, build, e2e]
-    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && needs.build.result == 'success'
+    runs-on: ${{ matrix.platform == 'macOS' && fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') || matrix.os }}
+    needs: [preflight, tests, build, e2e]
+    # Runs on a published release (the real thing), or on a manual dispatch
+    # with platform_build set — the dispatch path packages WITHOUT publishing
+    # so packaging failures are reproducible without minting a version.
+    #
+    # Platform selection happens in preflight's platform_matrix output, NOT
+    # here: the `matrix` context is unavailable in a job-level `if:` (the
+    # condition is evaluated before the matrix expands), so referencing
+    # matrix.platform here makes the whole workflow fail to load.
+    if: >-
+      always()
+      && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+      && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+      && needs.build.result == 'success'
+      && (
+        github.event_name == 'release'
+        || (
+          github.event_name == 'workflow_dispatch'
+          && github.event.inputs.platform_build == 'true'
+        )
+      )
     strategy:
       matrix:
-        include:
-          - os: macos-latest
-            platform: macOS
-          - os: windows-latest
-            platform: Windows
+        include: ${{ fromJSON(needs.preflight.outputs.platform_matrix) }}
       fail-fast: false
       # Serialised deliberately. Both platforms run `electron-builder
       # --publish=always` against the SAME release in the artifacts repo, and
@@ -605,7 +795,24 @@ jobs:
       # publisher finds an existing release and only uploads. `|| true` keeps
       # this idempotent, so the second platform in the serialised matrix is a
       # no-op rather than a failure.
-      - name: Ensure release exists in the artifacts repo
+      # Created as a DRAFT, and promoted by the `release-promote` job only once
+      # every platform has uploaded. Uploads are incremental, so a job that dies
+      # partway leaves an incomplete release behind — and a published one
+      # immediately becomes `latest`. The update feed proxies to
+      # `releases/latest/download/latest*.yml`, so an incomplete release breaks
+      # update checks for every existing install: v2.0.1 shipped a lone orphan
+      # blockmap, and v2.0.2 landed 3 of 6 artifacts and 404'd the macOS feed
+      # until it was manually marked prerelease.
+      #
+      # A draft is never `latest`, so a failed release is now inert rather than
+      # harmful — and it stays visible for debugging.
+      #
+      # electron-publish accepts an existing draft unconditionally
+      # (gitHubPublisher.js: `if (release.draft) return release`) and never
+      # un-drafts one — there is no PATCH of the draft flag anywhere in that
+      # publisher — so promotion is ours to do and cannot happen early.
+      - name: Ensure draft release exists in the artifacts repo
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
@@ -613,16 +820,80 @@ jobs:
           if gh release view "$TAG" --repo ch8ri0s/personalflow-releases >/dev/null 2>&1; then
             echo "Release $TAG already exists in the artifacts repo"
           else
-            echo "Creating release $TAG in the artifacts repo"
+            echo "Creating DRAFT release $TAG in the artifacts repo"
             gh release create "$TAG" \
               --repo ch8ri0s/personalflow-releases \
+              --draft \
               --title "$TAG" \
               --notes "Artifacts for $TAG. See the source repository for release notes." \
               || true
           fi
 
+      # electron-builder is configured with `mac.identity: null`, so it never
+      # signs and never imports CSC_LINK into a keychain; scripts/
+      # sign-macos-app.cjs signs by certificate hash instead. On a runner whose
+      # keychains do not already hold that certificate, every codesign call
+      # then fails with "no identity found" (dry run 43474454047). Import it
+      # into a throwaway keychain here, and delete that keychain afterwards.
+      #
+      # The existing search list is preserved, because the macOS leg can run
+      # on a self-hosted machine with a login keychain in use.
+      - name: Import Apple signing certificate
+        if: matrix.platform == 'macOS'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_P12" ]; then
+            echo "::warning::APPLE_CERTIFICATE_P12 is not set; relying on a certificate already in the runner's keychains"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/pf-signing-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
+          P12_PATH="$RUNNER_TEMP/pf-signing-$GITHUB_RUN_ID.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          trap 'rm -f "$P12_PATH"' EXIT
+
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$P12_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          # Recorded before anything can fail, so the cleanup step always
+          # finds the keychain to delete.
+          echo "PF_SIGNING_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          # Stay unlocked for the whole job (notarization can take 30+ min).
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+          # Without this, codesign blocks on a GUI "allow access" prompt.
+          security set-key-partition-list -S apple-tool:,apple: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+
+          # Prepend to the user search list, keeping what is already there.
+          EXISTING=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line#\"}"; line="${line%\"}"
+            [ -n "$line" ] && EXISTING+=("$line")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING[@]}"
+
+          echo "Code signing identities now available:"
+          security find-identity -v -p codesigning
+
+      # On a published release this uploads to the artifacts repo
+      # (`--publish=always`). On a manual dispatch it packages only
+      # (`build:signed` -> `--publish=never`), so the packaging path can be
+      # exercised without minting a version or touching the artifacts repo.
       - name: Build and publish
-        run: npm run build:publish
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            npm run build:publish
+          else
+            echo "Dispatch build: packaging without publishing"
+            npm run build:signed
+          fi
 
         env:
           CI: true
@@ -638,26 +909,75 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
-          CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # Baked in by electron.vite.config.js `define`; empty when the
+          # secret is unset, which leaves telemetry inert even after opt-in.
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
+          # Signing certs are scoped per platform. electron-builder's Windows
+          # signer reads WIN_CSC_LINK and falls back to CSC_LINK when it is
+          # unset, so an unscoped CSC_LINK made the Windows leg Authenticode-
+          # sign with the Apple Developer ID P12 (v2.0.4 shipped that way).
+          # WIN_CSC_LINK is therefore always set: to the Windows cert when the
+          # secret exists, otherwise to '' — electron-builder treats an empty
+          # string as "set" (chooseNotNull) and an empty link as "do not
+          # sign", so forks, PRs and repos without the secret build unsigned
+          # instead of falling back.
+          CSC_LINK: ${{ matrix.platform == 'macOS' && secrets.APPLE_CERTIFICATE_P12 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          WIN_CSC_LINK: ${{ matrix.platform == 'Windows' && secrets.WINDOWS_CERTIFICATE_P12 || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'Windows' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # A release leg that cannot notarize must fail, not skip: without
+          # this, scripts/notarize-macos-artifacts.cjs only warns when the
+          # Apple credentials are missing and the DMG ships un-notarized.
+          NOTARIZE_REQUIRED: ${{ matrix.platform == 'macOS' && '1' || '' }}
+
+      # `security delete-keychain` also removes it from the search list.
+      - name: Remove the temporary signing keychain
+        if: always() && matrix.platform == 'macOS' && env.PF_SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$PF_SIGNING_KEYCHAIN" || true
 
       - name: Verify packaged mac bundle
         if: matrix.platform == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs --strict
 
+      # The Authenticode assertion only runs when the Windows cert secret is
+      # configured — an unsigned build is the expected outcome without it.
       - name: Verify packaged windows bundle
         if: matrix.platform == 'Windows'
-        run: node scripts/verify-packaged-win-app.cjs --strict
+        env:
+          WIN_SIGNING_CONFIGURED: ${{ secrets.WINDOWS_CERTIFICATE_P12 != '' }}
+        run: |
+          if [ "$WIN_SIGNING_CONFIGURED" = "true" ]; then
+            node scripts/verify-packaged-win-app.cjs --strict --require-signature
+          else
+            node scripts/verify-packaged-win-app.cjs --strict
+          fi
+
+      # Dispatch builds publish nothing, so surface the installers as workflow
+      # artifacts — otherwise a successful reproduction leaves nothing to
+      # inspect. Installers are large; a short retention keeps this cheap.
+      - name: Upload packaged installers (dispatch only)
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            release/*/*.dmg
+            release/*/*.zip
+            release/*/*.exe
+            release/*/*.yml
+          if-no-files-found: warn
+          retention-days: 5
 
   # Package and upload the LinkedIn Chrome extension as a release asset.
   # Runs on ubuntu-latest (no native builds needed) independently of the
   # platform matrix so a macOS/Windows timeout cannot block the upload.
   release-extension:
     name: Release Extension ZIP
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
@@ -686,7 +1006,7 @@ jobs:
   # All event inputs flow through env: vars — no direct interpolation in run scripts.
   release-notes:
     name: Release Notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     # Run even when release job was cancelled (e.g. macOS hit timeout after
     # all artifacts had already uploaded), but skip if release never started.
@@ -787,3 +1107,62 @@ jobs:
           if [ "$CURRENT_BODY" -lt 200 ]; then
             gh release edit "$TAG" --notes-file /tmp/release-notes.md
           fi
+
+  # --- Promote the draft release once every platform has uploaded ---
+  #
+  # The artifacts release is created as a draft and stays one until this job
+  # runs. A draft is never `latest`, so a release that fails partway through
+  # uploading is inert: the update feed keeps resolving to the last COMPLETE
+  # release instead of a half-populated new one.
+  #
+  # `needs.release.result == 'success'` covers the whole matrix — a matrix job
+  # reports success only if every leg succeeded — so one platform failing
+  # leaves the draft unpromoted. That is the safe outcome: artifacts remain
+  # available for inspection, and no user's updater sees them.
+  #
+  # release-notes is a dependency so the notes are written BEFORE the release
+  # becomes visible, not after.
+  release-promote:
+    name: Promote release
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    needs: [release, release-notes]
+    if: always() && github.event_name == 'release' && needs.release.result == 'success'
+    timeout-minutes: 5
+    steps:
+      - name: Verify the draft carries a complete artifact set
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --repo ch8ri0s/personalflow-releases \
+            --json assets --jq '[.assets[].name]' > /tmp/assets.json
+          echo "Assets on $TAG:"; jq -r '.[] | "  " + .' /tmp/assets.json
+
+          # Anchored patterns matter here. v2.0.1 published a lone
+          # `...-mac-arm64.dmg.blockmap` with no installer beside it, so an
+          # unanchored "contains .dmg" test would have called that release
+          # complete — precisely the case this guard exists to reject.
+          MISSING=$(jq -r '
+            . as $a
+            | [
+                (if any($a[]; . == "latest-mac.yml")   then empty else "latest-mac.yml" end),
+                (if any($a[]; . == "latest.yml")       then empty else "latest.yml" end),
+                (if any($a[]; test("\\.dmg$"))         then empty else "<mac .dmg installer>" end),
+                (if any($a[]; test("\\.exe$"))         then empty else "<win .exe installer>" end)
+              ]
+            | join(", ")' /tmp/assets.json)
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Refusing to promote $TAG — missing: $MISSING"
+            echo "The draft stays in place for inspection. It is not 'latest', so no updater is affected."
+            exit 1
+          fi
+          echo "Artifact set complete."
+
+      - name: Promote draft to published
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release edit "$TAG" --repo ch8ri0s/personalflow-releases --draft=false
+          echo "Promoted $TAG — it is now the latest release."

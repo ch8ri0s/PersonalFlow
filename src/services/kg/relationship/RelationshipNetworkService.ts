@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { withoutHiddenRelations } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 
 // Import types from RelationshipService.types
 import type {
@@ -34,13 +37,21 @@ import {
 } from './helpers';
 
 /**
+ * Story 70.4: `findPath` hands the event loop a turn every this many
+ * dequeued nodes, so a deep traversal never runs as one long stretch on
+ * main. Each node's relations are read in full when it is dequeued; no yield
+ * falls inside a statement or a transaction.
+ */
+export const FIND_PATH_YIELD_CHUNK_NODES = 64;
+
+/**
  * Handles network traversal and graph operations for relationships.
  * Extracted from RelationshipService following the facade pattern.
  * Refactored to use helper modules for reduced complexity.
  */
 export class RelationshipNetworkService extends BaseService {
-  private crudService: RelationshipCRUDService;
-  private stmtCache: Map<string, any> = new Map();
+  private readonly crudService: RelationshipCRUDService;
+  private readonly stmtCache: Map<string, any> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipNetworkService', db);
@@ -103,7 +114,7 @@ export class RelationshipNetworkService extends BaseService {
         }
 
         const filteredRelations = this.filterRelationsByType(
-          relationsResult.data,
+          withoutHiddenRelations(relationsResult.data),
           relationType
         );
         const relatedEntityIds = this.extractRelatedEntityIds(
@@ -169,7 +180,8 @@ export class RelationshipNetworkService extends BaseService {
   async findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth: number = 3
+    maxDepth: number = 3,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>> {
     return safeExecute(
       async () => {
@@ -178,9 +190,14 @@ export class RelationshipNetworkService extends BaseService {
           { entityId: fromEntityId, path: [] },
         ];
         const paths: Relation[][] = [];
+        let dequeued = 0;
 
         while (queue.length > 0 && paths.length < 10) {
           const current = queue.shift()!;
+          dequeued += 1;
+          if (dequeued % FIND_PATH_YIELD_CHUNK_NODES === 0) {
+            await yieldToEventLoop();
+          }
 
           if (this.shouldSkipNode(current, maxDepth, visited)) {
             continue;
@@ -193,7 +210,7 @@ export class RelationshipNetworkService extends BaseService {
             continue;
           }
 
-          await this.exploreNeighbors(current, visited, queue);
+          await this.exploreNeighbors(current, visited, queue, agent_scope);
         }
 
         return paths;
@@ -232,18 +249,21 @@ export class RelationshipNetworkService extends BaseService {
   private async exploreNeighbors(
     current: { entityId: string; path: Relation[] },
     visited: Set<string>,
-    queue: { entityId: string; path: Relation[] }[]
+    queue: { entityId: string; path: Relation[] }[],
+    agent_scope?: AgentReadScope
   ): Promise<void> {
+    // Story 72.5: with a scope, a hidden node is never expanded.
     const relationsResult = await this.crudService.getEntityRelations(
       current.entityId,
-      'outgoing'
+      'outgoing',
+      agent_scope
     );
 
     if (!relationsResult.success || !relationsResult.data) {
       return;
     }
 
-    for (const relation of relationsResult.data) {
+    for (const relation of withoutHiddenRelations(relationsResult.data)) {
       if (!visited.has(relation.to_entity_id)) {
         queue.push({
           entityId: relation.to_entity_id,

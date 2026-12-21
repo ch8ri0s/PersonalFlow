@@ -3,7 +3,7 @@ epicNumber: 15
 title: 'Activity Center — Unified Workflow Visibility'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md (deduplicated with epics-workflow-orchestration.md)'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md (deduplicated with archive/epics-workflow-orchestration.md)'
 ---
 
 ## Epic 15: Activity Center — Unified Workflow Visibility

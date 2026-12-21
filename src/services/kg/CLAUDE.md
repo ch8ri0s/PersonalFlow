@@ -2,19 +2,29 @@
 
 Local traps for `src/services/kg/**`. General backend conventions: `../CLAUDE.md`.
 
-## ⚠️ Dedup/merge tests do NOT gate PR CI
+## Dedup/merge test gates (do not confuse unit vs integration)
 
-`workflows/deduplication/**` and `workflows/merge/**` have no colocated tests — their tests are integration tests in `tests/integration/deduplication/` (+ fixtures in `tests/fixtures/dedup/`), which the PR gate (`test:ci:unit`) **excludes**. PRs run a _related_ subset in the "Integration (related, observe)" job, but it is **observe-only (warns, never blocks)**; the full suite runs nightly. A green PR does not prove your dedup change works:
+**PR-blocking (`test:ci:unit`)** — pure scoring / config / golden-record unit suites under `tests/unit/services/kg/workflows/deduplication/**` _do_ run on every PR. Keep these green when you touch thresholds, `ContactDeduplicationStrategy`, or `GoldenRecordBuilder`:
+
+- `config/DeduplicationConfig.test.ts` (+ Fellegi-Sunter / survivorship siblings)
+- `ContactDeduplicationStrategy.test.ts` (+ helper)
+- `merge/GoldenRecordBuilder.test.ts` (+ property tests)
+- `thresholdSingleSource.test.ts`
+
+**Not covered by the unit PR job alone** — full SQLite pipeline tests under `tests/integration/**` (fixtures in `tests/fixtures/dedup/`); the CI split is described in `tests/CLAUDE.md`. Related coverage can miss a path, so run locally when touching this dir:
 
 ```bash
 npm run test:integration   # run locally before opening a PR that touches this dir
 ```
 
+There are no colocated `*.test.ts` files next to the production sources under `workflows/deduplication/**` / `workflows/merge/**` — the unit coverage lives under `tests/unit/...`.
+
 ## Canonical files (these win over any other value in the tree)
 
-- **Dedup thresholds** → `workflows/deduplication/config/DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65` / no-match `0.65`). Any other threshold anywhere is a legacy default.
+- **Dedup thresholds** → `workflows/deduplication/config/DeduplicationConfig.ts` is the public entry; the values live in `config/defaults.ts` (`DEFAULT_DEDUP_CONFIG`: auto-merge `0.93` / review `0.65` / no-match `0.65` — no-match equal to review is intentional, see `config/types.ts`). Any other threshold anywhere is a legacy default.
 - **Merge semantics** → `workflows/merge/MergeOperationsService.ts` decides the stored VALUES. `workflows/deduplication/merge/GoldenRecordBuilder.ts` is a pure computation (no DB access) whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored; MergeOperationsService wins for stored values.
 - **IPC contracts** for dedup/merge → `src/contracts/dedup/` and `specs/NNN-*/contracts/*.contract.ts`.
+- **Phonetic encoding** → `workflows/deduplication/scoring/phoneticMatching.ts` uses `natural.DoubleMetaphone`, matching `BlockingKeyService.ts` and `FellegiSunterMatcher.ts`. Similarity bands: 1.0 exact primary / 0.8 cross primary-alternate / 0.7 alternate-alternate. Real-name pairs land on both sides of auto-merge: `meier`/`meyer` and `maier`/`mayer` score 0.8, while `chris`/`kris` and `yves`/`ives` score 1.0 (so "Yves/Ives Schaer" can auto-merge on names alone). Pinned by the phonetic corpus test covering `scoring/phoneticMatching.ts` — if these numbers move again, check that test first.
 
 ## Prompts are inline strings — no YAML system
 
@@ -22,9 +32,9 @@ Live LLM prompts are inline in `transformers/extraction/*`, `intelligence/linked
 
 ## Local-first AI/LLM stack
 
-- Text generation: `onnx-community/gemma-3-1b-it-ONNX` (1B params, q4 quantized) — mind the chat-template token budget.
-- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs).
-- Provider: `AIProviderManager` — Ollama first, falls back to Transformers.js automatically.
+- Text generation: the user's Ollama only (AD-29), through ONE port — `AIProviderManager` over `OllamaProvider`. Model tag, base URL, `num_ctx` and per-task `think` live in `src/services/ai/ollamaConfig.ts` (the one constant module); the model comes from `ai.model` via `resolveOllamaModel`. Callers depend on the `GenerationPort` type; `LLMProviderRegistry` is a stateless delegate. Never import `ai` / an Ollama client outside the port files.
+- The prompt-level services in `transformers/extraction/*` depend on `TextGenerationPort`; production backs them with the Ollama adapter (`ai/helpers/OllamaTextGenerationAdapter.ts`). The bundled Gemma pipeline is unreachable for generation (removed in 91.3).
+- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs) on Transformers.js — never Ollama.
 
 ## Domain semantics worth knowing before editing
 

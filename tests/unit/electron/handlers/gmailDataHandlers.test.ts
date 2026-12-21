@@ -8,6 +8,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { registerGmailDataHandlers } from '../../../../src/plugins/gmail/handlers/gmailDataHandlers';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../../src/types/serviceManager';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../../src/services/kg/privacy/consentInterlock';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({
@@ -629,4 +633,26 @@ describe('gmailDataHandlers', () => {
       expect(result.error).toBe('Failed to fetch calendar events');
     });
   });
+
+  it.each([
+    ['gmail:getRecentEmails', CONSENT_REQUIRED_CODE],
+    ['gmail:getRecentEmails', CONSENT_UNAVAILABLE_CODE],
+    ['gmail:getUpcomingEvents', CONSENT_REQUIRED_CODE],
+    ['gmail:getUpcomingEvents', CONSENT_UNAVAILABLE_CODE],
+  ])(
+    '%s preserves the production token refusal code %s',
+    async (channel, code) => {
+      mockGmailService.getValidAccessToken.mockResolvedValue({
+        success: false,
+        error: 'refused',
+        code,
+      });
+
+      const result = await registeredHandlers
+        .get(channel)
+        .handler({ limit: 5 });
+
+      expect(result).toMatchObject({ success: false, error: 'refused', code });
+    }
+  );
 });

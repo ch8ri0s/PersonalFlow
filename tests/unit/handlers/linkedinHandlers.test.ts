@@ -28,6 +28,7 @@ describe('LinkedIn IPC Handlers', () => {
       getProfile: vi.fn(),
       getConnections: vi.fn(),
       refreshTokens: vi.fn(),
+      disconnect: vi.fn().mockResolvedValue({ success: true }),
     } as any;
 
     mockCtx = {
@@ -35,6 +36,11 @@ describe('LinkedIn IPC Handlers', () => {
         queryEntities: vi.fn(),
         deleteEntity: vi.fn(),
         updateEntity: vi.fn(),
+      },
+      secureStorage: {
+        getPassword: vi.fn().mockResolvedValue(null),
+        setPassword: vi.fn(),
+        deletePassword: vi.fn(),
       },
       httpServer: {
         getPort: vi.fn().mockReturnValue(0),
@@ -48,6 +54,7 @@ describe('LinkedIn IPC Handlers', () => {
             '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin'
           ),
         sendToRenderer: vi.fn(),
+        onWindowFocus: vi.fn(() => () => {}),
       },
     } as any;
 
@@ -94,33 +101,22 @@ describe('LinkedIn IPC Handlers', () => {
       const integration = {
         id: 'int-123',
         created_at: '2026-01-01',
-        properties: { user_email: 'test@example.com' },
+        properties: {
+          status: 'connected',
+          user_email: 'test@example.com',
+        },
       };
 
-      (mockCtx as any).entityService.queryEntities = vi
-        .fn()
-        .mockResolvedValueOnce({
-          success: true,
-          data: { entities: [integration] },
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [integration] },
+      });
+      (mockCtx as any).secureStorage.getPassword = vi.fn().mockResolvedValue(
+        JSON.stringify({
+          access_token: 'token-abc',
+          expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         })
-        // Token validity check
-        .mockResolvedValueOnce({
-          success: true,
-          data: {
-            entities: [
-              {
-                properties: {
-                  value: {
-                    access_token: 'token-abc',
-                    expires_at: new Date(
-                      Date.now() + 60 * 60 * 1000
-                    ).toISOString(),
-                  },
-                },
-              },
-            ],
-          },
-        });
+      );
 
       const handler = registeredHandlers.get('linkedin:getStatus');
       const result = await handler.handler();
@@ -129,6 +125,52 @@ describe('LinkedIn IPC Handlers', () => {
       expect(result.data.connected).toBe(true);
       expect(result.data.authenticated).toBe(true);
       expect(result.data.integration_id).toBe('int-123');
+    });
+
+    it('does not treat a connected Integration with no keychain grant as connected', async () => {
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'int-123',
+              properties: { status: 'connected', user_email: 'a@b.com' },
+            },
+          ],
+        },
+      });
+      (mockCtx as any).secureStorage.getPassword = vi
+        .fn()
+        .mockResolvedValue(null);
+
+      const handler = registeredHandlers.get('linkedin:getStatus');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(false);
+      expect(result.data.reason).toBe('Reconnect required');
+    });
+
+    it('does not treat a leftover disconnected Integration as connected', async () => {
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'int-old',
+              properties: { status: 'disconnected', user_email: 'a@b.com' },
+            },
+          ],
+        },
+      });
+
+      const handler = registeredHandlers.get('linkedin:getStatus');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(true);
+      expect(result.data.connected).toBe(false);
+      expect(result.data.authenticated).toBe(false);
+      expect(result.data.reason).toBe('OAuth disconnected');
     });
   });
 
@@ -221,25 +263,11 @@ describe('LinkedIn IPC Handlers', () => {
 
     it('should disconnect and clean up tokens', async () => {
       const integration = { id: 'int-123' };
-      const tokenSetting = { id: 'token-1' };
 
-      (mockCtx as any).entityService.queryEntities = vi
-        .fn()
-        .mockResolvedValueOnce({
-          success: true,
-          data: { entities: [integration] },
-        })
-        .mockResolvedValueOnce({
-          success: true,
-          data: { entities: [tokenSetting] },
-        });
-
-      (mockCtx as any).entityService.deleteEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
-      (mockCtx as any).entityService.updateEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [integration] },
+      });
 
       const handler = registeredHandlers.get('linkedin:disconnect');
       const result = await handler.handler();
@@ -247,13 +275,47 @@ describe('LinkedIn IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.disconnected).toBe(true);
       expect(result.data.integration_id).toBe('int-123');
-      expect((mockCtx as any).entityService.deleteEntity).toHaveBeenCalledWith(
-        'token-1'
+      expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-123');
+      expect(
+        (mockCtx as any).entityService.deleteEntity
+      ).not.toHaveBeenCalled();
+    });
+
+    it('disconnects every leftover LinkedIn identity Integration', async () => {
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [{ id: 'int-new' }, { id: 'int-old' }],
+        },
+      });
+
+      const handler = registeredHandlers.get('linkedin:disconnect');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(true);
+      expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-new');
+      expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-old');
+    });
+
+    it('still disconnects the other Integrations when one fails', async () => {
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [{ id: 'int-new' }, { id: 'int-old' }],
+        },
+      });
+      vi.mocked(mockLinkedinService.disconnect).mockImplementation(
+        async (id: string) =>
+          id === 'int-new'
+            ? { success: false, error: 'Keychain locked' }
+            : { success: true }
       );
-      expect((mockCtx as any).entityService.updateEntity).toHaveBeenCalledWith(
-        'int-123',
-        expect.objectContaining({ status: 'disconnected' })
-      );
+
+      const handler = registeredHandlers.get('linkedin:disconnect');
+      const result = await handler.handler();
+
+      expect(result).toEqual({ success: false, error: 'Keychain locked' });
+      expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-old');
     });
   });
 

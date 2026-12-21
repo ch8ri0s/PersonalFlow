@@ -109,8 +109,10 @@ export class EntityValidationService extends BaseService {
       Email: () => data.address || 'No Email',
       Phone: () => data.number || 'No Phone',
       Meeting: () => data.title || 'Untitled Meeting',
+      Note: () => extractNoteName(data),
       Setting: () => data.key || 'Unknown Setting',
       Tag: () => data.name || 'Unnamed Tag',
+      Task: () => data.name || 'Untitled task',
     };
 
     const extractor = nameExtractors[type];
@@ -268,8 +270,28 @@ export class EntityValidationService extends BaseService {
 
   private toSnakeCase(str: string): string {
     return str
-      .replace(/([A-Z])/g, '_$1')
+      .replaceAll(/([A-Z])/g, '_$1')
       .toLowerCase()
       .replace(/^_/, '');
   }
+}
+
+function firstNonEmptyString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return undefined;
+}
+
+function extractNoteName(data: Record<string, unknown>): string {
+  const title = firstNonEmptyString(data.title, data.name);
+  if (title) return title;
+
+  const content = firstNonEmptyString(data.content);
+  if (content) return content.slice(0, 80);
+
+  return 'Untitled Note';
 }

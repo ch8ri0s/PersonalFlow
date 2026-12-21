@@ -16,6 +16,8 @@
  * - Focus camera: clicking a node frames its neighborhood (camera ratio
  *   changes, focus chip appears); Escape clears focus, chip and panel and
  *   restores the full visible extent.
+ * - Escape respects what is in front of the graph (Story 86.10): with the
+ *   command palette open it closes only the palette; the next press clears.
  * - Focus from anywhere (Story 61.4): the classic page's search focuses a
  *   visible match without remounting the graph and flags/no-ops a match that
  *   is hidden in the current mode; a company's member list hops focus to a
@@ -24,6 +26,7 @@
 
 import { test, expect } from './fixtures/electron-app.fixture';
 import { GraphModePage } from './pages/GraphModePage';
+import { SidebarPage } from './pages/SidebarPage';
 import type { Page } from '@playwright/test';
 
 // ── Seed helpers (real IPC only, per the e2e seeding contract) ────────────────
@@ -147,11 +150,11 @@ const SIGMA_MARK = 'story-61-4';
  * shells; only its `enter()` / toggle helpers are graph-mode specific.
  */
 async function openClassicNetwork(page: Page): Promise<GraphModePage> {
-  // Graph mode completely bypasses React Router page routing
-  // (AppRoutes.tsx renders GraphLayout instead of <Routes> while
-  // viewMode === 'graph'), so a hash change alone renders nothing when the
-  // suite's beforeEach has entered graph mode. Return to classic via the
-  // TopBar toggle first — it renders in BOTH shells.
+  // Graph mode ignores the route (the shell's content slot renders the
+  // graph instead of the routed page while viewMode === 'graph'), so a hash
+  // change alone renders nothing when the suite's beforeEach has entered
+  // graph mode. Return to classic via the TopBar toggle first — the one
+  // shell renders it in both modes.
   const classicToggle = page.locator('[data-testid="view-mode-classic"]');
   if ((await classicToggle.getAttribute('aria-checked')) !== 'true') {
     await classicToggle.click();
@@ -189,6 +192,11 @@ test.describe('Graph view interactions @regression @graph', () => {
     seed = await seedGraphData(mainWindow);
     graph = new GraphModePage(mainWindow);
     await graph.enter();
+  });
+
+  test.afterEach(async ({ mainWindow }) => {
+    // No-op on the rail; undoes the stats test's pin.
+    await new SidebarPage(mainWindow).unpin();
   });
 
   test('work view: full load renders the employee and companies with correct current/former edges (Story 61.1)', async () => {
@@ -308,8 +316,11 @@ test.describe('Graph view interactions @regression @graph', () => {
   test('double-click on a tag stays in the graph and opens its detail card; Escape closes it', async () => {
     await graph.selectViewMode('tagLinked');
     await graph.waitForNodeVisible(seed.tagVip);
-    // Let the layout settle before computing click coordinates.
     await graph.waitForNodeVisible(seed.contact);
+    // Let the layout settle before computing click coordinates: the camera
+    // re-fits once the layout settles, and a re-fit after centering moves the
+    // tag out from under the pointer (seen on Linux CI's software WebGL).
+    await graph.waitForStableLayout();
 
     await graph.doubleClickNode(seed.tagVip);
 
@@ -318,6 +329,37 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // The detail card shows the tag with its Tag badge and tagged contacts.
     await graph.nodeDetailOverlay.waitFor({ timeout: 10_000 });
+    // The card is a native non-modal <dialog open>: its classes must undo the
+    // user-agent dialog styles, so it stays a 300px card in the top-right
+    // corner of the canvas, unpadded, in the app's text colour — parked below
+    // the graph controls bar rather than over it.
+    const card = await graph.nodeDetailOverlay.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const parent = (el as HTMLElement).offsetParent?.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      return {
+        tag: el.tagName,
+        position: style.position,
+        padding: style.paddingLeft,
+        colorMatchesBody: style.color === getComputedStyle(document.body).color,
+        width: Math.round(box.width),
+        // `top-16` is 4rem, `right-4` 1rem (in the app's root font size).
+        topInRem: parent ? (box.top - parent.top) / rem : null,
+        rightInRem: parent ? (parent.right - box.right) / rem : null,
+      };
+    });
+    expect(card).toEqual({
+      tag: 'DIALOG',
+      position: 'absolute',
+      padding: '0px',
+      colorMatchesBody: true,
+      width: 300,
+      topInRem: 4,
+      rightInRem: 1,
+    });
     await expect(graph.nodeDetailOverlay).toContainText('Nexus-VIP');
     await expect(graph.nodeDetailOverlay).toContainText('Tag');
     await expect(graph.nodeDetailOverlay).toContainText('Nora Vale');
@@ -371,9 +413,8 @@ test.describe('Graph view interactions @regression @graph', () => {
 
   // ── Story 61.4: focus from anywhere ───────────────────────────────────────
   //
-  // The search ACs drive the CLASSIC Network page: graph mode's own overlay
-  // has no production trigger (`openGraphSearch` has no caller), so it is
-  // unreachable end-to-end — see deferred-work.md.
+  // The search ACs drive the CLASSIC Network page: graph mode has no search
+  // overlay of its own (deleted by DW-187).
 
   test('classic search: a visible match focuses through the click path, with no graph remount (Story 61.4)', async ({
     mainWindow,
@@ -472,6 +513,26 @@ test.describe('Graph view interactions @regression @graph', () => {
       .not.toBe(companyRatio);
   });
 
+  test('the node detail card leaves the graph controls clickable', async () => {
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.contact);
+    await graph.waitForStableLayout();
+
+    await graph.clickNodeAndAwaitDetail(seed.contact);
+
+    // The card and the controls bar share the top-right corner. The card
+    // used to sit on top of the bar, so with a card open the mode toggle
+    // (and zoom buttons) took no clicks — how much of the toggle peeked out
+    // depended on per-OS font widths, which is why it bit only on Linux CI.
+    for (const testId of [
+      'graph-mode-toggle-tags',
+      'graph-mode-toggle-companies',
+    ]) {
+      expect(await graph.receivesPointerAtCenter(testId), testId).toBe(true);
+    }
+    await expect(graph.nodeDetailOverlay).toBeVisible();
+  });
+
   test('a focused contact is re-focused after switching mode (Story 61.4)', async ({
     mainWindow,
   }) => {
@@ -479,7 +540,9 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.contact);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.contact);
+    // Await the detail overlay the click opens: it mounts after the chip and
+    // would otherwise land over the mode toggle mid-switch (see helper).
+    await graph.clickNodeAndAwaitDetail(seed.contact);
     await expect(graph.focusChip).toContainText('Nora Vale', {
       timeout: 10_000,
     });
@@ -511,7 +574,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.currentCo);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.currentCo);
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
     await expect(graph.focusChip).toContainText('Nexus Current AG', {
       timeout: 10_000,
     });
@@ -541,14 +604,16 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // Baseline: the former employer is on screen before we isolate.
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
-    const edgeStat = mainWindow.locator(
-      '[data-testid="graph-sidebar-stat-links"]'
-    );
+    // The stats tiles show only while labels do (Story 87.10); 1200px opens
+    // on the rail (Story 87.7), so pin first (the afterEach unpins: the app
+    // and its stored sidebar mode are shared across tests).
+    const sidebar = new SidebarPage(mainWindow);
+    await sidebar.pin();
+    const edgeStat = mainWindow.getByTestId('graph-sidebar-stat-links-value');
     await expect(edgeStat).toBeVisible();
-    // First child div holds the bold number; the container also renders the
-    // uppercase "links" label, so innerText on it is not numeric.
+    // The tile's numeral alone (its "Links" label is a sibling).
     const readEdgeStat = async () =>
-      Number((await edgeStat.locator('div').first().innerText()).trim());
+      Number((await edgeStat.innerText()).trim());
     const baselineEdges = await readEdgeStat();
     expect(baselineEdges).toBeGreaterThan(1);
 
@@ -598,7 +663,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
 
     // ONE Escape clears all three — isolation, chip and overlay — not just
-    // isolation (the isolate Esc handler must not stop propagation).
+    // isolation (the graph's one Escape handler, Story 86.10).
     await mainWindow.keyboard.press('Escape');
 
     await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
@@ -606,6 +671,106 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.nodeDetailOverlay).toBeHidden({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+  });
+
+  test('Escape with the command palette open closes only the palette; the next Escape clears the graph (Story 86.10)', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Isolate and focus a node.
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Closing the palette returns focus to the view-mode radio clicked above.
+    // With labels showing (pinned or hover-expanded) that focus opens the
+    // radio's description tooltip, which takes the next Escape first (Story
+    // 87.8). Keep the rail collapsed so nothing but the palette is in front.
+    await new SidebarPage(mainWindow).unpin();
+
+    // Open the palette with its real shortcut (useShellShortcuts).
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await mainWindow.keyboard.press(`${modifier}+k`);
+    const paletteInput = mainWindow.locator(
+      '[data-testid="command-palette-input"]'
+    );
+    await expect(paletteInput).toBeFocused({ timeout: 10_000 });
+
+    // The palette is in front of the graph: Escape closes it alone.
+    await mainWindow.keyboard.press('Escape');
+    await expect(paletteInput).toBeHidden({ timeout: 10_000 });
+    await expect(graph.isolateHint).toBeVisible();
+    await expect(graph.focusChip).toBeVisible();
+    expect(await graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Nothing is in front any more: the next Escape clears the graph.
+    await mainWindow.keyboard.press('Escape');
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
+  });
+
+  test('click-to-isolate: Reset restores the full view and clears the hint', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Isolate the current employer — the former employer is not adjacent and
+    // drops out of the painted set.
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBe('out');
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
+
+    // The node click also opened the detail overlay, which sits over the
+    // graph controls (top-right, higher z) and would intercept the Reset
+    // click. Close it via its X button — unlike Escape, that preserves the
+    // isolate/focus state this test is about.
+    await graph.closeNodeDetailOverlay();
+    await expect(graph.isolateHint).toBeVisible();
+
+    // Let the isolate focus animation finish before sampling the baseline
+    // ratio — a mid-animation capture would make the post-reset ratio check
+    // below false-pass (still-moving camera) or false-fail (coincidental
+    // equality with a transient value). Settled = two identical consecutive
+    // samples, the same discipline waitForStableLayout applies to positions.
+    let isolatedRatio = await graph.cameraRatio();
+    await expect
+      .poll(
+        async () => {
+          const next = await graph.cameraRatio();
+          const stable = next === isolatedRatio;
+          isolatedRatio = next;
+          return stable;
+        },
+        { timeout: 10_000, intervals: [200, 400] }
+      )
+      .toBe(true);
+
+    // ONE press of the zoom Reset control clears isolation, drops the hint
+    // and frames the full extent. Pre-fix (post-merge review H1), Reset
+    // animated the camera while the rest of the graph stayed hidden and the
+    // hint stayed up — isolation was only cleared by pane-click and Escape.
+    await mainWindow.getByRole('button', { name: 'Reset view' }).click();
+
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
+    await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBeNull();
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+
+    // The camera really moved off the isolated framing to the full extent.
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(isolatedRatio);
   });
 
   // ── Declutter threshold relaxed 2 → 1 ─────────────────────────────────────

@@ -6,12 +6,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GmailConnector } from '../../../src/plugins/gmail/GmailConnector';
 import type { GmailService } from '../../../src/plugins/gmail/services/GmailService';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+} from '../../../src/services/kg/privacy/consentInterlock';
 
 // Mock GmailService instance — passed directly to GmailConnector constructor
 const mockGmailServiceInstance = {
   startOAuthFlow: vi.fn(),
   handleOAuthCallback: vi.fn(),
   isAuthenticated: vi.fn(),
+  checkConsent: vi.fn(),
   isConnected: vi.fn(),
   getMessages: vi.fn(),
   getContacts: vi.fn(),
@@ -23,6 +29,7 @@ describe('GmailConnector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGmailServiceInstance.checkConsent.mockResolvedValue(null);
     connector = new GmailConnector(mockGmailServiceInstance);
   });
 
@@ -152,6 +159,23 @@ describe('GmailConnector', () => {
       expect(result.error).toBe('OAuth flow failed');
     });
 
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'preserves a %s refusal from the Gmail service',
+      async (code) => {
+        mockGmailServiceInstance.startOAuthFlow.mockResolvedValue({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+
+        await expect(connector.authenticate({})).resolves.toMatchObject({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+      }
+    );
+
     it('should handle OAuth flow errors', async () => {
       const credentials = {
         client_id: 'test-client-id',
@@ -186,6 +210,25 @@ describe('GmailConnector', () => {
     });
   });
 
+  describe('authenticate — thrown consent error (DW-320)', () => {
+    it('keeps the code of a thrown ConsentGatedError', async () => {
+      mockGmailServiceInstance.startOAuthFlow.mockRejectedValue(
+        new ConsentGatedError(CONSENT_UNAVAILABLE_CODE, 'store down')
+      );
+
+      const result = await connector.authenticate({
+        client_id: 'id',
+        client_secret: 'secret',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'store down',
+        code: CONSENT_UNAVAILABLE_CODE,
+      });
+    });
+  });
+
   describe('isAuthenticated', () => {
     it('should check authentication status', async () => {
       mockGmailServiceInstance.isAuthenticated.mockResolvedValue(true);
@@ -204,6 +247,29 @@ describe('GmailConnector', () => {
       const result = await connector.isAuthenticated('integration-123');
 
       expect(result).toBe(false);
+    });
+
+    it('returns false while consent is refused, without reading credentials', async () => {
+      mockGmailServiceInstance.checkConsent.mockResolvedValue({
+        code: CONSENT_REQUIRED_CODE,
+        error: 'refused',
+      });
+      mockGmailServiceInstance.isAuthenticated.mockResolvedValue(true);
+
+      const result = await connector.isAuthenticated('integration-123');
+
+      expect(result).toBe(false);
+      expect(mockGmailServiceInstance.isAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('returns false when the consent gate throws', async () => {
+      mockGmailServiceInstance.checkConsent.mockRejectedValue(
+        new ConsentGatedError(CONSENT_REQUIRED_CODE, 'consent withdrawn')
+      );
+
+      await expect(connector.isAuthenticated('integration-123')).resolves.toBe(
+        false
+      );
     });
 
     it('should return false on error', async () => {
@@ -238,6 +304,70 @@ describe('GmailConnector', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Not authenticated');
       expect(result.data?.healthy).toBe(false);
+    });
+
+    // DW-320 — a withdrawn or unreadable consent is reported before any
+    // credential read.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'returns the %s refusal without reading credentials',
+      async (code) => {
+        mockGmailServiceInstance.checkConsent.mockResolvedValue({
+          code,
+          error: 'refused',
+        });
+        mockGmailServiceInstance.isAuthenticated.mockResolvedValue(true);
+
+        const result = await connector.testConnection('integration-123');
+
+        expect(result).toMatchObject({
+          success: false,
+          error: 'refused',
+          code,
+          data: { healthy: false, message: 'refused' },
+        });
+        expect(mockGmailServiceInstance.isAuthenticated).not.toHaveBeenCalled();
+      }
+    );
+
+    it('keeps the code of a thrown consent error from the gate', async () => {
+      mockGmailServiceInstance.checkConsent.mockRejectedValue(
+        new ConsentGatedError(CONSENT_UNAVAILABLE_CODE, 'store down')
+      );
+
+      const result = await connector.testConnection('integration-123');
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'store down',
+        code: CONSENT_UNAVAILABLE_CODE,
+        data: { healthy: false, error: 'store down' },
+      });
+    });
+
+    it('reports a plain gate failure without a code', async () => {
+      mockGmailServiceInstance.checkConsent.mockRejectedValue(
+        new Error('boom')
+      );
+
+      const result = await connector.testConnection('integration-123');
+
+      expect(result).toMatchObject({ success: false, error: 'boom' });
+      expect(result).not.toHaveProperty('code');
+    });
+
+    it('reads consent once when allowed, then the auth status', async () => {
+      // A second gate read that refuses would turn this into a codeless
+      // 'Not authenticated'; reading once keeps the answer consistent.
+      mockGmailServiceInstance.checkConsent
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ code: CONSENT_REQUIRED_CODE, error: 'x' });
+      mockGmailServiceInstance.isAuthenticated.mockResolvedValue(true);
+
+      const result = await connector.testConnection('integration-123');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.healthy).toBe(true);
+      expect(mockGmailServiceInstance.checkConsent).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -315,6 +445,22 @@ describe('GmailConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Failed to fetch messages');
+    });
+
+    it('keeps the code of a thrown consent error (DW-320)', async () => {
+      mockGmailServiceInstance.getMessages.mockRejectedValue(
+        new ConsentGatedError(CONSENT_REQUIRED_CODE, 'consent withdrawn')
+      );
+
+      const result = await connector.fetchData({
+        integrationId: 'integration-123',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'consent withdrawn',
+        code: CONSENT_REQUIRED_CODE,
+      });
     });
   });
 
@@ -457,6 +603,18 @@ describe('GmailConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Unexpected disconnect error');
+    });
+  });
+
+  describe('disconnect — thrown consent error (DW-320)', () => {
+    it('keeps the code of a thrown ConsentGatedError', async () => {
+      mockGmailServiceInstance.disconnect.mockRejectedValue(
+        new ConsentGatedError(CONSENT_REQUIRED_CODE, 'consent withdrawn')
+      );
+
+      const result = await connector.disconnect('integration-123');
+
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
     });
   });
 

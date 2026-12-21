@@ -33,12 +33,26 @@ const MAX_GRAPH_SEEDS = 5;
 /** Max company matches for relation queries */
 const MAX_COMPANY_MATCHES = 3;
 
+/**
+ * Result limit of a phone/email lookup (contacts only): the same as the
+ * contacts table's `kg:search:contacts` call, so a lookup returns the same
+ * contacts as the table's search box.
+ */
+const LOOKUP_MATCH_LIMIT = 50;
+
+/**
+ * Result limit of an `fts` plan: `fullTextSearch`'s default, so the
+ * in-memory post-processing filters see as many rows as before Story 91.5.
+ */
+const FTS_PLAN_MATCH_LIMIT = 100;
+
 /** Entity shape returned by traverseRelations (batchGetEntities + rowToEntity) */
 interface TraversedEntity {
   id: string;
   type: string;
   name: string | null;
   properties: Record<string, unknown>;
+  last_interaction_at?: string;
 }
 
 export class NLQueryExecutor {
@@ -82,7 +96,26 @@ export class NLQueryExecutor {
     return {
       results: filtered,
       query_plan: plan,
+      answered_by: 'plan',
       total: filtered.length,
+    };
+  }
+
+  /**
+   * Story 91.5: answer a phone or email lookup with the contacts matcher
+   * (`searchContacts`, Story 90.4) — no plan, no model.
+   */
+  async executeLookup(term: string): Promise<NLQueryResult> {
+    const items = await this.searchContacts(
+      term,
+      ['Contact'],
+      LOOKUP_MATCH_LIMIT
+    );
+    return {
+      results: items,
+      query_plan: null,
+      answered_by: 'lookup',
+      total: items.length,
     };
   }
 
@@ -122,16 +155,32 @@ export class NLQueryExecutor {
   }
 
   /**
-   * Full-text search via SearchServiceFacade.fullTextSearch.
+   * Keyword search through the contacts matcher (Story 91.5): the same text
+   * leg ∪ phone leg as the contacts search box, so a name the model plans as
+   * `fts` returns what deterministic search returns.
    */
   private async executeFTS(
     plan: KGQueryPlan,
     entityTypes: EntityType[]
   ): Promise<NLQueryResultItem[]> {
-    const searchTerms = plan.search_terms.join(' ');
+    return this.searchContacts(
+      plan.search_terms.join(' '),
+      entityTypes,
+      FTS_PLAN_MATCH_LIMIT
+    );
+  }
 
+  /** `searchService.searchContacts` mapped to result items. */
+  private async searchContacts(
+    query: string,
+    entityTypes: EntityType[],
+    limit: number
+  ): Promise<NLQueryResultItem[]> {
     const result = await this.withTimeout(
-      this.searchService.fullTextSearch(searchTerms, entityTypes)
+      this.searchService.searchContacts(query, {
+        entity_types: entityTypes,
+        limit,
+      })
     );
 
     if (!result.success || !result.data) {
@@ -144,6 +193,7 @@ export class NLQueryExecutor {
       entity_type: item.entity.type as NLQueryResultItem['entity_type'],
       properties: item.entity.properties || {},
       score: item.score,
+      last_interaction_at: item.entity.last_interaction_at,
     }));
   }
 
@@ -173,6 +223,7 @@ export class NLQueryExecutor {
       entity_type: item.entity.type as NLQueryResultItem['entity_type'],
       properties: item.entity.properties || {},
       score: item.similarity ?? item.score,
+      last_interaction_at: item.entity.last_interaction_at,
     }));
   }
 
@@ -286,6 +337,7 @@ export class NLQueryExecutor {
             entity_type:
               (entity.type as NLQueryResultItem['entity_type']) || 'Contact',
             properties: entity.properties || {},
+            last_interaction_at: entity.last_interaction_at,
           });
         }
       }
@@ -323,7 +375,10 @@ export class NLQueryExecutor {
   ): NLQueryResultItem[] {
     let filtered = items;
 
-    // Filter by last_interaction_before_days (in-memory)
+    // Filter by last_interaction_before_days (in-memory). Story 89.5: reads
+    // `entities.last_interaction_at` ("Last contacted", recorded sources
+    // only), carried on each item — `properties.last_interaction_date` was
+    // never written, so the filter used to return nothing.
     if (plan.filters?.last_interaction_before_days) {
       const cutoffDate = new Date();
       cutoffDate.setDate(
@@ -331,8 +386,7 @@ export class NLQueryExecutor {
       );
 
       filtered = filtered.filter((item) => {
-        const lastInteraction = (item.properties as Record<string, string>)
-          .last_interaction_date;
+        const lastInteraction = item.last_interaction_at;
         if (!lastInteraction) return false; // Exclude entities with no interaction data
         const interactionTime = new Date(lastInteraction).getTime();
         if (Number.isNaN(interactionTime)) return false; // Exclude malformed dates

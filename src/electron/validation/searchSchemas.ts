@@ -3,18 +3,7 @@
  * Search operation validation schemas.
  */
 import { z } from 'zod';
-import { uuidSchema, emailSchema, entityTypeSchema } from './commonSchemas';
-
-export const searchByNameSchema = z.object({
-  name: z.string().min(1),
-  entity_type: entityTypeSchema.optional(),
-  limit: z.number().int().positive().max(100).optional().default(10),
-});
-
-export const searchByEmailSchema = z.object({
-  email: emailSchema,
-  include_related: z.boolean().optional().default(true),
-});
+import { uuidSchema, entityTypeSchema } from './commonSchemas';
 
 export const searchSemanticSchema = z.object({
   query: z.string().min(1),
@@ -23,33 +12,21 @@ export const searchSemanticSchema = z.object({
   threshold: z.number().min(0).max(1).optional().default(0.7),
 });
 
-export const searchDuplicatesSchema = z.object({
-  entity_type: entityTypeSchema,
-  properties: z.record(z.string(), z.any()),
-  threshold: z.number().min(0).max(1).optional().default(0.8),
-});
-
-export const searchByPhoneSchema = z.object({
-  phone: z.string().min(1),
-  include_related: z.boolean().optional().default(true),
-});
-
 export const searchFullTextSchema = z.object({
   query: z.string().min(1),
   entity_types: z.array(entityTypeSchema).optional(),
   limit: z.number().int().positive().max(100).optional().default(10),
 });
 
-export const searchCompanyDashboardSchema = z.object({
-  search: z.string().optional(),
-  industry: z.string().optional(),
-  limit: z.number().int().positive().max(1000).optional().default(50),
-  offset: z.number().int().nonnegative().optional().default(0),
-  order_by: z
-    .enum(['name', 'contact_count', 'created_at'])
-    .optional()
-    .default('name'),
-  order_direction: z.enum(['ASC', 'DESC']).optional().default('ASC'),
+// Story 90.4: the contacts search box (text leg ∪ phone leg, no model). The
+// query is capped here, before any regex runs; the phone parser itself only
+// reads the first 64 characters.
+export const CONTACT_SEARCH_QUERY_MAX = 256;
+
+export const searchContactsSchema = z.object({
+  query: z.string().min(1).max(CONTACT_SEARCH_QUERY_MAX),
+  entity_types: z.array(entityTypeSchema).optional(),
+  limit: z.number().int().positive().max(100).optional().default(50),
 });
 
 export const searchHybridSchema = z.object({
@@ -91,14 +68,10 @@ export const searchGetConnectionsByDegreeSchema = z.object({
 });
 
 export const searchSchemas = {
-  byName: searchByNameSchema,
-  byEmail: searchByEmailSchema,
-  byPhone: searchByPhoneSchema,
   semantic: searchSemanticSchema,
-  duplicates: searchDuplicatesSchema,
   fullText: searchFullTextSchema,
+  contacts: searchContactsSchema,
   hybrid: searchHybridSchema,
-  companyDashboard: searchCompanyDashboardSchema,
   findPath: searchFindPathSchema,
   findAllPaths: searchFindAllPathsSchema,
   getConnectionDegrees: searchGetConnectionDegreesSchema,

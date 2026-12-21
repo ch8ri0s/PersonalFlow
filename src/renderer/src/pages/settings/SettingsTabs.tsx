@@ -12,6 +12,7 @@ import {
   Cpu,
   UserCircle,
   Activity,
+  History,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import { useTranslation, useUserProfile } from '../../hooks';
@@ -25,27 +26,34 @@ import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettin
 import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
 import AIProvidersPanel from '../../components/settings/panels/AIProvidersPanel';
 import DiagnosticsPanel from '../../components/settings/panels/DiagnosticsPanel';
+import AgentActivityPanel from '../../components/settings/agentActivity/AgentActivityPanel';
 
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
-import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
 import type {
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
 import type { Settings } from '../../hooks/app/useSettings';
+import type {
+  LocalAIGuideRequest,
+  PrivacyNavigationTarget,
+} from './useSettingsNavigateListener';
 
 interface SettingsTabsProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  settings: GeneralSettings & AISettings;
+  settings: GeneralSettings;
   themeMode: 'light' | 'dark' | 'system';
   updateSettings: (changes: Partial<Settings>) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
-  setShowPromptModal: (show: boolean) => void;
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
+  /** Section/entry requested by a deep link (Story 69.9). */
+  privacyTarget?: PrivacyNavigationTarget | null;
+  /** Opens the local AI guide in AI Providers (Story 91.9). */
+  localAIGuideRequest?: LocalAIGuideRequest | null;
 }
 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
@@ -56,9 +64,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   updateSettings,
   setThemeMode,
   showMessage,
-  setShowPromptModal,
   integrationServices,
   integrationActions,
+  privacyTarget = null,
+  localAIGuideRequest = null,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -78,6 +87,13 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
+    // Story 71.6: what each assistant did (the tray and AI Agent Access
+    // deep-link here; Privacy keeps the raw Audit Log).
+    {
+      id: 'agentActivity',
+      label: tSettings('tabs.agentActivity'),
+      icon: History,
+    },
     { id: 'aiProviders', label: tSettings('tabs.aiProviders'), icon: Cpu },
     { id: 'diagnostics', label: tSettings('tabs.diagnostics'), icon: Activity },
   ];
@@ -90,7 +106,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       data-testid="page-settings-tabs-container"
     >
       <TabsList
-        className="grid w-full grid-cols-7"
+        className="grid w-full grid-cols-8"
         data-testid="page-settings-tabs-list"
       >
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -99,6 +115,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             value={id}
             className="flex items-center gap-2"
             data-testid={`page-settings-tab-${id}`}
+            data-settings-tab={id}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">{label}</span>
@@ -136,7 +153,11 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         </TabsContent>
 
         <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
-          <PrivacySettingsPanel />
+          <PrivacySettingsPanel
+            openSectionRequest={privacyTarget?.section}
+            highlightedAuditEntryId={privacyTarget?.entryId}
+            requestId={privacyTarget?.requestId}
+          />
         </TabsContent>
 
         <TabsContent
@@ -151,14 +172,21 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         </TabsContent>
 
         <TabsContent value="ai" data-testid="page-settings-ai-panel">
-          <AISettingsPanel onManagePrompts={() => setShowPromptModal(true)} />
+          <AISettingsPanel />
+        </TabsContent>
+
+        <TabsContent
+          value="agentActivity"
+          data-testid="page-settings-agentActivity-panel"
+        >
+          <AgentActivityPanel />
         </TabsContent>
 
         <TabsContent
           value="aiProviders"
           data-testid="page-settings-aiProviders-panel"
         >
-          <AIProvidersPanel showMessage={showMessage} />
+          <AIProvidersPanel localAIGuideRequest={localAIGuideRequest} />
         </TabsContent>
 
         <TabsContent

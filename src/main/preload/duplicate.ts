@@ -2,37 +2,43 @@
 /**
  * Duplicate detection sub-API: duplicate:* channels.
  * Feature: 002-dedup-merge-optimization
+ *
+ * Param casing: the renderer reaches these through `duplicateDirectClient`,
+ * whose config snake-cases every outgoing key — so object params arrive as
+ * `entity_type` / `similarity_threshold` / `group_ids`, never camelCase.
+ * (`pinField` / `unpinField` go through the no-transform `duplicatePinClient`.)
+ * Reading camelCase here dropped company scans to Contact, lost thresholds,
+ * and sent create-batch and create-manual-group (Manual Merge) empty payloads.
  */
 import { ipcRenderer } from 'electron';
 import type { FindAllDuplicatesRequest } from '../../contracts/dedup/duplicate-detection.contract';
 
 export const duplicateAPI = {
   findAll: (params?: {
-    entityType?: 'Contact' | 'Company';
-    similarityThreshold?: number;
+    entity_type?: 'Contact' | 'Company';
+    similarity_threshold?: number;
   }) => {
     // Zod schema will apply defaults for missing fields in options
     const payload = {
-      entity_type: params?.entityType ?? 'Contact',
+      entity_type: params?.entity_type ?? 'Contact',
       options:
-        params?.similarityThreshold === undefined
+        params?.similarity_threshold === undefined
           ? undefined
-          : { threshold: params.similarityThreshold },
+          : { threshold: params.similarity_threshold },
     } as FindAllDuplicatesRequest;
 
     return ipcRenderer.invoke('duplicate:find-all', payload);
   },
   findForEntity: (
     entityId: string,
-    params?: { similarityThreshold?: number }
+    params?: { similarity_threshold?: number }
   ) =>
     ipcRenderer.invoke('duplicate:find-for-entity', {
       entity_id: entityId,
-      options: params?.similarityThreshold
-        ? {
-            threshold: params.similarityThreshold,
-          }
-        : undefined,
+      options:
+        params?.similarity_threshold === undefined
+          ? undefined
+          : { threshold: params.similarity_threshold },
     }),
   getGroups: (params?: {
     filters?: {
@@ -50,20 +56,20 @@ export const duplicateAPI = {
   }) => ipcRenderer.invoke('duplicate:get-groups', params || {}),
   getGroup: (groupId: string) =>
     ipcRenderer.invoke('duplicate:get-group', { group_id: groupId }),
-  createBatch: (params: { groupIds: string[]; batchName?: string }) =>
+  createBatch: (params: { group_ids: string[]; batch_name?: string }) =>
     ipcRenderer.invoke('duplicate:create-batch', {
-      group_ids: params.groupIds,
-      batch_name: params.batchName,
+      group_ids: params.group_ids,
+      batch_name: params.batch_name,
     }),
   getBatchQueue: (batchId: string) =>
     ipcRenderer.invoke('duplicate:get-batch-queue', { batch_id: batchId }),
   createManualGroup: (params: {
-    entityIds: string[];
-    entityType: 'Contact' | 'Company';
+    entity_ids: string[];
+    entity_type: 'Contact' | 'Company';
   }) =>
     ipcRenderer.invoke('duplicate:create-manual-group', {
-      entity_ids: params.entityIds,
-      entity_type: params.entityType,
+      entity_ids: params.entity_ids,
+      entity_type: params.entity_type,
     }),
   markReviewed: (groupId: string, action: 'merge' | 'keep-separate') =>
     ipcRenderer.invoke('duplicate:mark-reviewed', {
@@ -84,8 +90,10 @@ export const duplicateAPI = {
       field: params.field,
     }),
   // Story 52.7 — user-invoked historical dedup sweep over the existing corpus.
-  runHistoricalSweep: (params?: { autoMerge?: boolean }) =>
+  runHistoricalSweep: (params?: { auto_merge?: boolean }) =>
     ipcRenderer.invoke('duplicate:run-historical-sweep', {
-      auto_merge: params?.autoMerge,
+      auto_merge: params?.auto_merge,
     }),
+  /** PERF-02 — abort in-flight duplicate:find-all */
+  cancelScan: () => ipcRenderer.invoke('duplicate:cancel-scan', {}),
 };

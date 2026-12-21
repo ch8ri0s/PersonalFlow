@@ -11,16 +11,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
-
-// Mock DeduplicationConfigLoader
-vi.mock('../../../src/config/deduplication.config', () => ({
-  DeduplicationConfigLoader: {
-    getConfig: vi.fn().mockReturnValue({
-      threshold: 0.8,
-      strategy: 'fuzzy',
-    }),
-  },
-}));
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 describe('Merge Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -34,8 +25,6 @@ describe('Merge Workflow IPC Handlers', () => {
       duplicatesFacade: {
         merge: {
           mergeEntities: vi.fn(),
-          previewMerge: vi.fn(),
-          findMergeCandidates: vi.fn(),
         },
       },
       kgSearchService: {
@@ -50,11 +39,7 @@ describe('Merge Workflow IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:workflow:mergeEntities',
-        'kg:workflow:previewMerge',
-        'kg:workflow:findMergeCandidates',
         'contact:checkDuplicates',
-        'contact:getDeduplicationConfig',
-        'contact:updateDeduplicationPrompt',
       ]);
     });
   });
@@ -91,7 +76,10 @@ describe('Merge Workflow IPC Handlers', () => {
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
+          localHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -107,62 +95,6 @@ describe('Merge Workflow IPC Handlers', () => {
         error: 'Entity merge service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('kg:workflow:previewMerge Handler', () => {
-    it('should preview merge via service', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          merged_properties: { first_name: 'John' },
-          relation_count: 2,
-        },
-      };
-      mockServices.duplicatesFacade!.merge.previewMerge = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:workflow:previewMerge');
-      const result = await handler.handler({
-        primary_entity_id: 'e-1',
-        duplicate_entity_ids: ['e-2'],
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-  });
-
-  describe('kg:workflow:findMergeCandidates Handler', () => {
-    it('should find merge candidates with default threshold', async () => {
-      const mockResult = {
-        success: true,
-        data: [{ entity: { id: 'e-2' }, similarity: 0.9 }],
-      };
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
-      const result = await handler.handler({ entity_id: 'e-1' });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('e-1', 0.8);
-    });
-
-    it('should find merge candidates with custom threshold', async () => {
-      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [] });
-
-      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
-      await handler.handler({ entity_id: 'e-1', threshold: 0.5 });
-
-      expect(
-        mockServices.duplicatesFacade!.merge.findMergeCandidates
-      ).toHaveBeenCalledWith('e-1', 0.5);
     });
   });
 
@@ -229,7 +161,10 @@ describe('Merge Workflow IPC Handlers', () => {
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
+          localHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -247,17 +182,18 @@ describe('Merge Workflow IPC Handlers', () => {
       });
     });
 
-    it('should pass emails and phones to search', async () => {
+    it('passes emails and phones to search in the shape DuplicateSearchService reads', async () => {
       mockServices.kgSearchService!.findDuplicates = vi
         .fn()
         .mockResolvedValue({ success: true, data: [] });
 
       const handler = registeredHandlers.get('contact:checkDuplicates');
+      // The parsed workflowCheckDuplicatesSchema shape: [{ value }].
       await handler.handler({
         first_name: 'John',
         last_name: 'Doe',
-        emails: ['john@example.com'],
-        phones: ['+1234567890'],
+        emails: [{ value: 'john@example.com' }],
+        phones: [{ value: '+1234567890' }],
         job_title: 'Developer',
         company: 'Acme',
       });
@@ -265,42 +201,16 @@ describe('Merge Workflow IPC Handlers', () => {
       expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           entity_type: 'Contact',
-          properties: expect.objectContaining({
+          properties: {
             first_name: 'John',
             last_name: 'Doe',
-            emails: ['john@example.com'],
-            phones: ['+1234567890'],
+            emails: [{ address: 'john@example.com', is_primary: true }],
+            phones: [{ number: '+1234567890', is_primary: true }],
             job_title: 'Developer',
             company: 'Acme',
-          }),
+          },
         })
       );
-    });
-  });
-
-  describe('contact:getDeduplicationConfig Handler', () => {
-    it('should return deduplication config', async () => {
-      const handler = registeredHandlers.get('contact:getDeduplicationConfig');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(true);
-      expect(result.data.config).toEqual({
-        threshold: 0.8,
-        strategy: 'fuzzy',
-      });
-      expect(result.data.prompt).toBe('');
-    });
-  });
-
-  describe('contact:updateDeduplicationPrompt Handler', () => {
-    it('should accept and return a custom prompt', async () => {
-      const handler = registeredHandlers.get(
-        'contact:updateDeduplicationPrompt'
-      );
-      const result = await handler.handler('Custom deduplication prompt');
-
-      expect(result.success).toBe(true);
-      expect(result.data.prompt).toBe('Custom deduplication prompt');
     });
   });
 });

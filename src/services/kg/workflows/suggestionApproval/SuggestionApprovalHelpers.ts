@@ -69,23 +69,29 @@ export function extractEmailFromPayload(
 }
 
 /**
- * Map suggestion type to entity type. Falls back to `'Contact'` for
- * unknown values, preserving legacy behaviour.
+ * Story 77.4: every address a suggestion carries — the primary one
+ * ({@link extractEmailFromPayload}) and, for a contact proposal from
+ * `add-contact`, each address in `payload.emails` — de-duplicated without
+ * regard to case. Dismissing blocklists all of them.
  */
-export function mapSuggestionTypeToEntityType(
+export function extractEmailsFromPayload(
+  payload: Record<string, unknown>,
   suggestionType: SuggestionType
-): string {
-  const typeMap: Record<SuggestionType, string> = {
-    contact: 'Contact',
-    company: 'Company',
-    relationship: 'Relation',
-    email: 'Email',
-    phone: 'Phone',
-    // Story 55.6 — value is never consumed: a `job_change` hint is intercepted
-    // in executeApproval before mapSuggestionTypeToEntityType and creates no
-    // entity. Present only to satisfy the exhaustive Record.
-    job_change: 'Contact',
-  };
-
-  return typeMap[suggestionType] || 'Contact';
+): string[] {
+  const primary = extractEmailFromPayload(payload, suggestionType);
+  const extra =
+    suggestionType === 'contact' && Array.isArray(payload.emails)
+      ? payload.emails.filter(
+          (e): e is string => typeof e === 'string' && e.trim() !== ''
+        )
+      : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const email of [...(primary ? [primary] : []), ...extra]) {
+    const key = email.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(email.trim());
+  }
+  return out;
 }

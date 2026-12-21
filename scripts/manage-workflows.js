@@ -19,7 +19,6 @@ const CONFIG_FILE = path.join(
 // Workflows to keep active
 const ACTIVE_WORKFLOWS = [
   'optimized-unified-ci-cd.yml',
-  'legacy-check.yml',
   'quality-gate.yml',
   'streamlined-coverage.yml',
   'release.yml',

@@ -3,7 +3,7 @@
 **Epic:** 33 — Closed Alpha Release Readiness
 **Story ID:** 33-6
 **Story Key:** 33-6-alpha-rollout-plan
-**Status:** review
+**Status:** done
 
 ---
 

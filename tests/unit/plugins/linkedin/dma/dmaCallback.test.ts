@@ -51,6 +51,7 @@ function createMockDmaContext(
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: null,
     connectorRegistry: { register: vi.fn(), unregister: vi.fn() } as any,
@@ -79,6 +80,7 @@ function createMockDmaContext(
       openPath: vi.fn().mockResolvedValue(''),
       getResourcePath: vi.fn().mockResolvedValue('/tmp/extensions/linkedin'),
       sendToRenderer: vi.fn(),
+      onWindowFocus: vi.fn(() => () => {}),
     } as any,
     secureConfig: {
       getOAuthCredential: vi.fn().mockResolvedValue('dma-client-id'),
@@ -231,6 +233,66 @@ describe('LinkedInDmaService.handleDmaCallback', () => {
 
     expect(result.success).toBe(false);
     expect(ctx.secureStorage.setPassword).not.toHaveBeenCalled();
+    expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('refuses a callback after Disconnect so the DMA grant cannot come back', async () => {
+    (global.fetch as any).mockResolvedValue({
+      ok: true,
+      json: async () => ({ access_token: 'dma-access-token' }),
+    });
+    const ctx = createMockDmaContext();
+    (ctx.entityService.getEntity as any).mockResolvedValue({
+      success: true,
+      data: {
+        id: 'dma-integration-1',
+        properties: { status: 'disconnected' },
+      },
+    });
+    const service = new LinkedInDmaService(ctx);
+
+    const result = await service.handleDmaCallback('auth-code', 'state-abc');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Invalid or expired OAuth state');
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(ctx.secureStorage.setPassword).not.toHaveBeenCalled();
+    expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('drops a DMA keychain write if Disconnect lands during the callback', async () => {
+    (global.fetch as any).mockResolvedValue({
+      ok: true,
+      json: async () => ({ access_token: 'dma-access-token' }),
+    });
+    const ctx = createMockDmaContext();
+    (ctx.entityService.getEntity as any)
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'dma-integration-1', properties: { status: 'pending' } },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { id: 'dma-integration-1', properties: { status: 'pending' } },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'dma-integration-1',
+          properties: { status: 'disconnected' },
+        },
+      });
+    const service = new LinkedInDmaService(ctx);
+
+    const result = await service.handleDmaCallback('auth-code', 'state-abc');
+
+    expect(result.success).toBe(false);
+    expect(ctx.secureStorage.setPassword).toHaveBeenCalled();
+    expect(ctx.secureStorage.deletePassword).toHaveBeenCalledWith(
+      'personalflow-linkedin-dma-oauth',
+      'dma-integration-1'
+    );
+    expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
     expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
   });
 });

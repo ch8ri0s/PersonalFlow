@@ -7,21 +7,54 @@
       "Bash(npx vitest *)",
       "Bash(git worktree:*)",
       "Edit(.worktrees/**)",
-      "Write(.worktrees/**)",
-      "Bash(cd .worktrees/*:*)",
+      "Bash(cd .worktrees/*)",
       "Bash(git:*)",
       "Bash(gh:*)"
     ],
     "deny": [
       "Bash(git commit --no-verify*)",
       "Bash(git push --no-verify*)",
-      "Bash(* --no-verify*)"
+      "Bash(* --no-verify*)",
+      "Bash(gh pr merge --admin*)",
+      "Bash(gh pr merge * --admin*)",
+      "Bash(gh pr review --approve*)",
+      "Bash(gh pr review * --approve*)",
+      "Bash(gh pr review -a *)",
+      "Bash(gh pr review * -a)",
+      "Bash(gh pr review * -a *)"
     ]
   },
   "env": {
     "ENABLE_LSP_TOOL": "1"
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/prevent-direct-push.py\" || true",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-shipped-migrations.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-tests-during-fix.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Bash",
@@ -40,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionStart; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionStart"
           }
         ]
       }
@@ -50,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" Stop; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Stop"
           }
         ]
       }
@@ -60,7 +93,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionEnd; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionEnd"
           }
         ]
       }
@@ -70,7 +103,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" PreCompact; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay PreCompact"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Notification"
           }
         ]
       }

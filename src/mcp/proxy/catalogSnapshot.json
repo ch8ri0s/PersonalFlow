@@ -1,0 +1,498 @@
+{
+  "full": {
+    "tools": [
+      {
+        "name": "find-contacts",
+        "title": "Find Contacts",
+        "description": "Search PersonalFLOW contacts by name, email, phone number (in any format), company, tag, or free text.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Free text search — searches name, email, phone numbers in any format, company, tags, notes"
+            },
+            "tag": {
+              "description": "Filter by tag",
+              "type": "string"
+            },
+            "company": {
+              "description": "Filter by company name",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Max results (default: 20)",
+              "type": "number"
+            }
+          },
+          "required": ["query"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-contact",
+        "title": "Get Contact",
+        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Contact entity ID"
+            }
+          },
+          "required": ["id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "add-contact",
+        "title": "Add Contact",
+        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, a link to another person, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "first_name": {
+              "type": "string",
+              "description": "First name of the contact"
+            },
+            "last_name": {
+              "description": "Last name of the contact",
+              "type": "string"
+            },
+            "emails": {
+              "description": "Email addresses (the first one becomes the primary)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "phones": {
+              "description": "Phone numbers",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "company": {
+              "description": "Company name — on approval, linked to the existing company or created, with a works_at relation",
+              "type": "string"
+            },
+            "job_title": {
+              "description": "Job title",
+              "type": "string"
+            },
+            "tags": {
+              "description": "Tags to apply",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "description": "Initial note content (written to a markdown note on approval)",
+              "type": "string"
+            },
+            "how_we_met": {
+              "description": "Context of how you met — added to the same note",
+              "type": "string"
+            },
+            "linkedin_url": {
+              "description": "LinkedIn profile URL",
+              "type": "string"
+            },
+            "duplicate_handling": {
+              "description": "How to handle a possible duplicate. \"check\" (default) flags the proposal `possible_duplicate_of` the existing contact; \"create_anyway\" proposes without the flag. An email that belongs to an existing contact is refused either way.",
+              "type": "string",
+              "enum": ["check", "create_anyway"]
+            }
+          },
+          "required": ["first_name"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
+        "name": "propose-contact",
+        "title": "Propose Contact",
+        "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+              "description": "The person's email address"
+            },
+            "name": {
+              "description": "Display name as it appeared (e.g. the From header)",
+              "type": "string"
+            },
+            "company_name": {
+              "description": "Company, only if you actually know it (never guess)",
+              "type": "string"
+            },
+            "first_seen_at": {
+              "description": "ISO-8601 date of the earliest message seen (default: now)",
+              "type": "string"
+            },
+            "last_seen_at": {
+              "description": "ISO-8601 date of the latest message seen (default: now)",
+              "type": "string"
+            },
+            "received_count": {
+              "description": "Emails received FROM this address in the window you looked at",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sent_count": {
+              "description": "Emails the user sent TO this address in the same window",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "origin": {
+              "description": "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
+              "type": "string",
+              "enum": ["user_request", "pasted_content", "host_connector"]
+            }
+          },
+          "required": ["email"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
+        "name": "propose-batch",
+        "title": "Propose Batch",
+        "description": "Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "items": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                        "description": "The person's email address"
+                      },
+                      "name": {
+                        "description": "Display name as it appeared (e.g. the From header)",
+                        "type": "string"
+                      },
+                      "company_name": {
+                        "description": "Company, only if you actually know it (never guess)",
+                        "type": "string"
+                      },
+                      "first_seen_at": {
+                        "description": "ISO-8601 date of the earliest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "last_seen_at": {
+                        "description": "ISO-8601 date of the latest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "received_count": {
+                        "description": "Emails received FROM this address in the window you looked at",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sent_count": {
+                        "description": "Emails the user sent TO this address in the same window",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["email"]
+                  },
+                  {
+                    "description": "An item that does not fit is refused invalid on its own"
+                  }
+                ]
+              },
+              "description": "1–500 people, each with propose-contact's fields. An item that does not fit is refused as invalid, with an error saying why; the others still run."
+            },
+            "origin": {
+              "description": "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'.",
+              "type": "string",
+              "enum": ["user_request", "pasted_content", "host_connector"]
+            }
+          },
+          "required": ["items"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
+        "name": "search-graph",
+        "title": "Search Graph",
+        "description": "Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Natural-language or keyword query across the knowledge graph"
+            },
+            "entity_types": {
+              "description": "Restrict to entity types (e.g. [\"Contact\", \"Company\"])",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "limit": {
+              "description": "Max results (default 10, max 25)",
+              "type": "number"
+            }
+          },
+          "required": ["query"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "query-entities",
+        "title": "Query Entities",
+        "description": "Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "type": {
+              "description": "Entity type filter (e.g. Contact, Company, Tag, Note)",
+              "type": "string"
+            },
+            "name": {
+              "description": "Case-insensitive substring match on entity name",
+              "type": "string"
+            },
+            "company": {
+              "description": "Case-insensitive substring match on company (contacts)",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Max results (default 20, max 50)",
+              "type": "number"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-relations",
+        "title": "Get Relations",
+        "description": "List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "entity_id": {
+              "type": "string",
+              "description": "Entity ID whose relations to list"
+            },
+            "direction": {
+              "description": "Relation direction relative to the entity (default: both)",
+              "type": "string",
+              "enum": ["incoming", "outgoing", "both"]
+            }
+          },
+          "required": ["entity_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "find-path",
+        "title": "Find Path",
+        "description": "Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "from_id": {
+              "type": "string",
+              "description": "Start entity ID"
+            },
+            "to_id": {
+              "type": "string",
+              "description": "Target entity ID"
+            },
+            "max_depth": {
+              "description": "Maximum path length (default 3, max 4)",
+              "type": "number"
+            }
+          },
+          "required": ["from_id", "to_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "common-connections",
+        "title": "Common Connections",
+        "description": "Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "entity_id_a": {
+              "type": "string",
+              "description": "First entity ID"
+            },
+            "entity_id_b": {
+              "type": "string",
+              "description": "Second entity ID"
+            }
+          },
+          "required": ["entity_id_a", "entity_id_b"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "find-duplicates",
+        "title": "Find Duplicates",
+        "description": "List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "description": "Only list pairs involving this contact (omit for all)",
+              "type": "string"
+            },
+            "threshold": {
+              "description": "Minimum match confidence 0.0-1.0 (default: the app's review threshold)",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "crm-summary",
+        "title": "CRM Summary",
+        "description": "Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "gap-analysis",
+        "title": "Gap Analysis",
+        "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Pass gap_type to list only the contacts with that gap (each showing that gap only, total_contacts and paging counting them alone); with contact_id it keeps only that gap. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "description": "One contact's gaps (omit for graph-wide counts and the list)",
+              "type": "string",
+              "minLength": 1
+            },
+            "page": {
+              "description": "Graph-wide list page, 1-based (default 1)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "page_size": {
+              "description": "Contacts per graph-wide page (default 25, max 50)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "gap_type": {
+              "description": "Only this gap type: the list holds just the contacts that have it (e.g. missing_company_relation)",
+              "type": "string",
+              "enum": [
+                "orphan",
+                "missing_email",
+                "missing_company_relation",
+                "incomplete_role",
+                "stale_interaction",
+                "missing_phone"
+              ]
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-network",
+        "title": "Get Network",
+        "description": "Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "type": "string",
+              "description": "Contact entity ID"
+            },
+            "depth": {
+              "description": "Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          "required": ["contact_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    ],
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nRead tools: find-contacts, get-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network.\nProposing a contact: add-contact.\nQueueing suggestions: propose-contact, propose-batch.\n\nAssistants are not given Update Contact, Add Note, Record Interaction, Link Contacts or End Relation, and never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
+  },
+  "slim": {
+    "tools": [],
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nAssistants never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
+  }
+}

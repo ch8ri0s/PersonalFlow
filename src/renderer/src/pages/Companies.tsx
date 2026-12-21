@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { VirtualizedCompaniesTable } from '../components/CompaniesTable';
 import {
   AlertDialog,
@@ -16,7 +16,6 @@ import {
 import { AlertTriangle, Building2, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { logger } from '../utils/logger';
-import { analyticsService } from '../services/AnalyticsService';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 import { useCompaniesLogic } from './companies/useCompaniesLogic';
@@ -46,6 +45,8 @@ const Companies: React.FC = () => {
     scanForOrphans,
     deleteOrphans,
     clearOrphanScan,
+    deleteCompany,
+    clearCache,
   } = companiesLogic;
 
   // Sort change handler — updates Zustand store and resets to page 1
@@ -60,19 +61,28 @@ const Companies: React.FC = () => {
     [pagination.pageSize]
   );
 
-  // Track page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('/companies', {
-      source: 'companies_overview',
-    });
-    logger.debug('Companies page viewed');
-  }, []);
-
   // Handle company creation success
   const handleCreateSuccess = useCallback(() => {
     logger.debug('Company created successfully, refreshing list');
     refetch();
   }, [refetch]);
+
+  // After a row/bulk delete: drop cached pages, then refetch (as deleteOrphans)
+  // If that emptied the last page, step back so the user never sees a blank page.
+  const handleDeleted = useCallback(
+    async (deletedCount: number) => {
+      const lastPage = Math.max(
+        0,
+        Math.ceil((totalCompanies - deletedCount) / pagination.pageSize) - 1
+      );
+      if (pagination.pageIndex > lastPage) {
+        setPagination({ pageIndex: lastPage, pageSize: pagination.pageSize });
+      }
+      clearCache();
+      await refetch();
+    },
+    [clearCache, refetch, totalCompanies, pagination, setPagination]
+  );
 
   // Handle "Delete Orphans" button click — scan first, then show dialog
   const handleDeleteOrphansClick = useCallback(async () => {
@@ -176,35 +186,33 @@ const Companies: React.FC = () => {
           </AlertDialogHeader>
 
           {/* Orphan company preview list */}
-          {orphanScan &&
-            orphanScan.companies &&
-            orphanScan.companies.length > 0 && (
-              <div
-                className="my-2 overflow-hidden"
-                data-testid="delete-orphans-preview"
-              >
-                <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
-                  <ul className="space-y-1 overflow-hidden">
-                    {orphanScan.companies.map((company) => (
-                      <li
-                        key={company.id}
-                        className="flex items-center gap-2 text-sm text-muted-foreground min-w-0"
-                      >
-                        <Building2 className="h-3 w-3 flex-shrink-0" />
-                        <span className="truncate">{company.name}</span>
-                      </li>
-                    ))}
-                    {orphanScan.count > orphanScan.companies.length && (
-                      <li className="text-sm text-muted-foreground italic pt-1">
-                        {tCompanies('deleteOrphansAndMore', {
-                          count: orphanScan.count - orphanScan.companies.length,
-                        })}
-                      </li>
-                    )}
-                  </ul>
-                </ScrollArea>
-              </div>
-            )}
+          {orphanScan?.companies && orphanScan.companies.length > 0 && (
+            <div
+              className="my-2 overflow-hidden"
+              data-testid="delete-orphans-preview"
+            >
+              <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
+                <ul className="space-y-1 overflow-hidden">
+                  {orphanScan.companies.map((company) => (
+                    <li
+                      key={company.id}
+                      className="flex items-center gap-2 text-sm text-muted-foreground min-w-0"
+                    >
+                      <Building2 className="h-3 w-3 flex-shrink-0" />
+                      <span className="truncate">{company.name}</span>
+                    </li>
+                  ))}
+                  {orphanScan.count > orphanScan.companies.length && (
+                    <li className="text-sm text-muted-foreground italic pt-1">
+                      {tCompanies('deleteOrphansAndMore', {
+                        count: orphanScan.count - orphanScan.companies.length,
+                      })}
+                    </li>
+                  )}
+                </ul>
+              </ScrollArea>
+            </div>
+          )}
 
           <AlertDialogFooter>
             <AlertDialogCancel
@@ -246,6 +254,8 @@ const Companies: React.FC = () => {
           isLoading={loading}
           error={error}
           onRetry={refetch}
+          onDeleteCompany={deleteCompany}
+          onDeleted={handleDeleted}
           totalCompanies={totalCompanies}
           serverPagination={pagination}
           onServerPaginationChange={setPagination}

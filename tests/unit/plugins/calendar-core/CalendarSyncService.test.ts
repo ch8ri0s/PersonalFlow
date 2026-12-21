@@ -655,6 +655,88 @@ describe('CalendarSyncService', () => {
   });
 
   describe('error handling', () => {
+    it('does not save the cursor when Meeting create fails', async () => {
+      entitySvc.createEntity.mockResolvedValue({
+        success: false,
+        error: 'Meeting title is required, Meeting start_time is required',
+      });
+      const connector = makeConnector({
+        events: [makeEvent({ externalId: 'evt-lost' })],
+        nextCursor: { kind: 'google-sync-token', token: 'must-not-persist' },
+        isFullResync: false,
+      });
+
+      await expect(
+        makeService(connector).syncCalendar({
+          accountId: 'acct-1',
+          calendarExternalId: 'cal-primary',
+        })
+      ).rejects.toThrow('Meeting title is required');
+
+      expect(store.saved).toHaveLength(0);
+      expect(store.failures).toHaveLength(1);
+      expect(store.failures[0]).toMatchObject({
+        accountId: 'acct-1',
+        calendarExternalId: 'cal-primary',
+        error: 'Meeting title is required, Meeting start_time is required',
+      });
+    });
+
+    it('does not save the cursor when Meeting update fails', async () => {
+      entitySvc = makeEntityService([
+        {
+          id: 'meeting-1',
+          type: 'Meeting',
+          properties: {
+            externalId: 'evt-1',
+            calendarAccountId: 'acct-1',
+          },
+        },
+      ]);
+      entitySvc.updateEntity.mockResolvedValue({
+        success: false,
+        error: 'Entity meeting-1 not found',
+      });
+      const connector = makeConnector({
+        events: [makeEvent({ externalId: 'evt-1', title: 'Renamed' })],
+        nextCursor: { kind: 'google-sync-token', token: 'must-not-persist' },
+        isFullResync: false,
+      });
+
+      await expect(
+        makeService(connector).syncCalendar({
+          accountId: 'acct-1',
+          calendarExternalId: 'cal-primary',
+        })
+      ).rejects.toThrow('Entity meeting-1 not found');
+
+      expect(store.saved).toHaveLength(0);
+      expect(store.failures).toHaveLength(1);
+    });
+
+    it('does not create a duplicate or save the cursor when the existing-meeting lookup fails', async () => {
+      entitySvc.queryEntities.mockResolvedValue({
+        success: false,
+        error: 'database locked',
+      });
+      const connector = makeConnector({
+        events: [makeEvent({ externalId: 'evt-1' })],
+        nextCursor: { kind: 'google-sync-token', token: 'must-not-persist' },
+        isFullResync: false,
+      });
+
+      await expect(
+        makeService(connector).syncCalendar({
+          accountId: 'acct-1',
+          calendarExternalId: 'cal-primary',
+        })
+      ).rejects.toThrow('database locked');
+
+      expect(entitySvc.createEntity).not.toHaveBeenCalled();
+      expect(store.saved).toHaveLength(0);
+      expect(store.failures).toHaveLength(1);
+    });
+
     it('records failure and does not save cursor when connector throws', async () => {
       const connector: ICalendarConnector = {
         providerId: 'google',

@@ -73,6 +73,11 @@ function resetKgMocks() {
           data: { connected: true, authenticated: true },
         });
       }
+      // Story 62.2: Connect is gated on consent. This suite covers the
+      // post-disclosure discovery UX, so consent already reads as granted.
+      if (channel === 'kg:privacy:hasConsent') {
+        return Promise.resolve({ success: true, data: true });
+      }
       return Promise.resolve({ success: true });
     }
   );
@@ -419,6 +424,11 @@ describe('GmailOnboarding — Story 5.12 Cancel/Continue UX', () => {
               data: { connected: true, authenticated: true },
             });
           }
+          // Story 62.2: consent already granted, so Connect starts OAuth
+          // instead of opening the disclosure dialog.
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: true });
+          }
           if (channel === 'kg:settings:get') {
             // completed_at unset → onboarding should queue the pending flag.
             return Promise.resolve({ success: true, data: null });
@@ -477,6 +487,11 @@ describe('GmailOnboarding — Story 5.12 Cancel/Continue UX', () => {
               success: true,
               data: { connected: true, authenticated: true },
             });
+          }
+          // Story 62.2: consent already granted, so Connect starts OAuth
+          // instead of opening the disclosure dialog.
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: true });
           }
           if (channel === 'kg:settings:get') {
             return Promise.resolve({

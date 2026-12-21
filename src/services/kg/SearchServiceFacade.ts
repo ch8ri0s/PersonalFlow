@@ -13,11 +13,21 @@ import type {
   HybridSearchOptions,
   HybridSearchResult,
   SearchService,
+  SemanticSearchServiceResult,
 } from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { OpikService } from './integrations/OpikService';
+import { safeExecute } from '../../utils/modernErrorHandling';
+import { ContactPhoneRepository } from '../../repositories/ContactPhoneRepository';
+import { ContactEmailRepository } from '../../repositories/ContactEmailRepository';
+import {
+  ContactLookupService,
+  type FindContactsByPhoneOptions,
+  type SearchContactsOptions,
+} from './search/ContactLookupService';
 
 // Import specialized services
 import {
@@ -35,7 +45,6 @@ import type {
   SemanticSearchOptions,
   SearchResult,
 } from './search/SemanticSearchService';
-
 import type { DuplicateSearchOptions } from './search/DuplicateSearchService';
 
 import type {
@@ -93,12 +102,13 @@ export type {
  * Maintains 100% backward compatibility with existing SearchService API
  */
 export class SearchServiceFacade extends BaseService implements SearchService {
-  private fullTextSearchService: FullTextSearchService;
-  private semanticSearchService: SemanticSearchService;
-  private duplicateSearchService: DuplicateSearchService;
-  private networkSearchService: NetworkSearchService;
-  private entitySearchService: EntitySearchService;
+  private readonly fullTextSearchService: FullTextSearchService;
+  private readonly semanticSearchService: SemanticSearchService;
+  private readonly duplicateSearchService: DuplicateSearchService;
+  private readonly networkSearchService: NetworkSearchService;
+  private readonly entitySearchService: EntitySearchService;
   private readonly hybridSearchService: HybridSearchService;
+  private readonly contactLookupService: ContactLookupService;
 
   constructor(
     db: IDatabaseAccess,
@@ -129,6 +139,11 @@ export class SearchServiceFacade extends BaseService implements SearchService {
       this.fullTextSearchService,
       this.semanticSearchService
     );
+    this.contactLookupService = new ContactLookupService({
+      phones: new ContactPhoneRepository(db),
+      emails: new ContactEmailRepository(db),
+      textSearch: this.fullTextSearchService,
+    });
   }
 
   protected async initializeService(): Promise<void> {
@@ -161,13 +176,27 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   }
 
   /**
+   * Wire the embeddings stack into semantic (and so hybrid) search once it
+   * exists (Story 91.3). Duplicate search stays unwired on purpose.
+   */
+  setSemanticDependencies(
+    transformersService: TransformersService,
+    vectorRepository?: IVectorRepository
+  ): void {
+    this.semanticSearchService.setVectorDependencies(
+      transformersService,
+      vectorRepository
+    );
+  }
+
+  /**
    * Semantic search using vector embeddings
    * Delegates to SemanticSearchService
    */
   async semanticSearch(
     options: SemanticSearchOptions,
     context?: RequestContext
-  ): Promise<ServiceResult<SearchResult[]>> {
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>> {
     return this.semanticSearchService.semanticSearch(options, context);
   }
 
@@ -178,9 +207,12 @@ export class SearchServiceFacade extends BaseService implements SearchService {
    */
   async hybridSearch(
     options: HybridSearchOptions,
-    context?: RequestContext
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<HybridSearchResult[]>> {
-    return this.hybridSearchService.hybridSearch(options, context);
+    return agent_scope
+      ? this.hybridSearchService.hybridSearch(options, context, agent_scope)
+      : this.hybridSearchService.hybridSearch(options, context);
   }
 
   /**
@@ -267,6 +299,34 @@ export class SearchServiceFacade extends BaseService implements SearchService {
     entityTypes?: EntityType[]
   ): Promise<ServiceResult<SearchResult[]>> {
     return this.fullTextSearchService.fullTextSearch(query, entityTypes);
+  }
+
+  /**
+   * Story 90.4: contacts whose phone contains the query's phone run, in any
+   * format (no model). Delegates to ContactLookupService.
+   */
+  async findContactsByPhone(
+    query: string,
+    options: FindContactsByPhoneOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      () => this.contactLookupService.findContactsByPhone(query, options),
+      { service: this.serviceName, operation: 'findContactsByPhone' }
+    );
+  }
+
+  /**
+   * Story 90.4: the contacts search box — text leg ∪ phone leg, deterministic
+   * (no model). Delegates to ContactLookupService.
+   */
+  async searchContacts(
+    query: string,
+    options: SearchContactsOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      () => this.contactLookupService.searchContacts(query, options),
+      { service: this.serviceName, operation: 'searchContacts' }
+    );
   }
 
   /**

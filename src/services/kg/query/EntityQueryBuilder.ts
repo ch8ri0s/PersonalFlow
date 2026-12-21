@@ -14,7 +14,12 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
+import { ValidationError } from '../../../utils/errors';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
+import {
+  agentScopedEntityIdSql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import type {
   Entity,
   EntityType,
@@ -59,6 +64,32 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // silently dropped and every synced event matched the first Meeting row.
     'externalId',
     'calendarAccountId',
+    // LinkedIn tab / capture-reconcile company lookup
+    // (`findOrCreateCompany`) filters Company entities on `properties.name`.
+    // Absent here, the filter was dropped and `{ type: Company, limit: 1 }`
+    // reused the first company in the graph for every apply.
+    'name',
+    // Story 62.1 — Consent discriminators. `Consent` is two stores wearing one
+    // entity type: ConsentService keys on `integration_type`, six other
+    // production paths (gmailOAuthEntities, extensionCaptureConsent,
+    // dmaConsent, LinkedInService, OpikService, and GdprConsentService via
+    // UserServiceHelpers.recordConsent) key on `consent_type`. Absent here,
+    // every Consent lookup read across ALL Consent rows of ALL purposes and
+    // took the newest — so `getExtensionCaptureConsent`, the sole
+    // authorisation for the LinkedIn extension's local HTTP capture routes,
+    // returned its hardcoded `granted: true` for any Consent row at all.
+    'integration_type',
+    'consent_type',
+    'granted',
+    // Story 71.3 — Assistant Host consents key on `(agent_host, host_id)`.
+    // Absent here, the host filter was dropped and every host's lookup
+    // matched any `agent_host` Consent (one host's grant enabling another).
+    'host_id',
+    // Story 62.6 AC7 — AuditLog filters used by ConsentService.getConsentHistory
+    // and AuditLogService.getAuditLog / countEntities. Absent here, both were
+    // silently dropped and every AuditLog row was returned (filters decorative).
+    'event_type',
+    'integration',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([
@@ -79,6 +110,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // key handled by a dedicated branch in buildOrderClause (most-recent first,
     // never-interacted NULL LAST — the mirror of verification_staleness).
     'last_interaction',
+    // Story 11.2: relationship-strength sort. Synthetic key handled by a
+    // dedicated branch in buildOrderClause (strongest first, unscored LAST).
+    'strength',
   ]);
 
   // Maps sortable field names to SQL expressions for JSON properties
@@ -98,23 +132,52 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // No initialization required
   }
 
+  /** Column list for list rows — every column but `embedding`; resolved once. */
+  private listColumnsSql: string | null = null;
+
+  /**
+   * PERF — list rows never carry the `embedding` BLOB (~3 KB/row) unless the
+   * caller opts in via `include_embedding`. The projection is discovered from
+   * the live schema (`PRAGMA table_xinfo`, which — unlike `table_info` — also
+   * lists generated columns) so a migration that adds a column keeps flowing
+   * through, exactly as `SELECT *` did. Falls back to `*` when the schema
+   * cannot be read.
+   */
+  private selectColumns(includeEmbedding: boolean): string {
+    if (includeEmbedding) return '*';
+    if (this.listColumnsSql === null) {
+      const names = this.executeQuery<{ name: string }>(
+        'PRAGMA table_xinfo(entities)'
+      )
+        .map((c) => c.name)
+        .filter((name) => name !== 'embedding');
+      this.listColumnsSql =
+        names.length > 0 ? names.map((n) => `"${n}"`).join(', ') : '*';
+    }
+    return this.listColumnsSql;
+  }
+
   /**
    * Build and execute entity query
    */
   async buildEntityQuery(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>> {
     return safeExecute(
       async () => {
-        const { sql: whereClause, params: whereParams } =
-          this.buildWhereClause(filters);
+        const { sql: whereClause, params: whereParams } = this.buildWhereClause(
+          filters,
+          agent_scope
+        );
 
         const orderClause = this.buildOrderClause(options);
         const limitClause = this.buildLimitClause(options);
 
         const query = `
-          SELECT * FROM entities
+          SELECT ${this.selectColumns(options?.include_embedding === true)}
+          FROM entities
           ${whereClause}
           ${orderClause}
           ${limitClause}
@@ -131,7 +194,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
               : row.properties || {},
         }));
 
-        const countResult = await this.countEntities(filters);
+        const countResult = agent_scope
+          ? await this.countEntities(filters, agent_scope)
+          : await this.countEntities(filters);
         const total = countResult.success ? (countResult.data ?? 0) : 0;
 
         return {
@@ -152,12 +217,15 @@ export class EntityQueryBuilder extends BaseServiceDB {
    * Count entities matching filters
    */
   async countEntities(
-    filters: EntityQueryFilter
+    filters: EntityQueryFilter,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<number>> {
     return safeExecute(
       async () => {
-        const { sql: whereClause, params: whereParams } =
-          this.buildWhereClause(filters);
+        const { sql: whereClause, params: whereParams } = this.buildWhereClause(
+          filters,
+          agent_scope
+        );
 
         const query = `SELECT COUNT(*) as count FROM entities ${whereClause}`;
         const result = this.executeQuery<{ count: number }>(query, whereParams);
@@ -173,8 +241,10 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
-  // eslint-disable-next-line sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
-  private buildWhereClause(filters: EntityQueryFilter): {
+  private buildWhereClause(
+    filters: EntityQueryFilter,
+    agent_scope?: AgentReadScope
+  ): {
     sql: string;
     params: any[];
   } {
@@ -195,28 +265,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
       }
     }
 
-    if (filters.properties) {
-      for (const [key, value] of Object.entries(filters.properties)) {
-        if (!this.validateJsonPath(key)) {
-          // A dropped filter widens the result set — callers relying on it
-          // (e.g. calendar meeting dedup) would silently match wrong rows.
-          logger.warn(
-            `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
-          );
-          continue;
-        }
-
-        if (value === null) {
-          conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
-        } else if (typeof value === 'string' && value.includes('%')) {
-          conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
-          params.push(value);
-        } else {
-          conditions.push(`json_extract(properties, '$.${key}') = ?`);
-          params.push(value);
-        }
-      }
-    }
+    this.appendPropertyConditions(filters, conditions, params);
 
     if (filters.created_after) {
       conditions.push('created_at >= ?');
@@ -240,10 +289,87 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
     this.appendStalenessCondition(filters, conditions, params);
     this.appendCompanyCondition(filters, conditions, params);
+    // Story 72.5: an agent read sees only in-scope entities.
+    if (agent_scope) {
+      conditions.push(agentScopedEntityIdSql('entities.id', 'aqe'));
+    }
 
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     return { sql, params };
+  }
+
+  /**
+   * Append the `properties` JSON filters. Extracted from buildWhereClause to
+   * keep that method inside the complexity budget.
+   *
+   * Keys outside ALLOWED_JSON_PATHS are dropped with a warning — a dropped
+   * filter WIDENS the result set, so callers relying on it silently match the
+   * wrong rows (calendar meeting dedup, and every `Consent` lookup before
+   * Story 62.1 allowlisted the consent discriminators).
+   *
+   * DW-180 / #788: with `filters.strict_properties` set, such a key throws a
+   * `ValidationError` naming it instead — the caller's `safeExecute` turns it
+   * into `success: false`. Destructive callers opt in so a dropped filter
+   * fails loudly rather than widening a delete to every row of the type.
+   */
+  private appendPropertyConditions(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.properties) return;
+
+    for (const [key, value] of Object.entries(filters.properties)) {
+      if (!this.acceptPropertyKey(key, filters.strict_properties === true)) {
+        continue;
+      }
+
+      // json_extract RAISES on malformed JSON, so one corrupt row used to
+      // fail the whole query (every Consent lookup at once). The CASE makes
+      // a malformed row's value NULL, which no `=`/`LIKE` matches; CASE, not
+      // AND, because SQLite does not promise to evaluate AND terms in order.
+      const extracted = `CASE WHEN json_valid(properties) THEN json_extract(properties, '$.${key}') END`;
+
+      if (value === null) {
+        conditions.push(`(json_valid(properties) AND ${extracted} IS NULL)`);
+        continue;
+      }
+
+      if (typeof value === 'string' && value.includes('%')) {
+        conditions.push(`${extracted} LIKE ?`);
+        params.push(value);
+        continue;
+      }
+
+      conditions.push(`${extracted} = ?`);
+      // SQLite cannot bind a JS boolean, and `json_extract` surfaces JSON
+      // `true`/`false` as integer 1/0 — so booleans (e.g. the Consent
+      // `granted` flag) must be bound as integers or the query throws at
+      // bind time.
+      params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
+    }
+  }
+
+  /**
+   * Gate one `properties` filter key: true when it may be filtered on. A key
+   * outside ALLOWED_JSON_PATHS is dropped with a warning (false) — or, under
+   * `strict_properties`, refused with a `ValidationError` naming it (DW-180).
+   * Extracted from appendPropertyConditions to keep it inside the complexity
+   * budget.
+   */
+  private acceptPropertyKey(key: string, strict: boolean): boolean {
+    if (this.validateJsonPath(key)) return true;
+    if (strict) {
+      throw new ValidationError(
+        `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — refused (strict_properties)`,
+        { key }
+      );
+    }
+    logger.warn(
+      `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
+    );
+    return false;
   }
 
   /**
@@ -318,6 +444,18 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // inherently most-recent-first regardless of the header toggle.
     if (options.order_by === 'last_interaction') {
       return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC';
+    }
+
+    // Story 11.2: relationship-strength sort — strongest first, contacts with
+    // no stored score LAST, tie-broken by name. A correlated subquery on the
+    // `relationship_scores` PK (not a JOIN) so an unscored contact is ordered
+    // last instead of dropped, and no WHERE/COUNT path has to learn about the
+    // satellite. Portable CASE form, direction ignored (inherently strongest
+    // first), like last_interaction above.
+    if (options.order_by === 'strength') {
+      const scoreOf =
+        '(SELECT rs.score FROM relationship_scores rs WHERE rs.contact_id = entities.id)';
+      return `ORDER BY (CASE WHEN ${scoreOf} IS NULL THEN 1 ELSE 0 END), ${scoreOf} DESC, name ASC`;
     }
 
     const dir = (options.order_direction ?? 'DESC').toUpperCase();

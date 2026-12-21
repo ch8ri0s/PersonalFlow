@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Graph slice — graph-view sub-state (center/selected node, overlays, filters,
- * stats) and the refresh trigger used to force a graph re-fetch.
+ * Graph slice — graph-view sub-state (center/selected node, overlays, stats).
+ * The canvas refreshes itself from `kg:change` (Story 86.5), so no refresh
+ * trigger lives here.
  */
 
-import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/graphNodeMode';
 import type {
   GraphModeState,
   GraphSlice,
@@ -18,8 +19,6 @@ export const initialGraphMode: GraphModeState = {
   selectedNodeLabel: null,
   selectedNodeEntityType: null,
   zoom: 1,
-  searchOverlayOpen: false,
-  filterPanelOpen: false,
   nodeDetailOpen: false,
   graphViewMode: 'workRelationships',
   graphStats: {
@@ -32,8 +31,6 @@ export const initialGraphMode: GraphModeState = {
 
 export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
   graphMode: initialGraphMode,
-
-  graphRefreshTrigger: 0,
 
   setGraphCenterEntity: (entityId: string | null) =>
     set(
@@ -51,36 +48,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       }),
       false,
       'setGraphSelectedNode'
-    ),
-
-  openGraphSearch: () =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, searchOverlayOpen: true },
-      }),
-      false,
-      'openGraphSearch'
-    ),
-
-  closeGraphSearch: () =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, searchOverlayOpen: false },
-      }),
-      false,
-      'closeGraphSearch'
-    ),
-
-  toggleGraphFilter: () =>
-    set(
-      (state) => ({
-        graphMode: {
-          ...state.graphMode,
-          filterPanelOpen: !state.graphMode.filterPanelOpen,
-        },
-      }),
-      false,
-      'toggleGraphFilter'
     ),
 
   openNodeDetail: (
@@ -117,20 +84,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'closeNodeDetail'
     ),
 
-  closeAllGraphOverlays: () =>
-    set(
-      (state) => ({
-        graphMode: {
-          ...state.graphMode,
-          searchOverlayOpen: false,
-          filterPanelOpen: false,
-          nodeDetailOpen: false,
-        },
-      }),
-      false,
-      'closeAllGraphOverlays'
-    ),
-
   setGraphViewMode: (mode: GraphNodeMode) =>
     set(
       (state) => ({
@@ -147,12 +100,5 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       }),
       false,
       'setGraphStats'
-    ),
-
-  triggerGraphRefresh: () =>
-    set(
-      (state) => ({ graphRefreshTrigger: state.graphRefreshTrigger + 1 }),
-      false,
-      'triggerGraphRefresh'
     ),
 });

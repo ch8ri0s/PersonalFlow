@@ -36,6 +36,7 @@ const {
   };
   const mockRepositoryManager = {
     initialize: vi.fn().mockResolvedValue(undefined),
+    getEntityRepository: vi.fn().mockReturnValue({}),
   };
   const mockTransactionManager = {};
   const mockValidationService = {};
@@ -65,6 +66,8 @@ const {
   };
   const mockEntityMergeService = {
     initialize: vi.fn().mockResolvedValue(undefined),
+    /** DW-301: the deps each construction received. */
+    ctorDeps: vi.fn(),
   };
   const mockContactWorkflowService = {
     initialize: vi.fn().mockResolvedValue(undefined),
@@ -131,6 +134,7 @@ vi.mock('../../../../src/main/db/MainDatabaseService', () => ({
 vi.mock('../../../../src/repositories/RepositoryManager', () => ({
   RepositoryManager: class {
     initialize = mockRepositoryManager.initialize;
+    getEntityRepository = mockRepositoryManager.getEntityRepository;
   },
 }));
 
@@ -183,6 +187,9 @@ vi.mock('../../../../src/services/kg/users/UserEmailService', () => ({
 vi.mock('../../../../src/services/kg/workflows/EntityMergeService', () => ({
   EntityMergeService: class {
     initialize = mockEntityMergeService.initialize;
+    constructor(_db: unknown, deps: unknown) {
+      mockEntityMergeService.ctorDeps(deps);
+    }
   },
 }));
 
@@ -271,6 +278,52 @@ describe('CoreServiceRegistry', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     registry = new CoreServiceRegistry();
+  });
+
+  // Story 80.1 (AD-28): the composition root injects the GraphChangePort.
+  // Compositions that pass none (MCP headless, CLI, tests) get the no-op.
+  it('AC-010: injects the no-op GraphChangePort when the caller passes none', async () => {
+    const { NOOP_GRAPH_CHANGE_PORT } =
+      await import('../../../../src/services/kg/graphChange');
+    const services = await registry.bootstrap({ dbPath: '/tmp/test.db' });
+
+    expect(services.infrastructure.graphChangePort).toBe(
+      NOOP_GRAPH_CHANGE_PORT
+    );
+  });
+
+  it('AC-010: injects the caller-supplied GraphChangePort (Electron composition)', async () => {
+    const port = { emit: vi.fn() };
+    const services = await registry.bootstrap({
+      dbPath: '/tmp/test.db',
+      graphChangePort: port,
+    });
+
+    expect(services.infrastructure.graphChangePort).toBe(port);
+  });
+
+  // Story 80.2: the entity and relationship facades announce their own
+  // writes, so the injected port must reach initializeCoreKgServices.
+  it('passes the injected GraphChangePort to the core KG facades', async () => {
+    const port = { emit: vi.fn() };
+    await registry.bootstrap({ dbPath: '/tmp/test.db', graphChangePort: port });
+
+    expect(mockInitializeCoreKgServices).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      { graphChangePort: port }
+    );
+  });
+
+  it('gives EntityMergeService the stored-state blocking-key service (DW-301)', async () => {
+    await registry.bootstrap({ dbPath: '/tmp/test.db' });
+
+    expect(mockEntityMergeService.ctorDeps).toHaveBeenCalledTimes(1);
+    const deps = mockEntityMergeService.ctorDeps.mock.calls[0][0];
+    expect(deps.blockingKeyService).toBeDefined();
+    expect(typeof deps.blockingKeyService.recomputeForEntity).toBe('function');
+    expect(typeof deps.blockingKeyService.removeForEntity).toBe('function');
   });
 
   it('bootstrap returns SharedServices with all domain containers', async () => {

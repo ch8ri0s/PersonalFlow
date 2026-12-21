@@ -32,13 +32,19 @@ import {
   setContactWorkflowService,
 } from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
+import { setContactSyncSweepRunner } from '../../../electron/initialization/contactSyncWiring';
+import { setContactDedupChecker } from '../../../electron/initialization/contactDedupWiring';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
 import { createDuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
 import { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import { registerAuditRedactionOnContactDelete } from '../../../services/kg/workflows/suggestionApproval/auditRedactionOnContactDelete';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
+import { AGENT_CATALOG } from '../../../mcp/catalog/entries';
 import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
@@ -46,6 +52,7 @@ import type {
   ElectronServices,
   IntelligenceServices,
   ElectronWorkflowServices,
+  PrivacyHostServices,
 } from '../types';
 
 /** Options for ElectronAdapter.bootstrap(). */
@@ -66,13 +73,37 @@ export class ElectronAdapter {
     const { settingsService } = userSettings;
 
     // Shared security/consent services — created once, reused across phases
+    // and injected into privacy handlers (single ConsentService authority).
     const secureConfigService = new SecureConfigService(db);
     await secureConfigService.initialize();
+    const auditLogService = new AuditLogService(
+      db,
+      entityService as unknown as EntityServiceFacade,
+      repositoryManager.getAgentActivityRepository()
+    );
+    await auditLogService.initialize();
     const consentService = new ConsentService(
       db,
-      entityService as unknown as EntityServiceFacade
+      entityService as unknown as EntityServiceFacade,
+      auditLogService
     );
     await consentService.initialize();
+    // Story 71.3: one per-host grant writer, beside the one ConsentService.
+    const agentHostGrantService = new AgentHostGrantService({
+      repository: repositoryManager.getAgentHostGrantRepository(),
+      consentService,
+      auditLogService,
+      tools: AGENT_CATALOG.map((entry) => ({
+        name: entry.name,
+        class: entry.class,
+      })),
+    });
+    const privacy: PrivacyHostServices = {
+      consentService,
+      auditLogService,
+      secureConfigService,
+      agentHostGrantService,
+    };
 
     // Phase 5: Intelligence (AI)
     const intelligenceResult = await initializeIntelligenceServices(db, {
@@ -83,8 +114,7 @@ export class ElectronAdapter {
       htmlParserService,
       structuredOutputValidator,
       kgSettingsService: settingsService,
-      secureConfigService,
-      consentService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     const intelligence: IntelligenceServices = {
@@ -102,7 +132,15 @@ export class ElectronAdapter {
       db.db ? { db: db.db } : null
     );
     const noteFileService = new NoteFileService(options.notesPath);
-    const suggestionRepository = new AISuggestionRepository(db as any);
+    // AD-28 (Story 80.3): every suggestion write announces itself.
+    const suggestionRepository = new AISuggestionRepository(db as any, {
+      graphChangePort: infrastructure.graphChangePort,
+    });
+    // DW-335: a deleted Contact is redacted from the suggestion tables. The
+    // handler is not removed: the facade and the repository live as long as
+    // the app process, and the adapter has no teardown (shutdown closes the
+    // database). The startup sweep (`startStartupBackfills`) retries misses.
+    registerAuditRedactionOnContactDelete(entityService, suggestionRepository);
 
     // Phase 6: Integrations
     const integrations = await initializeIntegrationServices(db, {
@@ -113,6 +151,8 @@ export class ElectronAdapter {
       transactionManager,
       suggestionRepository,
       activityRegistryService,
+      consentService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies
@@ -124,6 +164,7 @@ export class ElectronAdapter {
       transactionManager,
       validationService,
       opikService: integrations.opikService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     // Note: `duplicatesFacade` is composed AFTER initializeCSVImportServices()
@@ -173,6 +214,17 @@ export class ElectronAdapter {
       },
     });
 
+    // Story 54.2: plugins loaded in Phase 6, before duplicate detection
+    // existed — hand the first-sync dedup sweep its runner now.
+    setContactSyncSweepRunner(csvImport.duplicateDetectionService);
+    // DW-282: the background duplicate check after a facade create and the
+    // plugins' `contactDedup` port both run the targeted, review-only check
+    // through duplicate detection, which only exists from this phase on.
+    workflowResult.kgContactWorkflowService.setDuplicateDetectionService(
+      csvImport.duplicateDetectionService
+    );
+    setContactDedupChecker(csvImport.duplicateDetectionService);
+
     // Compose the workflow-tier duplicates facade now that all three
     // underlying services are in scope (review + merge from workflowResult,
     // detect from csvImport). This is PR 3a of the dedup deepening — adds
@@ -198,6 +250,7 @@ export class ElectronAdapter {
       intelligence,
       integrations,
       csvImport,
+      privacy,
       noteFileService,
       activityRegistryService,
       connectorAnalytics: null,

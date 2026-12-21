@@ -27,6 +27,8 @@ export type RelationType =
   | 'invited_to'
   // Inferred connections (promoted from co-attendance / shared signals)
   | 'met_at'
+  // Task relationships (M9): Task -> Contact | Company. Hidden from graph views.
+  | 'task_for'
   // Tag relationships
   | 'tagged_with'
   | 'categorized_as'
@@ -155,6 +157,7 @@ export interface GraphEdgeRelation {
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 
 // Re-export ServiceResult for convenience
 export type { ServiceResult };
@@ -181,6 +184,20 @@ export interface EmploymentAsOf {
   start_date: string | null;
   end_date: string | null;
   is_current: boolean;
+}
+
+/**
+ * Story 93.2 — the onboarding graph pane's compact snapshot. `contact_total`
+ * and `organisation_total` are true `COUNT(*)` totals; the arrays are capped
+ * and in arrival order (`created_at, id`). `links` are current `works_at`
+ * rows between a returned contact and a returned organisation.
+ */
+export interface OnboardingGraphSnapshot {
+  contact_total: number;
+  organisation_total: number;
+  contacts: Array<{ id: string }>;
+  organisations: Array<{ id: string; name: string }>;
+  links: Array<{ contact_id: string; organisation_id: string }>;
 }
 
 /** Story 56.2 (FR-AR40) — one contact whose `works_at` at a company was active
@@ -240,7 +257,8 @@ export interface RelationshipService {
   ): Promise<ServiceResult<Relation[]>>;
   getEntityRelations(
     entityId: string,
-    direction?: 'incoming' | 'outgoing' | 'both'
+    direction?: 'incoming' | 'outgoing' | 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>>;
   relationExists(
     from: string,
@@ -266,7 +284,8 @@ export interface RelationshipService {
   findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth?: number
+    maxDepth?: number,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>>;
   getNetwork(
     options: NetworkQueryOptions
@@ -356,7 +375,8 @@ export interface RelationshipService {
   findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>>;
 
   // Story 56.2 — point-in-time employment queries (FR-AR40)
@@ -369,6 +389,11 @@ export interface RelationshipService {
     date: string,
     periodEnd?: string
   ): Promise<ServiceResult<ContactAtCompany[]>>;
+
+  // Story 93.2 — the onboarding graph pane's compact read
+  getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>>;
 
   // Batch
   batchCheckRelationExists(

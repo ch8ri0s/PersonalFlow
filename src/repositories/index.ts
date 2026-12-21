@@ -38,9 +38,44 @@ export {
 } from './GraphConnectionRepository';
 export { OfflineQueueRepository } from './OfflineQueueRepository';
 export {
+  GapRollupRepository,
+  type GapRollupContactRow,
+  type GapRollupInteractionRow,
+  type GapRollupNoteRow,
+} from './GapRollupRepository';
+export {
+  CrmSummaryRepository,
+  type CrmSummaryTagCount,
+} from './CrmSummaryRepository';
+export {
+  ContactPhoneRepository,
+  type ContactPhoneRow,
+  type ContactEntityRow,
+} from './ContactPhoneRepository';
+export {
+  ContactEmailRepository,
+  type ContactEmailRow,
+} from './ContactEmailRepository';
+export {
+  GapDispositionRepository,
+  type MergeAncestorRow,
+  type RelationWriteRow,
+} from './GapDispositionRepository';
+export {
   ContactRelationRepository,
   HydrationRow,
 } from './ContactRelationRepository';
 
 // Manager
 export { RepositoryManager } from './RepositoryManager';
+export { SyncConflictRepository } from './SyncConflictRepository';
+export { SyncStatusRepository } from './SyncStatusRepository';
+// Typed records (ADR-0047)
+export { AttributeDefinitionRepository } from './AttributeDefinitionRepository';
+export { EntityAttributeValueRepository } from './EntityAttributeValueRepository';
+export { RecordQueryRepository } from './RecordQueryRepository';
+export { SavedViewRepository } from './SavedViewRepository';
+export { EntitySensitivityRepository } from './EntitySensitivityRepository';
+export { AgentHostGrantRepository } from './AgentHostGrantRepository';
+export { AgentScopeRepository } from './AgentScopeRepository';
+export { AgentActivityRepository } from './AgentActivityRepository';

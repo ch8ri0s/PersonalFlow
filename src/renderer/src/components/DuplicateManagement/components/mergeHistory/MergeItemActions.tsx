@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaUndo, FaTimes } from 'react-icons/fa';
 
 interface MergeItemActionsProps {
@@ -19,15 +20,16 @@ export const MergeItemActions: React.FC<MergeItemActionsProps> = ({
   canUndo,
   onUndoClick,
 }) => {
+  const { t } = useTranslation();
   if (isUndone) {
     return (
       <span
         className="inline-flex items-center gap-1 text-xs text-muted-foreground"
         data-testid={`merge-history-undone-badge-${mergeId}`}
-        aria-label="This merge has been undone"
+        aria-label={t('duplicates.mergeHistory.item.undoneAria')}
       >
         <FaTimes className="h-3 w-3" aria-hidden="true" />
-        <span>Undone</span>
+        <span>{t('duplicates.mergeHistory.item.statusUndone')}</span>
       </span>
     );
   }
@@ -39,10 +41,10 @@ export const MergeItemActions: React.FC<MergeItemActionsProps> = ({
         onClick={onUndoClick}
         className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
         data-testid={`merge-history-undo-button-${mergeId}`}
-        aria-label="Undo this merge operation"
+        aria-label={t('duplicates.mergeHistory.item.undoAria')}
       >
         <FaUndo className="h-4 w-4" aria-hidden="true" />
-        Undo
+        {t('duplicates.mergeHistory.item.undo')}
       </button>
     );
   }
@@ -51,10 +53,12 @@ export const MergeItemActions: React.FC<MergeItemActionsProps> = ({
     <span
       className="inline-flex items-center gap-1 text-xs text-muted-foreground"
       data-testid={`merge-history-undo-unavailable-${mergeId}`}
-      aria-label="Undo is not available for this merge"
+      aria-label={t('duplicates.mergeHistory.item.undoUnavailableAria')}
     >
       <FaTimes className="h-4 w-4" aria-hidden="true" />
-      <span className="sr-only">Undo not available</span>
+      <span className="sr-only">
+        {t('duplicates.mergeHistory.item.undoUnavailable')}
+      </span>
     </span>
   );
 };

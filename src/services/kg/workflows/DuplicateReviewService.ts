@@ -91,7 +91,8 @@ export class DuplicateReviewService extends BaseService {
       deduplicationService,
       entityService,
       contactHydrationService,
-      this.groupBuilder
+      this.groupBuilder,
+      aggregationRuleRepo
     );
     this.aggregationRuleRepo = aggregationRuleRepo;
   }
@@ -117,14 +118,16 @@ export class DuplicateReviewService extends BaseService {
         detection_method = 'vector',
         create_groups = true,
         batch_id,
+        signal,
       } = options;
-      return await this.detectionPipeline.executeDetectionWorkflow(
+      return await this.detectionPipeline.executeDetectionWorkflow({
         entity_type,
         threshold,
         detection_method,
         create_groups,
-        batch_id
-      );
+        batch_id,
+        signal,
+      });
     } catch (error) {
       logger.error('Failed to detect duplicates:', error as Error);
       return {

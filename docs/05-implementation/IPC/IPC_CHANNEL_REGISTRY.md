@@ -41,7 +41,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | `kg:entity:get` | Get entity by ID | `{ id: string }` | `ServiceResult<Entity>` | None |
 | `kg:entity:update` | Update entity | `{ id: string, data: any }` | `ServiceResult<Entity>` | None |
 | `kg:entity:delete` | Delete entity | `{ id: string }` | `ServiceResult<boolean>` | None |
-| `kg:entity:search` | Search entities | `SearchQuery` | `ServiceResult<SearchResult[]>` | None |
 | `kg:entity:getByType` | Get entities by type | `{ type: EntityType, filters?: any }` | `ServiceResult<Entity[]>` | None |
 
 **Entity Types:** `User`, `Contact`, `Company`, `Tag`, `Email`, `Phone`, `SocialProfile`, `Meeting`, `Call`, `Note`, `Activity`, `Setting`, `Preference`, `Consent`, `Integration`, `VideoConferencePlatform`, `EmailProvider`
@@ -53,8 +52,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:relation:create` | Create relation | `{ fromId: string, toId: string, type: string, properties?: any }` | `ServiceResult<Relation>` | None |
-| `kg:relation:get` | Get relation by ID | `{ id: string }` | `ServiceResult<Relation>` | None |
-| `kg:relation:delete` | Delete relation | `{ id: string }` | `ServiceResult<boolean>` | None |
 | `kg:relation:traverse` | Traverse relations | `{ entityId: string, options?: TraverseOptions }` | `ServiceResult<Relation[]>` | None |
 | `kg:relation:network` | Get entity network | `{ entityId: string, degrees?: number }` | `ServiceResult<NetworkGraph>` | None |
 
@@ -65,9 +62,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:search:semantic` | Semantic search | `{ query: string, options?: any }` | `ServiceResult<SearchResult[]>` | None |
-| `kg:search:byEmail` | Find by email | `{ email: string }` | `ServiceResult<Entity[]>` | None |
-| `kg:search:byPhone` | Find by phone | `{ phone: string }` | `ServiceResult<Entity[]>` | None |
-| `kg:search:duplicates` | Find duplicates | `{ entityId: string }` | `ServiceResult<DuplicateGroup[]>` | None |
 | `kg:search:fullText` | Full-text search | `{ query: string, entityTypes?: string[] }` | `ServiceResult<SearchResult[]>` | None |
 | `company:search` | Company autocomplete | `{ query: string, limit?: number }` | `CompanySearchResult` | None |
 
@@ -79,10 +73,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 |---------|---------|----------------|---------------|------------|
 | `kg:workflow:createContact` | Create contact with relations | `ContactCreationWorkflowOptions` | `ServiceResult<ContactCreationResult>` | None |
 | `kg:workflow:mergeEntities` | Merge duplicate entities | `EntityMergeOptions` | `ServiceResult<EntityMergeResult>` | None |
-| `kg:workflow:previewMerge` | Preview merge operation | `EntityMergeOptions` | `ServiceResult<MergePreview>` | None |
-| `kg:workflow:findMergeCandidates` | Find merge candidates | `{ entityId: string, threshold?: number }` | `ServiceResult<Entity[]>` | None |
-| `kg:workflow:import` | Bulk import data | `{ data: any, format: string }` | `ServiceResult<ImportResult>` | None |
-| `kg:workflow:deduplicateAll` | Deduplicate all entities | None | `ServiceResult<DeduplicationResult>` | None |
 
 ### 5. Settings Operations (Knowledge Graph)
 
@@ -92,9 +82,9 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 |---------|---------|----------------|---------------|------------|
 | `kg:settings:get` | Get single setting | `{ key: string, user_id?: string }` | `ServiceResult<Setting>` | 500/min |
 | `kg:settings:update` | Update setting | `{ key: string, value: any, user_id?: string }` | `ServiceResult<Setting>` | 100/min |
-| `kg:settings:batch-update` | Batch update settings | `{ settings: Setting[], user_id?: string }` | `ServiceResult<Setting[]>` | 50/min |
 | `kg:settings:delete` | Delete setting | `{ key: string, user_id?: string }` | `ServiceResult<boolean>` | 50/min |
 | `kg:settings:get-all` | Get all settings | `{ user_id?: string }` | `ServiceResult<Setting[]>` | 100/min |
+| `kg:settings:exportDatabase` | Copy the database file (encrypted at rest stays encrypted) to a user-picked path; Settings › Privacy › Data storage (Story 6-3 AC4) | `{}` | `ServiceResult<{ path: string }>` | 5/min |
 | `settings:get` | Legacy get setting | `string` (key) | `ServiceResult<Setting>` | None |
 
 **Note:** Settings handlers use rate limiting to prevent abuse.
@@ -122,9 +112,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:intelligence:generateText` | Generate text with LLM | `{ prompt: string, options?: any }` | `ServiceResult<string>` | None |
-| `kg:intelligence:enrichEntity` | Enrich entity with AI | `{ entityId: string, options?: any }` | `ServiceResult<Entity>` | None |
-| `kg:intelligence:extractEntities` | Extract entities from text | `{ text: string, options?: any }` | `ServiceResult<Entity[]>` | None |
-| `kg:intelligence:generateEmbedding` | Generate embedding | `{ text: string }` | `ServiceResult<Buffer>` | None |
 
 **Models Used:**
 - Text Generation: `Xenova/flan-t5-base` (580M params)
@@ -152,9 +139,7 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | `contact:getNotes` | Get contact notes | `{ contactId: string }` | `ServiceResult<Note[]>` | None |
 | `contact:addNote` | Add note to contact | `{ contactId: string, content: string, title?: string, userId?: string }` | `ServiceResult<Note>` | None |
 | `contact:deleteNote` | Delete note | `{ noteId: string }` | `ServiceResult<boolean>` | None |
-| `contact:getRelationships` | Get contact relationships | `{ contactId: string }` | `ServiceResult<Relation[]>` | None |
 | `contact:checkDuplicates` | Check for duplicates | `ContactDuplicateCheckParams` | `ServiceResult<DuplicateCheckResult>` | None |
-| `contact:getDeduplicationConfig` | Get dedup config | None | `ServiceResult<DeduplicationConfig>` | None |
 
 **Security:** `contact:streamlined:create` has rate limiting (10/min) and payload size limit (100KB).
 

@@ -39,7 +39,7 @@ describe('SyncEngine poison-item quarantine (Story 53.7 AC5)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
   });
 
   it('quarantines a poison item on the 5th failed run, excludes it on the 6th, and the cursor ADVANCES (was pinned before)', async () => {

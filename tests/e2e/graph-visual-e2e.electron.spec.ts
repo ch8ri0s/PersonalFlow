@@ -30,7 +30,7 @@
  * NOTE (Epic 30, landed): the Sigma.js canvas migration has shipped —
  * `graph-mode-canvas`, `sigma-canvas-container`, and
  * `graph-sidebar-minconn-0` all exist on dev now (see
- * SigmaGraphCanvas / GraphSidebar). Selectors below still accept both
+ * SigmaGraphCanvas / graph-mode/GraphRail). Selectors below still accept both
  * canvas testids so old screenshots stay comparable across branches.
  */
 
@@ -41,6 +41,7 @@ import {
   expect,
   test,
 } from '@playwright/test';
+import { setE2EFlag } from './fixtures/electron-app.fixture';
 import path from 'path';
 import { cwd } from 'process';
 import fs from 'fs';
@@ -392,6 +393,9 @@ async function launchApp(): Promise<{
     },
     timeout: 60_000,
   });
+  // Story 87.11: mark the session as e2e (and reload the first window if it
+  // loaded before the init script) so the first-run rail hint never shows.
+  await setE2EFlag(electronApp, 60_000);
 
   // Get main window (exclude DevTools)
   let page: Page;
@@ -542,15 +546,18 @@ async function switchToClassicMode(page: Page) {
 async function readSidebarStats(
   page: Page
 ): Promise<{ nodes: string; links: string }> {
-  const nodeEl = page.locator('[data-testid="graph-sidebar-node-count"]');
-  const edgeEl = page.locator('[data-testid="graph-sidebar-edge-count"]');
-  const nodes = (await nodeEl.isVisible({ timeout: 2_000 }).catch(() => false))
-    ? (await nodeEl.textContent()) || '?'
-    : '?';
-  const links = (await edgeEl.isVisible({ timeout: 2_000 }).catch(() => false))
-    ? (await edgeEl.textContent()) || '?'
-    : '?';
-  return { nodes, links };
+  // The Graph rail's stat numerals (Story 87.10). They are hidden on the
+  // rail, so read textContent (present while hidden) instead of requiring
+  // visibility — pinning here would change the screenshots' layout.
+  const read = async (testId: string): Promise<string> => {
+    const el = page.getByTestId(testId);
+    if ((await el.count()) === 0) return '?';
+    return ((await el.textContent()) || '?').trim();
+  };
+  return {
+    nodes: await read('graph-sidebar-stat-nodes-value'),
+    links: await read('graph-sidebar-stat-links-value'),
+  };
 }
 
 /**
@@ -719,7 +726,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
               // The graph `hidden` attribute is not the whole story — the
               // nodeReducer can hide a node the camera would then frame blank.
               if (attrs.hidden) return;
-              if (sigma.getNodeDisplayData?.(id)?.hidden) return;
+              if (sigma.getNodeDisplayData?.(id)?.visibility === 'hidden')
+                return;
               drawn.push(id);
             });
             const target = drawn[0];

@@ -5,7 +5,11 @@ export type { ExportEvents } from './exportEvents';
 export type { AppEvents } from './appEvents';
 export type { LinkedInEvents, LinkedInProgressPayload } from './linkedinEvents';
 export type { CompanyEvents, BulkEnrichmentProgress } from './companyEvents';
-export type { AIEvents, HardwareRecommendationPayload } from './aiEvents';
+export type {
+  LocalAIState,
+  LocalAIStatus,
+  LocalAIStatusEvents,
+} from './aiEvents';
 export type {
   DatasourceScanEvents,
   DatasourceScanProgressPayload,

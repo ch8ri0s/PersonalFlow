@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { DuplicateWarningModal } from '../../../../src/renderer/src/components/DuplicateManagement/DuplicateWarningModal';
+import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import type {
   DuplicateMatch,
   DuplicateCheckResult,
@@ -665,6 +666,46 @@ describe('DuplicateWarningModal', () => {
       );
 
       expect(screen.getByText('Similar (78%)')).toBeInTheDocument();
+    });
+  });
+
+  // Story 86.2: counted as a modal exactly while it renders
+  describe('modal presence', () => {
+    const modalCount = () => useUIStore.getState().modalCount;
+
+    beforeEach(() => {
+      useUIStore.setState({ modalCount: 0, layerCount: 0 });
+    });
+
+    it('counts while shown and releases on close and unmount', () => {
+      const { rerender, unmount } = render(
+        <DuplicateWarningModal {...defaultProps} />
+      );
+      expect(screen.getByTestId('duplicate-warning-modal')).toBeInTheDocument();
+      expect(modalCount()).toBe(1);
+
+      rerender(<DuplicateWarningModal {...defaultProps} open={false} />);
+      expect(modalCount()).toBe(0);
+
+      rerender(<DuplicateWarningModal {...defaultProps} />);
+      expect(modalCount()).toBe(1);
+
+      unmount();
+      expect(modalCount()).toBe(0);
+    });
+
+    it('does not count while open but not a duplicate (nothing renders)', () => {
+      render(
+        <DuplicateWarningModal
+          {...defaultProps}
+          duplicateResult={createMockDuplicateResult({ isDuplicate: false })}
+        />
+      );
+
+      expect(
+        screen.queryByTestId('duplicate-warning-modal')
+      ).not.toBeInTheDocument();
+      expect(modalCount()).toBe(0);
     });
   });
 });

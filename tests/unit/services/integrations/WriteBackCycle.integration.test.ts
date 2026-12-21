@@ -20,6 +20,10 @@
  * tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts,
  * which covers those behaviors on the production (connector) path.
  */
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../../../helpers/consent-stub';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WriteBackQueueService } from '../../../../src/plugins/apple-contacts/services/WriteBackQueueService';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
@@ -277,18 +281,24 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       mockEntityService,
       createMockRelationshipService(),
       createMockSearchService(),
-      createMockTransactionManager()
+      createMockTransactionManager(),
+      undefined,
+      grantedMacContactsConsent
     );
     syncService.setWriteBackRepo(
       trackingRepo as unknown as WriteBackQueueRepository
     );
-    // Grant write-back consent: the gate is now re-checked inside the service
-    // (fail-closed without a settings service). These cycle tests exercise
-    // the queue mechanics; the gate's refusal paths have their own coverage
-    // in tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
-    syncService.setSettingsService({
-      getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
-    } as any);
+    // Grant both write-back gates: the `macContacts.writeBackEnabled` toggle
+    // and (Story 62.4) the mac_contacts consent, each re-checked inside the
+    // service and fail-closed without a settings service. These cycle tests
+    // exercise the queue mechanics; the gates' refusal paths have their own
+    // coverage in
+    // tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
+    // Key-switching: the backfill seal and the write-back toggle are separate
+    // axes and must not collapse into one boolean.
+    syncService.setSettingsService(
+      makeMacContactsSettingsFake({ defaultValue: true }) as any
+    );
   });
 
   // -----------------------------------------------------------------------
@@ -354,5 +364,4 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       expect.objectContaining({ first_name: 'Jonathan' })
     );
   });
-
 });

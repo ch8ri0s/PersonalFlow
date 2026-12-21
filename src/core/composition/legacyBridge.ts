@@ -10,10 +10,7 @@ import type { Services } from '../../types/serviceManager';
 import type { ElectronServices } from './types';
 import { EntityProjectionService } from '../../services/kg/EntityProjectionService';
 import { RelationshipInferenceService } from '../../services/kg/relationship/RelationshipInferenceService';
-import { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
-import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
-import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 
 /**
  * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
@@ -27,6 +24,8 @@ export function toLegacyServices(electron: ElectronServices): Services {
   return {
     // Core Infrastructure
     db: electron.infrastructure.db as any,
+    repositoryManager: electron.infrastructure.repositoryManager,
+    graphChangePort: electron.infrastructure.graphChangePort,
     opikService: electron.integrations.opikService as any,
 
     // AI Process Management
@@ -36,17 +35,13 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // KG Services
     kgEntityService: electron.kgCore.entityService,
     kgRelationshipService: electron.kgCore.relationshipService,
-    // Co-attendance inference (slice 1). Constructed here like
-    // EntityProjectionService — it composes existing core services + a fresh
-    // AuditLogService for the write paths' audit trail.
+    // Co-attendance inference (slice 1). Uses the host AuditLogService so
+    // inference writes share the same audit trail as privacy handlers.
     kgRelationshipInferenceService: new RelationshipInferenceService({
       relationshipService: electron.kgCore.relationshipService,
       entityService: electron.kgCore.entityService,
       suggestionRepo: electron.suggestionRepository,
-      auditService: new AuditLogService(
-        electron.infrastructure.db as never,
-        electron.kgCore.entityService
-      ),
+      auditService: electron.privacy.auditLogService,
     }),
     kgSearchService: electron.kgCore.searchService,
     kgIntelligenceService: electron.intelligence.intelligenceService as any,
@@ -82,8 +77,12 @@ export function toLegacyServices(electron: ElectronServices): Services {
     appleSyncService: null,
     autoSyncScheduler: null,
     writeBackQueueService: null,
-    conflictDetectionService: null,
     postHogAnalyticsService: electron.integrations.postHogService as any,
+    // Host privacy services — single ConsentService / AuditLogService authority
+    consentService: electron.privacy.consentService as any,
+    auditLogService: electron.privacy.auditLogService as any,
+    secureConfigService: electron.privacy.secureConfigService as any,
+    agentHostGrantService: electron.privacy.agentHostGrantService,
     // Gmail services are now managed by GmailPlugin (Story 34.2).
     gmailService: null,
     gmailScanService: null,
@@ -113,10 +112,10 @@ export function toLegacyServices(electron: ElectronServices): Services {
       electron.workflows.contactHydrationService as any,
       {
         survivorshipService: new SurvivorshipService(),
-        contactSourceRecordRepo: new ContactSourceRecordRepository(
-          electron.infrastructure.db as any
-        ),
-        fieldPinRepo: new FieldPinRepository(electron.infrastructure.db as any),
+        contactSourceRecordRepo:
+          electron.infrastructure.repositoryManager.getContactSourceRecordRepository(),
+        fieldPinRepo:
+          electron.infrastructure.repositoryManager.getFieldPinRepository(),
       }
     ),
 

@@ -78,8 +78,7 @@ PlantUML diagrams: system context, service architecture, data model, security, i
 | [Database Performance](./05-implementation/database-performance-optimizations.md) | Indexes, PRAGMAs, N+1 fixes |
 | [Contact Workflow](./05-implementation/contact-workflow-company-creation.md) | Company creation in contact flow |
 | [Vitest 4 Migration](./05-implementation/vitest-4-migration.md) | Vitest migration guide |
-| [Native Module Strategy](./05-implementation/NATIVE_MODULE_STRATEGY.md) | Node/Electron ABI caching |
-| [Node Version](./05-implementation/NODE_VERSION.md) | Node.js version requirements |
+| [SQLite v13 Node-API spike](./05-implementation/2026-11-13-sqlite-v13-napi-spike.md) | Why the SQLite drivers need no per-ABI rebuild |
 | [IPC Channel Registry](./05-implementation/IPC/IPC_CHANNEL_REGISTRY.md) | IPC channel reference |
 | [IPC Migration Guide](./05-implementation/IPC/IPC_HANDLER_MIGRATION_GUIDE.md) | IPC handler migration guide |
 | [IPC Summary](./05-implementation/IPC/IPC_HANDLER_IMPLEMENTATION_SUMMARY.md) | IPC handler implementation summary |
@@ -92,7 +91,6 @@ PlantUML diagrams: system context, service architecture, data model, security, i
 |----------|-------------|
 | [RFC 8252 Compliance](./architecture/RFC-8252-COMPLIANCE.md) | OAuth 2.0 for native apps |
 | [Database Encryption](./database-encryption.md) | SQLite encryption implementation |
-| [Native Modules Management](./native-modules-management.md) | Native module caching system |
 | [Development Guide](./development-guide.md) | Dev setup, commands, patterns |
 | [Deployment Guide](./deployment-guide.md) | Build, packaging, release process |
 

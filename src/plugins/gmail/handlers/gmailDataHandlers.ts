@@ -80,6 +80,7 @@ export function registerGmailDataHandlers(
       const approvalService = new SuggestionApprovalService(services.db, {
         entityService: services.kgEntityService,
         relationshipService: services.kgRelationshipService ?? undefined,
+        graphChangePort: services.graphChangePort ?? undefined,
       });
 
       return await approvalService.dismissSuggestion(
@@ -113,7 +114,11 @@ export function registerGmailDataHandlers(
       );
 
       if (!tokenResult.success || !tokenResult.data) {
-        return { success: false, error: 'Failed to get access token' };
+        return {
+          success: false,
+          error: tokenResult.error ?? 'Failed to get access token',
+          ...(tokenResult.code ? { code: tokenResult.code } : {}),
+        };
       }
 
       try {
@@ -158,7 +163,11 @@ export function registerGmailDataHandlers(
       );
 
       if (!tokenResult.success || !tokenResult.data) {
-        return { success: false, error: 'Failed to get access token' };
+        return {
+          success: false,
+          error: tokenResult.error ?? 'Failed to get access token',
+          ...(tokenResult.code ? { code: tokenResult.code } : {}),
+        };
       }
 
       try {

@@ -18,6 +18,18 @@ export interface BulkImportOptions {
   items?: BulkImportItem[]; // Preferred parameter name
   batch_size?: number;
   auto_deduplicate?: boolean;
+  /**
+   * CSV duplicate mode. `auto_deduplicate` alone cannot tell skip from
+   * update: both used to call `updateEntity` and clobber live CRM fields
+   * when the user picked "Skip Duplicates (Recommended)".
+   */
+  duplicate_handling?: 'skip' | 'update' | 'create_anyway';
+  /**
+   * Similarity a match must reach to count as an existing duplicate. Absent:
+   * the helper's long-standing 0.7 (CSV, unchanged). The vCard import passes
+   * `DEFAULT_DEDUP_CONFIG.thresholds.autoMerge` (Story 90.1).
+   */
+  duplicate_threshold?: number;
   create_relations?: boolean;
   fail_on_error?: boolean;
   user_id?: string;
@@ -33,4 +45,13 @@ export interface BulkImportOptions {
    * Story 10.1 post-review W3 fix.
    */
   abort_signal?: AbortSignal;
+  /**
+   * DW-1132: refuse a Contact row whose email fails the CSV validate step's
+   * rule (`emailFormatProblem`) before the duplicate lookup, in every
+   * duplicate mode, so a row the CSV preview marks as an error never writes.
+   * Set by the CSV execute handler only: vCard has no validate step and
+   * keeps importing cards whose email only `createEntity`'s looser check
+   * accepts (`dev@localhost`, `a@b.c`, ...).
+   */
+  refuse_invalid_email?: boolean;
 }

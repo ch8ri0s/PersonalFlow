@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import enTranslations from './locales/en.json';
 import frTranslations from './locales/fr.json';
 import { settingsClient } from '../ipc/clients';
+import { bindHtmlLang } from './htmlLang';
 
 // Available languages
 export const SUPPORTED_LANGUAGES = {
@@ -78,6 +79,9 @@ i18n
     },
   });
 
+// `<html lang>` follows the i18n language, live (Story 93.1)
+bindHtmlLang(i18n);
+
 // Function to change language and persist to settings
 export const changeLanguage = async (language: SupportedLanguage) => {
   try {
@@ -107,6 +111,18 @@ export const getCurrentLanguage = (): SupportedLanguage => {
     : 'en';
 };
 
+/**
+ * Switch only when the language actually differs. `changeLanguage` emits
+ * `languageChanged` even for the current language, and react-i18next hands
+ * every subscriber a new `t` on that event — re-rendering every subscriber and
+ * re-running any effect keyed on `t`. (useSettings' load used to be one, and
+ * swapped the settings page for its spinner; it now reads `t` through a ref.)
+ */
+async function applyLanguage(language: string): Promise<void> {
+  if (i18n.language === language) return;
+  await i18n.changeLanguage(language);
+}
+
 // Function to initialize language from settings
 
 export const initializeLanguageFromSettings = async () => {
@@ -127,7 +143,7 @@ export const initializeLanguageFromSettings = async () => {
         logger.info('[i18n] Initializing language from localStorage:', {
           language: localStorageLang,
         });
-        await i18n.changeLanguage(localStorageLang);
+        await applyLanguage(localStorageLang);
       }
     }
 
@@ -140,7 +156,7 @@ export const initializeLanguageFromSettings = async () => {
           logger.info('[i18n] Initializing language from database settings:', {
             language,
           });
-          await i18n.changeLanguage(language);
+          await applyLanguage(language);
           // Sync to localStorage
           if (window.localStorage) {
             window.localStorage.setItem('personalflow-language', language);

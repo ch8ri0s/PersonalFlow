@@ -3,7 +3,7 @@ epicNumber: 8
 title: 'Onboarding & First-Run Experience'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 8: Onboarding & First-Run Experience

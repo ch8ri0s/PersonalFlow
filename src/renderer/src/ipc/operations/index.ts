@@ -21,18 +21,11 @@ export type {
 export type {
   CompanyOperations,
   CompanyEntityOperations,
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
   CompanyExtractionSuggestion,
 } from './companyOperations';
 
 // Tag Operations
-export type {
-  TagOperations,
-  TagEntityOperations,
-  TagCluster,
-  TagRecommendation,
-} from './tagOperations';
+export type { TagOperations } from './tagOperations';
 
 // Duplicate Detection Operations (Feature: 002-dedup-merge-optimization)
 export type {
@@ -58,6 +51,17 @@ export type {
   SettingsDirectOperations,
   DatabaseInfo,
   EncryptionStatus,
+  AssistantPickerRow,
+  AssistantConnectResult,
+  AssistantApproveResult,
+  ApprovableHostId,
+  AssistantRevokeResult,
+  AssistantRepairOutcome,
+  AssistantRemovalResult,
+  AssistantRemovalServerStep,
+  AssistantRemovalSkillsStep,
+  AssistantRegistrationFailure,
+  AssistantRegistrationResult,
 } from './settingsOperations';
 
 // Intelligence Operations (Architecture Correction Step 4.4)
@@ -105,9 +109,21 @@ export type {
   UserDirectOperations,
   ActivityDirectOperations,
   PrivacyOperations,
+  AgentHostGrant,
+  AgentActivityEntry,
+  AgentActivityPage,
+  AgentActivityWeeklyCounter,
   AnalyticsOperations,
   BulkImportOperations,
   ExportOperations,
   ConnectorOperations,
   AppOperations,
+  KgChangeOperations,
 } from './miscOperations';
+
+// Entity Sensitivity Operations (Story 72.1)
+export type {
+  SensitivityOperations,
+  EntitySensitivity,
+  SetSensitivityResult,
+} from './sensitivityOperations';

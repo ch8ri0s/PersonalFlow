@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Row, Table as ReactTable } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 import { useTranslation } from 'react-i18next';
 
 import { DataTableToolbar } from '../../DataTableToolbar';
 import { PageSizeSelector } from './PageSizeSelector';
 import { TopPaginationBar } from './TopPaginationBar';
 import { VirtualizedTable } from '../VirtualizedTable';
+import type { DataTableInstance, DataTableRow } from '../tableFeatures';
 
-interface TableLayoutProps<TData> {
-  table: ReactTable<TData>;
-  rows: Row<TData>[];
+interface TableLayoutProps<TData extends RowData> {
+  table: DataTableInstance<TData>;
+  rows: DataTableRow<TData>[];
   searchColumn?: string;
-  searchPlaceholder: string;
+  /** Defaults to the translated `dataTable.searchPlaceholder` (Story 90.8). */
+  searchPlaceholder?: string;
   currentPageSize: number;
   onPageSizeChange: (size: number) => void;
   columnsLength: number;
   hasSearchFilter: boolean;
-  emptyMessage: string;
+  /** Defaults to the translated `dataTable.noResults` (Story 90.8). */
+  emptyMessage?: string;
   onClearSearch: () => void;
   virtualized: boolean;
   estimatedRowHeight: number;
   overscan: number;
-  currentPageData: Row<TData>[];
+  currentPageData: DataTableRow<TData>[];
   pagination: boolean;
   paginationState: { pageIndex: number; pageSize: number };
   totalPages: number;
@@ -45,7 +48,7 @@ interface TableLayoutProps<TData> {
   clearSearchLabel?: string;
 }
 
-export const TableLayout = <TData,>({
+export const TableLayout = <TData extends RowData>({
   table,
   rows,
   searchColumn,
@@ -90,7 +93,9 @@ export const TableLayout = <TData,>({
         <DataTableToolbar
           table={table}
           searchColumn={searchColumn}
-          searchPlaceholder={searchPlaceholder}
+          searchPlaceholder={
+            searchPlaceholder ?? t('dataTable.searchPlaceholder')
+          }
         />
         {showPagination ? (
           <TopPaginationBar
@@ -122,7 +127,7 @@ export const TableLayout = <TData,>({
         overscan={overscan}
         columnsLength={columnsLength}
         hasSearchFilter={hasSearchFilter}
-        emptyMessage={emptyMessage}
+        emptyMessage={emptyMessage ?? t('dataTable.noResults')}
         onClearSearch={onClearSearch}
         searchTerm={searchTerm}
         onCreateFromSearch={onCreateFromSearch}
@@ -132,7 +137,7 @@ export const TableLayout = <TData,>({
       />
 
       {showVirtualizedInfo && (
-        <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
+        <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
           <span>
             {table.getFilteredSelectedRowModel().rows.length > 0
               ? t('table.selectedOfTotal', {

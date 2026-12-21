@@ -15,28 +15,162 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { EntityType } from '../EntityService.types';
-import type { InsightGeneration } from '../IntelligenceService.types';
+import type { EntityService, EntityType } from '../EntityService.types';
+import type { RelationshipService } from '../RelationshipService.types';
+import type {
+  InsightGeneration,
+  GapSignal,
+  GapAnalysisOptions,
+  GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
+  GapDispositionRecord,
+  RecordGapDispositionOptions,
+} from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'node:crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { isCompany, isContact, isMeeting } from '../entityType';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
+import { ContactInteractionRepository } from '../../../repositories/ContactInteractionRepository';
+import { GapRollupRepository } from '../../../repositories/GapRollupRepository';
+import { GapDispositionRepository } from '../../../repositories/GapDispositionRepository';
+import { GapAnalysisService } from './GapAnalysisService';
+import { GapDispositionRecorder } from './GapDispositionRecorder';
+import { computeGapRollup, scopedGapReads, type GapScope } from './gapRollup';
+import { computeGapReview } from './gapReview';
+import { hasLinkedin, hasPhone } from './gapPresence';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from '../graphChange/GraphChangePort';
+import * as hiddenGaps from './hiddenGaps';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
+  private readonly gapAnalysisService: GapAnalysisService;
+  private readonly gapRollupRepo: GapRollupRepository;
+  private readonly gapDispositionRepo: GapDispositionRepository;
+  private readonly gapDispositionRecorder: GapDispositionRecorder;
+  private readonly graphChangePort: GraphChangePort;
 
   constructor(
     db: IDatabaseAccess,
-    private readonly entityService: any, // Will be injected
-    private readonly searchService: any // Will be injected
+    private readonly entityService: Pick<EntityService, 'getEntity'>,
+    private readonly searchService: any, // Will be injected
+    // Used only to build GapAnalysisService (Epic 49); typed so the narrowed
+    // reader contract is checked here, not just inside GapAnalysisService.
+    relationshipService: Pick<RelationshipService, 'getEntityRelations'>,
+    /** AD-28 (Story 80.3): announces the contact a gap disposition touched. */
+    graphChangePort: GraphChangePort = NOOP_GRAPH_CHANGE_PORT
   ) {
     super('InsightsService', db as any);
+    this.graphChangePort = graphChangePort;
     this.observationRepo = new ObservationRepository(db);
+    this.gapDispositionRepo = new GapDispositionRepository(db);
+    this.gapAnalysisService = new GapAnalysisService(
+      entityService,
+      relationshipService,
+      new ContactInteractionRepository(db),
+      this.gapDispositionRepo
+    );
+    this.gapRollupRepo = new GapRollupRepository(db);
+    this.gapDispositionRecorder = new GapDispositionRecorder(
+      db,
+      this.gapAnalysisService,
+      this.gapDispositionRepo,
+      this.observationRepo
+    );
   }
 
   protected async initializeService(): Promise<void> {
     // Initialize any services if needed
+  }
+
+  /**
+   * Deterministic per-contact gap analysis (Epic 49, Story 49.1). Delegates to
+   * the headless-constructible GapAnalysisService; no AI/LLM path is touched.
+   * Returns `GapSignal[]` sorted by severity (high → low).
+   */
+  async gapAnalysis(
+    entityId: string,
+    options?: GapAnalysisOptions,
+    agent_scope?: GapScope
+  ): Promise<ServiceResult<GapSignal[]>> {
+    return safeExecute(
+      async () =>
+        this.gapAnalysisService.analyze(entityId, options, agent_scope),
+      { service: this.serviceName, operation: 'gapAnalysis' }
+    );
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2), computed
+   * by `computeGapRollup` with the same rules as `gapAnalysis` and one clock.
+   * A failed query fails the result, never zero counts.
+   */
+  async gapRollup(scope?: GapScope): Promise<ServiceResult<GapRollup>> {
+    return safeExecute(
+      // safeExecute awaits inside its try, so a synchronous throw still fails
+      // the result.
+      () =>
+        computeGapRollup(
+          scopedGapReads(this.gapRollupRepo, scope),
+          this.gapDispositionRepo,
+          Date.now()
+        ),
+      {
+        service: this.serviceName,
+        operation: 'gapRollup',
+      }
+    );
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5):
+   * contacts with open gaps, from the same bulk pass and suppression as
+   * `gapRollup`. Invalid paging or a failed query fails the result, never an
+   * empty list.
+   */
+  async gapReview(
+    options: GapReviewOptions = {},
+    agent_scope?: GapScope
+  ): Promise<ServiceResult<GapReviewPage>> {
+    const reads = scopedGapReads(this.gapRollupRepo, agent_scope);
+    return safeExecute(
+      () =>
+        computeGapReview(reads, this.gapDispositionRepo, {
+          ...options,
+          exclude_gap_types: hiddenGaps.addTo(options.exclude_gap_types),
+          now: Date.now(),
+        }),
+      { service: this.serviceName, operation: 'gapReview' }
+    );
+  }
+
+  /**
+   * Dismiss, snooze or un-dismiss / un-snooze one of a contact's gaps (Epic 49,
+   * Story 49.4), appended as an immutable `gap_disposition` observation. Fails
+   * for an invalid contact, a gap not currently shown, a snooze outside 1–365
+   * whole days, or a clear with nothing to clear; nothing is written then.
+   */
+  async recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>> {
+    return safeExecute(
+      async () => {
+        const record = await this.gapDispositionRecorder.record(options);
+        // The disposition is an observation, not a facade write: announce
+        // the contact so every open Profile Gaps panel refetches.
+        this.graphChangePort.emit({
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: [options.entity_id],
+        });
+        return record;
+      },
+      { service: this.serviceName, operation: 'recordGapDisposition' }
+    );
   }
 
   /**
@@ -102,7 +236,7 @@ export class InsightsService extends BaseService {
     this.analyzeEmailAddresses(entity_id, network, insights);
     this.analyzeCompanyRelationships(entity_id, network, insights);
     this.analyzeInteractionFrequency(entity_id, network, insights);
-    this.analyzePhoneNumbers(entity_id, network, insights);
+    this.analyzePhoneNumbers(entity_id, entity, network, insights);
     this.analyzeSocialProfiles(entity_id, entity, network, insights);
   }
 
@@ -206,6 +340,7 @@ export class InsightsService extends BaseService {
    */
   private analyzePhoneNumbers(
     entity_id: string,
+    entity: any,
     network: any,
     insights: InsightGeneration[]
   ): void {
@@ -213,7 +348,12 @@ export class InsightsService extends BaseService {
       (r: any) => r.relation_type === 'has_phone'
     );
 
-    if (phoneRelations.length === 0) {
+    // Same presence rule as the missing_phone gap (Epic 49), so the two
+    // surfaces never disagree: a phone stored only in properties counts.
+    if (
+      phoneRelations.length === 0 &&
+      !hasPhone(entity_id, entity?.properties ?? {}, network.relations)
+    ) {
       insights.push({
         entity_id,
         insight_type: 'pattern',
@@ -251,13 +391,14 @@ export class InsightsService extends BaseService {
     network: any,
     insights: InsightGeneration[]
   ): void {
-    const socialRelations = network.relations.filter(
-      (r: any) =>
-        r.relation_type === 'has_social_profile' || r.properties?.platform
-    );
     const entityProps = entity.properties || {};
 
-    if (socialRelations.length === 0 && entityProps.company) {
+    // Same LinkedIn presence rule as the missing_linkedin gap (Epic 49): a
+    // non-LinkedIn social profile does not count, a linkedin_url property does.
+    if (
+      !hasLinkedin(entity_id, entityProps, network.relations) &&
+      entityProps.company
+    ) {
       insights.push({
         entity_id,
         insight_type: 'preference',

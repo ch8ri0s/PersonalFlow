@@ -18,7 +18,8 @@ export type WorkflowType =
   | 'entity_merge'
   | 'mac_contact_sync'
   | 'linkedin_enhancement'
-  | 'contact_workflow';
+  | 'contact_workflow'
+  | 'task_reminder';
 
 /** Notification tier controlling how the user is notified */
 export type NotificationTier = 'silent' | 'toast' | 'persistent';
@@ -39,15 +40,13 @@ export const WORKFLOW_NOTIFICATION_TIERS: Record<
   mac_contact_sync: 'toast',
   linkedin_enhancement: 'toast',
   contact_workflow: 'silent',
+  // A fired task reminder is also shown as a desktop notification.
+  task_reminder: 'toast',
 };
 
 /** Activity lifecycle states */
 export type ActivityStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled';
+  'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 /** A single workflow activity record */
 export interface WorkflowActivity {
@@ -87,6 +86,8 @@ export interface ActivityProgressEvent {
   items_processed: number;
   estimated_remaining_seconds: number | null;
   error_message: string | null;
+  /** DW-280 — machine failure code (e.g. `CONSENT_REQUIRED`), from `context.error_code`. */
+  error_code?: string | null;
 }
 
 /** Listener callback for activity progress events */

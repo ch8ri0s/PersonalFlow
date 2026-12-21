@@ -55,6 +55,7 @@
     "src/repositories/index.ts",
     "src/database/migrationsTest.ts",
     "src/electron/windowManager.ts",
-    "src/utils/promptLoader.ts"
+    "src/utils/promptLoader.ts",
+    "src/mcp/proxy/**/*"
   ]
 }

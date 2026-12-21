@@ -170,10 +170,14 @@ export class SecureConfigService extends BaseService {
           client_id: process.env.GOOGLE_CLIENT_ID || '',
           client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
           redirect_uri: process.env.GOOGLE_REDIRECT_URI || '', // Dynamic loopback URI set at runtime (RFC 8252)
+          // Hand-duplicated from GMAIL_OAUTH_SCOPES in
+          // `src/plugins/gmail/services/oauth/gmailOAuthHelpers.ts` (see there
+          // for why each scope is required). Change both together.
           scopes: [
             'https://www.googleapis.com/auth/gmail.metadata',
             'https://www.googleapis.com/auth/contacts.readonly',
             'https://www.googleapis.com/auth/calendar.events.readonly',
+            'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
             'https://www.googleapis.com/auth/userinfo.email',
           ],
         };
@@ -211,6 +215,7 @@ export class SecureConfigService extends BaseService {
       | 'endpoint'
       | 'host'
       | 'scopes'
+      | 'tenant'
   ): Promise<string | null> {
     try {
       // Handle standard OAuth providers (google, linkedin)
@@ -297,11 +302,16 @@ export class SecureConfigService extends BaseService {
   /**
    * Get Microsoft identity-platform OAuth credential from environment.
    * Public desktop clients use PKCE with no client_secret, so only
-   * `client_id` is expected; a missing env var returns null.
+   * `client_id` is expected; a missing env var returns null. `tenant` is the
+   * identity-platform tenant segment (`common` when unset — the Outlook plugin
+   * applies that default and validates the value).
    */
   private getMicrosoftCredential(key: string): string | null {
     if (key === 'client_id') {
       return process.env.MICROSOFT_CLIENT_ID || null;
+    }
+    if (key === 'tenant') {
+      return process.env.MICROSOFT_TENANT || null;
     }
     if (key === 'client_secret') {
       return process.env.MICROSOFT_CLIENT_SECRET || null;

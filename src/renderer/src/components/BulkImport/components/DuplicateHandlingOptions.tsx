@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Duplicate Handling Options Component
- * Radio group for duplicate handling strategies
+ * Radio group for duplicate handling strategies, shared by the CSV options
+ * step and the vCard flow (Story 90.1) — so no copy names a file format.
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import { Users } from 'lucide-react';
+import { useTranslation } from '../../../hooks';
+
+type DuplicateMode = 'skip' | 'update' | 'create_anyway';
 
 interface DuplicateHandlingOptionsProps {
-  value: 'skip' | 'update' | 'create_anyway';
-  onChange: (value: 'skip' | 'update' | 'create_anyway') => void;
+  value: DuplicateMode;
+  onChange: (value: DuplicateMode) => void;
   'data-testid'?: string;
 }
 
-const descriptions: Record<string, string> = {
-  skip: 'Existing contacts will not be modified. Only new contacts will be created.',
-  update:
-    'Existing contacts will be updated with new data from CSV. Missing fields will be preserved.',
-  create_anyway:
-    'All contacts will be created, even if duplicates exist. This may create duplicate entries.',
-};
-
 interface RadioOptionProps {
   testId: string;
-  optionValue: 'skip' | 'update' | 'create_anyway';
+  optionValue: DuplicateMode;
   label: string;
   description: string;
   checked: boolean;
-  onChange: (value: 'skip' | 'update' | 'create_anyway') => void;
+  onChange: (value: DuplicateMode) => void;
 }
 
 const RadioOption: React.FC<RadioOptionProps> = ({
@@ -39,7 +35,7 @@ const RadioOption: React.FC<RadioOptionProps> = ({
   onChange,
 }) => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange(e.target.value as 'skip' | 'update' | 'create_anyway');
+    onChange(e.target.value as DuplicateMode);
   };
 
   return (
@@ -63,47 +59,55 @@ const RadioOption: React.FC<RadioOptionProps> = ({
 
 export const DuplicateHandlingOptions: React.FC<
   DuplicateHandlingOptionsProps
-> = ({ value, onChange, 'data-testid': dataTestId }) => (
-  <div
-    data-testid={dataTestId || 'import-options-panel-duplicate-handling'}
-    className="bg-card border border rounded-lg p-5"
-  >
-    <div className="flex items-start justify-between mb-3">
-      <div>
-        <h4 className="text-sm font-medium text-foreground flex items-center">
-          <Users className="w-4 h-4 mr-2" />
-          Duplicate Handling
-        </h4>
-        <p className="text-xs text-muted-foreground mt-1">
-          Choose how to handle contacts that already exist
-        </p>
+> = ({ value, onChange, 'data-testid': dataTestId }) => {
+  const { t } = useTranslation();
+  const titleId = useId();
+  return (
+    <fieldset
+      data-testid={dataTestId || 'import-options-panel-duplicate-handling'}
+      aria-labelledby={titleId}
+      className="bg-card border border rounded-lg p-5"
+    >
+      <div className="flex items-start justify-between mb-3">
+        <div>
+          <h4
+            id={titleId}
+            className="text-sm font-medium text-foreground flex items-center"
+          >
+            <Users aria-hidden="true" className="w-4 h-4 mr-2" />
+            {t('bulkImport.duplicates.title')}
+          </h4>
+          <p className="text-xs text-muted-foreground mt-1">
+            {t('bulkImport.duplicates.description')}
+          </p>
+        </div>
       </div>
-    </div>
-    <div className="space-y-3">
-      <RadioOption
-        testId="import-options-panel-duplicate-skip"
-        optionValue="skip"
-        label="Skip Duplicates (Recommended)"
-        description={descriptions.skip}
-        checked={value === 'skip'}
-        onChange={onChange}
-      />
-      <RadioOption
-        testId="import-options-panel-duplicate-update"
-        optionValue="update"
-        label="Update Existing Contacts"
-        description={descriptions.update}
-        checked={value === 'update'}
-        onChange={onChange}
-      />
-      <RadioOption
-        testId="import-options-panel-duplicate-create-anyway"
-        optionValue="create_anyway"
-        label="Create Anyway (Not Recommended)"
-        description={descriptions.create_anyway}
-        checked={value === 'create_anyway'}
-        onChange={onChange}
-      />
-    </div>
-  </div>
-);
+      <div className="space-y-3">
+        <RadioOption
+          testId="import-options-panel-duplicate-skip"
+          optionValue="skip"
+          label={t('bulkImport.skipDuplicatesRecommended')}
+          description={t('bulkImport.duplicates.skipDescription')}
+          checked={value === 'skip'}
+          onChange={onChange}
+        />
+        <RadioOption
+          testId="import-options-panel-duplicate-update"
+          optionValue="update"
+          label={t('bulkImport.updateExistingContacts')}
+          description={t('bulkImport.duplicates.updateDescription')}
+          checked={value === 'update'}
+          onChange={onChange}
+        />
+        <RadioOption
+          testId="import-options-panel-duplicate-create-anyway"
+          optionValue="create_anyway"
+          label={t('bulkImport.createAnyway')}
+          description={t('bulkImport.duplicates.createAnywayDescription')}
+          checked={value === 'create_anyway'}
+          onChange={onChange}
+        />
+      </div>
+    </fieldset>
+  );
+};

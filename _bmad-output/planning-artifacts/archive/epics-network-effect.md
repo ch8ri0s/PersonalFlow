@@ -9,9 +9,9 @@ stepsCompleted:
 workflowType: 'epics'
 inputDocuments:
   - docs/plans/2026-03-03-network-effect-blind-matchmaker-design.md
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md
 ---
 
 # PersonalFlow Network Effect — Epic Breakdown

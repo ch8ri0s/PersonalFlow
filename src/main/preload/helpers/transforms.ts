@@ -22,6 +22,7 @@ export const transformScanProgressFromBackend = (raw: any): any => {
     startedAt: raw.started_at ?? '',
     estimatedRemainingSeconds: raw.estimated_remaining_seconds,
     errorMessage: raw.error_message,
+    errorCode: raw.error_code,
     scanRatePerMinute: raw.scan_rate_per_minute,
     rateLimited: raw.rate_limited,
     rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds,

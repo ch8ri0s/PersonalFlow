@@ -8,16 +8,20 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerLinkContacts } from '../../../../../../src/mcp/plugins/relationships/tools/linkContacts';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../../contacts/mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
 } from '../../../../../../src/mcp/types';
 
-const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
-};
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerLinkContacts = catalogRegistrar('link-contacts');
+
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 describe('link-contacts tool', () => {
   let mock_server: any;
@@ -33,13 +37,17 @@ describe('link-contacts tool', () => {
     };
     mock_services = {
       entityService: {
-        getEntity: vi.fn().mockResolvedValue({
+        getEntity: vi.fn(async (id: string) => ({
           success: true,
           data: {
-            id: 'c-1',
-            properties: { first_name: 'Alice', last_name: 'Smith' },
+            id,
+            type: 'Contact',
+            properties:
+              id === 'c-2'
+                ? { first_name: 'Bob', last_name: 'Jones' }
+                : { first_name: 'Alice', last_name: 'Smith' },
           },
-        }),
+        })),
       } as any,
       relationshipService: {
         createRelation: vi.fn(),
@@ -71,6 +79,14 @@ describe('link-contacts tool', () => {
     expect(data.relation.type).toBe('colleague_of');
     expect(data.relation.context).toBe('Same team at Acme');
     expect(result).not.toHaveProperty('isError');
+    expect(
+      (mock_services.relationshipService as any).createRelation
+    ).toHaveBeenCalledWith({
+      from: 'c-1',
+      to: 'c-2',
+      type: 'colleague_of',
+      properties: { context: 'Same team at Acme' },
+    });
   });
 
   it('creates relation without context', async () => {
@@ -89,6 +105,42 @@ describe('link-contacts tool', () => {
 
     const data = JSON.parse(result.content[0].text);
     expect(data.relation.context).toBeNull();
+    expect(
+      (mock_services.relationshipService as any).createRelation
+    ).toHaveBeenCalledWith({
+      from: 'c-1',
+      to: 'c-2',
+      type: 'knows',
+      properties: {},
+    });
+  });
+
+  it('refuses to link a non-contact entity', async () => {
+    (mock_services.entityService as any).getEntity.mockImplementation(
+      async (id: string) => ({
+        success: true,
+        data:
+          id === 'co-1'
+            ? { id, type: 'Company', properties: { name: 'Acme' } }
+            : {
+                id,
+                type: 'Contact',
+                properties: { first_name: 'Alice', last_name: 'Smith' },
+              },
+      })
+    );
+
+    const result = await tool_handler({
+      from_id: 'c-1',
+      to_id: 'co-1',
+      type: 'works_at',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Contact not found: co-1');
+    expect(
+      (mock_services.relationshipService as any).createRelation
+    ).not.toHaveBeenCalled();
   });
 
   it('returns error when relation creation fails', async () => {

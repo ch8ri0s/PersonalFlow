@@ -348,10 +348,30 @@ export const RunHistoricalSweepResponseSchema = z.object({
       autoMerged: z.number(),
       skippedKeepSeparate: z.number(),
       truncatedCandidates: z.number(),
+      /** PERF-02: the run stopped early at a batch boundary via cancel-scan. */
+      cancelled: z.boolean().optional(),
     })
     .optional(),
   error: z.string().optional(),
   code: z.string().optional(),
+});
+
+/**
+ * duplicate:cancel-scan (PERF-02)
+ *
+ * Abort whichever long-running dedup jobs are in flight — duplicate:find-all
+ * and/or duplicate:run-historical-sweep. No request body.
+ */
+export const CancelDuplicateScanRequestSchema = z.object({});
+
+export const CancelDuplicateScanResponseSchema = z.object({
+  success: z.boolean(),
+  data: z
+    .object({
+      cancelled: z.boolean(),
+    })
+    .optional(),
+  error: z.string().optional(),
 });
 
 // ============================================================================
@@ -429,6 +449,13 @@ export type RunHistoricalSweepResponse = z.infer<
   typeof RunHistoricalSweepResponseSchema
 >;
 
+export type CancelDuplicateScanRequest = z.infer<
+  typeof CancelDuplicateScanRequestSchema
+>;
+export type CancelDuplicateScanResponse = z.infer<
+  typeof CancelDuplicateScanResponseSchema
+>;
+
 // ============================================================================
 // IPC Channel Names
 // ============================================================================
@@ -446,4 +473,5 @@ export const DUPLICATE_CHANNELS = {
   PIN_FIELD: 'duplicate:pin-field',
   UNPIN_FIELD: 'duplicate:unpin-field',
   RUN_HISTORICAL_SWEEP: 'duplicate:run-historical-sweep',
+  CANCEL_SCAN: 'duplicate:cancel-scan',
 } as const;

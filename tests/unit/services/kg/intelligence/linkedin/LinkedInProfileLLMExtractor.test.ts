@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   LinkedInProfileLLMExtractor,
   extractJsonObject,
+  isTruncatedJsonObject,
   type ProfileChatPort,
 } from '../../../../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
+import { logger } from '../../../../../../src/utils/logger';
+
+vi.mock('../../../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  logError: vi.fn(),
+}));
 
 /** Build a fake chat port that returns a fixed string (or throws). */
 function fakeChat(response: string | (() => Promise<string>)): {
@@ -254,9 +261,9 @@ describe('LinkedInProfileLLMExtractor', () => {
       expect(blobLen).toBeLessThan(12_000); // under the cap → passes whole
 
       const { port, chat } = fakeChat(RICH_JSON);
-      const res = await new LinkedInProfileLLMExtractor(port).extractRichProfile(
-        { visibleText: 'benign top card', voyagerJson }
-      );
+      const res = await new LinkedInProfileLLMExtractor(
+        port
+      ).extractRichProfile({ visibleText: 'benign top card', voyagerJson });
       expect(res.success).toBe(true);
 
       const userTurn = userTurnFor(chat);
@@ -270,9 +277,9 @@ describe('LinkedInProfileLLMExtractor', () => {
       expect(visibleText.length).toBeLessThan(8000); // under the cap
 
       const { port, chat } = fakeChat(RICH_JSON);
-      const res = await new LinkedInProfileLLMExtractor(port).extractRichProfile(
-        { visibleText }
-      );
+      const res = await new LinkedInProfileLLMExtractor(
+        port
+      ).extractRichProfile({ visibleText });
       expect(res.success).toBe(true);
 
       const userTurn = userTurnFor(chat);
@@ -389,6 +396,145 @@ describe('LinkedInProfileLLMExtractor', () => {
       expect(res.detail).toContain('pipeline died mid-retry');
       expect(chat).toHaveBeenCalledTimes(2);
     });
+  });
+
+  describe('truncation-aware retry budget (DW-10)', () => {
+    // Pinned through the chat calls, never as a bare constant assertion.
+    const RAISED = { max_new_tokens: 1024 };
+
+    beforeEach(() => {
+      // Every log assertion below must see only its own test's call.
+      vi.mocked(logger.info).mockClear();
+    });
+
+    function fakeChatSequence(responses: string[]): {
+      port: ProfileChatPort;
+      chat: ReturnType<typeof vi.fn>;
+    } {
+      const chat = vi.fn();
+      for (const r of responses) chat.mockResolvedValueOnce(r);
+      return { port: { chat }, chat };
+    }
+
+    function lastTurnOf(chat: ReturnType<typeof vi.fn>, call: number): string {
+      const messages = chat.mock.calls[call][0] as Array<{ content: string }>;
+      return messages[messages.length - 1].content;
+    }
+
+    it.each([
+      ['truncated mid-object', '{"first_name":"Ada","experiences":[{"comp'],
+      [
+        'fenced and truncated (no closing brace or fence)',
+        '```json\n{"first_name": "Ada", ',
+      ],
+      ['an unterminated string', '{"about": "long text that never ends'],
+    ])(
+      'retries %s ONCE with the raised budget and recovers',
+      async (_label, truncated) => {
+        const { port, chat } = fakeChatSequence([truncated, RICH_JSON]);
+
+        const res = await new LinkedInProfileLLMExtractor(
+          port
+        ).extractRichProfile({ visibleText: 'x' });
+
+        expect(res.success).toBe(true);
+        expect(res.data?.first_name).toBe('Ada');
+        expect(chat).toHaveBeenCalledTimes(2);
+        // First attempt keeps the provider default (no options at all).
+        expect(chat.mock.calls[0][1]).toBeUndefined();
+        expect(chat.mock.calls[1][1]).toEqual(RAISED);
+        // The correction turn names the real cause, not "no JSON".
+        expect(lastTurnOf(chat, 1)).toContain(
+          'incomplete JSON object (cut off before its closing brace)'
+        );
+        expect(logger.info).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('recovered after one retry'),
+          { first_attempt_truncated: true }
+        );
+      }
+    );
+
+    it('fails no_json_in_response after a truncated retry, with detail naming the incomplete object', async () => {
+      const { port, chat } = fakeChatSequence([
+        '{"first_name":"Ada","experiences":[{"comp',
+        '{"first_name":"Ada","experiences":[{"company":"Analytical',
+      ]);
+
+      const res = await new LinkedInProfileLLMExtractor(
+        port
+      ).extractRichProfile({ visibleText: 'x' });
+
+      expect(res.success).toBe(false);
+      expect(res.error).toBe('no_json_in_response');
+      expect(chat).toHaveBeenCalledTimes(2);
+      expect(chat.mock.calls[0][1]).toBeUndefined();
+      expect(chat.mock.calls[1][1]).toEqual(RAISED);
+      expect(res.detail).toBe(
+        'attempt1: parse: incomplete JSON object (cut off before its closing brace); ' +
+          'attempt2: parse: incomplete JSON object (cut off before its closing brace)'
+      );
+      expect(res.rawFirstAttempt).toContain('"comp');
+      expect(res.raw).toContain('Analytical');
+    });
+
+    it.each([
+      [
+        'a schema miss (balanced JSON failing Zod)',
+        JSON.stringify({ experiences: [{ title: 'No company here' }] }),
+        'experiences.0.company',
+      ],
+      [
+        'a prose-only reply',
+        'I could not find a profile.',
+        'no JSON object in response',
+      ],
+      ['balanced but invalid JSON', '{"first_name": "Ada",}', 'parse:'],
+    ])(
+      'keeps the default budget when retrying %s',
+      async (_label, first, expectedError) => {
+        const { port, chat } = fakeChatSequence([first, RICH_JSON]);
+
+        const res = await new LinkedInProfileLLMExtractor(
+          port
+        ).extractRichProfile({ visibleText: 'x' });
+
+        expect(res.success).toBe(true);
+        expect(chat).toHaveBeenCalledTimes(2);
+        expect(chat.mock.calls[0][1]).toBeUndefined();
+        expect(chat.mock.calls[1][1]).toBeUndefined();
+        expect(lastTurnOf(chat, 1)).toContain(expectedError);
+        expect(lastTurnOf(chat, 1)).not.toContain('incomplete JSON object');
+        expect(logger.info).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('recovered after one retry'),
+          { first_attempt_truncated: false }
+        );
+      }
+    );
+  });
+});
+
+describe('isTruncatedJsonObject (DW-10)', () => {
+  it.each([
+    ['a complete object', '{"a": 1}', false],
+    ['a reply with no brace', 'no json here', false],
+    ['an empty reply', '', false],
+    ['balanced but invalid JSON', '{"first_name": "Ada",}', false],
+    ['a complete fenced object', '```json\n{"a": {"b": 1}}\n```', false],
+    [
+      'a complete object closing a brace inside a string',
+      '{"a": "x } y"}',
+      false,
+    ],
+    ['an unbalanced object', '{"a": {"b": 1}', true],
+    ['an unterminated string', '{"about": "long text', true],
+    [
+      'an object whose only closing brace is inside a string',
+      '{"about": "a } b"',
+      true,
+    ],
+    ['a fenced, unterminated object', '```json\n{"a": [1, 2', true],
+  ])('%s → %s', (_label, raw, expected) => {
+    expect(isTruncatedJsonObject(raw)).toBe(expected);
   });
 });
 

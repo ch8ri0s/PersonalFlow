@@ -58,6 +58,14 @@ export interface DuplicateScanOptions {
   timeout_ms?: number; // Default: 30000 (30 seconds)
   similarity_threshold?: number; // Default: 0.7
   strategies?: MatchReasonType[]; // Default: all strategies
+  /** PERF-02 — abort a long full scan without waiting for timeout_ms */
+  signal?: AbortSignal;
+  /**
+   * Store the suggestions in `duplicate_suggestions` (default: true). Read-only
+   * callers — the MCP `find-duplicates` tool — pass false: they may run on a
+   * read-only connection (AD-2) and must not write to the review queue.
+   */
+  persist?: boolean;
 }
 
 export interface DuplicateScanProgress {

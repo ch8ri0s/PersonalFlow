@@ -10,6 +10,9 @@ import {
   createSearchServiceFacade,
   createDatabaseWrapper,
   ensureMigratedContactListCacheTable,
+  ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
+  ensureMigratedContactInteractionsTable,
 } from '../../../helpers/facade-factory';
 import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
@@ -26,7 +29,9 @@ import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistor
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../../../helpers/rawDatabaseAccess';
 import type { DatabaseService } from '../../../../src/types/services';
+import type { GraphChangePort } from '../../../../src/services/kg/graphChange';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -138,6 +143,46 @@ export const KG_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_merge_history_target ON merge_history(target_entity_id);
   CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
 
+  -- Blocking keys for the Story 52.3 create-path tap
+  -- (ContactWorkflowFacade.recordBlockingKeys), which runs on every
+  -- createContact. Mirrors
+  -- src/database/migrations/20260709000000-add-contact-blocking-keys.ts.
+  -- Absent here, the tap threw "no such table" and the best-effort try/catch
+  -- swallowed it into a logger.warn, so this harness wrote no blocking keys
+  -- at all and the dedup candidate path went silently unexercised.
+  CREATE TABLE IF NOT EXISTS contact_blocking_keys (
+    entity_id         TEXT PRIMARY KEY,
+    email_norm        TEXT,
+    phone_e164        TEXT,
+    name_dm           TEXT,
+    company_domain    TEXT,
+    linkedin_url_norm TEXT,
+    updated_at        INTEGER NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbk_email_norm
+    ON contact_blocking_keys(email_norm);
+  CREATE INDEX IF NOT EXISTS idx_cbk_phone_e164
+    ON contact_blocking_keys(phone_e164);
+  CREATE INDEX IF NOT EXISTS idx_cbk_name_dm
+    ON contact_blocking_keys(name_dm);
+  CREATE INDEX IF NOT EXISTS idx_cbk_company_domain
+    ON contact_blocking_keys(company_domain);
+  CREATE INDEX IF NOT EXISTS idx_cbk_linkedin_url_norm
+    ON contact_blocking_keys(linkedin_url_norm);
+  -- DW-340: every email/phone of a contact as a child key. Mirrors
+  -- src/database/migrations/20261125120000-add-contact-blocking-key-values.ts;
+  -- absent here, every key upsert would throw inside the swallowing tap.
+  CREATE TABLE IF NOT EXISTS contact_blocking_key_values (
+    entity_id TEXT NOT NULL,
+    kind      TEXT NOT NULL CHECK (kind IN ('email', 'phone')),
+    value     TEXT NOT NULL,
+    PRIMARY KEY (entity_id, kind, value),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbkv_kind_value
+    ON contact_blocking_key_values(kind, value);
+
   -- Field provenance table for EntityMergeService (Story 39.1).
   -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
   CREATE TABLE IF NOT EXISTS entity_field_provenance (
@@ -166,12 +211,19 @@ export interface KGTestEnvironment {
   entityMergeService: EntityMergeService;
   bulkImportService: BulkImportService;
   workflowExecutionService: WorkflowExecutionService;
+  /** Creates Email/Phone/Company relations (Story 90.1 vCard import test). */
+  contactRelationService: ContactRelationService;
 }
 
 /**
- * Setup KG test environment with in-memory database
+ * Setup KG test environment with in-memory database.
+ *
+ * @param options.graphChangePort - Port the entity and relationship facades
+ *   announce committed writes through (Story 80.2); defaults to the no-op.
  */
-export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
+export async function setupKGTestEnvironment(
+  options: { graphChangePort?: GraphChangePort } = {}
+): Promise<KGTestEnvironment> {
   // Create in-memory database with foreign keys enabled
   // Note: better-sqlite3 requires foreign_keys to be set immediately after connection
   const db = new Database(':memory:');
@@ -184,6 +236,70 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
 
   // EntityCacheService/ContactListService require the migrated cache table
   ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedContactInteractionsTable(db);
+
+  // Nested transactions on ONE depth counter, as on the production
+  // `MainDatabaseService` (`NestedTransactionStack`): the outermost level is a
+  // real transaction, every inner level a SAVEPOINT. The approval's
+  // best-effort steps (DW-336) nest a savepoint inside the approval
+  // transaction; a plain BEGIN here would throw "cannot start a transaction
+  // within a transaction" where production nests.
+  // REAL_TRANSACTION marks the outermost level; a name marks a SAVEPOINT
+  // (also used when the connection is already inside a transaction this
+  // stack did not open).
+  const REAL_TRANSACTION = Symbol('real-transaction');
+  type Level = typeof REAL_TRANSACTION | string;
+  const levels: Level[] = [];
+  const beginTransaction = () => {
+    if (levels.length === 0 && !db.inTransaction) {
+      db.prepare('BEGIN TRANSACTION').run();
+      levels.push(REAL_TRANSACTION);
+      return;
+    }
+    const savepoint = `kg_sp_${levels.length}`;
+    db.prepare(`SAVEPOINT ${savepoint}`).run();
+    levels.push(savepoint);
+  };
+  const commit = () => {
+    const top = levels.at(-1);
+    if (top === undefined || top === REAL_TRANSACTION) {
+      db.prepare('COMMIT').run();
+      levels.length = 0;
+      return;
+    }
+    db.prepare(`RELEASE SAVEPOINT ${top}`).run();
+    levels.pop();
+  };
+  // Like `NestedTransactionStack.rollback`: when SQLite already ended the
+  // transaction there is nothing to undo, so the stack is reset instead.
+  const rollback = () => {
+    if (!db.inTransaction) {
+      levels.length = 0;
+      return;
+    }
+    const top = levels.at(-1);
+    if (top === undefined || top === REAL_TRANSACTION) {
+      levels.length = 0;
+      db.prepare('ROLLBACK').run();
+      return;
+    }
+    db.prepare(`ROLLBACK TO SAVEPOINT ${top}`).run();
+    db.prepare(`RELEASE SAVEPOINT ${top}`).run();
+    levels.pop();
+  };
+  const withTransaction = <T>(fn: () => T): T => {
+    beginTransaction();
+    try {
+      const result = fn();
+      commit();
+      return result;
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+  };
 
   // Create database service wrapper with all required methods
   const dbService = {
@@ -193,20 +309,14 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
     close: async () => {},
     shutdown: async () => {},
     // Transaction management methods for TransactionManager
-    beginTransaction: () => db.prepare('BEGIN TRANSACTION').run(),
-    commit: () => db.prepare('COMMIT').run(),
-    rollback: () => db.prepare('ROLLBACK').run(),
-    withTransaction: (fn: () => any) => {
-      try {
-        db.prepare('BEGIN TRANSACTION').run();
-        const result = fn();
-        db.prepare('COMMIT').run();
-        return result;
-      } catch (error) {
-        db.prepare('ROLLBACK').run();
-        throw error;
-      }
-    },
+    beginTransaction,
+    commit,
+    rollback,
+    // The `IDatabaseAccess` names the approval workflow calls.
+    commitTransaction: commit,
+    rollbackTransaction: rollback,
+    getTransactionDepth: () => levels.length,
+    withTransaction,
     // Faithfully implement the IDatabaseAccess async API: forward bound
     // params to the prepared statement. The prior signatures dropped the
     // `params` argument, so any parameterized run/get (e.g. the dismissed
@@ -218,21 +328,33 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
       db.prepare(sql).get(...(params as never[])),
     all: (sql: string, params: unknown[] = []) =>
       db.prepare(sql).all(...(params as never[])),
-    // Type-only cast: the wrapper deliberately implements just the subset of
-    // IDatabaseAccess/DatabaseService these integration tests exercise
-    // (prepare/exec/commitTransaction/rollbackTransaction are intentionally
-    // absent — a service reaching for them here should fail loudly). The cast
-    // keeps the standalone e2e-extension tsc project (which imports this file
-    // through the LinkedIn server harness) compiling without widening the
-    // wrapper's runtime surface.
+    // `prepare` is part of IDatabaseAccess (see IDatabaseAccess.ts) and the
+    // repository layer uses it directly — BlockingKeyRepository,
+    // FieldProvenanceRepository and ContactSourceRecordRepository all call
+    // `this.db.prepare(...)`. It was omitted here on the theory that a service
+    // reaching for it "should fail loudly"; it did not fail loudly. The
+    // create-path taps in ContactWorkflowFacade are best-effort and swallow the
+    // throw into a `logger.warn`, so every test on this harness silently wrote
+    // no contact_blocking_keys at all while still passing.
+    prepare: (sql: string) => db.prepare(sql),
+    // Type-only cast: the wrapper implements the subset of
+    // IDatabaseAccess/DatabaseService these integration tests exercise. The
+    // cast keeps the
+    // standalone e2e-extension tsc project (which imports this file through the
+    // LinkedIn server harness) compiling without widening the wrapper's runtime
+    // surface.
   } as unknown as IDatabaseAccess & DatabaseService;
 
   // Initialize core KG services using facade factory pattern
   // This ensures all specialized sub-services are properly initialized
-  const entityService = createEntityServiceFacade(db);
+  const entityService = createEntityServiceFacade(db, undefined, {
+    graphChangePort: options.graphChangePort,
+  });
   await entityService.initialize();
 
-  const relationshipService = createRelationshipServiceFacade(db);
+  const relationshipService = createRelationshipServiceFacade(db, {
+    graphChangePort: options.graphChangePort,
+  });
   await relationshipService.initialize();
 
   const searchService = createSearchServiceFacade(db);
@@ -266,13 +388,12 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   // Create repositories for EntityMergeService
   const mergeHistoryRepo = new MergeHistoryRepository(dbService);
   const snapshotRepo = new ContactSnapshotRepository(dbService);
-  // FieldProvenanceRepository calls `db.prepare(...)` directly (it does
-  // not extend BaseRepository). The hand-rolled `dbService` and the basic
-  // `createDatabaseWrapper(db)` both lack `prepare`, so we pass the raw
-  // better-sqlite3 instance which provides `prepare(sql)` natively. This
-  // matches the `IDatabaseAccess.prepare` contract at runtime.
+  // FieldProvenanceRepository calls `db.prepare(...)` and, for DW-363's
+  // `replaceForEntity`, `db.withTransaction(...)` directly (it does not extend
+  // BaseRepository). `rawDatabaseAccess` gives it both over the raw
+  // better-sqlite3 handle, matching the `IDatabaseAccess` contract.
   const fieldProvenanceRepo = new FieldProvenanceRepository(
-    db as unknown as IDatabaseAccess
+    rawDatabaseAccess(db)
   );
 
   const deduplicationService = new DeduplicationService(dbService);
@@ -286,6 +407,7 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
     snapshotRepo,
     fieldProvenanceRepo,
     deduplicationService,
+    graphChangePort: options.graphChangePort,
   });
   await entityMergeService.initialize();
 
@@ -317,6 +439,7 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
     entityMergeService,
     bulkImportService,
     workflowExecutionService,
+    contactRelationService,
   };
 }
 

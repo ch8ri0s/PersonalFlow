@@ -20,8 +20,6 @@ import type {
   UpdateContactInput,
   PaginatedResult,
   ListQueryParams,
-  ExportOptions,
-  ExportResult,
 } from '../../services/domain/types';
 
 // =============================================================================
@@ -146,18 +144,6 @@ export interface ContactOperations {
   findDuplicates: (contactId: string) => Promise<ServiceResult<Contact[]>>;
 
   /**
-   * Export contacts to file
-   * Channel: contact:export
-   */
-  export: (options: ExportOptions) => Promise<ServiceResult<ExportResult>>;
-
-  /**
-   * Import contacts from file or raw data
-   * Channel: contact:import
-   */
-  import: (params: any) => Promise<ServiceResult<any>>;
-
-  /**
    * Get contacts for a specific company
    * Channel: contact:getByCompany
    */
@@ -173,18 +159,6 @@ export interface ContactOperations {
       nextId?: string;
     }>
   >;
-
-  /**
-   * Get deduplication configuration
-   * Channel: contact:getDeduplicationConfig
-   */
-  getDeduplicationConfig: () => Promise<ServiceResult<Record<string, unknown>>>;
-
-  /**
-   * Auto-tag a contact based on AI analysis
-   * Channel: contact:autoTag
-   */
-  autoTag: (contactId: string) => Promise<ServiceResult<string[]>>;
 
   /**
    * Change company for a contact — closes previous employment
@@ -316,14 +290,6 @@ export interface ContactOperations {
   }) => Promise<ServiceResult<unknown>>;
 
   /**
-   * Get contact relationships
-   * Channel: contact:getRelationships
-   */
-  getRelationships: (params: {
-    contactId: string;
-  }) => Promise<ServiceResult<unknown[]>>;
-
-  /**
    * Check for duplicate contacts before creation
    * Channel: contact:checkDuplicates
    */
@@ -391,17 +357,6 @@ export interface ContactStreamlinedOperations {
  */
 export interface ContactQuickOperations {
   create: (params: Record<string, unknown>) => Promise<ServiceResult<unknown>>;
-}
-
-/**
- * Batch contact operations.
- * Channel: contact:batch:METHOD
- */
-export interface ContactBatchOperations {
-  create: (params: {
-    contacts: unknown[];
-    options?: Record<string, unknown>;
-  }) => Promise<ServiceResult<unknown>>;
 }
 
 /**
@@ -505,6 +460,20 @@ export interface EntityInvokeOperations {
 }
 
 /**
+ * One `kg:search:contacts` hit (Story 90.4). The client converts keys to
+ * camelCase; `properties` is the entity's property bag.
+ */
+export interface ContactSearchHit {
+  entity: {
+    id: string;
+    type: string;
+    name: string;
+    properties: Record<string, unknown>;
+  };
+  score?: number;
+}
+
+/**
  * Search operations used by contact hooks.
  * Channel: kg:search:METHOD
  */
@@ -514,6 +483,16 @@ export interface SearchOperations {
     entityTypes?: string[];
     limit?: number;
   }) => Promise<ServiceResult<any[]>>;
+
+  /**
+   * Story 90.4: the contacts search box — text ∪ phone (any formatting),
+   * deterministic, no model. Channel: kg:search:contacts.
+   */
+  contacts: (params: {
+    query: string;
+    entityTypes?: string[];
+    limit?: number;
+  }) => Promise<ServiceResult<ContactSearchHit[]>>;
 
   /** Semantic search across entities */
   semantic: (params: {

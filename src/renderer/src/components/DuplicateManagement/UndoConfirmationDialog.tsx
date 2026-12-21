@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MergeHistory } from '../../../../contracts/dedup/merge-operations.contract';
 import {
   UndoDialogHeader,
@@ -9,6 +10,7 @@ import {
   UndoDialogFooter,
 } from './components/undoDialog';
 import { PostMergeModificationWarning } from './components/undoDialog/PostMergeModificationWarning';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
 
 interface UndoConfirmationDialogProps {
   open: boolean;
@@ -33,9 +35,13 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<Element | null>(null);
+  // One condition for both rendering and modal presence (Story 86.2)
+  const visible = open && merge !== null;
+  useModalPresence(visible);
 
   const handleConfirm = useCallback(() => {
     if (merge) {
@@ -72,12 +78,14 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
     }
   }, [open]);
 
-  if (!open || !merge) {
+  if (!visible) {
     return null;
   }
 
   const entityCount = merge.source_entity_ids?.length || 0;
-  const dialogDescription = `Are you sure you want to undo this merge? This will restore ${entityCount} original ${entityCount === 1 ? 'entity' : 'entities'}.`;
+  const dialogDescription = t('duplicates.undo.dialogDescription', {
+    count: entityCount,
+  });
 
   return (
     <div

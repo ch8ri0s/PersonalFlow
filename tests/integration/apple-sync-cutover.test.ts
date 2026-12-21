@@ -34,6 +34,7 @@ import { KG_SCHEMA } from '../setup/testSchema';
 
 import { up as upAppleSyncState } from '../../src/database/migrations/20251004120000-create-apple-sync-state-table';
 import { up as upContactSourceRecords } from '../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upWriteBackQueue } from '../../src/database/migrations/20260309000000-create-write-back-queue-table';
 import { up as upDetectedChanges } from '../../src/database/migrations/20260308000000-create-detected-changes-table';
 import { up as upSyncStatus } from '../../src/database/migrations/20260712000000-sync-status';
@@ -42,6 +43,7 @@ import {
   up as cutoverUp,
   down as cutoverDown,
 } from '../../src/database/migrations/20260713010000-cutover-apple-sync-state-to-sync-status';
+import { up as upSyncCursors } from '../../src/database/migrations/20260920010000-add-sync-cursors';
 
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
 import { contentHash } from '../../src/services/kg/sync/contentHash';
@@ -56,10 +58,10 @@ import {
 import { AppleSyncConnector } from '../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import { InMemoryAppleIdentMapStore } from '../../src/plugins/apple-contacts/sync/AppleIdentMapStore';
 import {
-  AppleSyncTokenStore,
   APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
   type AppleSyncTokenSettingsPort,
 } from '../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
+import { SyncCursorStore } from '../../src/repositories/SyncCursorStore';
 import {
   composeAppleSyncEngine,
   makeDefaultEntityResolver,
@@ -71,6 +73,7 @@ import type {
 } from '../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import type { EntityService } from '../../src/services/kg/EntityService.types';
+import type { ConsentDecision } from '../../src/plugins/apple-contacts/services/appleConsentGate';
 
 type DatabaseInstance = BetterSqlite3.Database;
 
@@ -123,6 +126,12 @@ function makeFakeEntityServiceForResolver(db: DatabaseInstance): EntityService {
   } as unknown as EntityService;
 }
 
+/** DW-160: the engine's upload-side write gate refuses unless write-back is
+ * on AND consent allows. Patch C asserts a real Apple write, so both are
+ * granted to keep that proof non-vacuous. */
+const WRITE_BACK_ON = { 'macContacts.writeBackEnabled': true };
+const allowConsent = async (): Promise<ConsentDecision> => 'allow';
+
 /** In-memory `AppleSyncTokenSettingsPort` fake (Map-backed) so the Patch A
  * test can pre-seed a stale token/flag and observe what
  * `composeAppleSyncEngine` reads/writes back. */
@@ -151,6 +160,7 @@ async function createTestDatabase(): Promise<DatabaseInstance> {
   await upDetectedChanges(db);
   await upSyncStatus(db);
   await upSyncConflicts(db);
+  await upSyncCursors(db);
   return db;
 }
 
@@ -388,6 +398,10 @@ describe('Story 53.6 — Apple sync cutover', () => {
 
     // --- Task 1: run the cutover migration ---
     await cutoverUp(db);
+    // Story 54.0: the source-scoping migration runs after the (already
+    // shipped, immutable) cutover migration in real deployments -- mirror
+    // that ordering so post-cutover reads see the `source` column.
+    await upSourceOnContactSourceRecords(db);
 
     // AC7: apple_sync_state retained (documented Q3 deviation) -- untouched.
     const appleSyncStateCount = (
@@ -429,6 +443,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
       {
         entityId: conflicted.contactId,
         connector: 'apple',
+        source: 'apple',
         remoteId: conflicted.appleIdentifier,
         payload: { ...conflictedPayloadBefore, job_title: 'Senior Engineer' },
         provenance: { source: 'apple', method: 'local-edit-simulated' },
@@ -645,12 +660,16 @@ describe('Story 53.6 — Apple sync cutover', () => {
   // ---------------------------------------------------------------------
 
   it('Patch A: clears a stale persisted engine token at the cutover go-live boundary so the first run is a full DropEverything resync', async () => {
-    // Simulate a 53.5 dark-launch run that persisted a real history token
-    // before cutover.
-    const settings = makeFakeSettingsPort({
-      'appleSync.engine.historyToken': 'stale-dark-launch-token',
-    });
-    const tokenStore = new AppleSyncTokenStore(settings);
+    // Post-cutover-boundary: every migration (incl. Story 54.0's source
+    // column and its sync_cursors store) has already run by the time the
+    // engine composes.
+    await upSourceOnContactSourceRecords(db);
+    const settings = makeFakeSettingsPort();
+    // Story 54.0 AC8: the engine's persisted cursor now lives in
+    // `sync_cursors`, not a settings key — simulate a pre-cutover dark-launch
+    // run that already carried a live cursor into that table.
+    const cursorStore = new SyncCursorStore(db as any);
+    cursorStore.save('apple', 'stale-dark-launch-token');
 
     const seenTokens: Array<string | undefined> = [];
     const bridge: AppleChangeHistoryBridge = {
@@ -672,11 +691,12 @@ describe('Story 53.6 — Apple sync cutover', () => {
       writePort: makeFakeWritePort(),
       settings,
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // The stale token was cleared BEFORE being seeded into the connector,
     // and the one-time cutover-resync flag is now recorded.
-    expect(await tokenStore.load()).toBeUndefined();
+    expect(cursorStore.load('apple')).toBeNull();
     const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
     expect(flag.data).toBe(true);
 
@@ -688,10 +708,15 @@ describe('Story 53.6 — Apple sync cutover', () => {
   });
 
   it('Patch A: does not repeat the forced clear on a later composition once the cutover-resync flag is set', async () => {
+    // Post-cutover-boundary: every migration (incl. Story 54.0's source
+    // column and its sync_cursors store) has already run by the time the
+    // engine composes.
+    await upSourceOnContactSourceRecords(db);
     const settings = makeFakeSettingsPort({
-      'appleSync.engine.historyToken': 'stale-dark-launch-token',
       [APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY]: true, // already cut over once
     });
+    // A genuinely persisted cursor from a completed post-cutover run.
+    new SyncCursorStore(db as any).save('apple', 'stale-dark-launch-token');
     const seenTokens: Array<string | undefined> = [];
     const bridge: AppleChangeHistoryBridge = {
       async getChanges(token?: string) {
@@ -712,6 +737,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
       writePort: makeFakeWritePort(),
       settings,
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // The gate already fired once -- a genuinely persisted token from a
@@ -732,6 +758,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
     insertAppleSyncState(db, contactId, legacyIdent);
 
     await cutoverUp(db);
+    await upSourceOnContactSourceRecords(db);
     const preCount = countContacts(db);
 
     const sourceRecordRepo = new ContactSourceRecordRepository(db as any);
@@ -800,14 +827,16 @@ describe('Story 53.6 — Apple sync cutover', () => {
     insertAppleSyncState(db, contactId, legacyIdent);
 
     await cutoverUp(db);
+    await upSourceOnContactSourceRecords(db);
 
     const writePort = makeFakeWritePort();
     const composition = await composeAppleSyncEngine({
       db: makeDbAccess(db),
       bridge: makeFakeBridge([]), // never drained in this test
       writePort,
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // A queued write-back drains through the connector BEFORE any
@@ -836,6 +865,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
     insertAppleSyncState(db, contactId, deletedIdent);
 
     await cutoverUp(db);
+    await upSourceOnContactSourceRecords(db);
 
     const sourceRecordRepo = new ContactSourceRecordRepository(db as any);
     // Patch E2: a tombstoned source record was seeded pointing at the SAME
@@ -919,6 +949,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
     insertAppleSyncState(db, contactId, 'apple-two-row-ident-b');
 
     await cutoverUp(db);
+    await upSourceOnContactSourceRecords(db);
 
     const statusRepo = new SyncStatusRepository(db as any);
     const rowA = statusRepo.getOne('apple', 'apple-two-row-ident-a');

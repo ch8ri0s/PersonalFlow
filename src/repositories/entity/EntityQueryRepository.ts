@@ -5,11 +5,21 @@
  * `EntityRepositoryFacade`. Phase 2.7 split.
  */
 
+import { visibleEntityTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  agentHiddenEmployerIdsSql,
+  type AgentReadScope,
+} from '../../types/kg/agentReadScope';
+import {
+  agentScopedByIdsSql,
+  agentScopedSearchScoredSql,
+} from './agentScopedEntityQueries';
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
 import type { Entity } from '../../types/kg/entity.types';
 import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
+import { GAP_DISPOSITION_OBSERVATION_TYPE } from '../ObservationRepository';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as SearchHelper from '../helpers/EntitySearchHelper';
 // Phase 2: these methods were migrated verbatim from EntitySearchService, which
@@ -63,6 +73,12 @@ const ALLOWED_ORDER_COLUMNS = new Set([
   'confidence',
 ]);
 const ALLOWED_ORDER_DIRECTIONS = new Set(['ASC', 'DESC']);
+
+/**
+ * Gap dispositions (Story 49.4) are UI state stored as observations; they must
+ * not make a contact match `has_observations`.
+ */
+const NOT_GAP_DISPOSITION = ` AND observation_type != '${GAP_DISPOSITION_OBSERVATION_TYPE}'`;
 
 export class EntityQueryRepository extends BaseEntitySliceRepository {
   constructor(db: IDatabaseAccess) {
@@ -166,7 +182,7 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
    * Batch fetch entities by IDs with chunking.
    * Migrated from EntityBatchFetcher.batchGetEntities.
    */
-  batchGetByIds(ids: string[]): Entity[] {
+  batchGetByIds(ids: string[], agent_scope?: AgentReadScope): Entity[] {
     if (ids.length === 0) return [];
 
     const uniqueIds = Array.from(new Set(ids));
@@ -178,7 +194,9 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       const placeholders = chunk.map(() => '?').join(',');
 
       const rows = this.executeQuery<any>(
-        `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
+        agent_scope
+          ? agentScopedByIdsSql('e.*', placeholders)
+          : `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
         chunk
       );
 
@@ -186,6 +204,81 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
     }
 
     return allEntities;
+  }
+
+  /**
+   * Story 72.5 (D2): the in-scope entities of `ids`, without the contacts
+   * whose company is hidden. Semantic hits use it: their stored vector can
+   * encode the company text.
+   */
+  batchGetAgentCompanyVisible(
+    ids: string[],
+    agent_scope: AgentReadScope
+  ): Entity[] {
+    if (ids.length === 0) return [];
+    const uniqueIds = Array.from(new Set(ids));
+    const hidden = agentHiddenEmployerIdsSql(agent_scope);
+    const entities: Entity[] = [];
+    for (let i = 0; i < uniqueIds.length; i += 500) {
+      const chunk = uniqueIds.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<Record<string, unknown>>(
+        `${agentScopedByIdsSql('e.*', placeholders)} AND e.id NOT IN (${hidden.sql})`,
+        [...chunk, ...hidden.params]
+      );
+      entities.push(...rows.map((row) => mapRowToEntity(row)));
+    }
+    return entities;
+  }
+
+  /**
+   * Story 72.5 (D2): the ids in `ids` of contacts whose company is hidden
+   * (current `works_at` to a hidden entity, or D7 legacy company text).
+   */
+  getAgentHiddenEmployerIds(
+    ids: readonly string[],
+    agent_scope: AgentReadScope
+  ): Set<string> {
+    const found = new Set<string>();
+    const uniqueIds = Array.from(new Set(ids));
+    const hidden = agentHiddenEmployerIdsSql(agent_scope);
+    for (let i = 0; i < uniqueIds.length; i += 500) {
+      const chunk = uniqueIds.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ id: string }>(
+        `SELECT h.from_entity_id AS id FROM (${hidden.sql}) h WHERE h.from_entity_id IN (${placeholders})`,
+        [...hidden.params, ...chunk]
+      );
+      for (const row of rows) found.add(row.id);
+    }
+    return found;
+  }
+
+  /**
+   * Stored type of each current entity in `ids`, without loading the row
+   * (no properties parse, no embedding BLOB). Missing ids are absent.
+   */
+  getTypesByIds(
+    ids: readonly string[],
+    agent_scope?: AgentReadScope
+  ): Map<string, string> {
+    const types = new Map<string, string>();
+    const uniqueIds = Array.from(new Set(ids));
+    const chunkSize = 500;
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ id: string; type: string }>(
+        agent_scope
+          ? agentScopedByIdsSql('e.id, e.type', placeholders)
+          : `SELECT id, type FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
+        chunk
+      );
+      for (const row of rows) types.set(row.id, row.type);
+    }
+
+    return types;
   }
 
   /**
@@ -208,7 +301,8 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
    * behavior (no wildcard escaping). Synchronous, mirroring batchGetByIds.
    */
   searchScored(
-    options: ScoredSearchOptions
+    options: ScoredSearchOptions,
+    agent_scope?: AgentReadScope
   ): Array<{ entity: Entity; score: number }> {
     const {
       query,
@@ -217,6 +311,19 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       offset = 0,
       confidence_threshold = 0.1,
     } = options;
+    if (agent_scope) {
+      const scoped = agentScopedSearchScoredSql(
+        { query, entity_types, limit, offset, confidence_threshold },
+        agent_scope
+      );
+      return this.executeQuery<Record<string, unknown> & { score: number }>(
+        scoped.sql,
+        scoped.params
+      ).map((row) => ({
+        entity: mapRowToEntity(row),
+        score: row.score,
+      }));
+    }
 
     let sql = `
       SELECT DISTINCT e.*,
@@ -229,6 +336,7 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       WHERE e.is_current = 1
         AND e.confidence >= ?
         AND (e.name LIKE ? OR json_extract(e.properties, '$') LIKE ?)
+        AND ${visibleEntityTypeSql('e.type')}
     `;
 
     const params: any[] = [
@@ -366,12 +474,12 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       if (query.has_observations) {
         return (
           baseSQL +
-          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id${NOT_GAP_DISPOSITION})`
         );
       }
       return (
         baseSQL +
-        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id${NOT_GAP_DISPOSITION})`
       );
     }
     return baseSQL;

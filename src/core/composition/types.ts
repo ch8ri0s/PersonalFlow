@@ -25,6 +25,7 @@
 
 import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import type { TransactionManager } from '../../services/kg/TransactionManager';
+import type { GraphChangePort } from '../../services/kg/graphChange';
 import type { ValidationService } from '../../services/kg/ValidationService';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import type { HTMLParserService } from '../../services/kg/HTMLParserService';
@@ -71,6 +72,10 @@ import type { ActivityRegistryService } from '../../services/kg/orchestration/Ac
 import type { ConnectorAnalyticsService } from '../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { AgentHostGrantService } from '../../services/kg/privacy/AgentHostGrantService';
+import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 
 // ---------------------------------------------------------------------------
 // Phase 1: Infrastructure layer
@@ -80,6 +85,12 @@ import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
 export interface InfrastructureServices {
   db: MainDatabaseService;
   transactionManager: TransactionManager;
+  /**
+   * AD-28 (Story 80.1): the outward channel services emit committed graph
+   * changes through. Electron injects the coalescing `kg:change` adapter;
+   * every other composition gets `NOOP_GRAPH_CHANGE_PORT`.
+   */
+  graphChangePort: GraphChangePort;
   validationService: ValidationService;
   repositoryManager: RepositoryManager;
   htmlParserService: HTMLParserService;
@@ -153,8 +164,8 @@ export interface IntelligenceServices {
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
   entityEmbeddingService: EntityEmbeddingService;
-  /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
-  llmRegistry: LLMProviderRegistry | null;
+  /** Stateless generation-port delegate over AIProviderManager (AD-29). */
+  llmRegistry: LLMProviderRegistry;
 }
 
 // ---------------------------------------------------------------------------
@@ -198,12 +209,28 @@ export interface SharedServices {
   userSettings: UserSettingsServices;
 }
 
+/**
+ * Host privacy/security services — constructed once in ElectronAdapter and
+ * injected into handlers/plugins (no second `new ConsentService` in handlers).
+ */
+export interface PrivacyHostServices {
+  consentService: ConsentService;
+  auditLogService: AuditLogService;
+  secureConfigService: SecureConfigService;
+  /**
+   * Story 71.3: the single writer of per-host grants, given to the privacy
+   * and settings handlers and the dispatcher install.
+   */
+  agentHostGrantService: AgentHostGrantService;
+}
+
 /** Full Electron service set — overrides workflows with extended version. */
 export interface ElectronServices extends Omit<SharedServices, 'workflows'> {
   workflows: ElectronWorkflowServices;
   intelligence: IntelligenceServices;
   integrations: IntegrationServices;
   csvImport: CSVImportServices;
+  privacy: PrivacyHostServices;
   noteFileService: NoteFileService;
   activityRegistryService: ActivityRegistryService;
   connectorAnalytics: ConnectorAnalyticsService | null;
@@ -237,4 +264,9 @@ export interface CoreBootstrapOptions {
    * empty object cast to WorkflowServices — the adapter must overwrite it.
    */
   skipSharedWorkflows?: boolean;
+  /**
+   * AD-28 (Story 80.1): port services emit graph changes through. Omitted →
+   * `NOOP_GRAPH_CHANGE_PORT` (MCP headless, CLI, scripts, tests).
+   */
+  graphChangePort?: GraphChangePort;
 }

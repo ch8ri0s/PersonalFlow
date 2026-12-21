@@ -27,7 +27,7 @@ import {
   normalizeGraphNodeMode,
   useGraphNodeModePersistence,
 } from '../../../src/renderer/src/hooks/domain/useGraphNodeModePersistence';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/graphNodeMode';
 import { initialGraphMode } from '../../../src/renderer/src/stores/ui/graphSlice';
 import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
 
@@ -222,6 +222,81 @@ describe('useGraphNodeModePersistence', () => {
     });
 
     expect(result.current.mode).toBe('tagLinked');
+  });
+
+  it('does not let a late hydration undo a mode another surface set meanwhile (Story 87.10 rail)', async () => {
+    let resolveGet: (value: unknown) => void = () => {};
+    mockSettingsGet.mockReturnValue(
+      new Promise((resolve) => {
+        resolveGet = resolve;
+      })
+    );
+
+    const { result } = renderHook(() => useGraphNodeModePersistence());
+
+    // The Graph rail's radios write the store directly, not through setMode.
+    act(() => {
+      useUIStore.getState().setGraphViewMode('tagLinked');
+    });
+
+    await act(async () => {
+      resolveGet({ success: true, data: 'workRelationships' });
+    });
+
+    expect(result.current.hydrated).toBe(true);
+    expect(result.current.mode).toBe('tagLinked');
+    // A deliberate choice: it is persisted once hydration ends.
+    await waitFor(() =>
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: GRAPH_NODE_MODE_SETTING_KEY,
+        value: 'tagLinked',
+      })
+    );
+  });
+
+  it('does not let the hydration timeout reset a mode another surface set meanwhile', async () => {
+    vi.useFakeTimers();
+    try {
+      mockSettingsGet.mockReturnValue(new Promise(() => {}));
+
+      const { result } = renderHook(() => useGraphNodeModePersistence());
+      act(() => {
+        useUIStore.getState().setGraphViewMode('tagLinked');
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(GRAPH_NODE_MODE_HYDRATION_TIMEOUT_MS + 1);
+      });
+
+      expect(result.current.hydrated).toBe(true);
+      expect(useUIStore.getState().graphMode.graphViewMode).toBe('tagLinked');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a late read still applies after the timeout wrote the default', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveGet: (value: unknown) => void = () => {};
+      mockSettingsGet.mockReturnValue(
+        new Promise((resolve) => {
+          resolveGet = resolve;
+        })
+      );
+
+      const { result } = renderHook(() => useGraphNodeModePersistence());
+      await act(async () => {
+        vi.advanceTimersByTime(GRAPH_NODE_MODE_HYDRATION_TIMEOUT_MS + 1);
+      });
+      await act(async () => {
+        resolveGet({ success: true, data: 'tagLinked' });
+      });
+
+      expect(result.current.mode).toBe('tagLinked');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hydrates (unblocking the seed fetch) even if the read never settles', async () => {

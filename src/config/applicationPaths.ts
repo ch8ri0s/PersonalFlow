@@ -10,6 +10,7 @@
 import { app } from 'electron';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { LEDGER_DISABLED_MARKER_FILE_NAME } from '../shared/agentLedger/wire';
 
 // Define paths type
 export interface ApplicationPaths {
@@ -21,6 +22,31 @@ export interface ApplicationPaths {
   backupsPath: string;
   logsPath: string;
   notesPath: string;
+  /** Private (`0700`) directory of the agent ledger (Story 70.1). */
+  agentLedgerDirPath: string;
+  /** `0600` descriptor the agent proxy reads (`--descriptor`, Story 70.1). */
+  agentLedgerDescriptorPath: string;
+  /** "Agent access is off" marker beside the descriptor (Story 70.5, D2). */
+  agentLedgerDisabledMarkerPath: string;
+}
+
+/** Directory under userData that holds the agent ledger's files. */
+export const AGENT_LEDGER_DIR_NAME = 'agent-ledger';
+/** File name of the agent ledger descriptor. */
+export const AGENT_LEDGER_DESCRIPTOR_FILE_NAME = 'descriptor.json';
+
+/** Agent ledger paths for a given userData directory (pure). */
+export function agentLedgerPathsFor(userDataPath: string): {
+  directory: string;
+  descriptorPath: string;
+  disabledMarkerPath: string;
+} {
+  const directory = join(userDataPath, AGENT_LEDGER_DIR_NAME);
+  return {
+    directory,
+    descriptorPath: join(directory, AGENT_LEDGER_DESCRIPTOR_FILE_NAME),
+    disabledMarkerPath: join(directory, LEDGER_DISABLED_MARKER_FILE_NAME),
+  };
 }
 
 /**
@@ -63,5 +89,14 @@ export const paths: ApplicationPaths = {
   },
   get notesPath() {
     return join(this.userDataPath, 'notes');
+  },
+  get agentLedgerDirPath() {
+    return agentLedgerPathsFor(this.userDataPath).directory;
+  },
+  get agentLedgerDescriptorPath() {
+    return agentLedgerPathsFor(this.userDataPath).descriptorPath;
+  },
+  get agentLedgerDisabledMarkerPath() {
+    return agentLedgerPathsFor(this.userDataPath).disabledMarkerPath;
   },
 };

@@ -55,7 +55,6 @@
     "undo": "Annuler",
     "clearFilter": "Effacer le filtre",
     "cancelScan": "Annuler l'analyse",
-    "continueScan": "Continuer l'analyse",
     "unknown": "Inconnu",
     "notSet": "Non défini",
     "source": "Source",
@@ -124,7 +123,7 @@
     "notifications": "Notifications",
     "profileMenu": "Profil",
     "openCommandPalette": "Ouvrir la palette de commandes",
-    "searchOrCreate": "Rechercher ou créer...",
+    "searchOrCreate": "Rechercher ou créer…",
     "addContact": "Ajouter un contact",
     "aiAssistant": "Assistant IA",
     "previousEntity": "Entité précédente",
@@ -194,11 +193,22 @@
     "duplicates": "Doublons",
     "mergeHistory": "Historique des fusions",
     "suggestions": "Suggestions IA",
-    "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
     "logout": "Se déconnecter",
     "sectionViews": "Vues",
-    "sectionSmartLists": "Listes Intelligentes"
+    "sectionSmartLists": "Listes Intelligentes",
+    "sectionLibrary": "Bibliothèque",
+    "navLandmark": "Navigation",
+    "region": "Barre latérale",
+    "pin": "Épingler la barre latérale",
+    "unpin": "Détacher la barre latérale",
+    "pinTooNarrow": "Fenêtre trop étroite pour épingler",
+    "pinBlockedByColumn": "Fermez la colonne LinkedIn pour épingler",
+    "pinned": "Barre latérale épinglée",
+    "unpinned": "Barre latérale détachée",
+    "expandOnHover": "Déployer la barre latérale au survol",
+    "expandOnHoverDescription": "Déployer la barre quand le pointeur s'y arrête ou que le focus clavier y entre",
+    "firstRunHint": "Survolez la barre pour les libellés · Épinglez avec {{shortcut}}"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -208,7 +218,11 @@
     "unverifiedContacts": "Non vérifiés depuis 6+ mois",
     "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
-    "loadingData": "Chargement des données du tableau de bord..."
+    "loadingData": "Chargement des données du tableau de bord...",
+    "profileGaps": "Contacts avec lacunes de profil",
+    "profileGapsUnavailable": "Nombre de lacunes de profil indisponible",
+    "viewAllContacts": "Voir tous les contacts",
+    "shareOfContacts": "{{percent}} % des contacts"
   },
   "suggestions": {
     "title": "Suggestions IA",
@@ -275,6 +289,8 @@
     "tryAgain": "Réessayer",
     "emptyPendingTitle": "Aucune suggestion en attente",
     "emptyPendingDescription": "Les suggestions IA apparaîtront ici lorsque vous importerez des données ou extrairez des entités.",
+    "emptyPendingAssistantTitle": "Rien à examiner pour l'instant",
+    "emptyPendingAssistantDescription": "Les propositions d'un assistant connecté apparaissent ici.",
     "emptyDeferredTitle": "Aucune suggestion en veille",
     "emptyDeferredDescription": "Les suggestions que vous mettez en veille apparaîtront ici.",
     "emptyApprovedTitle": "Aucune suggestion approuvée",
@@ -310,7 +326,90 @@
     "bulkDismissalFailed": "Échec du rejet groupé",
     "bulkDismissalFailedDefault": "Impossible de rejeter les suggestions",
     "bulkPartialApprove": "{{succeeded}} approuvé(s), {{failed}} échoué(s)",
-    "bulkPartialDismiss": "{{succeeded}} rejeté(s), {{failed}} échoué(s)"
+    "bulkPartialDismiss": "{{succeeded}} rejeté(s), {{failed}} échoué(s)",
+    "agentSource": {
+      "via": "via {{host}}, depuis {{origin}}",
+      "beforeUpgrade": "via un assistant (avant la mise à jour)",
+      "unknownHost": "un assistant",
+      "allSources": "Toutes les sources",
+      "fromAgents": "Des assistants",
+      "filterBySource": "Filtrer par source",
+      "origins": {
+        "user_request": "une demande de l'utilisateur",
+        "pasted_content": "un contenu collé",
+        "host_connector": "un connecteur de l'assistant"
+      },
+      "hosts": {
+        "claude-desktop": "Claude Desktop",
+        "claude-code": "Claude Code",
+        "codex-cli": "Codex CLI",
+        "chatgpt-desktop": "ChatGPT Desktop",
+        "cursor": "Cursor",
+        "goose": "Goose",
+        "hermes": "Hermes",
+        "lm-studio": "LM Studio",
+        "anythingllm": "AnythingLLM",
+        "other-assistant": "un autre assistant",
+        "legacy-unnamed": "un assistant sans nom"
+      },
+      "emptyTitle": "Aucune suggestion des assistants",
+      "emptyDescription": "Les contacts proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
+    },
+    "duplicate": {
+      "flag": "Doublon possible de {{name}}",
+      "checking": "Recherche d'un contact existant…",
+      "unknownContact": "un contact existant",
+      "openExisting": "Ouvrir l'existant",
+      "keepAsNew": "Garder comme nouveau",
+      "mergeIntoExisting": "Fusionner avec l'existant",
+      "company": "Entreprise : {{company}}",
+      "merge": {
+        "title": "Fusionner avec le contact existant",
+        "description": "Choisissez les informations proposées à appliquer à {{name}}. Aucun nouveau contact n'est créé. Un e-mail coché est ajouté ; un nom coché remplace le nom actuel ; une entreprise cochée devient l'employeur actuel.",
+        "columnApply": "Appliquer",
+        "columnField": "Champ",
+        "columnProposed": "Proposé",
+        "columnExisting": "Existant",
+        "fieldName": "Nom",
+        "fieldEmail": "E-mail",
+        "fieldCompany": "Entreprise",
+        "emailHint": "Ajouté comme e-mail supplémentaire",
+        "replacesEmployer": "Remplace l'employeur actuel {{name}}",
+        "applyField": "Appliquer la valeur proposée : {{field}}",
+        "none": "—",
+        "cancel": "Annuler",
+        "confirm": "Fusionner",
+        "merging": "Fusion…",
+        "errors": {
+          "NOT_PENDING_CONTACT": "Cette suggestion n'est plus en attente.",
+          "NOT_FLAGGED_TARGET": "Cette suggestion n'est pas signalée comme doublon de ce contact.",
+          "TARGET_NOT_FOUND": "Le contact existant n'existe plus.",
+          "NO_FIELDS": "Choisissez au moins une information à fusionner.",
+          "EMAIL_OWNED_BY_OTHER": "Cet e-mail appartient déjà à un autre contact.",
+          "generic": "La fusion a échoué. Rien n'a été modifié."
+        },
+        "notMerged": "Ces détails proposés ne sont pas fusionnés : {{fields}}. Ajoutez-les vous-même à {{name}} si vous les voulez.",
+        "notMergedFields": {
+          "extraEmails": "autres e-mails",
+          "phones": "téléphones",
+          "jobTitle": "poste",
+          "tags": "tags",
+          "linkedin": "LinkedIn",
+          "note": "note"
+        }
+      }
+    },
+    "proposalFields": {
+      "label": "Détails proposés",
+      "emails_one": "E-mail : {{emails}}",
+      "emails_other": "E-mails : {{emails}}",
+      "phones_one": "Téléphone : {{phones}}",
+      "phones_other": "Téléphones : {{phones}}",
+      "jobTitle": "Poste : {{title}}",
+      "tags": "Tags : {{tags}}",
+      "linkedin": "LinkedIn : {{url}}",
+      "note": "Note : {{excerpt}}"
+    }
   },
   "contacts": {
     "title": "Contacts",
@@ -327,7 +426,15 @@
     "createContact": "Créer le Contact",
     "deleteContact": "Supprimer le Contact",
     "contactDetails": "Détails du Contact",
+    "workflow": {
+      "failedToCreate": "Échec de la création du contact",
+      "failedToCreateAfterConfirmation": "Échec de la création du contact après confirmation",
+      "failedToCreateMerged": "Échec de la création du contact fusionné",
+      "failedToCreateWithCompany": "Échec de la création du contact avec son entreprise",
+      "failedToUpdate": "Échec de la mise à jour du contact"
+    },
     "form": {
+      "saveFailed": "Échec de l'enregistrement du contact",
       "firstName": "Prénom",
       "firstNamePlaceholder": "Entrez le prénom",
       "lastName": "Nom",
@@ -542,6 +649,7 @@
       "largeSelection": "Sélection importante",
       "addTags": "Ajouter des tags",
       "export": "Exporter",
+      "merge": "Fusionner",
       "delete": "Supprimer",
       "deleteConfirmTitle": "Supprimer {{count}} contacts ?",
       "deleteConfirmDescription": "Cela supprimera {{count}} contacts et toutes leurs données associées, y compris les emails, téléphones, notes et relations. Vous aurez 10 secondes pour annuler cette action.",
@@ -607,7 +715,41 @@
     "connectionNetwork": "Réseau de connexions",
     "mergeSelected": "Fusionner la sélection",
     "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner",
-    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés."
+    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés.",
+    "activity": {
+      "tabLabel": "Activité",
+      "filterLabel": "Types d'activité",
+      "kinds": {
+        "interaction": "E-mails et agenda",
+        "meeting": "Réunions",
+        "note": "Notes",
+        "field_update": "Modifications de champs",
+        "merge": "Fusions"
+      },
+      "loading": "Chargement de l'activité…",
+      "loadError": "Impossible de charger l'activité.",
+      "empty": "Aucune activité pour l'instant.",
+      "noKindsSelected": "Sélectionnez au moins un type d'activité.",
+      "loadMore": "Afficher plus",
+      "loadingMore": "Chargement…",
+      "interaction": {
+        "email": "E-mail",
+        "meeting": "Événement d'agenda",
+        "other": "Interaction ({{type}})"
+      },
+      "meeting": "Réunion : {{title}}",
+      "meetingUntitled": "Réunion",
+      "cancelled": "Annulée",
+      "note": "Note : {{title}}",
+      "noteUntitled": "Note",
+      "noteUnavailable": "Cette note n'est plus disponible.",
+      "fieldUpdate": "{{field}} : {{from}} → {{to}}",
+      "unknownField": "Un champ",
+      "emptyValue": "—",
+      "merge": "{{count}} fiches fusionnées : {{names}}",
+      "mergeUnnamed": "{{count}} fiches fusionnées",
+      "undone": "Annulée"
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -675,25 +817,16 @@
         "title": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
       },
-      "aiModel": {
-        "title": "Modèle IA",
-        "description": "Consultez le modèle d'IA local intégré"
-      },
-      "prompts": {
-        "title": "Gestion des prompts",
-        "description": "Personnalisez les prompts utilisés pour le traitement IA"
-      },
       "deduplication": {
         "title": "Déduplication",
         "description": "Configurez les seuils de détection des doublons"
       },
       "mcpServer": {
-        "title": "Accès Agent IA (MCP)",
-        "description": "Permettre aux agents IA de lire et écrire les données de contact via MCP"
+        "title": "Accès agent IA",
+        "description": "Permettre aux assistants IA de consulter les contacts de votre réseau"
       },
       "aiProviders": {
-        "title": "Fournisseurs IA",
-        "description": "Configurer les fournisseurs IA cloud, clés API, Ollama et le modèle local"
+        "description": "État de l'IA locale, le modèle utilisé et sa configuration"
       },
       "captureHealth": {
         "title": "Santé des captures",
@@ -702,6 +835,10 @@
       "connectorSyncHealth": {
         "title": "Santé de synchronisation des connecteurs",
         "description": "Consultez la dernière synchronisation, l'état du jeton et les conflits en attente par connecteur"
+      },
+      "agentActivity": {
+        "title": "Activité des agents",
+        "description": "Voyez ce que chaque assistant IA a fait, et révoquez-en un depuis cet écran"
       }
     },
     "integrationServices": {
@@ -720,6 +857,14 @@
       "calendar": {
         "name": "Google Agenda",
         "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
+      },
+      "outlook": {
+        "name": "Outlook",
+        "description": "Connexion cloud Microsoft 365 avec accès en lecture seule à vos contacts Outlook",
+        "connectedToast": "Outlook connecté en tant que {{email}}",
+        "autoSyncLabel": "Synchronisation automatique",
+        "autoSyncDescription": "Synchroniser les contacts Outlook environ toutes les 15 minutes et à votre retour dans l’app",
+        "autoSyncUpdateFailed": "Impossible d’enregistrer le réglage de synchronisation automatique. Réessayez."
       }
     },
     "general": "Général",
@@ -824,6 +969,7 @@
           "syncFailed": "Échec de la synchronisation",
           "retrySuccess": "Éléments échoués réessayés avec succès",
           "retryError": "Échec de la nouvelle tentative",
+          "partialFailure": "{{succeeded}} modification(s) synchronisée(s), {{failed}} en échec",
           "retryAction": "Réessayer",
           "disableAction": "Désactiver"
         },
@@ -843,6 +989,7 @@
           "importComplete": "Importation terminée",
           "doneButton": "Terminé",
           "noContacts": "Aucun contact trouvé dans Contacts Apple",
+          "permissionBlocked": "PersonalFLOW ne peut pas encore lire Contacts Apple. Autorisez l'accès dans Réglages Système → Confidentialité et sécurité → Contacts, puis réessayez.",
           "possibleDuplicates": "{{count}} doublons possibles ont été signalés. Vérifiez-les dans Contacts > Doublons.",
           "reviewDuplicates": "Voir les doublons",
           "andMore": "et {{count}} de plus",
@@ -925,38 +1072,277 @@
           }
         }
       },
+      "outlook": {
+        "sync": {
+          "title": "Synchronisation des contacts",
+          "description": "Lecture seule : PersonalFLOW copie vos contacts Outlook sans jamais les modifier.",
+          "syncNow": "Synchroniser",
+          "syncing": "Synchronisation…",
+          "completed_one": "Synchronisation terminée : {{count}} modification appliquée à vos contacts.",
+          "completed_other": "Synchronisation terminée : {{count}} modifications appliquées à vos contacts.",
+          "upToDate": "Synchronisation terminée. Vos contacts étaient déjà à jour.",
+          "partial_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il sera retenté à la prochaine synchronisation.",
+          "partial_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Ils seront retentés à la prochaine synchronisation.",
+          "partialSetAside_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il ne sera plus retenté automatiquement.",
+          "partialSetAside_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Les nouvelles tentatives automatiques ont cessé pour {{setAside}} d'entre eux.",
+          "aborted": "Synchronisation interrompue : Outlook n'a renvoyé aucun contact de façon inattendue, rien n'a été modifié.",
+          "emptyListing": "Synchronisation interrompue : Outlook n’a renvoyé aucun contact alors que des contacts avaient déjà été synchronisés ; rien n’a été modifié. Une nouvelle tentative aura lieu à la prochaine synchronisation. Si vous avez vidé vos contacts Outlook volontairement, utilisez « Supprimer les données synchronisées ».",
+          "failed": "Échec de la synchronisation. Vérifiez votre connexion et réessayez.",
+          "skippedNotConnected": "Connectez votre compte Outlook pour synchroniser vos contacts.",
+          "skippedConsent": "L'accès à Outlook n'est pas autorisé. Donnez votre consentement pour synchroniser vos contacts.",
+          "skippedReauth": "Votre connexion Microsoft a expiré. Reconnectez Outlook pour synchroniser vos contacts."
+        },
+        "health": {
+          "title": "État de la synchronisation",
+          "loading": "Chargement de l’état de la synchronisation…",
+          "unavailable": "L’état de la synchronisation n’est pas disponible pour le moment.",
+          "lastSync": "Dernière synchronisation terminée",
+          "never": "Jamais",
+          "cursor": "Position de synchronisation",
+          "cursorPresent": "Enregistrée — la prochaine synchronisation ne récupère que les modifications",
+          "cursorAbsent": "Aucune — la prochaine synchronisation relit tous les contacts",
+          "folders": "Dossiers de contacts suivis",
+          "conflicts": "Conflits à examiner",
+          "quarantined": "Contacts ignorés après des échecs répétés",
+          "photosPending": "Photos en attente de téléchargement",
+          "lastResync": "Dernière resynchronisation complète",
+          "lastResyncNever": "Aucune",
+          "lastResyncValue": "{{time}} — {{reason}}",
+          "resyncReasonTokenExpired": "La position de synchronisation Outlook a expiré",
+          "resyncReasonFolderRemoved": "Un dossier de contacts a été supprimé",
+          "resyncReasonUnknown": "Raison inconnue"
+        }
+      },
       "mcp": {
-        "title": "Accès Agent IA (MCP)",
-        "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
-        "dataAccess": "Les agents IA peuvent rechercher, lire, créer et mettre à jour des contacts, entreprises, relations et observations dans votre graphe de connaissances. La suppression est une autorisation distincte, désactivée par défaut.",
-        "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
-        "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
-        "configTitle": "Configuration MCP",
-        "binaryPath": "Binaire du serveur",
-        "dbPath": "Chemin de la base de données",
-        "mcpJsonTitle": "Configuration Claude Code",
-        "mcpJsonHint": "Ajoutez ceci à votre fichier mcp.json ou .mcp.json de Claude Code :",
+        "title": "Accès agent IA",
+        "description": "Laissez les assistants IA que vous connectez rechercher, lire et mettre à jour vos contacts.",
+        "dataFlowSentence": "PersonalFLOW n'envoie rien lui-même. Tout ce qu'un assistant lit est envoyé au fournisseur d'IA de cet assistant.",
+        "keepsRunningInTray": "Tant que l'accès agent est activé, fermer la fenêtre laisse PersonalFLOW ouvert dans la zone de notification (la barre des menus sur macOS) pour que vos assistants puissent encore l'atteindre. Quittez-le depuis cet endroit. Après un redémarrage, il ne repart tout seul que si « Ouvrir à l'ouverture de session » est activé dans Paramètres → Général (macOS et Windows).",
+        "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec la configuration ci-dessous.",
+        "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré dans le journal d'audit à {{time}}.",
+        "enableConfirmationAuditFailed": "L'accès agent est activé, mais l'entrée d'audit n'a pas pu être enregistrée.",
+        "disableNote": "L'accès agent est désactivé. Les assistants connectés sont refusés dès leur prochain appel (ils reçoivent MCP_DISABLED).",
+        "disableNoteWithAudit": "L'accès agent est désactivé. Les assistants connectés sont refusés dès leur prochain appel. Enregistré dans le journal d'audit à {{time}}.",
+        "disableNoteAuditFailed": "L'accès agent est désactivé, mais l'entrée d'audit n'a pas pu être enregistrée. Les assistants connectés sont refusés dès leur prochain appel.",
+        "updateFailed": "Impossible de modifier l'accès agent. Rien n'a été changé. Réessayez.",
+        "viewAuditEntry": "Voir l'entrée d'audit",
+        "agentActivityLink": "Activité des agents",
+        "configTitle": "Configuration de l'assistant",
+        "binaryPath": "Chemin du programme",
+        "dbPath": "Emplacement de la base de données",
+        "claudeCodeTitle": "Claude Code",
+        "claudeCodeHint": "Exécutez cette commande dans un terminal pour connecter Claude Code.",
+        "codexTitle": "Codex",
+        "codexHint": "Ajoutez ceci au fichier config.toml de Codex pour connecter Codex.",
+        "namedHostNote": "Un assistant nommé (Claude Code, Codex) peut lire vos contacts une fois que vous l'avez activé pour PersonalFLOW. Ses outils ne répondent que lorsque PersonalFLOW est ouvert.",
+        "snippetsRefused": {
+          "translocated": "PersonalFLOW s'exécute depuis un emplacement temporaire que macOS utilise tant que l'app n'a pas été déplacée : une configuration copiée maintenant cesserait de fonctionner. Déplacez PersonalFLOW dans votre dossier Applications, rouvrez-le, puis revenez ici.",
+          "unstablePath": "PersonalFLOW s'exécute depuis un emplacement qu'une mise à jour remplace : une configuration copiée maintenant cesserait de fonctionner après la prochaine mise à jour. Ouvrez l'app PersonalFLOW installée, puis revenez ici."
+        },
+        "mcpJsonTitle": "Autres assistants (fichier de configuration)",
+        "mcpJsonHint": "Ajoutez ceci au fichier de configuration de votre assistant. Il se connecte sans nommer l'assistant.",
         "copyButton": "Copier",
+        "copySnippetLabel": "Copier {{snippet}}",
         "copiedMessage": "Copié dans le presse-papiers",
         "enabled": "Activé",
         "disabled": "Désactivé",
-        "toggleLabel": "Activer l'accès agent IA via MCP",
-        "permissionsTitle": "Autorisations",
-        "allowRead": {
-          "label": "Lecture du graphe",
-          "description": "Rechercher et interroger les contacts, entreprises et relations"
+        "toggleLabel": "Activer l'accès agent",
+        "hosts": {
+          "title": "Ce que les assistants peuvent faire",
+          "description": "Chaque assistant a ses propres autorisations. Un changement s'applique dès le prochain appel de cet assistant, et les autres continuent de fonctionner.",
+          "loading": "Chargement des assistants…",
+          "loadFailed": "Impossible de charger les autorisations des assistants. Réessayez plus tard.",
+          "empty": "Aucun assistant ne s'est encore connecté. Un assistant apparaît ici après son premier appel, en attendant que vous l'activiez.",
+          "retry": "Réessayer",
+          "hostLabels": {
+            "claude-desktop": "Claude Desktop",
+            "claude-code": "Claude Code",
+            "codex-cli": "Codex CLI",
+            "chatgpt-desktop": "ChatGPT Desktop",
+            "cursor": "Cursor",
+            "goose": "Goose",
+            "hermes": "Hermes",
+            "lm-studio": "LM Studio",
+            "anythingllm": "AnythingLLM",
+            "other-assistant": "Autre assistant",
+            "legacy-unnamed": "Assistant connecté sans nom"
+          },
+          "state": {
+            "none": "Non configuré",
+            "pending": "En attente de votre accord",
+            "enabled": "Activé",
+            "revoked": "Révoqué"
+          },
+          "stateHint": {
+            "none": "Cet assistant n'a encore aucune autorisation.",
+            "pending": "Cet assistant a tenté de se connecter. Il est refusé tant que vous ne l'activez pas.",
+            "enabled": "Cet assistant peut travailler dans les limites des autorisations ci-dessous.",
+            "revoked": "Cet assistant est refusé. Sa configuration sur votre ordinateur reste telle quelle."
+          },
+          "actions": {
+            "enable": "Activer",
+            "revoke": "Révoquer",
+            "ignore": "Ignorer",
+            "enableLabel": "Activer {{host}}",
+            "revokeLabel": "Révoquer {{host}}",
+            "ignoreLabel": "Ignorer {{host}}",
+            "showPermissions": "Afficher les autorisations",
+            "hidePermissions": "Masquer les autorisations",
+            "permissionsLabel": "Autorisations de {{host}}"
+          },
+          "revokeConfirm": {
+            "title": "Révoquer {{host}} ?",
+            "description": "{{host}} est refusé dès son prochain appel, y compris dans les conversations ouvertes en ce moment. Les autres assistants continuent de fonctionner. Vous pouvez le réactiver à tout moment.",
+            "removesEntry": "PersonalFLOW retire aussi son entrée de la configuration de {{host}} et les compétences qu'il a ajoutées.",
+            "sharedConnection": "ChatGPT desktop et Codex partagent une seule connexion : les deux se déconnectent ensemble.",
+            "confirm": "Révoquer",
+            "cancel": "Annuler"
+          },
+          "notes": {
+            "enabled": "{{host}} est activé dès son prochain appel.",
+            "revoked": "{{host}} est révoqué dès son prochain appel.",
+            "ignored": "{{host}} est ignoré : ses appels sont refusés. Activez-le si vous changez d'avis.",
+            "saved": "Enregistré. {{host}} en tient compte dès son prochain appel.",
+            "updateFailed": "Impossible d'enregistrer ce changement. Réessayez."
+          },
+          "modes": {
+            "on": "Activé",
+            "off": "Désactivé",
+            "propose": "Proposer",
+            "directNotYet": "Direct (pas encore disponible)",
+            "directNotForTool": "Direct (non disponible pour cet outil)"
+          },
+          "toolGroups": {
+            "read": "Lecture",
+            "write": "Modifications"
+          },
+          "toolModeLabel": "{{tool}} pour {{host}}",
+          "tools": {
+            "find-contacts": "Rechercher des contacts",
+            "get-contact": "Ouvrir un contact",
+            "add-contact": "Ajouter un contact",
+            "update-contact": "Modifier un contact",
+            "add-note": "Ajouter une note",
+            "record-interaction": "Enregistrer une interaction",
+            "propose-contact": "Suggérer un contact",
+            "propose-batch": "Suggérer plusieurs contacts à la fois",
+            "search-graph": "Rechercher dans le réseau",
+            "query-entities": "Lister des fiches",
+            "get-relations": "Lire les relations",
+            "find-path": "Trouver un chemin entre contacts",
+            "common-connections": "Trouver des relations communes",
+            "find-duplicates": "Trouver des doublons",
+            "crm-summary": "Résumer le CRM",
+            "gap-analysis": "Repérer les lacunes du réseau",
+            "get-network": "Explorer le réseau d'un contact",
+            "link-contacts": "Relier des contacts",
+            "remove-relation": "Mettre fin à une relation"
+          },
+          "merge": {
+            "label": "Suggestions de fusion",
+            "description": "Permettre à cet assistant de suggérer la fusion de contacts en double. Une suggestion attend votre validation.",
+            "selectLabel": "Suggestions de fusion pour {{host}}"
+          },
+          "redaction": {
+            "title": "Ne jamais partager avec cet assistant",
+            "fields": {
+              "email": "Adresses e-mail",
+              "phone": "Numéros de téléphone",
+              "notes": "Notes",
+              "observations": "Observations"
+            }
+          },
+          "summariesOnly": {
+            "label": "Résumés uniquement",
+            "description": "Envoyer de courts résumés au lieu des fiches complètes.",
+            "toggleLabel": "Résumés uniquement pour {{host}}"
+          },
+          "cleanup": {
+            "serverRemoved": "L'entrée de PersonalFLOW a été retirée de {{path}}.",
+            "skillsRemoved": "Les compétences ajoutées par PersonalFLOW ont été retirées de {{path}}.",
+            "otherKey": "L'entrée « {{key}} » dans {{path}} lance aussi PersonalFLOW (un .mcpb, un plugin ou une entrée ajoutée à la main). Retirez-la à la main.",
+            "notOurs": "L'entrée « personalflow » dans {{path}} n'a pas été ajoutée par PersonalFLOW. Retirez-la à la main si vous n'en avez plus besoin.",
+            "unsupportedLayout": "PersonalFLOW ne peut pas modifier l'entrée dans {{path}} sans risque. Retirez l'entrée « personalflow » à la main.",
+            "noRow": "Retirez PersonalFLOW des réglages de {{host}}.",
+            "claudeSkills": "Si vous avez ajouté la compétence PersonalFLOW dans Claude Desktop, retirez-la sous Personnaliser > Compétences.",
+            "serverLeftover": "L'entrée de PersonalFLOW est toujours dans {{path}} : {{reason}}",
+            "skillsLeftover": "Les compétences ajoutées par PersonalFLOW sont toujours dans {{path}} : {{reason}}",
+            "nothingLeft": "Plus rien à retirer pour {{host}}.",
+            "reasons": {
+              "CONFIG_MALFORMED": "le fichier est illisible.",
+              "CONFIG_SYMLINK": "le fichier ou l'un de ses dossiers est un lien ou ne peut pas être vérifié.",
+              "CONFIG_READ_ONLY": "le fichier est en lecture seule.",
+              "WRITE_FAILED": "le fichier n'a pas pu être enregistré.",
+              "ENTRY_LOST_RESTART": "l'assistant a réécrit le fichier au même moment. Redémarrez l'assistant et réessayez."
+            },
+            "retry": "Réessayer",
+            "retryLabel": "Réessayer de retirer PersonalFLOW de {{host}}"
+          },
+          "repair": {
+            "repaired": "PersonalFLOW a réparé son entrée pour {{host}} après une mise à jour. Redémarrez {{host}} pour l'utiliser.",
+            "failed": "PersonalFLOW n'a pas pu réparer son entrée pour {{host}} : {{reason}} ({{path}})",
+            "reasons": {
+              "CONFIG_MALFORMED": "le fichier est illisible",
+              "CONFIG_SYMLINK": "le fichier est un lien ou ne peut pas être vérifié",
+              "CONFIG_READ_ONLY": "le fichier est en lecture seule",
+              "CONFIG_UNSUPPORTED_LAYOUT": "l'entrée est disposée d'une façon que PersonalFLOW ne peut pas modifier sans risque",
+              "WRITE_FAILED": "le fichier n'a pas pu être enregistré",
+              "ENTRY_LOST_RESTART": "l'assistant a réécrit le fichier au même moment ; redémarrez PersonalFLOW pour réessayer"
+            },
+            "codexHost": "ChatGPT desktop et Codex",
+            "skillOutdated": "Une compétence PersonalFLOW plus récente est prête pour {{host}}. Enregistrez-la, puis importez-la dans {{host}} sous Personnaliser > Compétences.",
+            "saveSkill": "Enregistrer la nouvelle compétence",
+            "skillNotSaved": "PersonalFLOW n'a pas pu enregistrer la compétence dans votre dossier Téléchargements. Réessayez."
+          }
         },
-        "allowWrite": {
-          "label": "Création & mise à jour",
-          "description": "Ajouter ou modifier des contacts, notes, liens et fusionner les doublons"
+        "consent": {
+          "title": "Activer l'accès agent IA ?",
+          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations et, par défaut, proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "receivesTitle": "Ce qu'un assistant peut lire",
+          "receivesProfile": "Noms, entreprises, postes et tags",
+          "receivesRelationships": "Relations entre contacts, avec leur contexte, lorsqu'il explore votre réseau",
+          "receivesDetails": "Le lien vers le profil LinkedIn lorsqu'il ouvre un contact",
+          "neverTitle": "Ce qu'il ne reçoit jamais par défaut",
+          "neverEmail": "Adresses e-mail",
+          "neverPhone": "Numéros de téléphone",
+          "neverNotes": "Notes et titres des notes",
+          "neverObservations": "Observations enregistrées sur un contact",
+          "changesTitle": "Ce qu'il peut proposer par défaut",
+          "changesWrite": "Proposer de nouveaux contacts, des modifications, des notes, des interactions et des liens entre contacts. Rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Vous pouvez le désactiver sous Ce que les assistants peuvent faire.",
+          "changesDelete": "Supprimer des contacts ou mettre fin à des relations reste désactivé tant que vous ne l'autorisez pas.",
+          "youCanTitle": "Vous pouvez",
+          "youCanTurnOff": "Désactiver l'accès agent à tout moment. Les assistants sont refusés dès leur prochain appel.",
+          "youCanActivity": "Consulter les appels d'assistants enregistrés dans Activité des agents. Les appels effectués pendant que PersonalFLOW est ouvert ne sont pas encore enregistrés.",
+          "youCanExport": "Exporter vos données",
+          "whatAssistantSees": "Que voit mon assistant ?",
+          "confirmEnable": "Activer l'accès agent"
         },
-        "allowDelete": {
-          "label": "Suppression",
-          "description": "Supprimer des contacts et retirer des relations (désactivé par défaut)"
+        "demystifier": {
+          "title": "Que voit mon assistant ?",
+          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie avec les réglages par défaut : les adresses e-mail, les numéros de téléphone, les notes et les observations sont omis, et la réponse les nomme sous omitted_fields.",
+          "requestLabel": "Requête",
+          "responseLabel": "Réponse"
         },
-        "permissionEnabledNote": "Redémarrez le serveur MCP dans votre client IA pour que les nouvelles autorisations prennent effet.",
-        "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
-      }
+        "skill": {
+          "link": "Lire la compétence PersonalFLOW",
+          "title": "Compétence PersonalFLOW",
+          "description": "Les instructions qu'un assistant lit pour utiliser PersonalFLOW. Vous pouvez les lire ici et les copier dans les compétences d'un assistant ; rien ne peut être modifié ici.",
+          "textLabel": "Texte de la compétence ({{name}}/SKILL.md)",
+          "loading": "Chargement de la compétence…",
+          "loadFailed": "Impossible de charger la compétence. Fermez cette fenêtre et réessayez.",
+          "copy": "Copier",
+          "copyLabel": "Copier le texte de la compétence",
+          "copied": "Copié",
+          "close": "Fermer"
+        }
+      },
+      "consentBlockedLabel": "Bloqué par le consentement",
+      "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
+      "consentInactiveMessage": "L'accès est arrêté car le consentement pour cette intégration n'est pas actif.",
+      "consentUnavailableMessage": "L'accès est suspendu car le consentement pour cette intégration n'a pas pu être lu. Utilisez Gérer le consentement pour l'autoriser ou le révoquer.",
+      "consentNotGrantedMessage": "Le consentement pour cette intégration n'a pas encore été donné. Utilisez Gérer le consentement pour l'autoriser.",
+      "manageConsent": "Gérer le consentement",
+      "manageConsentAria": "Gérer le consentement pour {{name}}"
     },
     "privacy": "Confidentialité",
     "about": "À propos",
@@ -966,7 +1352,7 @@
     "lightMode": "Clair",
     "darkMode": "Sombre",
     "systemMode": "Système",
-    "themeDescription": "Choisissez l'apparence de PersonalFlow",
+    "themeDescription": "Choisissez l'apparence de PersonalFLOW",
     "colorPalette": "Palette de couleurs",
     "colorPaletteDescription": "Choisissez un jeu de couleurs pour l'interface",
     "paletteNavy": "Marine",
@@ -983,30 +1369,19 @@
     "enableCloudSync": "Activer la synchronisation cloud",
     "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
     "syncFrequency": "Fréquence de synchronisation (minutes)",
-    "prompts": {
-      "resetSuccess": "Invites réinitialisées avec succès",
-      "resetError": "Échec de la réinitialisation des invites"
-    },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "localModel": "Modèle Local",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic Claude",
-    "useLocalModel": "Utiliser le modèle local",
-    "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
-    "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
-    "clearModelCache": "Vider le cache du modèle",
-    "availableModels": "Modèles disponibles",
     "tabs": {
       "general": "Général",
       "profile": "Profil",
       "privacy": "Confidentialité",
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
-      "aiProviders": "Fournisseurs IA",
+      "aiProviders": "IA locale",
       "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
-      "analytics": "Analytique"
+      "analytics": "Analytique",
+      "agentActivity": "Activité des agents"
     },
     "diagnostics": {
       "title": "Diagnostics",
@@ -1061,13 +1436,26 @@
         "tokenStatePresent": "Présent",
         "tokenStateResyncPending": "Resynchronisation complète en attente",
         "pendingConflicts": "Conflits en attente",
-        "quarantined": "Éléments en quarantaine"
+        "quarantined": "Éléments en quarantaine",
+        "folders": "Dossiers suivis",
+        "photosPending": "Photos en attente",
+        "lastResync": "Dernière resynchronisation complète",
+        "resyncTokenExpired": "position de synchronisation expirée",
+        "resyncFolderRemoved": "dossier supprimé",
+        "resyncUnknown": "raison inconnue"
       },
       "connectors": {
         "appleContacts": "Contacts Apple",
+        "outlook": "Outlook",
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Agenda"
+      },
+      "consentBackfill": {
+        "title": "Échec répété du rattrapage de consentement",
+        "description": "Le rattrapage de consentement au démarrage a échoué {{count}} fois de suite. Les décisions de consentement existantes restent appliquées, mais les intégrations sans enregistrement de consentement peuvent rester disponibles jusqu'à une exécution réussie.",
+        "unavailableTitle": "État du rattrapage de consentement indisponible",
+        "unavailableDescription": "PersonalFLOW n’a pas pu vérifier l’état du rattrapage de consentement au démarrage. Actualisez les diagnostics pour réessayer."
       }
     },
     "profile": {
@@ -1077,7 +1465,7 @@
       "namePlaceholder": "Entrez votre nom",
       "email": "Email",
       "emailPlaceholder": "Entrez une adresse email",
-      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
+      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous reconnaître dans vos contacts et interactions.",
       "emailsHeading": "Adresses email",
       "addEmail": "Ajouter un email",
       "removeEmail": "Retirer l'email",
@@ -1102,24 +1490,10 @@
     "applicationSettings": "Paramètres de l'Application",
     "customizePreferences": "Personnalisez vos préférences d'application",
     "aiSettings": "Paramètres IA et Automatisation",
-    "modelSelection": "Sélection du Modèle",
-    "modelCache": "Cache du Modèle",
     "clearCache": "Vider le Cache",
     "cacheCleared": "Cache vidé avec succès",
     "privacySettings": "Paramètres de Confidentialité",
     "dataCollection": "Collecte de Données",
-    "consentManagement": "Gestion du Consentement",
-    "consentManagementDescription": "Contrôlez quelles intégrations peuvent accéder à vos données. Chaque intégration nécessite un consentement explicite.",
-    "consentGmailLabel": "Intégration Gmail",
-    "consentGmailDescription": "Permettre à PersonalFlow d'accéder à vos données Gmail pour la découverte de contacts et l'intelligence email.",
-    "consentMacContactsLabel": "Contacts Mac",
-    "consentMacContactsDescription": "Permettre à PersonalFlow de se synchroniser avec votre application Contacts macOS.",
-    "consentLinkedInLabel": "Intégration LinkedIn",
-    "consentLinkedInDescription": "Permettre à PersonalFlow d'accéder à vos connexions LinkedIn pour l'enrichissement du réseau professionnel.",
-    "consentGrantedAt": "Activé le {{date}}",
-    "consentRevokeTitle": "Révoquer le Consentement",
-    "consentRevokeDescription": "Êtes-vous sûr de vouloir révoquer le consentement pour {{integration}} ? Les fonctionnalités dépendant de cette intégration cesseront de fonctionner.",
-    "consentRevokeConfirm": "Révoquer le Consentement",
     "consentRequiredTitle": "Consentement d'Intégration Requis",
     "consentRequiredMessage": "Cette fonctionnalité nécessite l'intégration {{integration}}. Souhaitez-vous l'activer ?",
     "consentEnableNow": "Activer Maintenant",
@@ -1198,27 +1572,11 @@
     "requestPermission": "Demander la Permission",
     "failedToLoadStatus": "Échec du chargement du statut",
     "permissionRequestFailed": "Échec de la demande de permission",
-    "promptManagement": "Gestion des Prompts",
     "customPrompts": "Prompts Personnalisés",
-    "resetToDefaults": "Réinitialiser aux Valeurs par Défaut",
     "promptSaved": "Prompt enregistré avec succès",
     "failedToSavePrompt": "Échec de l'enregistrement du prompt",
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
-    "installedLocalModel": "Modèle Local Installé :",
-    "builtInLocalModel": "Modèle local intégré pour les tâches IA",
-    "customizeAiProcessing": "Personnalisez la façon dont l'IA traite vos données",
-    "modifyPrompts": "Modifiez les prompts pour l'analyse de contacts, la classification des e-mails et d'autres fonctionnalités IA",
-    "managePrompts": "Gérer les Prompts",
-    "availablePromptCategories": "Catégories de Prompts Disponibles",
-    "contactAnalysisEnrichment": "Analyse et Enrichissement des Contacts",
-    "emailClassification": "Classification des E-mails",
-    "companyIntelligence": "Intelligence d'Entreprise",
-    "meetingSummarization": "Résumé des Réunions",
-    "customizationOptions": "Options de Personnalisation",
-    "editPromptTemplates": "Modifier les modèles de prompts",
-    "adjustAiBehavior": "Ajuster le comportement de l'IA",
-    "exportImportPrompts": "Exporter/Importer des prompts",
     "cloudSyncComingSoon": "La synchronisation cloud sera disponible dans une prochaine mise à jour",
     "syncWithMacOS": "Synchronisez vos contacts avec l'application Contacts de macOS",
     "appleContactsNotAvailable": "Contacts Apple Non Disponibles",
@@ -1261,10 +1619,10 @@
     "deleteAllAppData": "Supprimer Toutes les Données de l'Application",
     "deleteAllDataDesc": "Supprimer définitivement toutes vos données locales...",
     "deleteAllData": "Supprimer Toutes les Données",
-    "privacyNotice": "PersonalFlow respecte votre vie privée...",
+    "privacyNotice": "PersonalFLOW respecte votre vie privée...",
     "noAccountRequired": "Aucun compte requis",
-    "noAccountRequiredDesc": "PersonalFlow fonctionne entièrement sur votre appareil. Aucun compte, connexion ou information personnelle n'est nécessaire.",
-    "privacyAssuranceDesc": "Aucun compte requis — vos données restent sur votre appareil. PersonalFlow ne vous demande jamais de vous inscrire, de vous connecter ou de partager des informations personnelles.",
+    "noAccountRequiredDesc": "PersonalFLOW fonctionne entièrement sur votre appareil. Aucun compte, connexion ou information personnelle n'est nécessaire.",
+    "privacyAssuranceDesc": "Aucun compte requis — vos données restent sur votre appareil. PersonalFLOW ne vous demande jamais de vous inscrire, de vous connecter ou de partager des informations personnelles.",
     "confirmDataDeletion": "Confirmer la Suppression des Données",
     "areYouSureDeleteAll": "Êtes-vous sûr de vouloir supprimer toutes les données de l'application ?...",
     "allContactsPersonalInfo": "Tous les contacts et informations personnelles",
@@ -1293,6 +1651,13 @@
     "notesPathChangeError": "Impossible de changer le chemin des notes",
     "notesPathMoveHint": "Changer le dossier ne déplace pas les notes existantes. Déplacez vos notes manuellement vers le nouveau dossier.",
     "notesPathError": "Impossible de charger le chemin des notes",
+    "databaseBackup": "Sauvegarde de la base de données",
+    "exportDatabaseBackup": "Exporter une sauvegarde",
+    "databaseBackupNote": "Enregistre une copie de toute votre base de données (contacts, entreprises, relations et métadonnées des notes) dans le fichier de votre choix.",
+    "databaseBackupNoteEncrypted": "Enregistre une copie de toute votre base de données (contacts, entreprises, relations et métadonnées des notes). La copie reste chiffrée avec la clé de cet appareil : seul PersonalFLOW sur cet appareil peut l'ouvrir.",
+    "databaseBackupNoteUnencrypted": "Enregistre une copie de toute votre base de données (contacts, entreprises, relations et métadonnées des notes). Votre base de données n'est pas chiffrée, la copie ne l'est donc pas non plus : conservez-la en lieu sûr.",
+    "databaseBackupSaved": "Sauvegarde enregistrée dans {{path}}",
+    "databaseBackupFailed": "Échec de la sauvegarde.",
     "encryption": "Chiffrement de la base de données",
     "encryptionDescription": "Voir le statut de chiffrement de votre base de données locale",
     "encrypted": "Chiffré",
@@ -1327,10 +1692,10 @@
     "manifest.gmail.notAccessed.attachmentsDesc": "Nous ne téléchargeons ni ne lisons les pièces jointes",
     "manifest.gmail.notAccessed.drafts": "Brouillons d'e-mails",
     "manifest.gmail.notAccessed.draftsDesc": "Nous n'accédons jamais à vos brouillons",
-    "manifest.gmail.dataFlow": "Les données Gmail sont importées à sens unique dans PersonalFlow. Nous utilisons un accès en lecture seule et ne modifions jamais vos données Gmail.",
-    "manifest.gmail.learnMore": "PersonalFlow se connecte à Gmail via OAuth 2.0 avec les portées en lecture seule les plus restreintes (gmail.metadata, contacts.readonly, calendar.events.readonly). Seules les métadonnées des e-mails (en-têtes) sont traitées pour découvrir les contacts et construire votre graphe relationnel ; la portée gmail.metadata n'accorde aucun accès au corps des e-mails, aux pièces jointes ou aux brouillons. Toutes les données découvertes sont stockées localement sur votre appareil et ne sont jamais envoyées à un serveur externe. Vous pouvez révoquer l'accès à tout moment depuis cette page de paramètres ou depuis les paramètres de sécurité de votre compte Google.",
+    "manifest.gmail.dataFlow": "Les données Gmail sont importées à sens unique dans PersonalFLOW. Nous utilisons un accès en lecture seule et ne modifions jamais vos données Gmail.",
+    "manifest.gmail.learnMore": "PersonalFLOW se connecte à Gmail via OAuth 2.0 avec les portées en lecture seule les plus restreintes (gmail.metadata, contacts.readonly, calendar.events.readonly, calendar.calendarlist.readonly). Seules les métadonnées des e-mails (en-têtes) sont traitées pour découvrir les contacts et construire votre graphe relationnel ; la portée gmail.metadata n'accorde aucun accès au corps des e-mails, aux pièces jointes ou aux brouillons. Toutes les données découvertes sont stockées localement sur votre appareil et ne sont jamais envoyées à un serveur externe. Vous pouvez révoquer l'accès à tout moment depuis cette page de paramètres ou depuis les paramètres de sécurité de votre compte Google.",
     "manifest.macContacts.displayName": "Contacts Mac",
-    "manifest.macContacts.summary": "Synchronise les contacts entre PersonalFlow et votre application Contacts macOS",
+    "manifest.macContacts.summary": "Synchronise les contacts entre PersonalFLOW et votre application Contacts macOS",
     "manifest.macContacts.accessed.contactNames": "Noms des contacts",
     "manifest.macContacts.accessed.contactNamesDesc": "Prénom, nom et organisation",
     "manifest.macContacts.accessed.emailAddresses": "Adresses e-mail",
@@ -1343,8 +1708,8 @@
     "manifest.macContacts.notAccessed.photosDesc": "Nous ne synchronisons ni ne stockons les photos des contacts",
     "manifest.macContacts.notAccessed.notes": "Notes des contacts",
     "manifest.macContacts.notAccessed.notesDesc": "Les notes stockées dans Contacts Apple ne sont pas consultées",
-    "manifest.macContacts.dataFlow": "Contacts Mac prend en charge la synchronisation bidirectionnelle. Les modifications dans PersonalFlow peuvent être répercutées dans Contacts Apple, et inversement.",
-    "manifest.macContacts.learnMore": "PersonalFlow utilise le framework Contacts de macOS pour lire et écrire optionnellement les données de contact. La synchronisation est effectuée localement sur votre appareil via les API natives d'Apple. Aucune donnée de contact ne quitte votre machine. La synchronisation bidirectionnelle signifie que si vous mettez à jour un contact dans PersonalFlow, la modification peut être reflétée dans Contacts Apple (et inversement). Vous pouvez configurer la synchronisation en sens unique (importation uniquement) dans les paramètres d'intégration. La résolution des conflits suit une stratégie « la dernière écriture gagne » avec révision manuelle pour les modifications conflictuelles.",
+    "manifest.macContacts.dataFlow": "Contacts Mac prend en charge la synchronisation bidirectionnelle. Les modifications dans PersonalFLOW peuvent être répercutées dans Contacts Apple, et inversement.",
+    "manifest.macContacts.learnMore": "PersonalFLOW utilise le framework Contacts de macOS pour lire et écrire optionnellement les données de contact. La synchronisation est effectuée localement sur votre appareil via les API natives d'Apple. Aucune donnée de contact ne quitte votre machine. La synchronisation bidirectionnelle signifie que si vous mettez à jour un contact dans PersonalFLOW, la modification peut être reflétée dans Contacts Apple (et inversement). Vous pouvez configurer la synchronisation en sens unique (importation uniquement) dans les paramètres d'intégration. La résolution des conflits suit une stratégie « la dernière écriture gagne » avec révision manuelle pour les modifications conflictuelles.",
     "manifest.linkedin.displayName": "Intégration LinkedIn",
     "manifest.linkedin.summary": "Enrichit les profils de contacts avec des données LinkedIn publiques",
     "manifest.linkedin.accessed.publicProfile": "Informations de profil public",
@@ -1355,8 +1720,80 @@
     "manifest.linkedin.notAccessed.messagesDesc": "Nous n'accédons jamais à votre boîte de réception ou vos messages LinkedIn",
     "manifest.linkedin.notAccessed.activityFeed": "Fil d'actualité et publications",
     "manifest.linkedin.notAccessed.activityFeedDesc": "Nous ne lisons pas votre fil, vos publications, mentions J'aime ou commentaires",
-    "manifest.linkedin.dataFlow": "Les données LinkedIn sont importées à sens unique dans PersonalFlow. Nous ne lisons que les données de profil public et ne publions ni ne modifions jamais rien.",
-    "manifest.linkedin.learnMore": "PersonalFlow accède à LinkedIn via des points d'accès API autorisés pour lire votre profil public et votre liste de connexions. Ces données sont utilisées pour enrichir vos profils de contacts avec des informations professionnelles et cartographier votre réseau professionnel. Toutes les données sont stockées localement sur votre appareil. PersonalFlow ne publie, n'aime, ne commente ni ne modifie jamais rien sur votre compte LinkedIn. Une limitation de débit est appliquée pour respecter les politiques d'utilisation de LinkedIn.",
+    "manifest.linkedin.dataFlow": "Les données LinkedIn sont importées à sens unique dans PersonalFLOW. Nous ne lisons que les données de profil public et ne publions ni ne modifions jamais rien.",
+    "manifest.linkedin.learnMore": "PersonalFLOW accède à LinkedIn via des points d'accès API autorisés pour lire votre profil public et votre liste de connexions. Ces données sont utilisées pour enrichir vos profils de contacts avec des informations professionnelles et cartographier votre réseau professionnel. Toutes les données sont stockées localement sur votre appareil. PersonalFLOW ne publie, n'aime, ne commente ni ne modifie jamais rien sur votre compte LinkedIn. Une limitation de débit est appliquée pour respecter les politiques d'utilisation de LinkedIn.",
+    "manifest.outlook.displayName": "Outlook (Microsoft 365)",
+    "manifest.outlook.summary": "Lit vos contacts Outlook via une connexion cloud Microsoft 365 en lecture seule",
+    "manifest.outlook.accessed.contactNames": "Noms des contacts",
+    "manifest.outlook.accessed.contactNamesDesc": "Prénom, nom et nom d'affichage de vos contacts Outlook",
+    "manifest.outlook.accessed.emailAddresses": "Adresses e-mail",
+    "manifest.outlook.accessed.emailAddressesDesc": "Toutes les adresses e-mail enregistrées sur chaque contact Outlook",
+    "manifest.outlook.accessed.phoneNumbers": "Numéros de téléphone",
+    "manifest.outlook.accessed.phoneNumbersDesc": "Tous les numéros de téléphone enregistrés sur chaque contact Outlook",
+    "manifest.outlook.accessed.companyInfo": "Entreprise et poste",
+    "manifest.outlook.accessed.companyInfoDesc": "Nom de l'organisation et intitulé du poste pour le suivi de l'emploi",
+    "manifest.outlook.accessed.contactPhotos": "Photos des contacts",
+    "manifest.outlook.accessed.contactPhotosDesc": "La photo enregistrée sur chaque contact Outlook, affichée uniquement si le contact n’a pas de photo d’une autre source",
+    "manifest.outlook.accessed.accountEmail": "L'e-mail de votre compte",
+    "manifest.outlook.accessed.accountEmailDesc": "L'adresse e-mail et le nom du compte Microsoft avec lequel vous vous connectez, pour identifier la connexion",
+    "manifest.outlook.notAccessed.emailMessages": "Messages e-mail",
+    "manifest.outlook.notAccessed.emailMessagesDesc": "Nous ne lisons jamais votre boîte Outlook, vos messages ni vos pièces jointes",
+    "manifest.outlook.notAccessed.calendar": "Calendrier",
+    "manifest.outlook.notAccessed.calendarDesc": "Nous ne lisons ni votre calendrier Outlook ni vos réunions",
+    "manifest.outlook.notAccessed.files": "Fichiers",
+    "manifest.outlook.notAccessed.filesDesc": "Nous n'accédons jamais à OneDrive, SharePoint ni à aucun autre fichier",
+    "manifest.outlook.notAccessed.contactWrites": "Modifications de vos contacts",
+    "manifest.outlook.notAccessed.contactWritesDesc": "L'accès est en lecture seule : PersonalFLOW ne crée, ne modifie ni ne supprime jamais de contacts Outlook",
+    "manifest.outlook.dataFlow": "Les données Outlook circulent dans un seul sens vers PersonalFLOW, via une connexion cloud à Microsoft 365. L'accès est en lecture seule et vos contacts Outlook ne sont jamais modifiés.",
+    "manifest.outlook.learnMore": "PersonalFLOW se connecte à Microsoft 365 via OAuth 2.0 avec PKCE dans votre navigateur système, et ne demande que les portées en lecture seule Contacts.Read, User.Read, openid, profile et offline_access. Aucune portée de messagerie, de calendrier ou de fichiers n'est demandée, et aucun secret client n'est utilisé. Les jetons de connexion sont stockés dans le trousseau de votre système d'exploitation, et les données lues par PersonalFLOW sont stockées localement sur votre appareil. Vous pouvez retirer votre consentement ou vous déconnecter à tout moment depuis cette page de paramètres, ou retirer PersonalFLOW des autorisations d'applications de votre compte Microsoft.",
+    "consentDialog": {
+      "title": "Avant de connecter",
+      "description": "PersonalFLOW vous montre exactement ce qu'il lit — et ce qu'il ne touche jamais — avant de connecter quoi que ce soit.",
+      "youCanTitle": "Vous pouvez :",
+      "youCanRevoke": "Révoquer l'accès à tout moment dans Réglages → Confidentialité.",
+      "youCanViewAuditLog": "Consulter tout ce qui a été synchronisé dans le journal d'audit, sous {{path}}.",
+      "youCanExport": "Exporter ces données à tout moment.",
+      "youCanExportOrDelete": "Exporter ou supprimer ces données à tout moment.",
+      "auditLogPath": "Réglages → Confidentialité → Journal d'audit",
+      "allow": "Autoriser et connecter",
+      "cancel": "Annuler",
+      "granting": "Enregistrement du consentement…",
+      "outlookSetup": {
+        "title": "Application Microsoft",
+        "description": "La synchronisation Outlook se connecte via une inscription d'application Microsoft Entra que vous contrôlez. Saisissez son ID d'application (client).",
+        "clientIdLabel": "ID d'application (client)",
+        "clientIdPlaceholder": "00000000-0000-0000-0000-000000000000",
+        "clientIdInvalid": "Saisissez un ID d'application valide, par exemple 00000000-0000-0000-0000-000000000000.",
+        "tenantLabel": "Locataire (facultatif)",
+        "tenantHelp": "Un ID de locataire ou un domaine. Laissez vide pour autoriser tout compte Microsoft.",
+        "saveFailed": "PersonalFLOW n'a pas pu enregistrer l'ID d'application Microsoft : rien n'a été connecté. Veuillez réessayer."
+      },
+      "grantFailed": "PersonalFLOW n'a pas pu enregistrer votre consentement : rien n'a été connecté. Veuillez réessayer.",
+      "consentRecordedTitle": "Consentement enregistré",
+      "consentRecordedDescription": "Votre consentement a été enregistré dans le journal d'audit, sous {{path}}."
+    },
+    "integrationConsent": {
+      "title": "Consentement",
+      "stateGranted": "Accordé",
+      "stateRevoked": "Révoqué",
+      "stateNotGranted": "Non accordé",
+      "stateUnavailable": "Vérification impossible",
+      "grantedAt": "Accordé le {{date}}",
+      "revokedAt": "Révoqué le {{date}}",
+      "notGranted": "Non accordé",
+      "unavailable": "PersonalFLOW n'a pas pu lire ce consentement. L'autoriser ou le révoquer enregistre à nouveau votre choix.",
+      "loading": "Chargement du consentement…",
+      "revoke": "Révoquer",
+      "reviewAndAllow": "Revoir et autoriser",
+      "revokeConfirmTitle": "Révoquer le consentement ?",
+      "revokeConfirmRetain": "Les données déjà importées restent dans votre Knowledge Graph.",
+      "revokeConfirmStopRefresh": "Elles cessent simplement d'être actualisées depuis cette intégration.",
+      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, ou supprimer des contacts individuellement depuis la page Contacts.",
+      "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, supprimer des contacts individuellement depuis la page Contacts, ou tous les supprimer via Supprimer les contacts importés dans la fenêtre Détails de l'intégration, derrière cette confirmation.",
+      "revokeConfirmAction": "Révoquer le consentement",
+      "revokeConfirmCancel": "Annuler",
+      "error": "PersonalFLOW n'a pas pu mettre à jour le consentement. Veuillez réessayer."
+    },
     "auditLog.title": "Journal d'audit",
     "auditLog.description": "Consultez un journal chronologique de tous les flux de donnees",
     "auditLog.empty": "Aucune entree dans le journal d'audit",
@@ -1409,7 +1846,7 @@
     "privacy.commitments.title": "Engagements de confidentialité",
     "privacy.commitments.description": "Nos garanties explicites de confidentialité pour vos données",
     "privacy.commitments.noDataSold": "Vos données ne sont jamais vendues",
-    "privacy.commitments.noDataSoldDesc": "PersonalFlow ne vendra, ne licenciera et ne monétisera jamais vos données personnelles ou professionnelles.",
+    "privacy.commitments.noDataSoldDesc": "PersonalFLOW ne vendra, ne licenciera et ne monétisera jamais vos données personnelles ou professionnelles.",
     "privacy.commitments.noAdNetworks": "Aucun réseau publicitaire",
     "privacy.commitments.noAdNetworksDesc": "L'application ne contient aucun SDK publicitaire, traqueur de publicité ou code de ciblage comportemental.",
     "privacy.commitments.noProfiling": "Aucun profilage comportemental",
@@ -1431,13 +1868,11 @@
     "privacy.allowlist.linkedin": "Capture de profils et API LinkedIn (autorisée par l'utilisateur)",
     "privacy.allowlist.microsoftGraph": "Synchronisation du calendrier Outlook / Microsoft (autorisée par l'utilisateur)",
     "privacy.allowlist.microsoftOAuth": "Authentification Microsoft OAuth",
-    "privacy.allowlist.anthropic": "Fournisseur Anthropic (uniquement avec votre propre clé API)",
-    "privacy.allowlist.openai": "Fournisseur OpenAI (uniquement avec votre propre clé API)",
-    "privacy.allowlist.mistral": "Fournisseur Mistral (uniquement avec votre propre clé API)",
     "privacy.allowlist.updateServer": "Vérification des mises à jour de l'application",
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",
     "privacy.allowlist.loopback": "Développement local et services IA",
+    "privacy.allowlist.loopbackIpv6": "IA locale via Ollama en boucle locale IPv6",
     "privacy.commitments.loading": "Chargement de la liste autorisée réseau...",
     "updates": {
       "title": "Mises à jour",
@@ -1450,142 +1885,27 @@
       "updateAvailable": "Mise à jour disponible",
       "checkFailed": "Échec de la vérification"
     },
+    "openAtLogin": {
+      "label": "Ouvrir à l'ouverture de session",
+      "description": "Démarrer PersonalFLOW quand vous ouvrez votre session sur cet ordinateur. Tant que l'accès agent est activé, il démarre en arrière-plan, avec seulement son icône dans la zone de notification (la barre des menus sur macOS), pour que vos assistants puissent l'atteindre.",
+      "requiresApproval": "macOS attend votre accord : autorisez PersonalFLOW dans Réglages Système → Général → Ouverture et extensions.",
+      "updateFailed": "PersonalFLOW n'a pas pu modifier ce réglage. Réessayez."
+    },
     "saved": "Paramètres sauvegardés",
     "savedDescription": "Vos préférences ont été mises à jour",
     "saveFailed": "Échec de la sauvegarde des paramètres",
     "loadFailed": "Échec du chargement des paramètres",
     "unexpectedError": "Une erreur inattendue s'est produite",
     "aiProviders": {
-      "title": "Fournisseurs IA",
-      "description": "Configurer les fournisseurs d'IA et gérer l'accès aux modèles",
-      "tierStatus": {
-        "title": "État des fournisseurs IA",
-        "inAppSlm": "SLM intégré",
-        "ollama": "Ollama (local)",
-        "cloud": "Fournisseurs cloud",
-        "alwaysOn": "Toujours actif",
-        "detected": "Connecté",
-        "notDetected": "Non détecté",
-        "configured": "Configuré",
-        "notConfigured": "Non configuré"
-      },
-      "ollama": {
-        "title": "Ollama",
-        "description": "Inférence IA locale via Ollama",
-        "running": "En cours d'exécution",
-        "notRunning": "Non démarré",
-        "availableModels": "Modèles disponibles",
-        "helpLink": "Installer Ollama",
-        "checking": "Vérification..."
-      },
-      "cloud": {
-        "title": "Fournisseurs IA cloud",
-        "description": "Connectez-vous aux services IA cloud pour des fonctionnalités avancées",
-        "anthropic": "Anthropic (Claude)",
-        "openai": "OpenAI",
-        "mistral": "Mistral AI",
-        "apiKeyPlaceholder": "Saisir la clé API...",
-        "testConnection": "Tester la connexion",
-        "testing": "Test en cours...",
-        "connected": "Connecté",
-        "connectionFailed": "Échec de la connexion",
-        "modelName": "Modèle : {{model}}",
-        "saveKey": "Enregistrer la clé",
-        "deleteKey": "Supprimer la clé",
-        "keyConfigured": "Clé API configurée",
-        "keyNotConfigured": "Pas de clé API",
-        "showKey": "Afficher la clé API",
-        "hideKey": "Masquer la clé API",
-        "keySaved": "Clé API enregistrée en toute sécurité",
-        "keyDeleted": "Clé API supprimée",
-        "keySecureNote": "Les clés API sont stockées dans le trousseau de votre système et ne sont jamais envoyées au processus d'affichage."
-      },
-      "consent": {
-        "title": "Activer l'IA cloud",
-        "description": "Lorsque l'IA cloud est activée, les invites de génération de texte (pas vos données de contact) peuvent être envoyées à des fournisseurs IA tiers. Les données de contact (noms, emails, téléphones) ne sont JAMAIS envoyées sauf configuration explicite de votre part.",
-        "enableLabel": "IA cloud",
-        "confirm": "J'ai compris, activer l'IA cloud",
-        "cancel": "Annuler",
-        "enabled": "IA cloud activée",
-        "disabled": "IA cloud désactivée",
-        "revokedMessage": "Consentement IA cloud révoqué. Aucune donnée ne sera envoyée aux fournisseurs cloud."
-      },
-      "usage": {
-        "title": "Utilisation des tokens",
-        "description": "Utilisation cumulée des tokens par fournisseur cloud",
-        "promptTokens": "Tokens d'invite",
-        "completionTokens": "Tokens de complétion",
-        "totalTokens": "Tokens totaux",
-        "resetUsage": "Réinitialiser l'utilisation",
-        "usageReset": "Compteurs d'utilisation réinitialisés",
-        "lastReset": "Dernière réinitialisation : {{date}}",
-        "noUsage": "Aucune utilisation enregistrée"
-      },
-      "localModel": {
-        "title": "SLM intégré (Gemma-3-1b)",
-        "description": "Modèle local intégré pour les fonctionnalités IA hors ligne",
-        "installed": "Installé",
-        "notInstalled": "Non installé (supprimé)",
-        "modelId": "Modèle",
-        "diskSize": "Espace disque",
-        "deleteButton": "Supprimer le modèle local",
-        "redownloadButton": "Re-télécharger",
-        "deleteDisabledTooltip": "Configurez Ollama ou un fournisseur cloud avec consentement avant de supprimer le modèle local",
-        "deleteConfirmTitle": "Supprimer le modèle local ?",
-        "deleteConfirmDescription": "Cela libérera {{size}} d'espace disque. L'application s'appuiera exclusivement sur {{fallback}} pour les fonctionnalités IA (extraction d'entités, déduplication, requête en langage naturel). Si {{fallback}} devient inaccessible, les fonctionnalités IA seront désactivées jusqu'à ce que vous restauriez le fournisseur ou re-téléchargiez le modèle local.",
-        "deleteConfirmButton": "Supprimer le modèle local",
-        "deleting": "Suppression...",
-        "deleted": "Modèle local supprimé — {{size}} récupérés",
-        "deleteFailed": "Échec de la suppression du modèle local",
-        "deleteBlockedNoFallback": "Impossible de supprimer : aucun fournisseur externe disponible",
-        "downloading": "Téléchargement...",
-        "downloadProgress": "{{percent}}% ({{downloaded}} / {{total}})",
-        "downloadComplete": "Modèle re-téléchargé avec succès",
-        "downloadFailed": "Échec du téléchargement"
-      },
-      "errors": {
-        "saveKeyFailed": "Échec de l'enregistrement de la clé API",
-        "deleteKeyFailed": "Échec de la suppression de la clé API",
-        "consentUpdateFailed": "Échec de la mise à jour du consentement",
-        "consentSaveFailed": "Échec de l'enregistrement du consentement",
-        "resetUsageFailed": "Échec de la réinitialisation de l'utilisation",
-        "modeUpdateFailed": "Échec du changement de mode IA",
-        "modeProviderUnavailable": "Le mode IA sélectionné n'est pas disponible pour le moment",
-        "slmNotInstalled": "Le SLM local n'est pas installé — re-téléchargez-le pour utiliser le mode Local"
-      },
-      "mode": {
-        "title": "Mode IA",
-        "description": "Choisissez un seul endroit où vos requêtes de chat et résumés sont traités. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours sur votre appareil — vos données de contact ne quittent jamais votre Mac.",
-        "local": {
-          "label": "SLM local",
-          "summary": "Modèle Gemma-3-1B intégré",
-          "description": "Toute l'IA s'exécute dans PersonalFLOW avec le petit modèle de langage intégré. Entièrement hors ligne.",
-          "slmMissingWarning": "Le SLM local a été supprimé. Re-téléchargez-le avant d'utiliser le mode Local, ou passez à Cloud / Ollama."
-        },
-        "cloud": {
-          "label": "Cloud",
-          "summary": "Un fournisseur LLM cloud de votre choix",
-          "description": "Les chats et résumés sont envoyés au fournisseur cloud que vous sélectionnez. L'extraction, la déduplication et les embeddings restent sur l'appareil.",
-          "providerLabel": "Fournisseur cloud actif",
-          "scopeNotice": "Le mode Cloud ne route que les chats et résumés. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours localement, même en mode Cloud."
-        },
-        "ollama": {
-          "label": "Ollama",
-          "summary": "Runtime Ollama local",
-          "description": "Les chats et résumés sont routés vers une instance Ollama locale. Ollama doit être installé et en cours d'exécution."
-        },
-        "readOnlyBadge": "Lecture seule",
-        "switchToEdit": "Activez ce mode pour modifier les réglages.",
-        "cloudConfirm": {
-          "title": "Activer l'IA Cloud ?",
-          "body": "En mode Cloud, vos requêtes de chat et résumés seront envoyés au fournisseur cloud sélectionné. Les champs de contact (noms, e-mails, téléphones) ne sont jamais envoyés. Les embeddings et l'extraction restent sur l'appareil. Vous pouvez revenir en arrière à tout moment.",
-          "confirm": "Activer l'IA Cloud",
-          "cancel": "Annuler"
-        },
-        "migrationBanner": {
-          "title": "Vous avez des clés API cloud enregistrées",
-          "body": "Passez en mode Cloud pour les utiliser pour les chats et résumés. Le mode Local reste la valeur par défaut jusqu'à votre choix.",
-          "dismiss": "Ignorer"
+      "localAi": {
+        "title": "IA locale",
+        "modelInUse": "Modèle utilisé : {{model}}",
+        "picker": {
+          "legend": "Modèle",
+          "default": "{{model}} (par défaut)",
+          "alternative": "{{model}} : meilleures réponses, plus lent",
+          "installed": "{{model}} (installé)",
+          "current": "{{model}} (utilisé)"
         }
       }
     }
@@ -1705,7 +2025,6 @@
     "loadingDetails": "Chargement des détails de l'entreprise...",
     "errorLoadingDetails": "Échec du chargement des détails de l'entreprise",
     "errorOccurred": "Une erreur inattendue s'est produite",
-    "editFunctionalityComingSoon": "La fonctionnalité de modification sera bientôt disponible",
     "deleteFunctionalityComingSoon": "La fonctionnalité de suppression sera bientôt disponible",
     "relationshipType": "Type de relation",
     "totalContacts": "Total des contacts",
@@ -1767,6 +2086,27 @@
     "deleteOrphansNoneFound": "Aucune entreprise orpheline trouvée. Toutes les entreprises ont au moins un contact associé.",
     "deleteOrphansSuccess": "{{count}} entreprises orphelines supprimées",
     "deleteOrphansFailed": "Échec de la suppression des entreprises orphelines",
+    "deleteError": "Échec de la suppression de l'entreprise",
+    "deleteSelected": "Supprimer la sélection",
+    "deleteImpactLoading": "Vérification des éléments liés…",
+    "deleteImpactUnavailable": "Impossible de vérifier ce qui est lié. Les liens avec des contacts et d'autres éléments seront supprimés ; les éléments eux-mêmes sont conservés.",
+    "deleteNoLinks": "Aucun contact ni autre élément n'est lié, rien d'autre n'est affecté.",
+    "deleteLinks_one": "{{count}} lien avec un contact ou un autre élément sera supprimé. Les éléments eux-mêmes sont conservés.",
+    "deleteLinks_other": "{{count}} liens avec des contacts et d'autres éléments seront supprimés. Les éléments eux-mêmes sont conservés.",
+    "deleteLinksBulk_one": "{{count}} lien avec un contact ou un autre élément des entreprises sélectionnées sera supprimé. Les éléments eux-mêmes sont conservés.",
+    "deleteLinksBulk_other": "{{count}} liens avec des contacts et d'autres éléments des entreprises sélectionnées seront supprimés. Les éléments eux-mêmes sont conservés.",
+    "deleteBulkPartial_one": "{{deleted}} supprimée(s). {{count}} entreprise n'a pas pu être supprimée et reste sélectionnée.",
+    "deleteBulkPartial_other": "{{deleted}} supprimée(s). {{count}} entreprises n'ont pas pu être supprimées et restent sélectionnées.",
+    "selectCompany": "Sélectionner {{name}}",
+    "deleteCompaniesTitle": "Supprimer {{count}} entreprises",
+    "deleteBulkConfirmation_one": "Cela supprimera définitivement {{count}} entreprise. Cette action ne peut pas être annulée.",
+    "deleteBulkConfirmation_other": "Cela supprimera définitivement {{count}} entreprises. Cette action ne peut pas être annulée.",
+    "companiesDeleted_one": "{{count}} entreprise supprimée",
+    "companiesDeleted_other": "{{count}} entreprises supprimées",
+    "actionsMenuLabel": "Actions",
+    "actionsFor": "Actions pour {{name}}",
+    "openMenu": "Ouvrir le menu",
+    "viewContactsCount": "Voir les Contacts ({{count}})",
     "deleteOrphansScanning": "Analyse...",
     "companyOptions": "Options d'entreprises",
     "allIndustries": "Toutes les industries",
@@ -1809,25 +2149,22 @@
     "connectTo": "Se connecter à {{name}}",
     "failedToConnect": "Échec de connexion à {{service}}",
     "failedToDisconnect": "Échec de déconnexion de {{service}}",
-    "disconnectGmailTitle": "Déconnecter Gmail ?",
-    "disconnectGmailDescription": "Vérifiez ce qui se passera lorsque vous déconnecterez Gmail de PersonalFlow.",
     "willBeRemoved": "Sera supprimé",
     "willBeKept": "Sera conservé",
     "gmailAuthentication": "Authentification Gmail (vous devrez vous reconnecter pour scanner à nouveau)",
-    "pendingSuggestionsCount": "{{count}} suggestion(s) de contact en attente",
     "importedContactsKept": "Tous les contacts que vous avez déjà approuvés",
     "companyRelationshipsKept": "Toutes les relations d'entreprise de Gmail",
     "disconnecting": "Déconnexion...",
     "gmailDisconnected": "Gmail déconnecté avec succès",
     "gmailDisconnectFailed": "Échec de la déconnexion de Gmail",
     "reconnect": "Reconnecter",
-    "scanInProgressWarning": "Un scan est en cours et sera annulé avant la déconnexion.",
     "connectionRefreshed": "Connexion {{service}} actualisée",
     "failedToRefresh": "Échec de l'actualisation de la connexion {{service}}",
     "gmailSessionExpired": "Session Gmail expirée",
     "gmailSessionExpiredDescription": "Impossible de renouveler votre jeton. Veuillez vous reconnecter.",
     "gmailReauthRequired": "Autorisation Gmail expirée",
     "gmailReauthDescription": "Ouverture de la connexion Gmail pour reconnecter votre compte...",
+    "gmailSignInTimedOut": "La connexion à Gmail a expiré. Réessayez de vous connecter.",
     "integrationConnected": "{{service}} connecté",
     "integrationSetupSuccess": "Votre intégration a été configurée avec succès",
     "integrationConnectionFailed": "Échec de la connexion",
@@ -1927,6 +2264,9 @@
     "panelTitle": "Entreprises en double",
     "scanForDuplicates": "Rechercher les doublons",
     "scanning": "Analyse en cours...",
+    "cancelScan": "Annuler",
+    "scanProgressStatus": "{{percent}} % terminé",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
     "loadingDuplicates": "Chargement des entreprises en double...",
     "scanningDescription": "Analyse des entreprises pour détecter les doublons potentiels...",
     "noDuplicatesFound": "Aucune entreprise en double trouvée",
@@ -1949,6 +2289,8 @@
     "aria": {
       "duplicatePanel": "Panneau de détection des entreprises en double",
       "scanButton": "Rechercher les entreprises en double",
+      "cancelScanButton": "Annuler l'analyse des entreprises en double",
+      "scanProgress": "Progression de l'analyse des entreprises en double",
       "groupCard": "Groupe d'entreprises en double avec {{count}} membres, {{confidence}}% de confiance",
       "mergeButton": "Fusionner les entreprises en double de ce groupe",
       "skipButton": "Ignorer ce groupe de doublons pour le moment",
@@ -2003,11 +2345,13 @@
     }
   },
   "intelligence": {
-    "duplicateDetection": "Détection des Doublons",
     "contactsScanned": "contacts analysés",
     "scan": "Scanner",
     "scanning": "Analyse en cours...",
     "scanningForDuplicates": "Recherche de doublons en cours...",
+    "scanProgressLabel": "Progression de l'analyse des doublons",
+    "scanProgressStatus": "{{percent}} % terminé",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
     "contactsAnalyzed": "contacts analysés",
     "noDuplicatesFound": "Aucun contact en double trouvé",
     "foundPotentialDuplicate": "{{count}} doublon potentiel trouvé",
@@ -2038,9 +2382,7 @@
     "gmailContactSuggestions": "Suggestions de Contacts Gmail (LLM-Amélioré v2.0 🎯)",
     "suggestions": "{{count}} suggestions",
     "checkingGmailConnection": "Vérification de la connexion Gmail...",
-    "gmailNotConnected": "Gmail n'est pas connecté. Connectez votre compte Gmail pour voir les suggestions de contacts.",
     "connectGmail": "Connecter Gmail",
-    "loadingGmailSuggestions": "Chargement des suggestions Gmail...",
     "noGmailSuggestionsFound": "Aucune suggestion Gmail trouvée",
     "connectedAs": "Connecté en tant que : {{email}}",
     "emails": "{{count}} emails",
@@ -2073,9 +2415,7 @@
     "foundPotentialDuplicatesAlert": "{{count}} doublon(s) potentiel(s) trouvé(s).",
     "foundNewSuggestionsAlert": "{{count}} nouvelle(s) suggestion(s) de contact trouvée(s) depuis Gmail.",
     "gmailContactSuggestionNote": "Suggestion de contact Gmail - {{frequency}} interactions, dernier contact : {{date}}",
-    "gmailRefresh": "Actualiser",
     "gmailLastScan": "Dernière analyse",
-    "gmailRateLimited": "Limite de débit, nouvelle tentative dans {{seconds}}s",
     "refresh": "Actualiser",
     "publicProfileData": "Données de Profil Public",
     "selectContactToViewProfile": "Sélectionnez un contact pour voir les données de profil public",
@@ -2121,6 +2461,7 @@
     "scanningDuplicates": "Analyse en cours...",
     "contactsAnalyzedCount": "{{count}} contacts analysés",
     "noDuplicateContactsFound": "Aucun contact en double trouvé",
+    "scanCancelled": "Analyse annulée — relancez-la pour rechercher les doublons",
     "foundDuplicates": "{{count}} doublon(s) potentiel(s) trouvé(s)",
     "matchPercentage": "{{confidence}}% de correspondance",
     "conflictsLabel": "Conflits :",
@@ -2216,7 +2557,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "La recherche en langage naturel nécessite un LLM local (Ollama) ou un fournisseur IA cloud. Configurez dans Paramètres > Fournisseurs IA.",
+      "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête. La recherche de contacts fonctionne toujours.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
       "processing": "Compréhension de votre question...",
       "modeLabel": "Requête IA"
@@ -2224,7 +2566,10 @@
   },
   "duplicates": {
     "title": "Doublons",
-    "pageTitle": "Gestion des Doublons",
+    "scanProgressLabel": "Progression de l'analyse des doublons",
+    "scanProgressStatus": "{{percent}} % terminé",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
+    "pageTitle": "Doublons",
     "pageDescription": "Examinez et fusionnez les contacts et entreprises en double potentiels",
     "merged": "Fusionnés",
     "skipped": "Passés",
@@ -2238,6 +2583,8 @@
       "run": "Analyser les contacts existants",
       "running": "Analyse en cours…",
       "complete": "Analyse historique terminée",
+      "cancelled": "Analyse historique annulée",
+      "cancel": "Annuler l'analyse",
       "summary": "{{scanned}} contacts analysés — {{autoMerged}} fusionnés automatiquement, {{queued}} en attente de révision.",
       "failed": "L'analyse historique n'a pas pu être terminée. Veuillez réessayer."
     },
@@ -2265,6 +2612,8 @@
       "reviewAndMerge": "Examiner et Fusionner",
       "merging": "Fusion en cours...",
       "refresh": "Actualiser",
+      "refreshAria": "Actualiser la détection des doublons",
+      "scanningAria": "Actualisation des groupes de doublons...",
       "loading": "Chargement..."
     },
     "card": {
@@ -2333,10 +2682,38 @@
       "noHistoryGlobal": "Aucune opération de fusion n'a encore été effectuée",
       "errorLoading": "Erreur lors du chargement de l'historique des fusions",
       "loadingHistory": "Chargement de l'historique des fusions...",
-      "fieldsMerged": "Champs fusionnés",
+      "fieldsMerged": "Champs fusionnés :",
       "fields": "{{count}} champ",
       "fields_one": "{{count}} champ",
-      "fields_other": "{{count}} champs"
+      "fields_other": "{{count}} champs",
+      "item": {
+        "title": "Fusion {{type}}",
+        "titleNamed": "Fusion {{type}} : {{name}}",
+        "statusUndone": "Annulée",
+        "statusCompleted": "Terminée",
+        "strategyManual": "Manuelle",
+        "strategyAuto": "Automatique",
+        "strategyAiAssisted": "Assistée par IA",
+        "unknownUser": "Utilisateur inconnu",
+        "unknownEntity": "entité inconnue",
+        "entitiesMerged_one": "{{count}} entité fusionnée",
+        "entitiesMerged_other": "{{count}} entités fusionnées",
+        "more": "+{{count}} de plus",
+        "source": "Source :",
+        "mergedInto": "Fusionné dans :",
+        "undoneOn": "Annulée le {{date}}",
+        "undoneOnBy": "Annulée le {{date}} par {{user}}",
+        "undoReason": "Motif : {{reason}}",
+        "undo": "Annuler",
+        "undoAria": "Annuler cette fusion",
+        "undoneAria": "Cette fusion a été annulée",
+        "undoUnavailable": "Annulation indisponible",
+        "undoUnavailableAria": "L'annulation n'est pas disponible pour cette fusion",
+        "ariaCompleted_one": "Fusion dans {{name}} du {{date}}, terminée, {{count}} entité fusionnée. Appuyez sur Entrée pour voir le détail.",
+        "ariaCompleted_other": "Fusion dans {{name}} du {{date}}, terminée, {{count}} entités fusionnées. Appuyez sur Entrée pour voir le détail.",
+        "ariaUndone_one": "Fusion dans {{name}} du {{date}}, annulée, {{count}} entité fusionnée. Appuyez sur Entrée pour voir le détail.",
+        "ariaUndone_other": "Fusion dans {{name}} du {{date}}, annulée, {{count}} entités fusionnées. Appuyez sur Entrée pour voir le détail."
+      }
     },
     "mergeItem": {
       "statusCompleted": "terminé",
@@ -2367,7 +2744,9 @@
       "undoMerge": "Annuler la Fusion",
       "undoing": "Annulation en cours...",
       "postMergeWarningTitle": "Modifications post-fusion détectées",
-      "postMergeWarningDescription": "Le contact fusionné a été modifié depuis la fusion. L'annulation supprimera ces modifications post-fusion et restaurera les contacts originaux."
+      "postMergeWarningDescription": "Le contact fusionné a été modifié depuis la fusion. L'annulation supprimera ces modifications post-fusion et restaurera les contacts originaux.",
+      "dialogDescription_one": "Voulez-vous vraiment annuler cette fusion ? {{count}} entité d'origine sera restaurée.",
+      "dialogDescription_other": "Voulez-vous vraiment annuler cette fusion ? {{count}} entités d'origine seront restaurées."
     },
     "preview": {
       "title": "Aperçu de la Fusion",
@@ -2583,17 +2962,16 @@
     "createAnyway": "Créer quand même (Non recommandé)",
     "createCompanies": "Créer des entreprises :",
     "loadingGmailSuggestions": "Chargement des suggestions Gmail...",
-    "pageTitle": "Importer des contacts depuis CSV",
-    "pageDescription": "Téléchargez un fichier CSV et associez les colonnes pour importer des contacts",
+    "pageTitle": "Importer des contacts",
+    "pageDescription": "Importez des contacts depuis un fichier CSV ou des fichiers vCard (.vcf)",
     "backToContacts": "Retour aux Contacts",
     "viewHistory": "Voir l'historique",
-    "stepUpload": "Télécharger CSV",
+    "stepUpload": "Choisir un fichier",
     "stepMapping": "Associer les colonnes",
     "stepValidation": "Valider les données",
     "stepConfigure": "Configurer",
     "stepImport": "Importer",
-    "uploadCsvFile": "Télécharger un fichier CSV",
-    "uploadFailed": "Échec du téléchargement : {{message}}",
+    "uploadFailed": "Échec du téléversement : {{message}}",
     "mappingFailed": "Échec de la sauvegarde des associations : {{message}}",
     "validationFailed": "Échec de la validation : {{message}}",
     "errorReportDownloaded": "Rapport d'erreurs téléchargé avec succès !",
@@ -2601,7 +2979,198 @@
     "importOptions": "Options d'importation",
     "importOptionsDescription": "Configurez comment vos contacts doivent être importés",
     "back": "Retour",
-    "startImport": "Lancer l'importation"
+    "startImport": "Lancer l'importation",
+    "chooseFilesTitle": "Choisir les fichiers à importer",
+    "chooser": {
+      "chooseFiles": "Choisir des fichiers",
+      "formats": "Un fichier CSV, ou un ou plusieurs fichiers vCard (.vcf).",
+      "dropHint": "Vous pouvez aussi glisser les fichiers ici.",
+      "limits": "CSV jusqu'à 50 Mo. Jusqu'à 50 fichiers vCard, 7 Mo au total.",
+      "parsingCsv": "Lecture du fichier CSV…",
+      "uploadErrorTitle": "Erreur de téléversement",
+      "errors": {
+        "wrongType": "{{name}} n'est pas un fichier CSV ou vCard. Choisissez un fichier .csv ou .vcf.",
+        "mixed": "Choisissez soit un fichier CSV, soit des fichiers vCard, mais pas les deux à la fois.",
+        "multipleCsv": "Choisissez un seul fichier CSV à la fois.",
+        "tooManyFiles": "Choisissez au plus {{max}} fichiers vCard à la fois.",
+        "csvTooLarge": "{{name}} dépasse 50 Mo.",
+        "vcardTotalTooLarge": "Ces fichiers vCard dépassent 7 Mo au total. Choisissez moins de fichiers.",
+        "emptyCsv": "{{name}} est vide."
+      }
+    },
+    "duplicates": {
+      "title": "Gestion des doublons",
+      "description": "Choisissez ce qui arrive aux contacts qui existent déjà",
+      "skipDescription": "Les contacts existants ne sont pas modifiés. Seuls les nouveaux contacts sont créés.",
+      "updateDescription": "Les contacts existants sont mis à jour avec les données du fichier. Les champs vides dans le fichier sont conservés.",
+      "createAnywayDescription": "Tous les contacts sont créés, même s'ils existent déjà. Cela peut créer des doublons."
+    },
+    "vcard": {
+      "title": "Importer des fichiers vCard",
+      "filesHeading_one": "{{count}} fichier choisi",
+      "filesHeading_other": "{{count}} fichiers choisis",
+      "removeFile": "Retirer {{name}}",
+      "startImport": "Importer les contacts",
+      "importing_one": "Importation des contacts de {{count}} fichier…",
+      "importing_other": "Importation des contacts de {{count}} fichiers…",
+      "reportTitle": "Importation terminée",
+      "added_one": "{{count}} contact ajouté",
+      "added_other": "{{count}} contacts ajoutés",
+      "merged_one": "{{count}} contact fusionné",
+      "merged_other": "{{count}} contacts fusionnés",
+      "skipped_one": "{{count}} contact ignoré car il existe déjà",
+      "skipped_other": "{{count}} contacts ignorés car ils existent déjà",
+      "fileNoContacts": "{{name}} : aucun contact trouvé",
+      "fileDuplicate": "{{name}} : même fichier choisi deux fois, importé une seule fois",
+      "notImportedHeading_one": "{{count}} entrée n'a pas été importée",
+      "notImportedHeading_other": "{{count}} entrées n'ont pas été importées",
+      "entryAt": "Entrée {{position}}",
+      "reasons": {
+        "unreadable": "{{name}} dans {{file}} : l'entrée n'a pas pu être lue",
+        "group": "{{name}} dans {{file}} : les groupes ne sont pas importés",
+        "no_name": "{{name}} dans {{file}} : ni nom, ni e-mail, ni numéro de téléphone",
+        "failed": "{{name}} dans {{file}} : le contact n'a pas pu être enregistré"
+      },
+      "photosGroupsNote": "Les photos et les groupes ne sont pas importés.",
+      "failedTitle": "L'importation n'a pas abouti",
+      "failedUnknown": "Une erreur inconnue a interrompu l'importation.",
+      "tryAgain": "Réessayer",
+      "viewContacts": "Voir les contacts",
+      "importMore": "Importer d'autres fichiers",
+      "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
+    },
+    "report": {
+      "title": "Importation terminée",
+      "processed_one": "{{count}} ligne traitée",
+      "processed_other": "{{count}} lignes traitées",
+      "counts": {
+        "added": "Ajoutés",
+        "merged": "Fusionnés",
+        "skipped": "Ignorés",
+        "failed": "En échec"
+      },
+      "added_one": "{{count}} contact ajouté.",
+      "added_other": "{{count}} contacts ajoutés.",
+      "noneAdded": "Aucun nouveau contact n'a été ajouté.",
+      "partialTitle_one": "{{count}} ligne n'a pas pu être importée",
+      "partialTitle_other": "{{count}} lignes n'ont pas pu être importées",
+      "partialDetail": "Elles sont listées ci-dessous avec la raison. Les autres lignes ont été importées.",
+      "errorsHeading_one": "{{count}} erreur",
+      "errorsHeading_other": "{{count}} erreurs",
+      "rowColumn": "Ligne",
+      "reasonColumn": "Raison",
+      "unknownReason": "Aucune raison indiquée.",
+      "errorsTruncated": "Affichage des {{shown}} premières sur {{total}}.",
+      "viewContacts": "Voir les contacts",
+      "importAnother": "Importer un autre fichier",
+      "close": "Fermer",
+      "noneImported": "Elles sont listées ci-dessous avec la raison. Aucune ligne n'a été importée.",
+      "stoppedTitle": "Vous avez arrêté l’import",
+      "stoppedDetail": "Les contacts enregistrés avant l’arrêt sont conservés. Les lignes restantes n’ont pas été importées."
+    },
+    "csvFailed": {
+      "title": "L'importation n'a pas abouti",
+      "unknown": "Une erreur inconnue a interrompu l'importation.",
+      "tryAgain": "Réessayer"
+    },
+    "mapping": {
+      "editFor": "Modifier la correspondance de {{column}}",
+      "doneFor": "Terminer la modification de {{column}}",
+      "fieldFor": "Champ pour {{column}}"
+    },
+    "cancelImport": "Annuler l’import",
+    "validation": {
+      "successTitle": "Validation réussie",
+      "successDetail_one": "{{count}} ligne a passé la validation. Prêt pour l’import !",
+      "successDetail_other": "Les {{count}} lignes ont passé la validation. Prêt pour l’import !",
+      "issuesTitle": "Problèmes de validation",
+      "issuesDetail_one": "{{count}} ligne contient des erreurs. Vous pouvez continuer avec {{valid}} lignes valides, ou corriger les erreurs et recharger le fichier.",
+      "issuesDetail_other": "{{count}} lignes contiennent des erreurs. Vous pouvez continuer avec {{valid}} lignes valides, ou corriger les erreurs et recharger le fichier.",
+      "proceed": "Suivant : configurer l’import",
+      "proceedWithValid_one": "Configurer l’import ({{count}} ligne valide)",
+      "proceedWithValid_other": "Configurer l’import ({{count}} lignes valides)",
+      "existingMatches_one": "{{count}} ligne correspond à un contact existant. Vous choisissez ce qu’il en advient à l’étape suivante.",
+      "existingMatches_other": "{{count}} lignes correspondent à des contacts existants. Vous choisissez ce qu’il en advient à l’étape suivante."
+    },
+    "preview": {
+      "title": "Ce que fera l’import",
+      "counts": {
+        "create_one": "{{count}} nouveau contact",
+        "create_other": "{{count}} nouveaux contacts",
+        "update_one": "{{count}} contact mis à jour",
+        "update_other": "{{count}} contacts mis à jour",
+        "skip_one": "{{count}} ligne ignorée",
+        "skip_other": "{{count}} lignes ignorées",
+        "error_one": "{{count}} ligne avec erreurs",
+        "error_other": "{{count}} lignes avec erreurs"
+      },
+      "errorRowsNote": "Les lignes avec erreurs ne sont pas enregistrées. Le rapport après l’import les liste à nouveau.",
+      "showAll": "Afficher toutes les lignes",
+      "allNew": "Chaque ligne crée un nouveau contact.",
+      "rowColumn": "Ligne",
+      "contactColumn": "Contact",
+      "outcomeColumn": "Résultat",
+      "noName": "(sans nom)",
+      "outcome": {
+        "create": "Nouveau contact",
+        "createDespiteMatch": "Nouveau contact, bien que {{existing}} existe déjà",
+        "update": "Met à jour {{existing}}",
+        "skip": "Ignorée : {{existing}} existe déjà",
+        "error": "Erreur : {{reasons}}",
+        "skipSameAsRow": "Ignorée : même personne que la ligne {{row}}",
+        "updateSameAsRow": "Met à jour le contact ajouté par la ligne {{row}}",
+        "createDespiteSameAsRow": "Nouveau contact, bien que la ligne {{row}} ajoute la même personne"
+      },
+      "repeatedInFile": "Cet e-mail apparaît plusieurs fois dans le fichier.",
+      "truncated": "Affichage des {{shown}} premières lignes sur {{total}}.",
+      "checkFailed": "Le fichier n’a pas pu être comparé à vos contacts. L’import ignore ou met quand même à jour les contacts existants, selon votre choix ci-dessus.",
+      "savedAsWritten": "Enregistré tel quel : {{reasons}}",
+      "tableLabel": "Lignes et ce que l’import fait de chacune",
+      "inFileNearDuplicatesNote": "Les lignes qui répètent l’e-mail d’une autre ligne sont présentées comme la même personne. Les autres quasi-doublons du fichier, par exemple le même nom sans e-mail, ne sont pas prévus ici : l’import peut quand même les ignorer ou les mettre à jour.",
+      "reason": {
+        "emailInvalid": "l’adresse e-mail n’est pas valide",
+        "phoneInvalid": "le numéro de téléphone n’est pas valide",
+        "missingRequired": "un prénom, un nom ou un e-mail est nécessaire"
+      }
+    },
+    "stop": {
+      "button": "Arrêter l’import",
+      "stopping": "Arrêt en cours…"
+    }
+  },
+  "import": {
+    "exportHints": {
+      "title": "Exporter vos contacts depuis une autre application",
+      "toggle": "Exporter depuis une autre application",
+      "intro": "Enregistrez vos contacts en fichier CSV ou vCard dans l'application qui les contient aujourd'hui, puis choisissez ce fichier ci-dessous.",
+      "sources": {
+        "outlook": {
+          "name": "Outlook",
+          "step1": "Dans Outlook, sélectionnez Fichier, puis Ouvrir et exporter, puis Importer/Exporter.",
+          "step2": "Choisissez Exporter des données vers un fichier, puis Valeurs séparées par une virgule.",
+          "step3": "Sélectionnez votre dossier Contacts et enregistrez le fichier.",
+          "newOutlook": "Vous utilisez le nouvel Outlook ? Ouvrez Contacts, sélectionnez Gérer les contacts, puis Exporter des contacts."
+        },
+        "outlookCom": {
+          "name": "Outlook.com",
+          "step1": "Ouvrez Outlook.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez Gérer les contacts, puis Exporter des contacts.",
+          "step3": "Choisissez Tous les contacts et sélectionnez Exporter. Un fichier CSV est téléchargé."
+        },
+        "google": {
+          "name": "Google Contacts",
+          "step1": "Ouvrez contacts.google.com dans votre navigateur.",
+          "step2": "Sélectionnez les contacts à exporter, ou aucun pour tous les exporter, puis sélectionnez Exporter.",
+          "step3": "Choisissez vCard ou CSV Google et sélectionnez Exporter. Le fichier est téléchargé."
+        },
+        "icloud": {
+          "name": "iCloud",
+          "step1": "Ouvrez iCloud.com dans votre navigateur, identifiez-vous, puis ouvrez Contacts.",
+          "step2": "Sélectionnez les contacts à exporter, ou sélectionnez-les tous.",
+          "step3": "Ouvrez le menu des autres options, choisissez Exporter une vCard et enregistrez le fichier."
+        }
+      }
+    }
   },
   "analytics": {
     "totalSyncs": "Total des synchronisations",
@@ -2623,6 +3192,7 @@
     "fullErrorDetails": "Détails Complets de l'Erreur (Développement Uniquement)",
     "componentStack": "Pile du Composant (Développement Uniquement)",
     "routeError": "Erreur de Route",
+    "pageError": "Erreur de page",
     "pageNotFound": "Cette page n'a pas pu être chargée",
     "componentError": "Erreur du Composant",
     "componentFailedToRender": "Ce composant n'a pas pu être rendu",
@@ -2709,7 +3279,7 @@
   "savedPaths": {
     "title": "Chemins enregistrés",
     "sectionTitle": "Chemins enregistrés",
-    "pageTitle": "Chemins enregistrés",
+    "pageTitle": "Favoris",
     "pageDescription": "Vos chemins de connexion favoris entre contacts et entreprises",
     "viewAll": "Voir tout",
     "saved": "Chemin enregistré avec succès",
@@ -2747,6 +3317,8 @@
     "removeBroken": "Supprimer le chemin invalide",
     "removeBrokenPath": "Supprimer le chemin invalide",
     "delete": "Supprimer le chemin enregistré",
+    "deleteConfirmTitle": "Supprimer le chemin enregistré ?",
+    "deleteConfirmMessage": "Le chemin de {{from}} à {{to}} sera supprimé définitivement. Cette action est irréversible.",
     "pathLength_one": "{{count}} étape",
     "pathLength_other": "{{count}} étapes",
     "savedOn": "Enregistré le {{date}}",
@@ -2779,6 +3351,10 @@
     "hops_one": "{{count}} saut",
     "hops_other": "{{count}} sauts"
   },
+  "contactSearch": {
+    "moreResults_one": "Seul le premier résultat est affiché. Précisez la recherche pour affiner la liste.",
+    "moreResults_other": "Seuls les {{count}} premiers résultats sont affichés. Précisez la recherche pour affiner la liste."
+  },
   "commandPalette": {
     "title": "Palette de commandes",
     "description": "Recherchez des contacts, entreprises ou tapez / pour les commandes. Utilisez les flèches pour naviguer et Entrée pour sélectionner.",
@@ -2786,8 +3362,9 @@
     "commandPlaceholder": "Tapez une commande...",
     "noCommandsFound": "Aucune commande trouvée.",
     "noContactsFound": "Aucun contact trouvé.",
-    "noResultsFor": "Aucun résultat pour \"{{query}}\"",
+    "noResultsFor": "Aucune correspondance exacte pour \"{{query}}\"",
     "semanticMatches": "Résultats similaires",
+    "aiInterpretation": "Réponses à votre question",
     "createNewContact": "Créer un nouveau contact",
     "createContactNamed": "Créer \"{{name}}\"",
     "startTyping": "Commencez à taper pour rechercher des contacts...",
@@ -2798,12 +3375,15 @@
     "commands": {
       "createContact": "/create contact",
       "createCompany": "/create company",
-      "recent": "/recent",
-      "activity": "/activity",
       "settings": "Paramètres",
       "goToDashboard": "Aller au tableau de bord",
       "goToContacts": "Aller aux contacts",
-      "goToCompanies": "Aller aux entreprises"
+      "goToCompanies": "Aller aux entreprises",
+      "goToTasks": "Aller aux tâches",
+      "goToDuplicates": "Aller aux doublons",
+      "goToSuggestions": "Aller aux suggestions IA",
+      "goToRecheckQueue": "Aller à la file de revérification",
+      "goToBookmarks": "Aller aux favoris"
     },
     "keyboard": {
       "toNavigate": "pour naviguer",
@@ -2817,7 +3397,11 @@
       "daysAgo": "Il y a {{count}} jours",
       "weeksAgo": "Il y a {{count}} semaines",
       "monthsAgo": "Il y a {{count}} mois"
-    }
+    },
+    "badges": {
+      "new": "Nouveau"
+    },
+    "semanticNotReady": "La recherche sémantique n'est pas encore prête, seules les correspondances exactes sont affichées."
   },
   "navigation": {
     "dashboard": "Tableau de bord",
@@ -2843,22 +3427,45 @@
     "viewAll": "Voir tout",
     "clearHistory": "Effacer l'historique",
     "removeFromHistory": "Supprimer de l'historique",
+    "itemWithCount_one": "{{label}}, {{count}} en attente",
+    "itemWithCount_other": "{{label}}, {{count}} en attente",
     "badge": {
       "pending": "{{count}} en attente",
-      "pendingDuplicates": "{{count}} doublon en attente",
-      "pendingDuplicates_plural": "{{count}} doublons en attente"
+      "pendingDuplicates_one": "{{count}} doublon en attente",
+      "pendingDuplicates_other": "{{count}} doublons en attente",
+      "pendingRecheck_one": "{{count}} revérification en attente",
+      "pendingRecheck_other": "{{count}} revérifications en attente"
     },
     "errors": {
       "fetchFailed": "Échec du chargement de l'historique de navigation",
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
-    }
+    },
+    "tasks": "Tâches"
   },
   "recheckQueue": {
     "title": "File de revérification",
     "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
     "empty": "Aucun contact à revérifier pour le moment.",
-    "openContact": "Ouvrir {{name}} pour revérifier"
+    "openContact": "Ouvrir {{name}} pour revérifier",
+    "reconnect": {
+      "description": "Contacts avec qui vous n'avez plus échangé depuis un moment, les plus anciens d'abord.",
+      "empty": "Aucun contact à recontacter pour le moment.",
+      "loading": "Chargement des suggestions de reprise de contact",
+      "listLabel": "Suggestions de reprise de contact",
+      "openContact": "Ouvrir {{name}} pour reprendre contact",
+      "unnamed": "Contact sans nom",
+      "urgency": {
+        "high": "Priorité haute",
+        "medium": "Priorité moyenne",
+        "low": "Priorité basse"
+      }
+    },
+    "tabs": {
+      "verification": "Vérification",
+      "whatToFix": "À corriger",
+      "reconnect": "Reprendre contact"
+    }
   },
   "merge": {
     "success": {
@@ -2885,31 +3492,6 @@
       "empty": "Aucun historique de fusion trouvé",
       "loadError": "Échec du chargement de l'historique des fusions",
       "restoredContacts": "{{count}} contact(s) restauré(s)"
-    }
-  },
-  "gmail": {
-    "scan": {
-      "scanning": "Analyse de {{count}} e-mails...",
-      "emailsScanned": "{{scanned}} / {{total}} e-mails",
-      "contactsFound": "{{count}} contacts trouvés",
-      "rate": "{{rate}}/min",
-      "eta": "~{{time}} restant",
-      "cancel": "Annuler",
-      "cancelConfirmTitle": "Annuler l'analyse ?",
-      "cancelConfirmDescription": "L'analyse est encore en cours. L'annulation supprimera tous les contacts découverts jusqu'à présent.",
-      "error": "Échec de l'analyse",
-      "retry": "Réessayer",
-      "cancelled": "Analyse annulée",
-      "complete": "Analyse terminée",
-      "summary": {
-        "emailsScanned": "{{count}} e-mails analysés",
-        "contactsDiscovered": "{{count}} contacts découverts",
-        "duplicatesSkipped": "{{count}} doublons ignorés"
-      },
-      "suggestionsCreated": "{{count}} suggestions de contacts créées",
-      "creatingSuggestions": "Création des suggestions...",
-      "addToSuggestions": "Ajouter à la boîte de suggestions",
-      "scanAgain": "Analyser à nouveau"
     }
   },
   "aiSettings": {
@@ -2939,54 +3521,6 @@
     "embeddingSimilarity": "Similarité d'embeddings",
     "enabled": "Activé",
     "disabled": "Désactivé"
-  },
-  "aiPanel": {
-    "recentEmails": "Emails récents ({{count}})",
-    "loadingEmails": "Chargement des emails...",
-    "noRecentEmails": "Aucun email récent trouvé",
-    "upcomingEvents": "Événements à venir ({{count}})",
-    "loadingEvents": "Chargement des événements...",
-    "calendarReconnectHint": "Vous devrez peut-être reconnecter Gmail pour accorder l'accès au calendrier",
-    "noUpcomingEvents": "Aucun événement à venir",
-    "loadingGmail": "Chargement de l'intégration Gmail...",
-    "gmailCalendar": "Gmail & Calendrier",
-    "connected": "Connecté",
-    "disconnected": "Déconnecté",
-    "refreshing": "Actualisation...",
-    "refresh": "Actualiser",
-    "connectedAs": "Connecté en tant que :",
-    "gmailNotConnected": "Gmail non connecté",
-    "gmailConnectDescription": "Connectez votre compte Gmail pour voir vos emails récents et événements à venir",
-    "connectGmail": "Connecter Gmail",
-    "connecting": "Connexion...",
-    "yesterday": "Hier",
-    "titleDataAssistant": "Assistant données IA",
-    "subtitleDataAssistant": "Explorez et analysez vos données CRM",
-    "titleContactManagement": "Gestion des contacts",
-    "subtitleManaging": "Gestion de {{name}}",
-    "subtitleContactTools": "Outils de gestion des contacts",
-    "titleContactIntelligence": "Intelligence Contact",
-    "subtitleContactInsights": "Analyses IA pour {{name}}",
-    "subtitleContactAI": "Analyses et amélioration des contacts par IA",
-    "titleCompanyIntelligence": "Intelligence Entreprise",
-    "subtitleCompanyIntelligence": "Analyse et insights d'entreprise par IA",
-    "titleNetworkInsights": "Analyses du réseau",
-    "subtitleNetworkAnalysis": "Analyse IA pour {{name}}",
-    "subtitleNetworkDefault": "Analyse intelligente du réseau et recommandations",
-    "titleAIConfig": "Configuration IA",
-    "subtitleAIConfig": "Configurer les paramètres IA et la synchronisation Gmail",
-    "titleAIAssistant": "Assistant IA",
-    "subtitleAIAssistant": "Analyses et insights alimentés par l'IA",
-    "modeIntelligence": "Intelligence",
-    "modeEnhancement": "Amélioration",
-    "modeCompanies": "Entreprises",
-    "modeNetwork": "Réseau",
-    "modeGmailSync": "Sync Gmail",
-    "modeChat": "Chat",
-    "modeProcessing": "Traitement",
-    "modeInsights": "Analyses",
-    "insightsComingSoon": "Vue des analyses bientôt disponible",
-    "closePanel": "Fermer le panneau"
   },
   "datasource": {
     "gmail": {
@@ -3138,7 +3672,8 @@
     "processed": "Traités",
     "successful": "Réussis",
     "failed": "Échoués",
-    "timeLeft": "Temps restant"
+    "timeLeft": "Temps restant",
+    "percentImported": "{{percent}} % des lignes importées"
   },
   "viewMode": {
     "classic": "Classique",
@@ -3149,12 +3684,6 @@
   },
   "graphMode": {
     "search": {
-      "title": "Rechercher dans le graphe",
-      "placeholder": "Rechercher des entités...",
-      "noResults": "Aucune entité trouvée",
-      "searching": "Recherche en cours...",
-      "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances",
       "notInView": "Absent de cette vue",
       "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },
@@ -3172,17 +3701,10 @@
         "unknown": "Contact sans nom"
       }
     },
-    "keyboard": {
-      "escape": "Fermer les panneaux",
-      "filter": "Basculer les filtres",
-      "backspace": "Effacer l'entité centrale"
-    },
     "canvas": {
       "label": "Canevas du Graphe de Connaissances"
     },
     "sidebar": {
-      "title": "Vue Réseau",
-      "subtitle": "Explorateur de relations CRM",
       "stats": "Statistiques du graphe",
       "nodes": "Nœuds",
       "links": "Liens",
@@ -3192,9 +3714,8 @@
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
-      "networkStats": "Statistiques du réseau",
-      "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral"
+      "viewModeGroup": "Mode d'affichage du graphe",
+      "networkStats": "Statistiques du réseau"
     },
     "legend": {
       "title": "Types d'entités",
@@ -3303,74 +3824,23 @@
       },
       "workRelationships": {
         "title": "Aucune entreprise à afficher",
-        "description": "Ajoutez les informations d'employeur à vos contacts, ou importez-les depuis LinkedIn, pour voir le réseau d'entreprises.",
-        "cta": "Importer depuis LinkedIn"
+        "description": "Ajoutez les informations d'employeur à vos contacts pour voir le réseau d'entreprises.",
+        "cta": "Importer des contacts"
       },
       "tagLinked": {
         "title": "Aucune étiquette à afficher",
         "description": "Une étiquette apparaît ici dès qu'un contact la porte.",
         "cta": "Étiquetez vos contacts"
+      },
+      "error": {
+        "title": "Impossible de charger le graphe",
+        "description": "Une erreur est survenue lors du chargement de votre réseau.",
+        "cta": "Réessayer",
+        "exitFocus": "Revenir au graphe complet"
       }
     }
   },
   "onboarding": {
-    "welcome": {
-      "title": "Bienvenue dans PersonalFLOW",
-      "subtitle": "Connectez Gmail pour découvrir automatiquement votre réseau — cela prend environ 2 minutes et rien ne quitte votre Mac.",
-      "gmailPath": {
-        "title": "Connecter Gmail",
-        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés.",
-        "recommended": "Recommandé"
-      },
-      "manualPath": {
-        "title": "Ajouter des contacts manuellement",
-        "description": "Commencez avec quelques contacts importants. Vous pourrez connecter Gmail ou LinkedIn plus tard depuis les Paramètres."
-      },
-      "linkedinPath": {
-        "title": "Utiliser l'extension LinkedIn",
-        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc.",
-        "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
-      },
-      "skip": "Passer pour l'instant",
-      "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord",
-      "languageSelector": "Choisir la langue"
-    },
-    "manual": {
-      "title": "Ajouter votre premier contact",
-      "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
-      "fields": {
-        "firstName": "Prénom",
-        "lastName": "Nom",
-        "email": "E-mail",
-        "company": "Entreprise",
-        "jobTitle": "Poste",
-        "firstNamePlaceholder": "ex. Jean",
-        "lastNamePlaceholder": "ex. Dupont",
-        "emailPlaceholder": "ex. jean@exemple.com",
-        "companyPlaceholder": "ex. Acme Corp",
-        "jobTitlePlaceholder": "ex. Chef de produit"
-      },
-      "saveButton": "Enregistrer le contact",
-      "saving": "Enregistrement...",
-      "success": {
-        "title": "Contact créé !",
-        "message": "Votre contact a été enregistré dans votre base PersonalFLOW.",
-        "contactSummary": "{{name}} ({{count}} contact(s) ajouté(s))"
-      },
-      "addAnother": "Ajouter un autre contact",
-      "continue": "Continuer vers l'application",
-      "validation": {
-        "nameRequired": "Le prénom est requis",
-        "emailInvalid": "Veuillez saisir une adresse e-mail valide"
-      },
-      "error": {
-        "title": "Une erreur est survenue",
-        "message": "Impossible d'enregistrer le contact. Veuillez réessayer.",
-        "retry": "Réessayer"
-      },
-      "skip": "Passer pour l'instant",
-      "backToWelcome": "Retour à l'accueil"
-    },
     "gmail": {
       "title": "Connecter votre Gmail",
       "explanation": "PersonalFLOW peut analyser votre Gmail pour découvrir automatiquement vos contacts et construire votre réseau. Aucun e-mail n'est stocké — seuls les noms et adresses e-mail des contacts sont extraits.",
@@ -3440,50 +3910,423 @@
         "description": "L'extension LinkedIn nécessite une connexion internet. Veuillez vérifier votre connexion et réessayer."
       }
     },
-    "complete": {
-      "title": "Vous êtes prêt !",
-      "subtitle": "PersonalFLOW est prêt à vous aider à gérer votre réseau.",
-      "celebration": "Configuration terminée",
-      "gmailStats": {
-        "title": "Voici ce que nous avons trouvé",
-        "contacts": "{{count}} contacts importés",
-        "companies": "{{count}} entreprises détectées",
-        "relationships": "{{count}} relations découvertes"
-      },
-      "manualStats": {
-        "title": "Bon début !",
-        "contacts": "{{count}} contact créé",
-        "contactsPlural": "{{count}} contacts créés"
-      },
-      "linkedinStats": {
-        "title": "Extension LinkedIn active",
-        "contacts": "{{count}} contacts capturés",
-        "companies": "{{count}} entreprises détectées"
-      },
-      "linkedinNextSteps": {
-        "keepBrowsing": "Continuez à naviguer sur LinkedIn pour enrichir votre réseau",
-        "tryGmail": "Essayez aussi l'import Gmail"
-      },
-      "nextSteps": {
-        "title": "Et maintenant ?",
-        "addMore": "Ajouter plus de contacts",
-        "connectGmail": "Connecter Gmail pour découvrir des contacts",
-        "exploreNetwork": "Explorer votre graphe de réseau"
-      },
-      "revelation": {
-        "title": "Connexions découvertes",
-        "sharedCompany": "{{count}} contacts travaillent chez {{company}} !",
-        "exploreNetwork": "Explorez votre réseau pour voir toutes les connexions"
-      },
-      "goToDashboard": "Aller au tableau de bord",
-      "startExploring": "Commencer l'exploration"
-    },
     "tips": {
       "cmdK": "Appuyez sur Cmd+K pour rechercher rapidement des contacts, entreprises et commandes",
       "sidebar": "Utilisez la barre latérale pour naviguer entre les contacts, entreprises et votre réseau",
       "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
       "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
       "dismiss": "Compris"
+    },
+    "status": {
+      "done": "Terminé",
+      "inProgress": "En cours",
+      "waiting": "En attente",
+      "needsAttention": "Action requise",
+      "failed": "Échec",
+      "notAvailable": "Non disponible",
+      "srPrefix": "{{state}} : "
+    },
+    "steps": {
+      "indicator": "Étape {{current}} sur {{total}}",
+      "srPrefix": "Étape {{current}} sur {{total}} : ",
+      "documentTitle": "Étape {{current}} sur {{total}} : {{title}} — PersonalFLOW",
+      "back": "Retour",
+      "skip": "Passer",
+      "continue": "Continuer",
+      "continueWithContacts_one": "Continuer avec {{count}} contact",
+      "continueWithContacts_other": "Continuer avec {{count}} contacts",
+      "continueWithoutAi": "Continuer sans IA",
+      "language": "Langue",
+      "welcome": {
+        "title": "Importez vos contacts",
+        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres."
+      }
+    },
+    "contacts": {
+      "privacy": "Vos contacts restent sur cet ordinateur.",
+      "appleContacts": {
+        "title": "Contacts Apple",
+        "detail": "Synchronisez les contacts de ce Mac.",
+        "checking": "En cours : vérification de l'accès à vos contacts",
+        "syncing": "En cours : synchronisation de vos contacts",
+        "soFar_one": "En cours : {{count}} contact pour l'instant",
+        "soFar_other": "En cours : {{count}} contacts pour l'instant",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "refused": "Échec : PersonalFLOW n'est pas autorisé à lire vos contacts. Autorisez-le dans Réglages du système, puis réessayez.",
+        "restricted": "Échec : l'accès aux Contacts est restreint sur ce Mac, par exemple par un profil. Réglages du système ne vous permettra peut-être pas de le modifier.",
+        "syncFailed": "Échec : la synchronisation ne s'est pas terminée. Les contacts déjà ajoutés sont conservés.",
+        "openSettings": "Ouvrir les Réglages du système",
+        "tryAgain": "Réessayer",
+        "announce": {
+          "added_one": "{{count}} contact ajouté depuis Contacts Apple.",
+          "added_other": "{{count}} contacts ajoutés depuis Contacts Apple.",
+          "addedContinue_one": "{{count}} contact ajouté depuis Contacts Apple. Le bouton Continuer est disponible.",
+          "addedContinue_other": "{{count}} contacts ajoutés depuis Contacts Apple. Le bouton Continuer est disponible.",
+          "noneAdded": "Aucun nouveau contact depuis Contacts Apple.",
+          "refused": "PersonalFLOW n'a pas accès à Contacts Apple. Vous pouvez l'autoriser dans Réglages du système.",
+          "restricted": "L'accès à Contacts Apple est restreint sur ce Mac.",
+          "syncFailed": "La synchronisation de Contacts Apple ne s'est pas terminée. Les contacts déjà ajoutés sont conservés."
+        },
+        "failedWithReason": "Échec : {{reason}}"
+      },
+      "importFile": {
+        "title": "Importer un fichier",
+        "detail": "Un fichier CSV ou vCard.",
+        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard.",
+        "inProgress": "En cours : importation de votre fichier",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "failed": "Échec : l'importation n'a pas abouti. Les contacts déjà ajoutés sont conservés.",
+        "tryAgain": "Réessayer",
+        "announce": {
+          "addedContinue_one": "{{count}} contact ajouté depuis un fichier. Le bouton Continuer est disponible.",
+          "addedContinue_other": "{{count}} contacts ajoutés depuis un fichier. Le bouton Continuer est disponible.",
+          "noneAdded": "Aucun nouveau contact depuis le fichier.",
+          "failed": "L'importation du fichier n'a pas abouti. Les contacts déjà ajoutés sont conservés."
+        },
+        "dialog": {
+          "title": "Importer un fichier",
+          "description": "Choisissez un fichier CSV ou un ou plusieurs fichiers vCard.",
+          "lockNotice": "L'importation est en cours. Vous pourrez fermer cette fenêtre une fois qu'elle sera terminée.",
+          "importingFiles_one": "Importation de {{count}} fichier",
+          "importingFiles_other": "Importation de {{count}} fichiers",
+          "progress": "{{percent}} % des lignes importées",
+          "close": "Fermer"
+        }
+      },
+      "createContact": {
+        "title": "Créer un contact",
+        "detail": "Saisissez les coordonnées d'une personne.",
+        "added_one": "Terminé : {{count}} contact ajouté",
+        "added_other": "Terminé : {{count}} contacts ajoutés",
+        "noneAdded": "Terminé : aucun nouveau contact",
+        "backToChoices": "Retour aux choix",
+        "required": "obligatoire",
+        "fields": {
+          "firstName": "Prénom",
+          "lastName": "Nom",
+          "email": "E-mail",
+          "company": "Entreprise",
+          "jobTitle": "Fonction"
+        },
+        "errors": {
+          "firstName": {
+            "required": "Saisissez un prénom."
+          },
+          "lastName": {
+            "required": "Saisissez un nom."
+          },
+          "email": {
+            "emailInvalid": "Saisissez une adresse e-mail comme nom@exemple.com, ou laissez le champ vide."
+          }
+        },
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saveFailed": "Le contact n’a pas été enregistré. Ce que vous avez saisi est conservé ; cliquez de nouveau sur Enregistrer.",
+        "saved": {
+          "added": "Contact ajouté : {{name}}.",
+          "merged": "{{name}} figurait déjà dans vos contacts. Les informations y ont été ajoutées.",
+          "continueAvailable": "Le bouton Continuer est disponible."
+        },
+        "addAnother": "Ajouter un autre"
+      }
+    },
+    "ai": {
+      "title": "Interrogez vos contacts",
+      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape.",
+      "privacy": "Vos contacts restent sur cet ordinateur, sauf si un assistant les lit. Ce qu'un assistant lit est transmis à son fournisseur.",
+      "rows": {
+        "assistant": {
+          "title": "Un assistant que vous avez déjà",
+          "detail": "Un assistant que vous utilisez déjà interroge vos contacts pour vous."
+        },
+        "localAi": {
+          "title": "Entièrement local avec Ollama",
+          "detail": "Ollama exécute un modèle sur cet ordinateur pour répondre sur vos contacts."
+        }
+      },
+      "connected": "Connecté · {{name}}",
+      "skillsNotAdded": "Connecté ; compétences non ajoutées",
+      "notConnectedYet": "Pas encore connecté",
+      "needsApproval": "Votre approbation est requise",
+      "approve": "Approuver",
+      "approveLabel": "Approuver {{name}}",
+      "announce": "{{name}} attend votre approbation. Le bouton Approuver est disponible."
+    },
+    "summary": {
+      "title": "Configuration terminée",
+      "lede": "Voici ce que PersonalFLOW contient maintenant sur cet ordinateur.",
+      "privacy": "Vos contacts restent sur cet ordinateur.",
+      "privacyConnected": "Vos contacts sont stockés sur cet ordinateur. {{name}} peut les lire quand vous le lui demandez ; ce qu'il lit est transmis à son fournisseur.",
+      "openGraph": "Ouvrir le graphe",
+      "openContacts": "Ouvrir les contacts",
+      "announce": "{{title}} : {{status}}",
+      "connectAssistant": "Connecter un assistant",
+      "setUpLocalAi": "Configurer l'IA locale",
+      "notConnectedYet": "Pas encore connecté",
+      "notConnectedHint": "Il ne s'est pas encore connecté. Une fois connecté, vous pourrez l'approuver dans les Paramètres, sous « Ce que les assistants peuvent faire ».",
+      "needsApproval": "Votre approbation est requise",
+      "approve": "Approuver",
+      "approveLabel": "Approuver {{name}}",
+      "status": {
+        "done": "Terminé",
+        "ready": "Prête",
+        "connected": "Connecté",
+        "notSetUp": "Non configuré",
+        "inProgress": "En cours",
+        "needsAttention": "Action requise",
+        "notAvailable": "Non disponible"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "count_one": "{{count}} contact",
+        "count_other": "{{count}} contacts",
+        "noneTitle": "Aucun contact pour l'instant",
+        "noneDetail": "Vous pouvez en ajouter depuis la page des contacts.",
+        "appleSyncing": "La synchronisation d'Apple Contacts continue.",
+        "adding": "Des contacts sont encore en cours d'ajout.",
+        "several": "Ajoutés de plusieurs façons.",
+        "stored": "Stockés sur cet ordinateur.",
+        "from": {
+          "appleContacts": "Depuis Apple Contacts.",
+          "importFile": "Importés depuis un fichier.",
+          "createContact": "Créés dans PersonalFLOW."
+        }
+      },
+      "assistant": {
+        "connectedTitle": "{{name}} est connecté",
+        "askIn": "Posez vos questions sur vos contacts dans {{name}}.",
+        "skillsNotAdded": "Connecté ; compétences non ajoutées.",
+        "notSetUpTitle": "Assistant non configuré",
+        "notSetUpDetail": "Un assistant que vous utilisez déjà peut répondre à partir de vos contacts.",
+        "handSetupTitle": "{{name}} a été configuré à la main",
+        "needsApprovalDetail": "Il s'est connecté. Il n'a aucun accès à vos contacts tant que vous ne l'approuvez pas."
+      },
+      "localAi": {
+        "readyTitle": "IA locale prête",
+        "readyDetail": "Modèle utilisé : {{model}}. Posez vos questions dans le chat de PersonalFLOW.",
+        "inProgressTitle": "IA locale pas encore prête",
+        "notSetUpTitle": "IA locale non configurée",
+        "notSetUpDetail": "Ollama peut répondre sur cet ordinateur. Les contacts et le graphe fonctionnent sans elle.",
+        "notAvailableTitle": "IA locale non disponible"
+      }
+    },
+    "localAi": {
+      "title": "Configurer l'IA locale",
+      "lede": "PersonalFLOW utilise Ollama sur cet ordinateur. Il ne l'installe pas et ne le lance pas pour vous.",
+      "checkAgain": "Vérifier à nouveau",
+      "noChange": "Aucun changement.",
+      "noChangeWith": "Aucun changement. {{sentence}}",
+      "useThisModel": "Utiliser ce modèle",
+      "back": "Retour aux paramètres",
+      "worksWithout": "Les contacts et le graphe fonctionnent sans lui.",
+      "needsInternet": "Le téléchargement nécessite une connexion internet.",
+      "rows": {
+        "install": {
+          "title": "Installer Ollama",
+          "checking": "Vérification de cet ordinateur.",
+          "notInstalled": "Téléchargez Ollama sur ollama.com et installez-le. PersonalFLOW n'installe pas Ollama.",
+          "found": "Trouvé sur cet ordinateur.",
+          "outdated": "Ollama {{version}} est installé, mais PersonalFLOW nécessite la version {{minVersion}} ou plus récente. Mettez-le à jour depuis ollama.com.",
+          "outdatedUnknown": "La version installée d'Ollama est trop ancienne : PersonalFLOW nécessite la version {{minVersion}} ou plus récente. Mettez-le à jour depuis ollama.com.",
+          "outdatedChip": "Trop ancien"
+        },
+        "start": {
+          "title": "Lancer Ollama",
+          "waitingInstall": "En attente de l'installation.",
+          "running": "Ollama fonctionne.",
+          "notRunningChip": "Non lancé",
+          "notRunning": {
+            "darwin": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis Applications, puis vérifiez à nouveau.",
+            "win32": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis le menu Démarrer, puis vérifiez à nouveau.",
+            "other": "Ollama est installé mais ne fonctionne pas. Lancez ollama serve dans un terminal, puis vérifiez à nouveau."
+          }
+        },
+        "model": {
+          "title": "Choisir un modèle",
+          "waitingStart": "En attente du lancement d'Ollama.",
+          "waitingUpdate": "En attente de la mise à jour d'Ollama.",
+          "missing": "PersonalFLOW recommande {{model}}. Obtenez-le avec Ollama par ollama pull {{model}} ; PersonalFLOW ne le télécharge pas.",
+          "other": "{{foundModel}} a été trouvé sur cet ordinateur. PersonalFLOW recommande {{model}} ; pour l'utiliser à la place, obtenez-le par ollama pull {{model}}.",
+          "otherChip": "Autre modèle trouvé",
+          "using": "Modèle utilisé : {{model}}."
+        }
+      }
+    },
+    "assistant": {
+      "title": "Connecter un assistant",
+      "lede": "Choisissez l'assistant que vous utilisez. Le choisir ne change rien à lui seul.",
+      "open": "Choisir un assistant",
+      "back": "Retour",
+      "other": "Autre assistant",
+      "statuses": {
+        "supported": "Pris en charge",
+        "notVerified": "Non vérifié",
+        "manualSetup": "Configuration manuelle",
+        "connected": "Connecté"
+      },
+      "needs": {
+        "claudeDesktop": {
+          "mac": "Nécessite l'app Claude Desktop sur ce Mac.",
+          "windows": "Nécessite l'app Claude Desktop sur ce PC."
+        },
+        "chatgptDesktop": {
+          "mac": "Nécessite l'app de bureau ChatGPT sur ce Mac. L'offre gratuite suffit.",
+          "windows": "Nécessite l'app de bureau ChatGPT sur ce PC."
+        },
+        "generic": "Nécessite {{name}} sur cet ordinateur.",
+        "other": "Tout assistant qui exécute des serveurs MCP locaux."
+      },
+      "manualSetupDetail": "Vous le configurez en y copiant la configuration.",
+      "notTested": "Il n'a pas été testé avec PersonalFLOW.",
+      "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW.",
+      "confirm": {
+        "title": "Connecter {{name}} ?",
+        "connect": "Connecter",
+        "cancel": "Annuler",
+        "lede": "Confirmer configure {{name}} avec PersonalFLOW :",
+        "rights": "{{name}} peut lire les noms, entreprises, postes et relations. Par défaut, il peut proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. La suppression de contacts et la fin de relations restent désactivées tant que vous ne les autorisez pas. Vous pouvez révoquer son accès à tout moment dans les Paramètres.",
+        "configuration": "PersonalFLOW s'ajoute à la configuration de {{name}}. Tout le reste de cette configuration reste inchangé.",
+        "skills": "Les compétences PersonalFLOW sont ajoutées, pour que {{name}} sache travailler avec vos contacts.",
+        "globalSwitch": "L'accès agent est désactivé. Confirmer l'active : les assistants que vous aviez déjà approuvés peuvent de nouveau accéder à PersonalFLOW, et tout autre assistant devra toujours être approuvé séparément.",
+        "codex": "Codex utilise la même configuration que l'app de bureau ChatGPT : Codex obtient donc le même accès.",
+        "notTested": "{{name}} n'a pas été testé avec PersonalFLOW."
+      },
+      "approve": {
+        "title": "Approuver {{name}} ?",
+        "lede": "{{name}} s'est connecté à PersonalFLOW et attend votre approbation. L'approuver lui donne :",
+        "confirm": "Approuver"
+      },
+      "result": {
+        "connecting": "Connexion en cours",
+        "connected": "Connecté",
+        "connectedDetail": "PersonalFLOW est configuré dans {{name}}.",
+        "alreadyPresent": "PersonalFLOW était déjà configuré dans {{name}}, son entrée a donc été laissée telle quelle.",
+        "restart": "Redémarrez {{name}} pour commencer à utiliser PersonalFLOW.",
+        "skillsAdded": "Compétences ajoutées",
+        "skillsAddedDetail": "{{name}} dispose des compétences PersonalFLOW.",
+        "skillsOneStepLeft": "Ajouter les compétences",
+        "oneStepLeft": "Encore une étape",
+        "skillsOneStepLeftDetail": "Dans Claude Desktop, ouvrez Personnaliser > Compétences, activez l'exécution de code, puis importez {{file}} depuis votre dossier Téléchargements.",
+        "revealSkillPack": "Afficher le fichier ZIP",
+        "skillPackNotSaved": "PersonalFLOW n'a pas pu enregistrer le fichier ZIP dans votre dossier Téléchargements. Réessayez.",
+        "skillsFailed": "Compétences non ajoutées",
+        "failed": "{{name}} n'a pas pu être connecté",
+        "tryAgain": "Réessayer",
+        "tryAgainLabel": "Réessayer de connecter {{name}}",
+        "localAi": "Configurer plutôt l'IA locale avec Ollama",
+        "reasons": {
+          "consent": "PersonalFLOW n'a pas pu enregistrer l'accès pour {{name}}. Rien n'a été modifié.",
+          "access": "PersonalFLOW n'a pas pu activer l'accès agent, la configuration de {{name}} n'a donc pas été modifiée.",
+          "unknown": "Un problème est survenu. Vos contacts ne sont pas touchés.",
+          "CONFIG_MALFORMED": "Le fichier {{path}} est illisible, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_SYMLINK": "Le fichier {{path}} est un lien vers un autre fichier, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_READ_ONLY": "Le fichier {{path}} est en lecture seule, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_UNSUPPORTED_LAYOUT": "Le fichier {{path}} est organisé d'une façon que PersonalFLOW ne modifie pas, il a donc été laissé inchangé.",
+          "WRITE_FAILED": "PersonalFLOW n'a pas pu écrire {{path}}.",
+          "ENTRY_LOST_RESTART": "{{name}} a modifié sa configuration au même moment. Redémarrez {{name}} et réessayez.",
+          "LAUNCH_REFUSED": "PersonalFLOW s'exécute depuis un emplacement temporaire. Déplacez-le dans Applications et rouvrez-le.",
+          "UNSUPPORTED_PLATFORM": "{{name}} ne peut pas être configuré sur cet ordinateur."
+        },
+        "announce": {
+          "connected": "{{name}} connecté.",
+          "skillsFailed": "{{name}} connecté ; compétences non ajoutées.",
+          "failed": "{{name}} n'a pas pu être connecté."
+        },
+        "backToList": "Retour à la liste"
+      },
+      "manualSetupCodexNotice": "Codex utilise la même configuration que l'app de bureau ChatGPT : cette configuration connecte donc aussi Codex.",
+      "copyable": {
+        "title": "Configurer votre assistant",
+        "titleNamed": "Configurer {{name}}",
+        "steps": {
+          "other": {
+            "openSettings": "Ouvrez les réglages des serveurs MCP de votre assistant. Dans Cursor ou LM Studio, c'est son fichier mcp.json.",
+            "pasteConfig": "Ajoutez la configuration ci-dessous et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal, pour que votre assistant sache travailler avec vos contacts.",
+            "restart": "Redémarrez votre assistant."
+          },
+          "claudeDesktop": {
+            "openConfig": "Dans Claude Desktop, ouvrez Réglages > Développeur > Modifier la configuration pour ouvrir claude_desktop_config.json.",
+            "pasteConfig": "Ajoutez l'entrée personalflow ci-dessous dans mcpServers et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal (l'onglet Code de Claude Desktop lit ce dossier). Pour les conversations, ajoutez les skills sous Personnaliser > Skills (le lien vers les skills ci-dessous les affiche).",
+            "restart": "Redémarrez {{name}}."
+          },
+          "codex": {
+            "openConfig": "Ouvrez ~/.codex/config.toml, la configuration que l'app de bureau ChatGPT partage avec Codex.",
+            "pasteConfig": "Ajoutez la table ci-dessous et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal, pour que {{name}} sache travailler avec vos contacts.",
+            "restart": "Redémarrez {{name}}."
+          }
+        },
+        "config": {
+          "other": {
+            "title": "Configuration (mcp.json)",
+            "hint": "Collez-la dans la configuration des serveurs MCP de votre assistant."
+          },
+          "claudeDesktop": {
+            "title": "Configuration (claude_desktop_config.json)",
+            "hint": "Fusionnez l'entrée personalflow dans les mcpServers de votre fichier existant."
+          },
+          "codex": {
+            "title": "Configuration (config.toml)",
+            "hint": "Ajoutez cette table à ~/.codex/config.toml."
+          }
+        },
+        "install": {
+          "title": "Commande d'installation du Skill Pack",
+          "hint": "Lancez-la dans le Terminal. Elle ajoute les skills PersonalFLOW au dossier .agents/skills de votre dossier personnel ; changez le dossier pour celui où votre assistant lit ses skills."
+        },
+        "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
+        "status": {
+          "notConnectedYet": "Pas encore connecté",
+          "needsApproval": "Votre approbation est requise",
+          "connected": "Connecté",
+          "ignored": "Ignoré",
+          "ignoredHint": "Pour le laisser se connecter, activez-le dans « Ce que les assistants peuvent faire » dans les Paramètres.",
+          "approve": "Approuver",
+          "approveLabel": "Approuver {{name}}",
+          "approving": "Approbation…",
+          "approveFailed": "Impossible d'approuver. Réessayez."
+        }
+      }
+    },
+    "graph": {
+      "region": "Votre graphe",
+      "header": "Votre graphe se remplit au fur et à mesure",
+      "you": "Vous",
+      "legendContacts_one": "<count>{{count, number}}</count> contact",
+      "legendContacts_other": "<count>{{count, number}}</count> contacts",
+      "legendOrganisations_one": "<count>{{count, number}}</count> organisation",
+      "legendOrganisations_other": "<count>{{count, number}}</count> organisations",
+      "captionWaiting": "En attente de contacts",
+      "captionSampled_one": "{{count, number}} contact affiché sur {{total, number}}",
+      "captionSampled_other": "{{count, number}} contacts affichés sur {{total, number}}",
+      "helperAssistantName": "{{name}}",
+      "helperOllama": "Ollama",
+      "helperConnected": "{{name}} est connecté.",
+      "helperNeedsApproval": "Votre approbation est requise pour {{name}}.",
+      "helperNotConnectedYet": "{{name}} n'est pas encore connecté."
+    }
+  },
+  "emptyChoices": {
+    "heading": "Aucun contact pour l'instant",
+    "description": "Ajoutez vos contacts. Ils restent sur cet ordinateur.",
+    "appleContacts": {
+      "title": "Contacts Apple",
+      "detail": "Synchronisez les contacts de ce Mac."
+    },
+    "importFile": {
+      "title": "Importer un fichier",
+      "detail": "Un fichier CSV ou vCard.",
+      "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+    },
+    "createContact": {
+      "title": "Créer un contact",
+      "detail": "Saisissez les coordonnées d'une personne."
     }
   },
   "pagination": {
@@ -3498,48 +4341,21 @@
     "showingRange": "{{start}}–{{end}} sur {{total}}",
     "perPage": "{{count}} par page"
   },
-  "contactIntelligence": {
-    "enhancement": {
-      "enhancing": "Amélioration du contact en cours...",
-      "noData": "Aucune donnée d'amélioration",
-      "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
-    }
-  },
-  "hardware": {
-    "settingsTitle": "Matériel IA",
-    "settingsDescription": "Évaluation de compatibilité matérielle pour l'inférence IA locale",
-    "verdict": "Compatibilité",
-    "verdictLocalCapable": "IA locale prête",
-    "verdictOllamaRecommended": "Ollama recommandé",
-    "verdictAiLimited": "Limité",
-    "ram": "RAM",
-    "cpu": "CPU",
-    "gpu": "GPU",
-    "platform": "Plateforme",
-    "detected": "Détecté",
-    "notDetected": "Non détecté",
-    "loading": "Vérification du matériel...",
-    "noProfile": "L'évaluation matérielle n'a pas encore été effectuée.",
-    "runCheck": "Lancer la vérification",
-    "rerunCheck": "Relancer la vérification",
-    "ollamaRecommendedTitle": "Pour de meilleures performances IA, installez Ollama",
-    "ollamaExplanation": "Votre matériel fonctionne mieux avec Ollama pour les fonctionnalités IA. Ollama exécute les modèles plus efficacement en utilisant l'accélération GPU native de votre système.",
-    "downloadOllama": "Télécharger Ollama",
-    "learnMore": "En savoir plus",
-    "showLess": "Réduire",
-    "dismissRecommendation": "Ignorer la recommandation",
-    "ollamaStatus": "Ollama",
-    "ollamaRunning": "En cours d'exécution",
-    "ollamaNotDetected": "Non détecté",
-    "rerunError": "La vérification matérielle a échoué. Veuillez réessayer.",
-    "errorServiceUnavailable": "Le service de paramètres n'est pas encore prêt. Veuillez patienter un instant et réessayer.",
-    "errorDetectionFailed": "La détection matérielle a échoué. Votre configuration système n'est peut-être pas supportée.",
-    "errorPersistFailed": "Le matériel a été détecté mais le résultat n'a pas pu être enregistré. Vérifiez l'accès à la base de données.",
-    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
-    "canirunLink": "Vérifier sur CanIRun.ai",
-    "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
+  "dataTable": {
+    "searchPlaceholder": "Rechercher...",
+    "noResults": "Aucun résultat trouvé.",
+    "noResultsMatchSearch": "Aucun résultat ne correspond à votre recherche.",
+    "clearSearch": "Effacer la recherche",
+    "createFromSearch": "Créer comme nouveau"
   },
   "chat": {
+    "inputPlaceholder": "Posez-moi une question sur vos données CRM...",
+    "sendLabel": "Envoyer le message",
+    "localAiNotReady": "Je n'ai pas pu traiter ce message car l'IA locale n'est pas encore prête ; l'avis au-dessus de la zone de saisie indique ce qui manque.",
+    "localAiNotReadyKept": "Je n'ai pas pu traiter ce message car l'IA locale n'est pas encore prête. Votre texte est de retour dans la zone de saisie ; l'avis au-dessus indique ce qui manque.",
+    "extract": {
+      "tooLong": "Ce message est trop long pour être traité en une fois. Votre texte est de retour dans la zone de saisie : raccourcissez-le ou découpez-le, puis renvoyez-le."
+    },
     "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
     "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
     "confirmSuccess": "Contact créé avec succès !",
@@ -3611,7 +4427,8 @@
       "resultCount_one": "{{count}} résultat trouvé",
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
-      "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",
+      "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Entreprise",
@@ -3620,8 +4437,32 @@
       }
     }
   },
+  "localAiStatus": {
+    "sentence": {
+      "os_unsupported": "L'IA locale n'est pas disponible sur ce système d'exploitation.",
+      "below_memory_floor": "L'IA locale nécessite plus de mémoire que cet ordinateur n'en possède.",
+      "not_installed": "L'IA locale nécessite Ollama, qui n'est pas encore installé.",
+      "not_running": "L'IA locale ne fonctionne pas : lancez Ollama pour l'utiliser (vos contacts fonctionnent sans elle).",
+      "ollama_outdated": "Votre version d'Ollama est trop ancienne pour l'IA locale et doit être mise à jour.",
+      "model_missing": "L'IA locale nécessite le modèle {{model}}, qui n'est pas encore téléchargé.",
+      "other_model_available": "L'IA locale a trouvé le modèle {{foundModel}} au lieu de celui attendu."
+    },
+    "modelInUse": "L'IA locale est prête et utilise {{model}}.",
+    "setupLink": "Configurer l'IA locale"
+  },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrichir",
+      "openLabel": "Enrichir depuis LinkedIn",
+      "title": "LinkedIn",
+      "close": "Fermer la colonne LinkedIn",
+      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées.",
+      "profileStop": "Profil LinkedIn"
+    },
+    "review": {
+      "found_one": "{{count}} mise à jour suggérée depuis LinkedIn",
+      "found_other": "{{count}} mises à jour suggérées depuis LinkedIn"
+    },
     "connect": {
       "headline": "Connectez votre compte LinkedIn",
       "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",
@@ -3736,15 +4577,15 @@
     "title": "Conflits de synchronisation",
     "description": "Les deux côtés ont modifié le même élément différemment. Choisissez la valeur à conserver pour chaque champ.",
     "emptyTitle": "Aucun conflit de synchronisation",
-    "emptyDescription": "Les conflits apparaissent ici lorsqu'un connecteur et PersonalFlow ont tous deux modifié le même contact différemment.",
+    "emptyDescription": "Les conflits apparaissent ici lorsqu'un connecteur et PersonalFLOW ont tous deux modifié le même contact différemment.",
     "cardAriaLabel": "Conflit de synchronisation pour {{source}}",
     "sourceLabel": "Source",
     "fieldLabel": "Champ",
     "baseValue": "Base",
-    "localValue": "PersonalFlow",
+    "localValue": "PersonalFLOW",
     "remoteValue": "{{source}}",
     "emptyValue": "(vide)",
-    "acceptLocal": "Conserver la valeur PersonalFlow",
+    "acceptLocal": "Conserver la valeur PersonalFLOW",
     "acceptRemote": "Conserver la valeur {{source}}",
     "fieldChoiceAriaLabel": "Choisir la valeur pour {{field}}",
     "applyResolution": "Appliquer la résolution",
@@ -3755,5 +4596,406 @@
     "alreadyResolved": "Ce conflit a déjà été résolu",
     "loadError": "Échec du chargement des conflits de synchronisation",
     "tryAgain": "Réessayer"
+  },
+  "shell": {
+    "skipToContent": "Aller au contenu",
+    "railLoadError": "La navigation n'a pas pu être chargée.",
+    "railRetry": "Réessayer",
+    "regionFailed": "Cette partie de la fenêtre n'a pas pu se charger.",
+    "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",
+    "closedLinkedInForChat": "Colonne LinkedIn fermée pour faire place à l'assistant"
+  },
+  "graph": {
+    "loadError": "Le graphe n'a pas pu être chargé.",
+    "backToClassic": "Retour à la vue Classique"
+  },
+  "gaps": {
+    "panelTitle": "Lacunes du profil",
+    "loading": "Recherche des lacunes de ce profil…",
+    "error": "Les lacunes du profil n'ont pas pu être vérifiées.",
+    "retry": "Réessayer",
+    "refreshError": "Impossible d'actualiser les lacunes. Dernier résultat affiché.",
+    "empty": "Le profil est complet",
+    "nestedLabel": "Autres lacunes de ce contact",
+    "severity": {
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible"
+    },
+    "severityAccessible": {
+      "high": "Priorité élevée",
+      "medium": "Priorité moyenne",
+      "low": "Priorité faible"
+    },
+    "announce": {
+      "appeared": "Lacune détectée : {{gap}}",
+      "resolved": "Lacune résolue : {{gap}}",
+      "dismissed": "Lacune ignorée : {{gap}}",
+      "snoozed": "Lacune mise en attente : {{gap}}",
+      "restored": "Lacune de nouveau affichée : {{gap}}"
+    },
+    "missing_email": {
+      "label": "E-mail",
+      "description": "Aucune adresse e-mail enregistrée",
+      "action": "Ajouter un e-mail"
+    },
+    "missing_phone": {
+      "label": "Téléphone",
+      "description": "Aucun numéro de téléphone enregistré",
+      "action": "Ajouter un téléphone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "Aucun profil LinkedIn enregistré",
+      "action": "Ajouter le profil LinkedIn"
+    },
+    "missing_company_relation": {
+      "label": "Entreprise",
+      "description": "A un poste ou un nom d'entreprise, mais n'est lié à aucune entreprise",
+      "action": "Lier une entreprise"
+    },
+    "incomplete_role": {
+      "label": "Poste",
+      "description": "Ni poste ni entreprise",
+      "action": "Ajouter le poste et l'entreprise"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Pas contacté depuis {{daysSince}} jours",
+      "descriptionNever": "Aucune interaction enregistrée",
+      "action": "Consigner une interaction"
+    },
+    "orphan": {
+      "label": "Liens",
+      "description": "N'est lié à aucune entreprise, aucun contact ni aucun autre élément",
+      "action": "Lier ce contact"
+    },
+    "disposition": {
+      "dismiss": "Ignorer la lacune {{gap}}",
+      "snooze": "Mettre en attente la lacune {{gap}}",
+      "snoozeMenuLabel": "Mettre en attente pendant",
+      "snoozeDays_one": "{{count}} jour",
+      "snoozeDays_other": "{{count}} jours",
+      "dismissedNotice": "Lacune ignorée : {{gap}}",
+      "snoozedNotice_one": "Lacune {{gap}} en attente pendant {{count}} jour",
+      "snoozedNotice_other": "Lacune {{gap}} en attente pendant {{count}} jours",
+      "undo": "Annuler",
+      "closeNotice": "Fermer",
+      "hidden_one": "{{count}} lacune ignorée ou en attente",
+      "hidden_other": "{{count}} lacunes ignorées ou en attente",
+      "allHidden": "Aucune lacune ouverte",
+      "error": {
+        "dismiss": "La lacune {{gap}} n'a pas pu être ignorée.",
+        "snooze": "La lacune {{gap}} n'a pas pu être mise en attente.",
+        "clear": "La lacune {{gap}} n'a pas pu être affichée de nouveau."
+      }
+    },
+    "review": {
+      "title": "À corriger",
+      "description": "Contacts avec des lacunes de profil ouvertes, les plus importantes d'abord. Corrigez, ignorez ou mettez en attente chaque lacune ici.",
+      "loading": "Recherche des lacunes de profil…",
+      "error": "La liste des lacunes de profil n'a pas pu être chargée.",
+      "pageError": "Cette page n'a pas pu être chargée. La dernière liste chargée est affichée.",
+      "allClear": "Aucune lacune de profil ouverte. Tous les contacts sont complets.",
+      "total_one": "{{count}} contact avec des lacunes ouvertes",
+      "total_other": "{{count}} contacts avec des lacunes ouvertes",
+      "gapCount_one": "{{count}} lacune",
+      "gapCount_other": "{{count}} lacunes",
+      "contactGaps": "Lacunes de {{name}}",
+      "unnamed": "Contact sans nom",
+      "recomputeError": "Les lacunes de ce contact n'ont pas pu être actualisées. Les dernières lacunes connues sont affichées.",
+      "recomputeRetry": "Actualiser les lacunes de {{name}}",
+      "actionError": "L'action {{gap}} n'a pas pu être ouverte.",
+      "pagination": "Pages de la liste à corriger",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageOf": "Page {{page}} sur {{count}}",
+      "announce": {
+        "contact": "{{name}} : {{changes}}",
+        "left": "{{name}} n'a plus de lacune à corriger"
+      }
+    }
+  },
+  "records": {
+    "newField": "Nouveau champ",
+    "createTitle": "Créer un champ",
+    "createDescription": "Ajouter un champ personnalisé à tous les contacts.",
+    "fieldTitle": "Nom du champ",
+    "fieldType": "Type",
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "select": "Liste de choix",
+      "date": "Date"
+    },
+    "options": "Options (une par ligne)",
+    "create": "Créer le champ",
+    "createFailed": "Impossible de créer le champ : {{error}}",
+    "loadFailed": "Impossible de charger les champs personnalisés : {{error}}",
+    "filter": {
+      "label": "Filtrer les contacts par champ",
+      "field": "Champ",
+      "operator": "Condition",
+      "value": "Valeur",
+      "name": "Nom",
+      "addCondition": "Ajouter une condition",
+      "removeCondition": "Retirer la condition",
+      "apply": "Appliquer",
+      "clear": "Effacer",
+      "match": "Correspondance",
+      "matchAll": "Toutes les conditions",
+      "matchAny": "Au moins une condition",
+      "choose": "Choisir…",
+      "matching": "{{count}} contacts correspondants",
+      "failed": "Impossible de filtrer les contacts : {{error}}"
+    },
+    "operators": {
+      "eq": "est",
+      "neq": "n'est pas",
+      "in": "est l'un de",
+      "contains": "contient",
+      "is_empty": "est vide",
+      "not_empty": "n'est pas vide",
+      "lt": "est inférieur à",
+      "gt": "est supérieur à"
+    },
+    "views": {
+      "label": "Vue enregistrée",
+      "none": "Aucune vue enregistrée",
+      "name": "Nom de la vue",
+      "saveAs": "Enregistrer comme vue",
+      "save": "Enregistrer la vue",
+      "saved": "Vue enregistrée",
+      "failed": "Impossible d'enregistrer la vue : {{error}}"
+    },
+    "value": {
+      "edit": "Modifier {{field}}",
+      "empty": "Vide",
+      "history": "Historique de {{field}}",
+      "noHistory": "Aucune modification",
+      "cleared": "(effacé)",
+      "failed": "Impossible d'enregistrer la valeur : {{error}}"
+    },
+    "toolbar": {
+      "toggle": "Filtres et vues",
+      "activeCount_one": "{{count}} condition",
+      "activeCount_other": "{{count}} conditions"
+    }
+  },
+  "relationshipStrength": {
+    "title": "Force de la relation",
+    "column": "Force",
+    "scoreOutOf": "{{score}}/100",
+    "chipAria": "Force de la relation {{score}} sur 100, {{band}}. Afficher les raisons.",
+    "cellAria": "Force de la relation {{score}} sur 100, {{band}}",
+    "unscored": "Pas encore évaluée",
+    "bands": {
+      "strong": "Forte",
+      "good": "Bonne",
+      "weak": "Faible",
+      "cold": "Négligée",
+      "none": "Aucune interaction"
+    },
+    "reasonsTitle": "Pourquoi ce score",
+    "reasons": {
+      "lastToday": "Dernière interaction aujourd'hui",
+      "lastDays_one": "Dernière interaction il y a {{count}} jour",
+      "lastDays_other": "Dernière interaction il y a {{count}} jours",
+      "neverInteracted": "Aucune interaction enregistrée",
+      "interactions_one": "{{count}} interaction ces 12 derniers mois",
+      "interactions_other": "{{count}} interactions ces 12 derniers mois",
+      "bothChannels": "Contact par e-mail et par calendrier (bonus)",
+      "meetings_one": "{{count}} réunion en commun",
+      "meetings_other": "{{count}} réunions en commun"
+    },
+    "recompute": "Recalculer",
+    "recomputeFailed": "Impossible de recalculer le score"
+  },
+  "tasks": {
+    "title": "Tâches",
+    "description": "Suivis liés à vos contacts et entreprises",
+    "newTask": "Nouvelle tâche",
+    "loading": "Chargement des tâches...",
+    "buckets": {
+      "overdue": "En retard",
+      "today": "Aujourd'hui",
+      "upcoming": "À venir",
+      "none": "Sans échéance",
+      "completed": "Terminées"
+    },
+    "empty": {
+      "all": "Aucune tâche pour l'instant. Appuyez sur T pour en ajouter une.",
+      "record": "Aucune tâche pour cette fiche pour l'instant."
+    },
+    "composer": {
+      "title": "Nouvelle tâche",
+      "description": "Ajoutez un suivi et liez-le à des contacts ou des entreprises.",
+      "content": "Que faut-il faire ?",
+      "contentPlaceholder": "Appeler Anna au sujet de la proposition",
+      "due": "Échéance",
+      "duePlaceholder": "demain, ven, dans 3 jours, 2026-11-03 14:30",
+      "dueHint": "Comprend aujourd'hui, demain, un jour de la semaine, dans N jours, ou une date comme 2026-11-03.",
+      "duePreview": "Échéance {{date}}",
+      "dueUnrecognized": "Cette date n'est pas encore comprise",
+      "records": "Lié à",
+      "recordSearchLabel": "Rechercher des contacts et des entreprises",
+      "recordSearchPlaceholder": "Saisissez un nom",
+      "recordResults": "Fiches correspondantes",
+      "noRecordMatches": "Aucune fiche correspondante",
+      "removeRecord": "Retirer {{name}}",
+      "create": "Créer la tâche",
+      "creating": "Création...",
+      "created": "Tâche créée",
+      "createFailed": "Impossible de créer la tâche",
+      "cancel": "Annuler"
+    },
+    "item": {
+      "markComplete": "Marquer « {{content}} » comme faite",
+      "markIncomplete": "Marquer « {{content}} » comme non faite",
+      "delete": "Supprimer « {{content}} »",
+      "deleteConfirmTitle": "Supprimer la tâche ?",
+      "deleteConfirmMessage": "« {{content}} » sera supprimée définitivement. Cette action est irréversible.",
+      "linkedRecord": "Ouvrir {{name}}"
+    },
+    "due": {
+      "today": "Aujourd'hui",
+      "tomorrow": "Demain",
+      "yesterday": "Hier",
+      "dateTime": "{{date}} à {{time}}"
+    },
+    "tab": {
+      "label": "Tâches",
+      "add": "Ajouter une tâche"
+    },
+    "dashboard": {
+      "cardTitle": "Tâches à faire",
+      "stat": "Tâches en retard ou pour aujourd'hui",
+      "statUnavailable": "Nombre de tâches indisponible",
+      "overdue": "{{count}} en retard",
+      "today": "{{count}} pour aujourd'hui",
+      "none": "Rien à faire. Appuyez sur T pour ajouter une tâche.",
+      "viewAll": "Voir toutes les tâches"
+    },
+    "errors": {
+      "load": "Impossible de charger les tâches",
+      "update": "Impossible de mettre à jour la tâche",
+      "delete": "Impossible de supprimer la tâche"
+    }
+  },
+  "aiPrivacy": {
+    "toggleLabel": "Masquer aux assistants IA",
+    "explanation": "Lorsque cette option est activée, cette fiche et tout ce qui y est rattaché (notes, interactions, relations) sont invisibles pour tous les assistants IA connectés à PersonalFLOW.",
+    "triggerLabelOn": "Confidentialité IA : masqué aux assistants IA. Modifier le réglage",
+    "triggerLabelOff": "Confidentialité IA : visible par les assistants IA. Modifier le réglage",
+    "stateOn": "Masqué aux assistants IA",
+    "stateOff": "Visible par les assistants IA",
+    "lockLabel": "Masqué aux assistants IA",
+    "loading": "Chargement du réglage de confidentialité IA",
+    "loadError": "Réglage de confidentialité IA indisponible. Impossible de le charger.",
+    "saveError": "Impossible de modifier le réglage de confidentialité IA. Réessayez."
+  },
+  "agentActivity": {
+    "title": "Activité des agents",
+    "description": "Ce que chaque assistant IA a fait ou tenté de faire, du plus récent au plus ancien. Choisissez un appel pour voir ce que l'assistant a vu.",
+    "loading": "Chargement de l'activité des agents…",
+    "loadFailed": "Impossible de charger l'activité des agents.",
+    "retry": "Réessayer",
+    "empty": "Aucun assistant n'a encore fait d'appel. Les appels apparaissent ici dès qu'un assistant utilise PersonalFLOW.",
+    "emptyFiltered": "Aucun appel ne correspond à ces filtres.",
+    "listLabel": "Appels des assistants, du plus récent au plus ancien",
+    "counter": {
+      "label": "7 derniers jours",
+      "questions": "Questions traitées",
+      "proposals": "Propositions faites",
+      "cloud": "Assistant cloud activé",
+      "yes": "Oui",
+      "no": "Non",
+      "localNote": "Calculé sur cet ordinateur à partir du journal d'activité. Rien n'est envoyé."
+    },
+    "filters": {
+      "hosts": "Assistant",
+      "outcomes": "Résultat",
+      "all": "Tous"
+    },
+    "outcome": {
+      "succeeded": "Traité",
+      "refused": "Refusé",
+      "failed": "Échec"
+    },
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant",
+      "page": "Page {{current}} sur {{total}}"
+    },
+    "succeeded": {
+      "find-contacts_one": "{{host}} a lu {{count}} contact correspondant à une recherche.",
+      "find-contacts_other": "{{host}} a lu {{count}} contacts correspondant à une recherche.",
+      "get-contact": "{{host}} a ouvert un contact.",
+      "search-graph_one": "{{host}} a cherché dans votre réseau et lu {{count}} fiche.",
+      "search-graph_other": "{{host}} a cherché dans votre réseau et lu {{count}} fiches.",
+      "query-entities_one": "{{host}} a listé {{count}} fiche.",
+      "query-entities_other": "{{host}} a listé {{count}} fiches.",
+      "get-relations_one": "{{host}} a lu les relations de {{count}} fiche.",
+      "get-relations_other": "{{host}} a lu les relations de {{count}} fiches.",
+      "find-path": "{{host}} a cherché un chemin entre deux contacts.",
+      "common-connections_one": "{{host}} a trouvé {{count}} relation commune.",
+      "common-connections_other": "{{host}} a trouvé {{count}} relations communes.",
+      "find-duplicates_one": "{{host}} a cherché des doublons et lu {{count}} fiche.",
+      "find-duplicates_other": "{{host}} a cherché des doublons et lu {{count}} fiches.",
+      "crm-summary": "{{host}} a lu un résumé de votre CRM.",
+      "gap-analysis": "{{host}} a cherché des lacunes dans votre réseau.",
+      "get-network_one": "{{host}} a exploré le réseau d'un contact et lu {{count}} fiche.",
+      "get-network_other": "{{host}} a exploré le réseau d'un contact et lu {{count}} fiches.",
+      "add-contact": "{{host}} a proposé d'ajouter un contact.",
+      "update-contact": "{{host}} a proposé de modifier un contact.",
+      "add-note": "{{host}} a proposé d'ajouter une note.",
+      "record-interaction": "{{host}} a proposé d'enregistrer une interaction.",
+      "link-contacts": "{{host}} a proposé de relier deux contacts.",
+      "remove-relation": "{{host}} a proposé de mettre fin à une relation.",
+      "propose-contact": "{{host}} a suggéré un nouveau contact à examiner.",
+      "propose-batch": "{{host}} a suggéré plusieurs nouveaux contacts à examiner.",
+      "unknownTool": "{{host}} a effectué un appel."
+    },
+    "refused": "{{host}} a été refusé : {{reason}}.",
+    "refusedCoalesced_one": "{{host}} a été refusé {{count}} fois : {{reason}}.",
+    "refusedCoalesced_other": "{{host}} a été refusé {{count}} fois : {{reason}}.",
+    "failed": "Un appel de {{host}} n'a pas pu aboutir.",
+    "reasons": {
+      "LEDGER_NOT_RUNNING": "PersonalFLOW n'était pas prêt à répondre",
+      "MCP_DISABLED": "l'accès des assistants est désactivé",
+      "HOST_NOT_ENABLED": "il n'est pas encore activé",
+      "CONSENT_REVOKED": "vous l'avez révoqué",
+      "TOOL_OFF": "cet outil est désactivé",
+      "NOT_AVAILABLE_TO_HOSTS": "cet outil n'est pas disponible pour les assistants",
+      "RATE_LIMITED": "il a fait trop d'appels",
+      "PROTOCOL_MISMATCH": "sa connexion n'est pas à jour",
+      "TIMEOUT": "l'appel a pris trop de temps",
+      "INVALID_INPUT": "la demande n'était pas valide",
+      "queue_full": "PersonalFLOW était occupé par d'autres appels",
+      "session_ceiling": "il a atteint la limite de cette session",
+      "pending_cap": "il avait déjà trop de propositions en attente de votre validation",
+      "over_limit": "il a envoyé plus de personnes en un appel que la limite ne le permet",
+      "invalid": "la demande n'était pas valide",
+      "unknown": "pour une raison que PersonalFLOW ne reconnaît pas"
+    },
+    "detail": {
+      "title": "Ce que l'agent a vu",
+      "placeholder": "Choisissez un appel pour voir ce que l'assistant a vu.",
+      "close": "Fermer les détails",
+      "when": "Quand",
+      "tool": "Outil",
+      "outcome": "Résultat",
+      "loading": "Recherche des fiches…",
+      "loadFailed": "Impossible de retrouver ces fiches. La liste n'est pas affectée.",
+      "noRecords": "La réponse ne nommait aucun contact ni aucune entreprise.",
+      "nothingReturned": "Rien n'a été renvoyé.",
+      "noLongerExists": "N'existe plus",
+      "unnamed": "Fiche sans nom"
+    },
+    "revoke": {
+      "action": "Révoquer {{host}}",
+      "done": "{{host}} est révoqué dès son prochain appel.",
+      "failed": "Impossible de révoquer {{host}}. Il est toujours activé."
+    }
   }
 }

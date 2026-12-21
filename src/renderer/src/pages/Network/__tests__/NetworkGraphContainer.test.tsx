@@ -15,7 +15,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
-import type { GraphNodeMode } from '../../../hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../../hooks/domain/graphNodeMode';
 
 const { capturedProps, settingsGet, settingsUpdate } = vi.hoisted(() => ({
   capturedProps: [] as Array<Record<string, unknown>>,
@@ -89,8 +89,7 @@ describe('NetworkGraphContainer', () => {
     for (const mode of modes) {
       const { unmount } = renderInMode(mode);
       const filter = lastGraphProps().filterByRelationType as
-        | string[]
-        | undefined;
+        string[] | undefined;
       expect(filter).toBeDefined();
       expect(filter).not.toHaveLength(0);
       unmount();

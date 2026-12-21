@@ -80,6 +80,13 @@ export interface AppleContactWritePort {
     id: string,
     options?: { transactionAuthor?: string }
   ): Promise<boolean>;
+  /**
+   * DW-160: live "may PersonalFLOW write to Apple right now" check, re-read on
+   * every call (`AppleRemoteWriteGate.gateAppleWritePort` supplies it in
+   * production). Optional: a port without it is treated as always writable,
+   * which keeps plain test fakes unchanged.
+   */
+  isWriteAllowed?(): Promise<boolean>;
 }
 
 /** The stored raw-record READ shape for one email/phone entry (mirrors
@@ -229,7 +236,7 @@ function translateEvent(event: AppleChangeHistoryEvent): ConnectorEvent | null {
 }
 
 /** F5: collapse an empty string to `undefined` wherever a cursor token
- * flows -- `AppleSyncTokenStore.load()` already treats a stored `''` as
+ * flows -- `SyncCursorStore.load()` already treats a stored `''` as
  * absent, so a connector that kept `''` as a distinct "empty but defined"
  * token would round-trip inconsistently (same-process vs. after a
  * save()/load() through the settings store), forcing an extra, unnecessary
@@ -288,6 +295,15 @@ export class AppleSyncConnector implements SyncConnector {
    * completed was an authoritative full enumeration (dropEverything/expiry). */
   isFullResync(): boolean {
     return this.lastRunWasFullResync;
+  }
+
+  /** DW-160 per-write capability check (`SyncConnector.canWriteRemote`): the
+   * engine defers an upload/delete when this resolves `false`. Delegates to
+   * the write port's live gate on every call; a port without one is always
+   * writable. */
+  async canWriteRemote(): Promise<boolean> {
+    if (!this.writePort.isWriteAllowed) return true;
+    return this.writePort.isWriteAllowed();
   }
 
   async *listChanges(): AsyncIterable<ConnectorEvent> {
@@ -369,7 +385,7 @@ export class AppleSyncConnector implements SyncConnector {
   /**
    * Advance this connector's OWN cursor for its next `listChanges()` call.
    * Composition code (`composeAppleSyncEngine.ts`) calls this after
-   * persisting `SyncRunSummary.newToken` via `AppleSyncTokenStore` (AC2) --
+   * persisting `SyncRunSummary.newToken` via `SyncCursorStore` (AC2) --
    * the engine itself never touches connector-owned state.
    */
   advanceToken(token: string | undefined): void {

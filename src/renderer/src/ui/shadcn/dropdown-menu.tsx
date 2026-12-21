@@ -4,12 +4,22 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronRight, Circle } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useLayerPresence } from '../../hooks/ui/useLayerPresence';
+import { withOpenPresence } from '../withOpenPresence';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+/**
+ * Radix `DropdownMenu.Root`, unchanged in props and behaviour, that counts
+ * itself in `layerCount` while open (Story 86.2). Works controlled and
+ * uncontrolled — every call site today is uncontrolled.
+ */
+const DropdownMenu = withOpenPresence(
+  DropdownMenuPrimitive.Root,
+  useLayerPresence
+);
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;

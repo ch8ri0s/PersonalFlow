@@ -3,12 +3,18 @@ import * as React from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useLayerPresence } from '../../hooks/ui/useLayerPresence';
+import { withOpenPresence } from '../withOpenPresence';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const Select = SelectPrimitive.Root;
+/**
+ * Radix `Select.Root`, unchanged in props and behaviour, that counts itself in
+ * `layerCount` while open (Story 86.2). Works controlled and uncontrolled.
+ */
+const Select = withOpenPresence(SelectPrimitive.Root, useLayerPresence);
 
 const SelectGroup = SelectPrimitive.Group;
 

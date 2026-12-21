@@ -36,9 +36,16 @@ import type {
   InferredRelation,
   DuplicationGroup,
   InsightGeneration,
+  GapSignal,
+  GapAnalysisOptions,
+  GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
+  GapDispositionRecord,
+  RecordGapDispositionOptions,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
-import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../ai/GenerationPort';
 import type { SettingsService } from './SettingsService';
 import type {
   QueueStatus,
@@ -71,6 +78,10 @@ import {
 } from './intelligence/linkedin/CareerHistoryBackfillService';
 import type { AuditLogService } from './privacy/AuditLogService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from './graphChange/GraphChangePort';
 
 /**
  * Facade for IntelligenceService that delegates to specialized services
@@ -81,6 +92,7 @@ export class IntelligenceServiceFacade extends BaseService {
   private readonly relationshipInferenceService: RelationshipInferenceService;
   private readonly duplicationIntelligenceService: DuplicationIntelligenceService;
   private readonly insightsService: InsightsService;
+  private readonly graphChangePort: GraphChangePort;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -95,11 +107,18 @@ export class IntelligenceServiceFacade extends BaseService {
     private readonly auditLogService?: AuditLogService,
     private readonly entityRepository?: IEntityRepository,
     llmDeps?: {
-      llmRegistry?: LLMProviderRegistry;
+      llmRegistry?: GenerationPort;
       settingsService?: SettingsService;
+      /**
+       * AD-28 (Story 80.3): outward channel for writes this facade makes
+       * outside the entity / relationship facades (gap dispositions,
+       * career-backfill observations and suggestions). Defaults to no-op.
+       */
+      graphChangePort?: GraphChangePort;
     }
   ) {
     super('IntelligenceService', db as any);
+    this.graphChangePort = llmDeps?.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
 
     // EmbeddingService now routes all persistence through the canonical
     // repository layer, so entityRepository is required (no direct-SQL
@@ -140,16 +159,15 @@ export class IntelligenceServiceFacade extends BaseService {
       entityService,
       searchService,
       aiProvider,
-      {
-        llmRegistry: llmDeps?.llmRegistry,
-        settingsService: llmDeps?.settingsService,
-      }
+      { llmRegistry: llmDeps?.llmRegistry }
     );
 
     this.insightsService = new InsightsService(
       db,
       entityService,
-      searchService
+      searchService,
+      relationshipService,
+      this.graphChangePort
     );
   }
 
@@ -239,8 +257,8 @@ export class IntelligenceServiceFacade extends BaseService {
    * LLM-assisted rich LinkedIn profile extraction (P3). Takes captured
    * profile content (visible text + optional Voyager JSON) and returns a
    * validated rich profile (experiences/education/skills/about) via the
-   * active AI provider. Routing follows `ai.mode` (local gemma → Ollama →
-   * consented cloud) — model choice is configuration, not code.
+   * generation port (AD-29: local Ollama, model from `ai.model`) — model
+   * choice is configuration, not code.
    *
    * Delegates to: LinkedInProfileEnricher (→ AIProviderManager.chat()).
    * Returns a typed `provider_unavailable` result rather than throwing when
@@ -258,7 +276,9 @@ export class IntelligenceServiceFacade extends BaseService {
     }
     const ai = this.aiProvider;
     const enricher = new LinkedInProfileEnricher({
-      chat: (messages) => ai.chat(messages),
+      // Forward `options` — the extractor's raised retry budget for a
+      // truncated reply (DW-10) is inert in production without it.
+      chat: (messages, options) => ai.chat(messages, options),
       getStatus: async () => {
         const status = await ai.getAIStatus();
         // Gate on chat serveability, not the coarse `available` (Story
@@ -303,12 +323,22 @@ export class IntelligenceServiceFacade extends BaseService {
         const deps = {
           companyRelationManager,
           relationshipService: this.relationshipService,
-          suggestionRepo: new AISuggestionRepositoryFacade(db),
+          suggestionRepo: new AISuggestionRepositoryFacade(db, {
+            graphChangePort: this.graphChangePort,
+          }),
           observationRepo: new ObservationRepository(db),
           entityService: this.entityService, // review P6 — resolve existing company names
         } as unknown as BackfillDeps;
         const service = new CareerHistoryBackfillService(deps);
-        return service.backfill(contactId, profile, options);
+        const result = await service.backfill(contactId, profile, options);
+        // Companies and works_at endpoints are announced by the facades; the
+        // provenance observations are not, so announce the contact (AD-28).
+        this.graphChangePort.emit({
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: [contactId],
+        });
+        return result;
       },
       { service: this.serviceName, operation: 'backfillCareerHistory' }
     );
@@ -415,6 +445,45 @@ export class IntelligenceServiceFacade extends BaseService {
     entity_id: string
   ): Promise<ServiceResult<InsightGeneration[]>> {
     return this.insightsService.generateInsights(entity_id);
+  }
+
+  /**
+   * Deterministic per-contact gap analysis (Epic 49)
+   * Delegates to: InsightsService → GapAnalysisService
+   */
+  async gapAnalysis(
+    entity_id: string,
+    options?: GapAnalysisOptions
+  ): Promise<ServiceResult<GapSignal[]>> {
+    return this.insightsService.gapAnalysis(entity_id, options);
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2)
+   * Delegates to: InsightsService
+   */
+  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+    return this.insightsService.gapRollup();
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5)
+   * Delegates to: InsightsService
+   */
+  async gapReview(
+    options?: GapReviewOptions
+  ): Promise<ServiceResult<GapReviewPage>> {
+    return this.insightsService.gapReview(options);
+  }
+
+  /**
+   * Dismiss, snooze or clear a contact's gap (Epic 49, Story 49.4)
+   * Delegates to: InsightsService → GapDispositionRecorder
+   */
+  async recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>> {
+    return this.insightsService.recordGapDisposition(options);
   }
 
   /**

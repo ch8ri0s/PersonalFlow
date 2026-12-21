@@ -1,10 +1,40 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { visibleEntityTypeSql } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { RowTransformers } from './helpers/RowTransformers';
+import {
+  agentCompanyBlindMatchSql,
+  agentQueryTokens,
+  agentScopedEntitySql,
+  type AgentReadScope,
+  type SqlFragment,
+} from '../../../types/kg/agentReadScope';
+
+/**
+ * Story 72.5: the agent-scope conditions on an FTS or LIKE hit — the entity
+ * is in scope, and a contact whose company is hidden must match every query
+ * token on its name or its company-blind properties (D2).
+ */
+function agentScopedFtsConditions(
+  alias: string,
+  query: string,
+  scope: AgentReadScope
+): SqlFragment {
+  const blind = agentCompanyBlindMatchSql(
+    alias,
+    scope,
+    agentQueryTokens(query)
+  );
+  return {
+    sql: `${agentScopedEntitySql(alias)} AND ${blind.sql}`,
+    params: blind.params,
+  };
+}
 
 export interface SearchResult<T = Entity> {
   entity: T;
@@ -87,7 +117,10 @@ export class FullTextSearchService extends BaseService {
   /**
    * Sanitize a query string for FTS5 MATCH syntax.
    * Wraps each token in double quotes to avoid FTS5 operator interpretation
-   * (e.g. `-`, `OR`, `AND`, `NOT`, `*`, parentheses).
+   * (e.g. `-`, `OR`, `AND`, `NOT`, `*`, parentheses), then marks it as a
+   * prefix (`"sch"*`) so a search box matches while the word is still being
+   * typed: "sch" finds "Schaer". The `*` sits outside the quotes, so a `*`
+   * the user typed stays a literal.
    */
   private sanitizeFtsQuery(query: string): string {
     const trimmed = query.trim();
@@ -96,7 +129,7 @@ export class FullTextSearchService extends BaseService {
     // Split into tokens and quote each one so FTS5 treats them as literals.
     // Escape any embedded double-quotes within each token.
     const tokens = trimmed.split(/\s+/).filter(Boolean);
-    return tokens.map((token) => `"${token.replaceAll('"', '""')}"`).join(' ');
+    return tokens.map((token) => `"${token.replaceAll('"', '""')}"*`).join(' ');
   }
 
   /**
@@ -106,7 +139,8 @@ export class FullTextSearchService extends BaseService {
   private likeFallbackSearch(
     query: string,
     entityTypes?: EntityType[],
-    limit?: number
+    limit?: number,
+    agent_scope?: AgentReadScope
   ): SearchResult[] {
     const pattern = `%${query}%`;
 
@@ -114,9 +148,23 @@ export class FullTextSearchService extends BaseService {
       SELECT * FROM entities
       WHERE is_current = 1
         AND (name LIKE ? COLLATE NOCASE OR properties LIKE ? COLLATE NOCASE)
+        AND ${visibleEntityTypeSql()}
     `;
 
     const params: any[] = [pattern, pattern];
+
+    if (agent_scope) {
+      // Story 72.5: scoped, with the D2 company-blind token re-check.
+      const scoped = agentScopedFtsConditions('e', query, agent_scope);
+      sql = `
+      SELECT e.* FROM entities e
+      WHERE e.is_current = 1
+        AND (e.name LIKE ? COLLATE NOCASE OR e.properties LIKE ? COLLATE NOCASE)
+        AND ${visibleEntityTypeSql('e.type')}
+        AND ${scoped.sql}
+    `;
+      params.push(...scoped.params);
+    }
 
     if (entityTypes && entityTypes.length > 0) {
       sql += ` AND type IN (${entityTypes.map(() => '?').join(',')})`;
@@ -130,7 +178,7 @@ export class FullTextSearchService extends BaseService {
     const rows = stmt.all(...params) as any[];
 
     return rows.map((row) => ({
-      entity: this.rowToEntity(row),
+      entity: RowTransformers.rowToEntity(row),
       score: 0,
     }));
   }
@@ -141,7 +189,8 @@ export class FullTextSearchService extends BaseService {
   async fullTextSearch(
     query: string,
     entityTypes?: EntityType[],
-    limit?: number
+    limit?: number,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<SearchResult[]>> {
     return safeExecute(
       async () => {
@@ -155,7 +204,12 @@ export class FullTextSearchService extends BaseService {
 
         if (!ftsExists) {
           logger.warn('FTS table not available, falling back to LIKE search');
-          return this.likeFallbackSearch(query, entityTypes, limit);
+          return this.likeFallbackSearch(
+            query,
+            entityTypes,
+            limit,
+            agent_scope
+          );
         }
 
         // Sanitize query for FTS5 MATCH syntax
@@ -171,9 +225,16 @@ export class FullTextSearchService extends BaseService {
           JOIN entities e ON e.id = f.id
           WHERE entities_fts MATCH ?
             AND e.is_current = 1
+            AND ${visibleEntityTypeSql('e.type')}
         `;
 
           const params: any[] = [ftsQuery];
+
+          if (agent_scope) {
+            const scoped = agentScopedFtsConditions('e', query, agent_scope);
+            sql += ` AND ${scoped.sql}`;
+            params.push(...scoped.params);
+          }
 
           if (entityTypes && entityTypes.length > 0) {
             sql += ` AND e.type IN (${entityTypes.map(() => '?').join(',')})`;
@@ -190,7 +251,7 @@ export class FullTextSearchService extends BaseService {
           const rows = stmt.all(...params) as any[];
 
           return rows.map((row) => ({
-            entity: this.rowToEntity(row),
+            entity: RowTransformers.rowToEntity(row),
             score: row.rank,
           }));
         } catch (ftsError) {
@@ -200,7 +261,12 @@ export class FullTextSearchService extends BaseService {
             error:
               ftsError instanceof Error ? ftsError.message : String(ftsError),
           });
-          return this.likeFallbackSearch(query, entityTypes, limit);
+          return this.likeFallbackSearch(
+            query,
+            entityTypes,
+            limit,
+            agent_scope
+          );
         }
       },
       {
@@ -332,25 +398,5 @@ export class FullTextSearchService extends BaseService {
         error as Record<string, any>
       );
     }
-  }
-
-  private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
   }
 }

@@ -37,6 +37,8 @@ interface ValidationResultsProps {
   onDownloadErrorReport: () => void;
   onProceedToImport: () => void;
   onBack: () => void;
+  /** Rows matching existing contacts (DW-1132); null when unknown. */
+  matchedCount?: number | null;
   'data-testid'?: string;
 }
 
@@ -48,6 +50,7 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
   onDownloadErrorReport,
   onProceedToImport,
   onBack,
+  matchedCount = null,
   'data-testid': dataTestId,
 }) => {
   const [selectedErrorType, setSelectedErrorType] = useState<string | null>(
@@ -79,6 +82,7 @@ export const ValidationResults: React.FC<ValidationResultsProps> = ({
       onDownloadErrorReport={onDownloadErrorReport}
       onProceedToImport={onProceedToImport}
       onBack={onBack}
+      matchedCount={matchedCount}
       data-testid={dataTestId}
     />
   );

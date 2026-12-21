@@ -7,7 +7,8 @@
  * `CNChangeHistoryDropEverythingEvent` -> full enumeration,
  * `changeHistoryExpired`/`changeHistoryInvalidAnchor` -> resync with ZERO
  * duplicate entities and ZERO data loss, the StorageEmpty-vs-legitimate-
- * resync distinction (NFR-AR4 / AC5), and exactly-one-open-conflict under
+ * resync distinction (NFR-AR4 / AC5), the hold on a full enumeration that
+ * transiently lists nothing (DW-46), and exactly-one-open-conflict under
  * provider replay (53.2 AC2).
  *
  * Blocking CI suite (AC7): native-module-free, pure in-memory fakes, no
@@ -42,7 +43,7 @@ describe('Apple change-history provider contract (Story 53.3, ADR-E2)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
     connector = new FakeAppleChangeHistoryConnector(SOURCE);
   });
@@ -206,7 +207,7 @@ describe('Apple change-history provider contract (Story 53.3, ADR-E2)', () => {
     // Genuine glitch: a SEPARATE container reports both contacts deleted via
     // ORDINARY incremental events -- no DropEverything, no expired token.
     const glitchStatus = new FakeStatusStore();
-    const glitchLocal = new FakeLocalStore();
+    const glitchLocal = new FakeLocalStore(SOURCE);
     const glitchEngine = new SyncEngine({
       statusRepo: glitchStatus,
       localStore: glitchLocal,
@@ -232,6 +233,43 @@ describe('Apple change-history provider contract (Story 53.3, ADR-E2)', () => {
     // PATCH-D: an aborted run withholds the cursor -- production must NOT
     // persist a new token when nothing was written this run.
     expect(glitch.newToken).toBeUndefined();
+  });
+
+  it('DW-46: a DropEverything whose enumeration transiently lists ZERO contacts is held (full-resync-empty), and the next enumeration converges with zero data loss', async () => {
+    connector
+      .change({
+        type: 'add',
+        contact_id: 'a',
+        contact: { first_name: 'Alice' },
+      })
+      .change({ type: 'add', contact_id: 'b', contact: { first_name: 'Bob' } });
+    await engine.run(connector);
+
+    connector
+      .dropEverything()
+      .emptyNextFullEnumeration()
+      .finalToken('change-token-must-not-persist');
+    const held = await engine.run(connector);
+    expect(connector.isFullResync()).toBe(true);
+    expect(held.aborted).toEqual({
+      reason: 'full-resync-empty',
+      source: SOURCE,
+      side: 'remote',
+    });
+    expect(held.newToken).toBeUndefined();
+    expect(local.tombstones).toHaveLength(0);
+    expect(status.getOne(SOURCE, 'a')?.tombstoned_at).toBeNull();
+    expect(status.getOne(SOURCE, 'b')?.tombstoned_at).toBeNull();
+
+    // The next drain re-enumerates the real store: nothing lost, nothing
+    // duplicated, and the cursor finally advances.
+    connector.finalToken('change-token-post-recovery');
+    const recovered = await engine.run(connector);
+    expect(recovered.aborted).toBeNull();
+    expect(connector.isFullResync()).toBe(true);
+    expect(local.writes).toHaveLength(2);
+    expect(local.tombstones).toHaveLength(0);
+    expect(recovered.newToken).toBe('change-token-post-recovery');
   });
 
   it('AC6: both-changed-different under provider replay still yields exactly ONE open conflict, not N', async () => {

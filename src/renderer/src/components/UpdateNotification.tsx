@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
-import { versionDirectClient } from '../ipc/clients';
+import { systemClient, versionDirectClient } from '../ipc/clients';
 import {
   useUpdateNotification,
   type UpdateInfo,
@@ -44,19 +44,21 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   const handleOpenGitHub = async () => {
     try {
-      await versionDirectClient.openReleases();
+      const result = await versionDirectClient.openReleases();
+      // The direct client answers a failed invoke with { success: false }
+      // instead of throwing, so the fallback must read the result too.
+      if (result?.success !== false) return;
+      logger.error('Failed to open releases page:', { error: result.error });
     } catch (error) {
       logger.error(
         'Failed to open releases page:',
         error as Record<string, any>
       );
-      if (updateInfo?.version) {
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-        window.kg.system(
-          'openExternal',
-          `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
-        );
-      }
+    }
+    if (updateInfo?.version) {
+      await systemClient.openExternal({
+        url: `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`,
+      });
     }
   };
 
@@ -74,7 +76,9 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   return (
     <div
-      className={`fixed top-4 right-4 z-50 max-w-md ${className}`}
+      // Story 87.5: right-4 measured from the LinkedIn column's left edge
+      // while it is open (`--linkedin-column-inset`, 0px otherwise).
+      className={`fixed top-4 right-[calc(var(--linkedin-column-inset,0px)+1rem)] z-50 max-w-md ${className}`}
       data-testid={dataTestId || 'update-notification'}
     >
       {/* Surface uses the same popover tokens as Popover/Dialog so the

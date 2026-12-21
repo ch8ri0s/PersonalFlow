@@ -6,6 +6,7 @@
 
 import type { Entity } from '../../types/kg/entity.types';
 import { logger } from '../../utils/logger';
+import { parseEntityProperties } from './parseEntityProperties';
 
 /**
  * Safely parse tags from any format into a string array.
@@ -88,23 +89,12 @@ interface Contact {
  * Transform a Contact entity with its relationships into a frontend Contact object
  * Backend uses snake_case, frontend uses camelCase
  */
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- large camelCase projection surface
 export async function transformEntityToContact(
   entity: Entity,
   db: DatabaseService
 ): Promise<Contact> {
-  // Parse properties if it's a JSON string (EntityService returns string, not object)
-  let properties: any = {};
-  if (typeof entity.properties === 'string') {
-    try {
-      properties = JSON.parse(entity.properties);
-    } catch (error) {
-      logger.error('Failed to parse entity properties:', error as Error);
-      properties = {};
-    }
-  } else {
-    properties = (entity.properties as any) || {};
-  }
+  const properties = parseEntityProperties(entity.properties);
 
   // Check for pre-hydrated emails/phones from ContactHydrationService
   // If present, use them; otherwise fall back to database fetch

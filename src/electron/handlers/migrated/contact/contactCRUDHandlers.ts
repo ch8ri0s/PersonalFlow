@@ -13,7 +13,7 @@ import {
 } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
-import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
+import { writeManualEditSourceRecord } from '../../../../services/kg/workflows/contactWorkflow/manualEditSourceRecordTap';
 import type { z } from 'zod';
 
 // Infer types from Zod schemas for type safety
@@ -51,24 +51,12 @@ export function registerContactCRUDHandlers(
       const sanitizedData = { ...params.contact_data };
       sanitizeStrings(sanitizedData);
 
-      const result = await services.kgContactWorkflowService.createContact({
+      // Live list views refresh from the entity service's own kg:change,
+      // delivered after the workflow transaction commits (AD-28).
+      return await services.kgContactWorkflowService.createContact({
         contact_data: sanitizedData,
         create_relations: params.create_relations ?? true,
       });
-
-      // Refresh live list views (Contacts page, dashboard, graph): the
-      // renderer's UnifiedDataFacade clears its Contact cache on this
-      // event. Without it a created contact stays invisible until the
-      // user navigates away and back.
-      if (result.success && result.data?.contact?.id) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'created',
-          entityId: result.data.contact.id,
-        });
-      }
-
-      return result;
     },
   });
 
@@ -119,18 +107,30 @@ export function registerContactCRUDHandlers(
           remove_video_accounts: params.remove_video_accounts,
           update_video_accounts: params.update_video_accounts,
           user_id: params.user_id,
+          // Story 40.2: an IPC contact edit is a user edit in the field_update log.
+          source: 'user',
         }
       );
 
-      // Refresh live list/detail views for the edited contact. The
-      // contact id is always known here, so broadcast on success even
-      // when the service result omits the full entity.
+      // Live list/detail views refresh from the entity service's own
+      // kg:change, delivered after the workflow transaction commits (AD-28).
       if (result.success) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: params.contact_id,
-        });
+        // Same tap as kg:entity:update: a user edit must land in the
+        // `manual` survivorship tier so Apple/LinkedIn/Gmail payloads
+        // cannot overlay the saved value on projected reads.
+        // Non-empty check, not truthiness: workflowUpdateContactSchema declares
+        // `contact_data: z.record(...).optional().default({})` and the factory
+        // hands the handler the Zod *output*, so params.contact_data is always
+        // at least `{}` — and `{}` is truthy. A bare truthiness guard here is
+        // dead, firing the tap on email-/phone-only edits.
+        if (Object.keys(sanitizedContactData ?? {}).length > 0) {
+          writeManualEditSourceRecord(
+            services,
+            params.contact_id,
+            sanitizedContactData,
+            'kg:workflow:updateContact'
+          );
+        }
       }
 
       return result;
@@ -274,15 +274,6 @@ export function registerContactCRUDHandlers(
 
       // Transform backend response to frontend format
       if (result.success && result.data) {
-        // Refresh live list views now that the contact is persisted.
-        if (result.data.contact?.id) {
-          broadcastKgChange({
-            entityType: 'Contact',
-            operation: 'created',
-            entityId: result.data.contact.id,
-          });
-        }
-
         return {
           success: true,
           data: {

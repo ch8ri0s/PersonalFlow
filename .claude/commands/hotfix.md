@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(git:*), Read, Edit, Write
+allowed-tools: Bash(git:*), Bash(gh pr create:*), Read, Edit, Write
 argument-hint: <hotfix-name>
 description: Create a new Git Flow hotfix branch from main for emergency production fixes
 model: sonnet
@@ -24,16 +24,18 @@ Create a Git Flow hotfix branch for emergency production fixes:
 ### 1. Pre-Flight Validation
 
 **Critical Checks:**
+
 - **Verify hotfix name**: Ensure `$ARGUMENTS` is provided and descriptive
   - ✅ Valid: `critical-security-patch`, `payment-gateway-fix`, `auth-bypass-fix`
   - ❌ Invalid: `fix`, `hotfix1`, `bug`
 - **Check main branch exists**: Ensure `main` branch is present
 - **Verify no uncommitted changes**: Clean working directory required
-- **Confirm emergency status**: Hotfixes are for CRITICAL production issues only
+- **Confirm emergency status**: hotfixes are for production-breaking issues only
 
-**⚠️ IMPORTANT: Hotfix Usage Guidelines**
+**Hotfix usage**
 
 Hotfixes are ONLY for:
+
 - 🔒 Critical security vulnerabilities
 - 💥 Production-breaking bugs
 - 💰 Payment/transaction failures
@@ -41,6 +43,7 @@ Hotfixes are ONLY for:
 - 🔥 System downtime or crashes
 
 NOT for:
+
 - ❌ Regular bug fixes (use feature branch)
 - ❌ New features (use feature branch)
 - ❌ Performance improvements (use feature branch)
@@ -74,6 +77,7 @@ Version bump: PATCH (third number incremented)
 ```
 
 **Hotfix Version Rules:**
+
 - Always increment PATCH version (X.Y.Z → X.Y.Z+1)
 - Never increment MAJOR or MINOR for hotfixes
 - Examples:
@@ -94,12 +98,12 @@ Version bump: PATCH (third number incremented)
 
 Branch: hotfix/$ARGUMENTS
 Base: main (production)
-Will merge to: main AND develop
+Will merge to: main (PR), then dev (back-merge PR)
 Suggested version: v1.2.1
 
-⚠️ CRITICAL HOTFIX WORKFLOW
+Hotfix workflow
 
-This is an EMERGENCY production fix. Follow these steps:
+This is a production fix. Follow these steps:
 
 1. 🔍 Identify the Issue
    - Reproduce the bug
@@ -125,25 +129,25 @@ This is an EMERGENCY production fix. Follow these steps:
    - Include reproduction steps
 
 5. 🚀 Deploy Process
-   - Create PR to main
-   - Get expedited review
-   - Run /finish to merge and tag
-   - Deploy to production immediately
+   - Run /finish to open the PR into main
+   - Get expedited review; a human merges once the 10 required checks pass
+   - After merge: tag on main, deploy to production immediately
+   - Open the back-merge PR into dev
    - Monitor for issues
 
 🎯 Next Steps:
 1. Fix the critical issue (MINIMAL changes only)
 2. Test thoroughly: npm test
 3. Update version: v1.2.1
-4. Create emergency PR: gh pr create --label "hotfix,critical"
-5. Get fast-track approval
-6. Run /finish to merge to main AND develop
+4. Run /finish to open the emergency PR into main (gh pr create --base main --label "hotfix,critical")
+5. Get fast-track approval; a human merges
+6. After merge: tag on main, then open the back-merge PR into dev
 7. Deploy to production
 8. Monitor systems closely
 
 ⚠️ Remember:
-- Hotfix will be merged to BOTH main and develop
-- Tag v1.2.1 will be created on main
+- Hotfix reaches BOTH main and dev, each through its own PR (both branches are protected)
+- Tag v1.2.1 is created on main after the human merges the main PR
 - Production deployment should happen immediately
 - Team should be notified of the hotfix
 ```
@@ -151,6 +155,7 @@ This is an EMERGENCY production fix. Follow these steps:
 ### 5. Error Handling
 
 **No Hotfix Name Provided:**
+
 ```
 ❌ Hotfix name is required
 
@@ -161,13 +166,14 @@ Examples:
   /hotfix payment-processing-failure
   /hotfix auth-bypass-vulnerability
 
-⚠️ IMPORTANT: Hotfixes are for CRITICAL production issues only!
+Hotfixes are for production-breaking issues only.
 
 For non-critical fixes, use:
   /feature <name> - Regular bug fixes
 ```
 
 **Invalid Hotfix Name:**
+
 ```
 ❌ Invalid hotfix name: "fix"
 
@@ -186,6 +192,7 @@ Examples:
 ```
 
 **Uncommitted Changes:**
+
 ```
 ⚠️  Uncommitted changes detected in working directory:
 M  src/file.js
@@ -202,6 +209,7 @@ Options:
 ```
 
 **Main Branch Behind Remote:**
+
 ```
 ⚠️  Local main is behind origin/main by 2 commits
 
@@ -212,6 +220,7 @@ Options:
 ```
 
 **Not a Critical Issue:**
+
 ```
 ⚠️  Hotfix Confirmation Required
 
@@ -274,7 +283,7 @@ Post-Deployment:
 - [ ] Fix verified in production
 - [ ] Systems monitored for issues
 - [ ] Metrics show improvement
-- [ ] Hotfix merged back to develop
+- [ ] Back-merge PR into dev opened and merged by a human
 - [ ] Post-mortem scheduled (if needed)
 ```
 
@@ -311,6 +320,8 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 
 ### 8. Create Emergency PR
 
+`main` is protected: a PR is required and the 10 required CI checks must pass, even for hotfixes. Open the PR and stop; a human merges (never `gh pr merge`, never `--admin`).
+
 ```bash
 gh pr create \
   --title "🔥 HOTFIX v1.2.1: $ARGUMENTS" \
@@ -343,11 +354,11 @@ gh pr create \
 
 ## Deployment Plan
 
-1. Merge to main
-2. Tag as v1.2.1
+1. Human merges this PR into main (required checks green)
+2. Tag as v1.2.1 on main
 3. Deploy to production immediately
 4. Monitor for 30 minutes
-5. Merge back to develop
+5. Open back-merge PR: hotfix/$ARGUMENTS → dev; a human merges it
 
 ## Rollback Plan
 
@@ -380,26 +391,27 @@ main (v1.2.0) ──────┬─────────────► (a
                     │
                     └─► hotfix/$ARGUMENTS
                          │
-                         └─► (merges back to both)
+                         └─► (PR into main, then back-merge PR into dev)
                              │
-develop ────────────────────┴─────────────► (receives hotfix)
+dev ────────────────────────┴─────────────► (receives hotfix)
 ```
 
 **Important:**
+
 - Hotfixes branch from `main` (production)
-- Hotfixes merge to BOTH `main` AND `develop`
-- Tags are created on `main` after merge
+- Hotfixes merge to BOTH `main` AND `dev`, each via its own PR (a human merges)
+- Tags are created on `main` after the main PR is merged
 - Production deployment happens immediately
 
 ## Environment Variables
 
 - `GIT_FLOW_MAIN_BRANCH`: Main branch name (default: "main")
-- `GIT_FLOW_DEVELOP_BRANCH`: Develop branch name (default: "develop")
+- `GIT_FLOW_DEVELOP_BRANCH`: Integration branch name (default: "dev")
 - `GIT_FLOW_PREFIX_HOTFIX`: Hotfix prefix (default: "hotfix/")
 
 ## Related Commands
 
-- `/finish` - Complete hotfix (merge to main and develop, create tag, deploy)
+- `/finish` - Complete hotfix (open PR into main; tag and back-merge PR into dev after merge)
 - `/flow-status` - Check current Git Flow status
 - `/feature <name>` - Create feature branch (for non-critical fixes)
 - `/release <version>` - Create release branch
@@ -407,21 +419,23 @@ develop ────────────────────┴───
 ## Best Practices
 
 **DO:**
+
 - ✅ Use hotfixes ONLY for critical production issues
 - ✅ Keep changes minimal and focused
 - ✅ Test thoroughly before deploying
 - ✅ Document the issue and fix clearly
 - ✅ Notify team immediately
-- ✅ Merge back to develop after production deployment
+- ✅ Open the back-merge PR into dev after production deployment
 - ✅ Monitor production closely after deployment
 - ✅ Conduct post-mortem if appropriate
 
 **DON'T:**
+
 - ❌ Use hotfix for regular bug fixes
 - ❌ Add new features to hotfix
 - ❌ Refactor code during hotfix
 - ❌ Skip testing to save time
-- ❌ Forget to merge back to develop
+- ❌ Forget the back-merge PR into dev
 - ❌ Deploy without proper review
 - ❌ Skip documentation
 - ❌ Ignore monitoring after deployment
@@ -440,10 +454,10 @@ After successful hotfix deployment:
    - Update runbooks if needed
    - Share learnings with team
 
-3. **Merge to Develop**
-   - Ensure hotfix is in develop branch
-   - Resolve any merge conflicts
-   - Push to remote
+3. **Back-merge to Dev**
+   - Open a PR: gh pr create --base dev --head hotfix/$ARGUMENTS
+   - Resolve any merge conflicts on the hotfix branch and push it
+   - A human merges once the required checks pass
 
 4. **Post-Mortem (if needed)**
    - Schedule review meeting
@@ -451,6 +465,6 @@ After successful hotfix deployment:
    - Update processes if needed
 
 5. **Cleanup**
-   - Delete hotfix branch
+   - Delete hotfix branch (only after both PRs are merged)
    - Archive related documentation
    - Update incident tracking

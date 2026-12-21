@@ -23,6 +23,8 @@ export interface DetectDuplicatesOptions {
   detection_method?: 'vector' | 'fuzzy';
   create_groups?: boolean;
   batch_id?: string;
+  /** PERF-02 — abort long find-all detection without waiting for completion */
+  signal?: AbortSignal;
 }
 
 /**

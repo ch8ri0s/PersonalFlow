@@ -12,7 +12,14 @@ const {
   mockInitIntegrations,
   mockInitWorkflows,
   mockInitCSV,
+  mockSetContactSyncSweepRunner,
+  mockSetContactWorkflowService,
+  mockSetContactDedupChecker,
+  auditLogConstructorArgs,
+  agentActivityRepositorySentinel,
 } = vi.hoisted(() => {
+  const auditLogConstructorArgs: unknown[][] = [];
+  const agentActivityRepositorySentinel = { id: 'agentActivityRepository' };
   const mockIntelligenceResult = {
     kgIntelligenceService: { id: 'intelligenceService' },
     transformersService: { id: 'transformersService' },
@@ -30,7 +37,6 @@ const {
     appleSyncService: { id: 'appleSync' },
     macContactsChangeService: { id: 'macContacts' },
     writeBackQueueService: { id: 'writeBack' },
-    conflictDetectionService: { id: 'conflict' },
     navigationTrackingService: { id: 'navTracking' },
     networkStatusService: { id: 'networkStatus' },
     offlineQueueService: { id: 'offlineQueue' },
@@ -40,7 +46,10 @@ const {
   const mockWorkflowResult = {
     kgWorkflowService: { id: 'workflowService' },
     kgEntityMergeService: { id: 'entityMergeService' },
-    kgContactWorkflowService: { id: 'contactWorkflowService' },
+    kgContactWorkflowService: {
+      id: 'contactWorkflowService',
+      setDuplicateDetectionService: vi.fn(),
+    },
     kgContactRelationService: { id: 'contactRelationService' },
     kgDuplicateReviewService: { id: 'duplicateReviewService' },
     contactHydrationService: { id: 'contactHydrationService' },
@@ -55,6 +64,8 @@ const {
   };
 
   return {
+    auditLogConstructorArgs,
+    agentActivityRepositorySentinel,
     mockIntelligenceResult,
     mockIntegrationResult,
     mockWorkflowResult,
@@ -63,6 +74,9 @@ const {
     mockInitIntegrations: vi.fn().mockResolvedValue(mockIntegrationResult),
     mockInitWorkflows: vi.fn().mockResolvedValue(mockWorkflowResult),
     mockInitCSV: vi.fn().mockResolvedValue(mockCSVResult),
+    mockSetContactSyncSweepRunner: vi.fn(),
+    mockSetContactWorkflowService: vi.fn(),
+    mockSetContactDedupChecker: vi.fn(),
   };
 });
 
@@ -80,7 +94,7 @@ vi.mock(
   '../../../../../src/electron/initialization/integration-services',
   () => ({
     initializeIntegrationServices: mockInitIntegrations,
-    setContactWorkflowService: vi.fn(),
+    setContactWorkflowService: mockSetContactWorkflowService,
   })
 );
 
@@ -91,6 +105,17 @@ vi.mock('../../../../../src/electron/initialization/workflow-services', () => ({
 vi.mock('../../../../../src/electron/serviceInitialization', () => ({
   initializeCSVImportServices: mockInitCSV,
 }));
+
+vi.mock('../../../../../src/electron/initialization/contactSyncWiring', () => ({
+  setContactSyncSweepRunner: mockSetContactSyncSweepRunner,
+}));
+
+vi.mock(
+  '../../../../../src/electron/initialization/contactDedupWiring',
+  () => ({
+    setContactDedupChecker: mockSetContactDedupChecker,
+  })
+);
 
 // Mock SecureConfigService and ConsentService (used by ElectronAdapter for LLM registry DI)
 vi.mock('../../../../../src/services/kg/SecureConfigService', () => ({
@@ -105,6 +130,16 @@ vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
   ConsentService: class MockConsentService {
     initialize = vi.fn().mockResolvedValue(undefined);
     hasConsent = vi.fn().mockResolvedValue({ success: true, data: false });
+  },
+}));
+
+vi.mock('../../../../../src/services/kg/privacy/AuditLogService', () => ({
+  AuditLogService: class MockAuditLogService {
+    constructor(...args: unknown[]) {
+      auditLogConstructorArgs.push(args);
+    }
+    initialize = vi.fn().mockResolvedValue(undefined);
+    logEvent = vi.fn().mockResolvedValue({ success: true, data: {} });
   },
 }));
 
@@ -139,6 +174,7 @@ vi.mock('../../../../../src/utils/logger', () => ({
 // ---------------------------------------------------------------------------
 import { ElectronAdapter } from '../../../../../src/core/composition/adapters/ElectronAdapter';
 import type { SharedServices } from '../../../../../src/core/composition/types';
+import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -148,12 +184,16 @@ const fakeShared: SharedServices = {
     db: { db: { prepare: vi.fn() } } as any,
     transactionManager: {} as any,
     validationService: {} as any,
-    repositoryManager: {} as any,
+    repositoryManager: {
+      // An unknown host: `getGrant` resolves every tool at its default.
+      getAgentHostGrantRepository: vi.fn(() => ({ get: vi.fn(() => null) })),
+      getAgentActivityRepository: vi.fn(() => agentActivityRepositorySentinel),
+    } as any,
     htmlParserService: {} as any,
     structuredOutputValidator: {} as any,
   },
   kgCore: {
-    entityService: {} as any,
+    entityService: { onEntityEvent: vi.fn() } as any,
     relationshipService: {} as any,
     searchService: {} as any,
   },
@@ -172,6 +212,44 @@ const fakeShared: SharedServices = {
 };
 
 describe('ElectronAdapter', () => {
+  it('passes the agent activity reader to AuditLogService (Story 71.6)', async () => {
+    auditLogConstructorArgs.length = 0;
+    await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+    expect(auditLogConstructorArgs).toHaveLength(1);
+    expect(auditLogConstructorArgs[0][2]).toBe(agentActivityRepositorySentinel);
+  });
+
+  it('builds one AgentHostGrantService over the whole agent catalog (Story 71.3)', async () => {
+    const result = await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+    const grant =
+      await result.privacy.agentHostGrantService.getGrant('claude-code');
+    expect(grant.success).toBe(true);
+    expect(grant.data?.tool_modes.map((t) => [t.tool, t.tool_class])).toEqual(
+      AGENT_CATALOG.map((entry) => [entry.name, entry.class])
+    );
+    // An empty tool list would hide IG1: remove-relation must resolve off.
+    expect(
+      grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
+    ).toBe('off');
+  });
+
+  it('subscribes the Contact-delete audit redaction on the entity facade (DW-335)', async () => {
+    const { onEntityEvent } = fakeShared.kgCore.entityService as unknown as {
+      onEntityEvent: ReturnType<typeof vi.fn>;
+    };
+    onEntityEvent.mockClear();
+
+    await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+
+    expect(onEntityEvent).toHaveBeenCalledWith('deleted', expect.any(Function));
+  });
+
   it('returns ElectronServices with all domains populated', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
@@ -230,6 +308,11 @@ describe('ElectronAdapter', () => {
     expect(result.activityRegistryService).toBeDefined();
     expect(result.suggestionRepository).toBeDefined();
     expect(result.connectorAnalytics).toBeNull();
+
+    // Host privacy services — single ConsentService authority
+    expect(result.privacy.consentService).toBeDefined();
+    expect(result.privacy.auditLogService).toBeDefined();
+    expect(result.privacy.secureConfigService).toBeDefined();
   });
 
   it('creates extended workflows with WorkflowService', async () => {
@@ -252,5 +335,37 @@ describe('ElectronAdapter', () => {
     expect(mockInitIntegrations).toHaveBeenCalledOnce();
     expect(mockInitWorkflows).toHaveBeenCalledOnce();
     expect(mockInitCSV).toHaveBeenCalledOnce();
+  });
+
+  it('hands the first-sync dedup sweep the real duplicate-detection service (Story 54.2)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(mockSetContactSyncSweepRunner).toHaveBeenCalledOnce();
+    expect(mockSetContactSyncSweepRunner.mock.calls[0][0]).toBe(
+      mockCSVResult.duplicateDetectionService
+    );
+  });
+
+  it('wires the targeted duplicate check into the contact workflow and the plugin contactDedup port (DW-282)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(
+      mockWorkflowResult.kgContactWorkflowService.setDuplicateDetectionService
+    ).toHaveBeenCalledWith(mockCSVResult.duplicateDetectionService);
+    expect(mockSetContactDedupChecker).toHaveBeenCalledWith(
+      mockCSVResult.duplicateDetectionService
+    );
+  });
+
+  it('hands plugin contexts the real contact workflow once it exists (Story 54.2 contact sync creates through it)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(mockSetContactWorkflowService).toHaveBeenCalledOnce();
+    expect(mockSetContactWorkflowService.mock.calls[0][0]).toBe(
+      mockWorkflowResult.kgContactWorkflowService
+    );
   });
 });

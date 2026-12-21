@@ -146,7 +146,7 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 54.4: Outlook Write-Back" (lines 755–767); FR-AR47 (68), FR-AR23 (69), NFR-AR1 (123), NFR-AR9 (131), ADR-E2 (252).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md` § "Story 54.4: Outlook Write-Back" (lines 755–767); FR-AR47 (68), FR-AR23 (69), NFR-AR1 (123), NFR-AR9 (131), ADR-E2 (252).
 - Echo-suppression-for-Graph research (authoritative): `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` cross-cutting invariant #4 (125: "for Graph, record the `changeKey` your own PATCH returned and skip matching delta entries") + §2 Outlook (99–107).
 - Engine upload path + rails + conflicts: `_bmad-output/implementation-artifacts/53-1-…md` (AC4 decision table incl. upload/delete propagation, AC7 StorageEmpty, AC8 per-item commit), `53-2-conflicts-as-first-class-data.md` (Review Inbox, policies).
 - Apple write-back precedent (same engine path, `transactionAuthor` analog): `_bmad-output/implementation-artifacts/53-5-apple-connector-on-the-engine-o-changes-sync.md` (AC3 echo-suppression round-trip; `upload`/`deleteRemote`).

@@ -13,6 +13,7 @@
  * preserved verbatim — this is structural only.
  */
 
+import { setImmediate } from 'node:timers';
 import type {
   ServiceResult,
   DuplicateDetectionServiceInterface,
@@ -24,7 +25,9 @@ import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
 import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import { queuedDuplicatesAnnouncer } from './announceQueuedDuplicates';
 import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
+import { partialContactNameErrors } from '../../../schemas/ContactValidationSchemas';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import type {
@@ -34,7 +37,10 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
-import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
+import {
+  gatherDedupeKeyInput,
+  scoreBestMatchCandidate,
+} from './creationTimeDedupRouting';
 import {
   reconcileMergeFields,
   buildReconcileIncoming,
@@ -44,6 +50,12 @@ import {
 // imported from `../ContactWorkflowFacade.types` (single source of truth
 // shared by all sub-services). They derive their method signatures from
 // the concrete facade classes via `Pick<...>`.
+
+/** The one duplicate-detection method the background check calls (DW-282). */
+type DuplicateChecker = Pick<
+  DuplicateDetectionServiceInterface,
+  'checkContacts'
+>;
 
 /**
  * Mutable context threaded through every stage of `createContact`.
@@ -60,6 +72,8 @@ interface CreationContext {
   autoMerge: boolean;
   createRelationsFlag: boolean;
   checkOnly: boolean;
+  /** False when the caller opted out of the background duplicate scan. */
+  backgroundDuplicateCheck: boolean;
   userId: string | undefined;
   result: ContactCreationResult;
   hashMatchFound: boolean;
@@ -73,8 +87,11 @@ export class ContactCreationWorkflow {
   private readonly contactRelationService: ContactRelationServiceLike;
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
-  private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  /** Late-bound (DW-282): see {@link setDuplicateDetectionService}. */
+  private duplicateDetectionService?: DuplicateChecker;
   private readonly unifiedMatcher?: UnifiedDedupMatcher;
+  /** DW-303: announces a queued review group (no port → no-op). */
+  private readonly announceQueued: () => void;
 
   constructor(services: ContactCreationWorkflowServices) {
     this.entityService = services.entityService;
@@ -86,6 +103,17 @@ export class ContactCreationWorkflow {
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
     this.unifiedMatcher = services.unifiedMatcher;
+    this.announceQueued = queuedDuplicatesAnnouncer(services.graphChangePort);
+  }
+
+  /**
+   * DW-282: wire the duplicate detection service after construction. The
+   * composition root builds it in a later init phase than the contact
+   * workflow (see `ElectronAdapter`), so without this setter the background
+   * duplicate check never had a service to call.
+   */
+  setDuplicateDetectionService(service: DuplicateChecker): void {
+    this.duplicateDetectionService = service;
   }
 
   /**
@@ -156,6 +184,9 @@ export class ContactCreationWorkflow {
       const validationFailure = await this.runValidation(traceId, options);
       if (validationFailure) return validationFailure;
 
+      // Set only when a new contact was created (not check_only, not an
+      // auto-merge short-circuit); the check is launched after the commit.
+      const created: { ctx?: CreationContext } = {};
       const result = await this.transactionManager.withTransaction(
         async (_tx) => {
           const ctx = ContactCreationWorkflow.buildCreationContext(options);
@@ -182,13 +213,24 @@ export class ContactCreationWorkflow {
           // 3. Create related entities and relationships
           await this.createRelations(traceId, ctx);
 
-          // 4. Background duplicate detection (fire-and-forget)
-          this.runBackgroundDuplicateCheck(traceId, ctx);
+          // 4. Background duplicate detection — scheduled below, after the
+          // transaction committed.
+          created.ctx = ctx;
 
           await this.opikEndTrace(traceId, ctx.result);
           return ctx.result;
         }
       );
+
+      // DW-282: fire-and-forget, launched only after the commit and deferred
+      // with setImmediate so it never joins the creation transaction and runs
+      // after the facade's post-create taps (source record, blocking keys).
+      const committedCtx = created.ctx;
+      if (committedCtx) {
+        setImmediate(() =>
+          this.runBackgroundDuplicateCheck(traceId, committedCtx)
+        );
+      }
 
       return { success: true, data: result };
     } catch (error) {
@@ -212,53 +254,35 @@ export class ContactCreationWorkflow {
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult> | null> {
     const validationSpan = await this.opikStartSpan(traceId, 'validation');
+    const partialName = options.allow_partial_name === true;
 
     const validationResult = await this.validationService.validateContactForm(
       options.contact_data,
       {
         region: this.validationService.getRegion(),
         skipDeduplication: options.skip_deduplication || false,
-        allowPartialData: false,
+        // Story 54.2: relaxes the two name fields only; the partial-name
+        // rule keeps "at least one name" and the length cap.
+        allowPartialData: partialName,
       }
     );
+    const errors = validationResult.isValid
+      ? []
+      : validationResult.errors.map((e) => e.message);
+    if (partialName) {
+      errors.push(...partialContactNameErrors(options.contact_data));
+    }
 
     await this.opikEndSpan(validationSpan);
 
-    if (validationResult.isValid) return null;
+    if (errors.length === 0) return null;
 
     await this.opikEndTrace(traceId, undefined, 'Validation failed');
     return {
       success: false,
-      error: validationResult.errors.map((e) => e.message).join(', '),
+      error: errors.join(', '),
       data: undefined,
     };
-  }
-
-  /**
-   * Collect primary + secondary emails and phones for dedupe-key
-   * generation. Extracted from `tryHashBasedDedup` so the hash dedup
-   * method's cyclomatic complexity stays inside the project budget —
-   * each `?.` and `||` counts as a branch.
-   */
-  private static gatherDedupeKeyInput(
-    contactData: ContactCreationWorkflowOptions['contact_data']
-  ): {
-    primaryEmail: string;
-    primaryPhone: string;
-    allEmails: string[];
-    allPhones: string[];
-  } {
-    const primaryEmail = contactData.email || '';
-    const primaryPhone = contactData.phone || '';
-    const allEmails = [
-      primaryEmail,
-      ...(contactData.emails?.map((e) => e.address) || []),
-    ].filter(Boolean);
-    const allPhones = [
-      primaryPhone,
-      ...(contactData.phones?.map((p) => p.number) || []),
-    ].filter(Boolean);
-    return { primaryEmail, primaryPhone, allEmails, allPhones };
   }
 
   /**
@@ -276,6 +300,7 @@ export class ContactCreationWorkflow {
       auto_merge = false,
       create_relations = true,
       check_only = false,
+      background_duplicate_check = true,
       user_id,
     } = options;
 
@@ -286,6 +311,7 @@ export class ContactCreationWorkflow {
       autoMerge: auto_merge,
       createRelationsFlag: create_relations,
       checkOnly: check_only,
+      backgroundDuplicateCheck: background_duplicate_check,
       userId: user_id,
       result: {
         contact: null,
@@ -346,7 +372,7 @@ export class ContactCreationWorkflow {
     const hashSpan = await this.opikStartSpan(traceId, 'hash_lookup');
 
     const keysResult = this.dedupeKeyService.generateKeys(
-      ContactCreationWorkflow.gatherDedupeKeyInput(ctx.contactData)
+      gatherDedupeKeyInput(ctx.contactData)
     );
 
     if (!keysResult.success || !keysResult.data) {
@@ -598,19 +624,19 @@ export class ContactCreationWorkflow {
     await this.opikEndSpan(createSpan);
 
     if (!contactResult.data) {
+      // Field names only, never values: on the sync path contactData is a
+      // third-party account's contact (names, emails, phones). The error is
+      // logged again by the caller, so its details stay value-free too.
+      const fields = Object.keys(ctx.contactData);
       logger.error('Failed to create contact entity', {
-        contactData: ctx.contactData,
+        fields,
         operation: 'createContact',
         error: contactResult.error,
-        fullResult: contactResult,
       });
       throw new DatabaseError(
         `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
         {
-          contactData: {
-            firstName: ctx.contactData.first_name,
-            lastName: ctx.contactData.last_name,
-          },
+          fields,
           operation: 'createContact',
           error: contactResult.error,
         }
@@ -677,13 +703,21 @@ export class ContactCreationWorkflow {
    * Stage 4 (Story 4.1, Task 4, Subtask 4.1): Background duplicate
    * detection. Runs asynchronously after contact save to queue
    * potential duplicates without blocking the creation transaction.
-   * Errors are caught and logged for monitoring (Subtask 4.4).
+   * Errors are caught and logged for monitoring (Subtask 4.4). Skipped
+   * when the caller passed `background_duplicate_check: false`.
+   *
+   * DW-282: runs the unified matcher for this contact against the whole
+   * base (`checkContacts`, targeted historical sweep) and writes the review
+   * queue (`duplicate_groups`) — no longer the legacy `checkSingleContact`,
+   * whose `duplicate_suggestions` nothing reads. Review-only: this automatic
+   * check never auto-merges, whatever the score.
    */
   private runBackgroundDuplicateCheck(
     traceId: string | undefined,
     ctx: CreationContext
   ): void {
     const contact = ctx.result.contact;
+    if (!ctx.backgroundDuplicateCheck) return;
     if (!this.duplicateDetectionService || !contact?.id) return;
 
     const dupCheckSpanPromise = this.opikStartSpan(
@@ -692,24 +726,19 @@ export class ContactCreationWorkflow {
     );
 
     this.duplicateDetectionService
-      .checkSingleContact({
-        contact_id: contact.id,
-        skip_recent_check: true, // Always check new contacts
-        time_window_days: 90, // Check last 90 days of contacts
-      })
+      .checkContacts([contact.id], { autoMerge: false })
       .then((dupResult) => {
-        if (
-          dupResult.success &&
-          dupResult.data &&
-          dupResult.data.duplicates_found > 0
-        ) {
-          // Subtask 4.4: Event emission for new duplicates
-          logger.info('Background duplicate check found matches', {
+        // An unsuccessful result is logged by the catch below.
+        if (!dupResult.success) throw new Error(dupResult.error);
+        if (dupResult.data && dupResult.data.queued > 0) {
+          // Subtask 4.4: matches are queued for review in duplicate_groups.
+          logger.info('Background duplicate check queued matches', {
             contactId: contact.id,
-            duplicatesFound: dupResult.data.duplicates_found,
+            queued: dupResult.data.queued,
           });
-          // Event system can listen to this log or we can emit an event here
-          // TODO: Emit event when event system is implemented
+          // DW-303: the queue write has committed once `checkContacts`
+          // resolves — announce it so the renderer refreshes.
+          this.announceQueued();
         }
       })
       .catch((error: Error) => {

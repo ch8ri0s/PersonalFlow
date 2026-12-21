@@ -7,7 +7,9 @@
  */
 
 import { useCallback } from 'react';
-import { useToast } from '../../hooks';
+import { useToast, useTranslation } from '../../hooks';
+import { useMergeUndo } from '../../hooks/mergeOperations/useMergeUndo';
+import { runMergeUndoFromToast } from './runMergeUndoFromToast';
 import {
   buildMergeSuccessMessage,
   buildMergeErrorMessage,
@@ -29,7 +31,17 @@ interface MergeSuccessParams {
   mergedCount?: number;
   canUndo?: boolean;
   mergeHistoryId?: string;
+  /**
+   * Opt-in Undo button on the toast. Called after the undo succeeds, so the
+   * caller can reload what the merge changed (list, groups). Without it the
+   * toast only says the merge can be undone from Merge History. Pass it only
+   * with a real merge history id: undo is keyed by that id.
+   */
+  onUndone?: () => void;
 }
+
+/** Long enough to read the toast and reach its Undo button. */
+const UNDO_TOAST_DURATION_MS = 10000;
 
 interface MergeErrorParams {
   operation: 'merge' | 'undo' | 'validate' | 'preview';
@@ -43,6 +55,8 @@ interface UndoSuccessParams {
 
 export const useMergeNotifications = () => {
   const toast = useToast();
+  const { t } = useTranslation();
+  const { undoMerge } = useMergeUndo();
 
   /**
    * Show success notification after merge
@@ -50,9 +64,23 @@ export const useMergeNotifications = () => {
   const showMergeSuccess = useCallback(
     (params: MergeSuccessParams = {}) => {
       const { title, description } = buildMergeSuccessMessage(params);
-      return toast.success(title, { description, ...MERGE_SUCCESS_CONFIG });
+      const { canUndo = true, mergeHistoryId, onUndone } = params;
+      if (!canUndo || !mergeHistoryId || !onUndone) {
+        return toast.success(title, { description, ...MERGE_SUCCESS_CONFIG });
+      }
+      return toast.successWithUndo(
+        title,
+        () =>
+          runMergeUndoFromToast({ toast, undoMerge, mergeHistoryId, onUndone }),
+        {
+          description,
+          ...MERGE_SUCCESS_CONFIG,
+          duration: UNDO_TOAST_DURATION_MS,
+          undoLabel: t('merge.success.undo'),
+        }
+      );
     },
-    [toast]
+    [toast, t, undoMerge]
   );
 
   /**

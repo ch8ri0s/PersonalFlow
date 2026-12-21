@@ -73,53 +73,24 @@ registerAndLog(
   services
 );
 
-// 4. Add to /src/main/preload.ts allowlist
-const allowedChannelPrefixes = ['my-feature:'];
+// 4. Add the prefix once to IPC_CHANNEL_PREFIXES in src/shared/ipcChannelAllowlist.ts,
+//    then expose the channel from a family module in src/main/preload/
 ```
 
-### Service with ServiceResult
+### Service (throws typed errors)
 
 ```typescript
-import type { ServiceResult } from '@/types/service';
-import { EntityRepository } from '@/repositories/EntityRepository';
-
 export class MyFeatureService {
-  constructor(private entityRepo: EntityRepository) {}
+  constructor(private readonly entityRepo: EntityRepository) {}
 
-  async execute(
-    params: MyFeatureRequest
-  ): Promise<ServiceResult<MyFeatureResponse>> {
-    try {
-      const entity = await this.entityRepo.findById(params.entity_id);
+  async execute(params: MyFeatureRequest): Promise<MyFeatureResponse> {
+    const entity = await this.entityRepo.findById(params.entity_id);
+    if (!entity) throw new EntityNotFoundError(params.entity_id);
 
-      if (!entity) {
-        return {
-          success: false,
-          error: {
-            code: 'ENTITY_NOT_FOUND',
-            message: `Entity ${params.entity_id} not found`,
-          },
-        };
-      }
-
-      let relations: Relation[] | undefined;
-      if (params.options?.include_relations) {
-        relations = await this.entityRepo.getRelations(params.entity_id);
-      }
-
-      return {
-        success: true,
-        data: { data: entity, relations },
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: {
-          code: 'EXECUTION_FAILED',
-          message: error instanceof Error ? error.message : 'Unknown error',
-        },
-      };
-    }
+    const relations = params.options?.include_relations
+      ? await this.entityRepo.getRelations(params.entity_id)
+      : undefined;
+    return { data: entity, relations };
   }
 }
 ```
@@ -127,45 +98,47 @@ export class MyFeatureService {
 ### Repository Method
 
 ```typescript
-import Database from 'better-sqlite3';
+import type { IDatabaseAccess } from '../database/IDatabaseAccess';
 
 export class EntityRepository {
-  constructor(private db: Database.Database) {}
+  constructor(private readonly db: IDatabaseAccess) {}
 
   async findById(id: string): Promise<Entity | null> {
-    const stmt = this.db.prepare(`
-      SELECT id, entity_type, data, created_at, updated_at
-      FROM entities
-      WHERE id = ? AND deleted_at IS NULL
-    `);
-
-    const row = stmt.get(id) as EntityRow | undefined;
+    // IDatabaseAccess has no .get(): use .all() and take the first row
+    const rows = this.db
+      .prepare(
+        `SELECT id, type, properties, created_at, updated_at
+         FROM entities
+         WHERE id = ? AND is_current = 1 AND deleted_at IS NULL`
+      )
+      .all(id) as EntityRow[];
+    const row = rows[0];
     if (!row) return null;
 
     return {
       id: row.id,
-      entity_type: row.entity_type,
-      data: JSON.parse(row.data),
+      type: row.type,
+      properties: JSON.parse(row.properties),
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
   }
 
   async create(
-    entity_type: EntityType,
-    data: Record<string, unknown>
+    type: EntityType,
+    properties: Record<string, unknown>
   ): Promise<Entity> {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
 
-    const stmt = this.db.prepare(`
-      INSERT INTO entities (id, entity_type, data, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-    `);
+    this.db
+      .prepare(
+        `INSERT INTO entities (id, type, properties, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(id, type, JSON.stringify(properties), now, now);
 
-    stmt.run(id, entity_type, JSON.stringify(data), now, now);
-
-    return { id, entity_type, data, created_at: now, updated_at: now };
+    return { id, type, properties, created_at: now, updated_at: now };
   }
 }
 ```
@@ -173,8 +146,6 @@ export class EntityRepository {
 ### Workflow Service (Multi-step)
 
 ```typescript
-import type { ServiceResult } from '@/types/service';
-
 export class ContactWorkflowService {
   constructor(
     private entityService: EntityService,
@@ -183,40 +154,30 @@ export class ContactWorkflowService {
 
   async createContactWithCompany(
     params: CreateContactParams
-  ): Promise<ServiceResult<Contact>> {
+  ): Promise<Contact> {
     // 1. Create contact
-    const contactResult = await this.entityService.createEntity('Contact', {
+    const contact = await this.entityService.createEntity('Contact', {
       first_name: params.first_name,
       last_name: params.last_name,
     });
 
-    if (!contactResult.success) {
-      return contactResult;
-    }
-
     // 2. Create company relation if provided
     if (params.company_id) {
-      const relationResult = await this.relationService.createRelation(
-        contactResult.data.id,
-        params.company_id,
-        'works_at',
-        { is_current: true }
-      );
-
-      if (!relationResult.success) {
-        // Rollback contact creation
-        await this.entityService.deleteEntity(contactResult.data.id);
-        return {
-          success: false,
-          error: {
-            code: 'RELATION_FAILED',
-            message: 'Failed to link contact to company',
-          },
-        };
+      try {
+        await this.relationService.createRelation(
+          contact.id,
+          params.company_id,
+          'works_at',
+          { is_current: true }
+        );
+      } catch (error) {
+        // Rollback contact creation, then rethrow the original error
+        await this.entityService.deleteEntity(contact.id);
+        throw error;
       }
     }
 
-    return contactResult;
+    return contact;
   }
 }
 ```
@@ -238,72 +199,20 @@ interface CreateContactParams {
 const query = `
   SELECT first_name, last_name, is_current
   FROM entities
-  WHERE entity_type = 'Contact' AND deleted_at IS NULL
+  WHERE type = 'Contact' AND is_current = 1 AND deleted_at IS NULL
 `;
 
 // Service responses
 return {
-  success: true,
-  data: {
-    first_name: 'John',
-    last_name: 'Doe',
-    created_at: new Date().toISOString(),
-  },
+  first_name: 'John',
+  last_name: 'Doe',
+  created_at: new Date().toISOString(),
 };
 ```
 
 ## ServiceResult Pattern
 
-```typescript
-interface ServiceResult<T> {
-  success: boolean;
-  data?: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: unknown;
-  };
-}
-
-// Always return ServiceResult from services
-async function doSomething(): Promise<ServiceResult<Data>> {
-  try {
-    const data = await performAction();
-    return { success: true, data };
-  } catch (error) {
-    return {
-      success: false,
-      error: {
-        code: 'ACTION_FAILED',
-        message: error.message,
-      },
-    };
-  }
-}
-```
-
-## Performance Patterns
-
-```typescript
-// Batch operations with transactions
-const insertMany = this.db.transaction((entities: Entity[]) => {
-  const stmt = this.db.prepare(`
-    INSERT INTO entities (id, entity_type, data)
-    VALUES (?, ?, ?)
-  `);
-  for (const entity of entities) {
-    stmt.run(entity.id, entity.entity_type, JSON.stringify(entity.data));
-  }
-});
-insertMany(contacts); // 100x faster than individual inserts
-
-// Avoid N+1 - use batch queries
-const entityIds = entities.map((e) => e.id);
-const relations = await this.relationRepo.batchFindBySourceIds(entityIds);
-
-// Use prepared statements (auto-cached by better-sqlite3)
-const stmt = this.db.prepare('SELECT * FROM entities WHERE id = ?');
-```
+Services throw typed errors (`EntityNotFoundError`, `ValidationError`, ... see `src/services/CLAUDE.md`); `IPCHandlerFactory` converts them to `ServiceResult<T>` (AD-6). `ServiceResult.error` is a string with a sibling `code` (`src/utils/ServiceResultBuilder.ts`).
 
 ## IPC Handler Checklist
 
@@ -311,9 +220,9 @@ const stmt = this.db.prepare('SELECT * FROM entities WHERE id = ?');
 - [ ] Zod schema for request validation
 - [ ] Handler uses `factory.register<TReq, TRes>(...)`
 - [ ] Registered in `registerHandlers.ts`
-- [ ] Exposed in preload — BOTH `src/main/preload.ts` allowlist AND the matching channel module in `src/main/preload/`
-- [ ] Handler-count assertion updated in the registration test
-- [ ] Returns `ServiceResult<T>`
+- [ ] Prefix added once in `src/shared/ipcChannelAllowlist.ts` and channel exposed from a family module in `src/main/preload/`
+- [ ] New register module asserted in `registerHandlers.test.ts` (per group; no global count)
+- [ ] Service throws typed errors; the factory returns `ServiceResult<T>`
 - [ ] Uses `snake_case` for all parameters
 
 ## File Structure
@@ -334,7 +243,7 @@ src/
 
 ## Gotchas
 
-> **MUST READ before backend work.** See [gotchas.md](gotchas.md) for critical pitfalls in migrations, handlers, and services.
+> Read [gotchas.md](gotchas.md) before backend work: it lists pitfalls in migrations, handlers and services that fail silently.
 > Migration scaffold: Run `bash .claude/skills/personalflow-backend/scripts/new-migration.sh <name>` to generate a correctly formatted migration file.
 
 ## Escalation

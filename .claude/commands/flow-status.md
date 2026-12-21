@@ -12,7 +12,7 @@ Display comprehensive Git Flow repository status
 
 - Current branch: !`git branch --show-current`
 - Git status: !`git status --porcelain`
-- Branch list: !`git branch -a | grep -E '(feature|release|hotfix|develop|main)' | head -20`
+- Branch list: !`git branch -a | grep -E '(feature|release|hotfix|dev|main)' | head -20`
 - Latest tags: !`git tag --sort=-version:refname | head -5`
 - Recent commits: !`git log --oneline --graph --all -10`
 - Remote status: !`git remote -v`
@@ -33,7 +33,7 @@ if [[ $CURRENT_BRANCH == "main" ]]; then
   BRANCH_TYPE="🏠 Production"
   ICON="🏠"
   STATUS_COLOR="red"
-elif [[ $CURRENT_BRANCH == "develop" ]]; then
+elif [[ $CURRENT_BRANCH == "dev" ]]; then
   BRANCH_TYPE="🔀 Integration"
   ICON="🔀"
   STATUS_COLOR="blue"
@@ -102,7 +102,7 @@ fi
    Author: John Doe <john@example.com>
 
 🎯 MERGE TARGET
-   Will merge to: develop
+   Will merge to: dev (via PR)
    Merge status: ✓ Ready (no conflicts)
 
    Estimated files affected: 12
@@ -119,13 +119,14 @@ fi
 ### 3. Branch-Specific Information
 
 **For Feature Branches:**
+
 ```
 🌿 FEATURE BRANCH: feature/user-authentication
 
 Branch info:
   Created: 2 days ago
-  Base branch: develop
-  Merge target: develop
+  Base branch: dev
+  Merge target: dev (via PR)
 
 Progress:
   Commits: 5
@@ -134,7 +135,7 @@ Progress:
   Lines removed: 87
 
 Status:
-  ✓ No merge conflicts with develop
+  ✓ No merge conflicts with dev
   ✓ Branch is up to date with remote
   ⚠️  3 uncommitted changes
   ⚠️  Tests not run recently
@@ -143,18 +144,19 @@ Next steps:
   1. Commit your changes
   2. Run tests: npm test
   3. Push to remote: git push
-  4. When ready: /finish
+  4. When ready: /finish (pushes and opens a PR into dev)
 ```
 
 **For Release Branches:**
+
 ```
 🚀 RELEASE BRANCH: release/v1.3.0
 
 Release info:
   Version: v1.3.0
   Created: 1 day ago
-  Base branch: develop
-  Merge targets: main, develop
+  Base branch: dev
+  Merge targets: main (PR), then dev (back-merge PR)
 
 Release contents:
   Features: 5
@@ -176,12 +178,13 @@ Checklist:
 Next steps:
   1. Run final tests: npm test
   2. Review CHANGELOG.md
-  3. Create PR: gh pr create
-  4. Get approvals
-  5. Finish release: /finish
+  3. Open the PR into main: /finish
+  4. Human reviews and merges once the 10 required checks pass
+  5. Tag, then open the back-merge PR into dev
 ```
 
 **For Hotfix Branches:**
+
 ```
 🔥 HOTFIX BRANCH: hotfix/critical-security-patch
 
@@ -189,7 +192,7 @@ Hotfix info:
   Issue: critical-security-patch
   Created: 2 hours ago
   Base branch: main
-  Merge targets: main, develop
+  Merge targets: main (PR), then dev (back-merge PR)
   Severity: CRITICAL
 
 Version info:
@@ -208,13 +211,14 @@ Status:
 Next steps:
   1. Commit remaining changes
   2. Final testing
-  3. Create emergency PR
-  4. Get fast-track approval
-  5. Finish and deploy: /finish
+  3. Open the emergency PR into main: /finish
+  4. Human reviews and merges once the 10 required checks pass
+  5. Tag, deploy, then open the back-merge PR into dev
   6. Monitor production
 ```
 
 **For Main Branch:**
+
 ```
 🏠 MAIN BRANCH (Production)
 
@@ -245,9 +249,10 @@ To start new work:
   /hotfix <name>     - Emergency fix
 ```
 
-**For Develop Branch:**
+**For Dev Branch:**
+
 ```
-🔀 DEVELOP BRANCH (Integration)
+🔀 DEV BRANCH (Integration)
 
 Integration info:
   Ahead of main: 12 commits
@@ -293,7 +298,7 @@ List all active Git Flow branches:
 
 🏠 Main branches:
   main    (production, v1.2.0)
-  develop (integration, +12 commits ahead)
+  dev     (integration, +12 commits ahead)
 
 📦 Stale branches (older than 30 days):
   feature/old-experiment       (45 days old)
@@ -331,6 +336,7 @@ Next Steps:
 ### 6. Error States
 
 **Not in Git Repository:**
+
 ```
 ❌ Not in a git repository
 
@@ -342,22 +348,21 @@ Or navigate to a git repository.
 ```
 
 **No Git Flow Structure:**
+
 ```
 ⚠️  Git Flow structure not detected
 
 Missing branches:
-  - develop (integration branch)
+  - dev (integration branch)
   - main (production branch)
 
-Initialize Git Flow:
-  git flow init
-
-Or create branches manually:
-  git checkout -b develop
-  git checkout -b main
+Both exist on GitHub and are protected. Fetch them instead of creating them:
+  git fetch origin dev main
+  git checkout -b dev --track origin/dev
 ```
 
 **Remote Not Configured:**
+
 ```
 ⚠️  No remote repository configured
 
@@ -403,7 +408,7 @@ Based on current state, suggest next commands:
 🎯 SUGGESTED NEXT COMMANDS
 
 For current branch (feature/user-authentication):
-  /finish           - Complete and merge feature
+  /finish           - Push and open a PR into dev
   /flow-status      - Refresh this status
 
 To start new work:
@@ -426,12 +431,14 @@ Repository maintenance:
 ## Best Practices
 
 **Regular Status Checks:**
+
 - ✅ Run /flow-status daily
 - ✅ Check before starting new work
 - ✅ Verify before finishing branches
 - ✅ Monitor for stale branches
 
 **Status Indicators:**
+
 - ✓ Green: Good to proceed
 - ⚠️ Yellow: Attention needed
 - ✗ Red: Action required

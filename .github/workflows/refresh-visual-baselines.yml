@@ -31,7 +31,7 @@ env:
 jobs:
   refresh:
     name: Refresh visual baselines (CI macOS)
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -43,9 +43,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
-      # `npm ci` (no --ignore-scripts) runs the project's postinstall:
-      # `electron-builder install-app-deps && rebuild-native.cjs electron`.
-      # Required so Playwright can launch the real electron binary.
+      # `npm ci` without --ignore-scripts, so electron's own install script
+      # downloads the binary Playwright launches.
       - run: npm ci --prefer-offline
       - run: npx --no-install playwright install --with-deps chromium
       - run: npx --no-install electron-vite build

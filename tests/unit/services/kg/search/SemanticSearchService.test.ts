@@ -41,8 +41,9 @@ function makeMockDb(): IDatabaseAccess {
   } as unknown as IDatabaseAccess;
 }
 
-function makeMockTransformers(): TransformersService {
+function makeMockTransformers(modelPresent = true): TransformersService {
   return {
+    isEmbeddingModelPresent: vi.fn().mockReturnValue(modelPresent),
     generateEmbedding: vi.fn().mockResolvedValue({
       success: true,
       data: { embedding: new Float32Array(384).fill(0.1) },
@@ -125,5 +126,103 @@ describe('SemanticSearchService — vector search threshold plumbing', () => {
       similarityThreshold: 0.95,
       entityType: 'Contact',
     });
+  });
+});
+
+describe('SemanticSearchService — hidden kinds (M9, AC-208)', () => {
+  it('never returns a Task, even with no type filter', () => {
+    const service = new SemanticSearchService(
+      makeMockDb(),
+      makeMockTransformers()
+    );
+    const matches = (type: string, filter?: string[]) =>
+      (service as any).matchesEntityTypeFilter({ type }, filter);
+    expect(matches('Task')).toBe(false);
+    expect(matches('Task', ['Task'])).toBe(false);
+    expect(matches('Contact')).toBe(true);
+    expect(matches('Contact', ['Company'])).toBe(false);
+  });
+});
+
+describe('SemanticSearchService — embeddings readiness (Story 91.3)', () => {
+  it('answers SEMANTIC_SEARCH_NOT_READY without embedding when the model is absent', async () => {
+    const transformers = makeMockTransformers(false);
+    const { repo } = makeMockVectorRepository();
+    const service = new SemanticSearchService(makeMockDb(), transformers, repo);
+
+    const result = await service.semanticSearch({
+      query: 'Alice',
+      use_embeddings: true,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.errorCode).toBe('SEMANTIC_SEARCH_NOT_READY');
+    // Never embeds (an embed() with the model absent would start a download).
+    expect(transformers.generateEmbedding).not.toHaveBeenCalled();
+    expect(repo.searchSimilar).not.toHaveBeenCalled();
+  });
+
+  it('runs the vector search when the model is present', async () => {
+    const transformers = makeMockTransformers(true);
+    const { repo, capturedOptions } = makeMockVectorRepository();
+    const service = new SemanticSearchService(makeMockDb(), transformers, repo);
+
+    const result = await service.semanticSearch({
+      query: 'Alice',
+      use_embeddings: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.errorCode).toBeUndefined();
+    expect(transformers.generateEmbedding).toHaveBeenCalled();
+    expect(capturedOptions).toHaveLength(1);
+  });
+
+  it('does not check readiness when embeddings are not requested', async () => {
+    const transformers = makeMockTransformers(false);
+    const { repo } = makeMockVectorRepository();
+    const service = new SemanticSearchService(makeMockDb(), transformers, repo);
+
+    const result = await service.semanticSearch({ query: 'Alice' });
+
+    expect(result).toMatchObject({ success: true, data: [] });
+    expect(transformers.isEmbeddingModelPresent).not.toHaveBeenCalled();
+  });
+});
+
+describe('SemanticSearchService — late wiring (Story 91.3, production boot order)', () => {
+  // Production builds the search facade before TransformersService exists,
+  // then injects the embeddings stack via setVectorDependencies.
+  it('answers [] before wiring, then the readiness verdict after it', async () => {
+    const service = new SemanticSearchService(makeMockDb());
+    const opts = { query: 'Alice', use_embeddings: true };
+
+    expect(await service.semanticSearch(opts)).toMatchObject({
+      success: true,
+      data: [],
+    });
+
+    const absent = makeMockTransformers(false);
+    const { repo } = makeMockVectorRepository();
+    service.setVectorDependencies(absent, repo);
+    const notReady = await service.semanticSearch(opts);
+    expect(notReady.errorCode).toBe('SEMANTIC_SEARCH_NOT_READY');
+    expect(absent.generateEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('runs vectors once wired with the model present', async () => {
+    const service = new SemanticSearchService(makeMockDb());
+    const present = makeMockTransformers(true);
+    const { repo, capturedOptions } = makeMockVectorRepository();
+    service.setVectorDependencies(present, repo);
+
+    const result = await service.semanticSearch({
+      query: 'Alice',
+      use_embeddings: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(present.generateEmbedding).toHaveBeenCalled();
+    expect(capturedOptions).toHaveLength(1);
   });
 });

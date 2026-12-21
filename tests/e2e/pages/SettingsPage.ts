@@ -6,12 +6,7 @@ import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 export type SettingsTab =
-  | 'general'
-  | 'profile'
-  | 'privacy'
-  | 'integrations'
-  | 'ai'
-  | 'aiProviders';
+  'general' | 'profile' | 'privacy' | 'integrations' | 'ai' | 'aiProviders';
 
 export class SettingsPage extends BasePage {
   constructor(page: Page) {

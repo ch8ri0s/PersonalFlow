@@ -10,8 +10,17 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Unmock better-sqlite3 for repository tests - we need the real implementation
 vi.unmock('better-sqlite3');
 
-import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
-import type { CreateContactSnapshotData, ContactSnapshotFilter } from '../../../src/repositories/ContactSnapshotRepository';
+import {
+  ContactSnapshotRepository,
+  MOVED_INTERACTION_IDS_KEY,
+  parseSnapshotRelationships,
+  serializeSnapshotRelationships,
+  SENSITIVE_KEY,
+} from '../../../src/repositories/ContactSnapshotRepository';
+import type {
+  CreateContactSnapshotData,
+  ContactSnapshotFilter,
+} from '../../../src/repositories/ContactSnapshotRepository';
 import type { DatabaseService } from '../../../src/types/services';
 import Database from 'better-sqlite3';
 
@@ -60,7 +69,10 @@ describe('ContactSnapshotRepository', () => {
         const stmt = db.prepare(sql);
         return (stmt.get(...params) as T) || null;
       },
-      executeStatement: (sql: string, params: any[] = []): Database.RunResult => {
+      executeStatement: (
+        sql: string,
+        params: any[] = []
+      ): Database.RunResult => {
         const stmt = db.prepare(sql);
         return stmt.run(...params);
       },
@@ -175,7 +187,9 @@ describe('ContactSnapshotRepository', () => {
 
       expect(snapshot.snapshot_data).toEqual(data.snapshot_data);
       expect(snapshot.snapshot_data.personal.addresses).toHaveLength(2);
-      expect(snapshot.snapshot_data.professional.skills).toContain('TypeScript');
+      expect(snapshot.snapshot_data.professional.skills).toContain(
+        'TypeScript'
+      );
     });
   });
 
@@ -231,7 +245,220 @@ describe('ContactSnapshotRepository', () => {
 
       // Verify no snapshots were created
       const all = await repository.find();
-      expect(all.find(s => s.id === 'snap_tx_1')).toBeUndefined();
+      expect(all.find((s) => s.id === 'snap_tx_1')).toBeUndefined();
+    });
+  });
+
+  // DW-55/DW-59: merge records which contact_interactions rows it re-homed
+  // off a loser; the ids ride in the snapshot_relationships JSON under a
+  // reserved key and must never surface as a relation group.
+  describe('moved_interaction_ids', () => {
+    const rawRelationships = (id: string) =>
+      (
+        db
+          .prepare(
+            'SELECT snapshot_relationships FROM contact_snapshots WHERE id = ?'
+          )
+          .get(id) as { snapshot_relationships: string | null }
+      ).snapshot_relationships;
+
+    it('round-trips through create and is stripped from snapshot_relationships', async () => {
+      const snapshot = await repository.create({
+        id: 'snap_moved',
+        entity_id: 'contact_loser',
+        entity_type: 'Contact',
+        snapshot_data: { first_name: 'Ada' },
+        snapshot_relationships: {
+          has_email: [{ id: 'rel-1', relation_type: 'has_email' }],
+        },
+        merge_history_id: 'merge_1',
+        moved_interaction_ids: ['ci-1', 'ci-2'],
+      });
+
+      expect(snapshot.moved_interaction_ids).toEqual(['ci-1', 'ci-2']);
+      expect(snapshot.snapshot_relationships).toEqual({
+        has_email: [{ id: 'rel-1', relation_type: 'has_email' }],
+      });
+      expect(JSON.parse(rawRelationships('snap_moved')!)).toEqual({
+        has_email: [{ id: 'rel-1', relation_type: 'has_email' }],
+        [MOVED_INTERACTION_IDS_KEY]: ['ci-1', 'ci-2'],
+      });
+
+      const [byMerge] = await repository.findByMergeHistory('merge_1');
+      expect(byMerge.moved_interaction_ids).toEqual(['ci-1', 'ci-2']);
+      expect(byMerge.snapshot_relationships).not.toHaveProperty(
+        MOVED_INTERACTION_IDS_KEY
+      );
+    });
+
+    it('stores the ids even when the loser had no relationships', async () => {
+      const snapshot = await repository.create({
+        id: 'snap_moved_norel',
+        entity_id: 'contact_loser',
+        entity_type: 'Contact',
+        snapshot_data: {},
+        moved_interaction_ids: ['ci-1'],
+      });
+
+      expect(snapshot.moved_interaction_ids).toEqual(['ci-1']);
+      expect(snapshot.snapshot_relationships).toEqual({});
+    });
+
+    it('leaves storage unchanged and the field absent when nothing moved', async () => {
+      const withEmpty = await repository.create({
+        id: 'snap_empty_moved',
+        entity_id: 'contact_1',
+        entity_type: 'Contact',
+        snapshot_data: {},
+        moved_interaction_ids: [],
+      });
+      const legacy = await repository.create({
+        id: 'snap_legacy',
+        entity_id: 'contact_2',
+        entity_type: 'Contact',
+        snapshot_data: {},
+        snapshot_relationships: { works_at: [] },
+      });
+
+      expect(rawRelationships('snap_empty_moved')).toBeNull();
+      expect(withEmpty.snapshot_relationships).toBeNull();
+      expect(withEmpty).not.toHaveProperty('moved_interaction_ids');
+      expect(JSON.parse(rawRelationships('snap_legacy')!)).toEqual({
+        works_at: [],
+      });
+      expect(legacy).not.toHaveProperty('moved_interaction_ids');
+    });
+
+    it('serializes the ids through createMany too', async () => {
+      const [created] = await repository.createMany([
+        {
+          id: 'snap_many_moved',
+          entity_id: 'contact_loser',
+          entity_type: 'Contact',
+          snapshot_data: {},
+          moved_interaction_ids: ['ci-9'],
+        },
+      ]);
+
+      expect(created.moved_interaction_ids).toEqual(['ci-9']);
+    });
+  });
+
+  describe('sensitive (Story 72.1)', () => {
+    const rawRelationships = (id: string) =>
+      (
+        db
+          .prepare(
+            'SELECT snapshot_relationships FROM contact_snapshots WHERE id = ?'
+          )
+          .get(id) as { snapshot_relationships: string | null }
+      ).snapshot_relationships;
+
+    it.each([true, false])(
+      'round-trips sensitive=%s under the reserved key, stripped on read',
+      async (sensitive) => {
+        const snapshot = await repository.create({
+          id: `snap_sensitive_${sensitive}`,
+          entity_id: 'contact_1',
+          entity_type: 'Contact',
+          snapshot_data: {},
+          snapshot_relationships: { works_at: [] },
+          merge_history_id: 'merge_s',
+          sensitive,
+        });
+
+        expect(snapshot.sensitive).toBe(sensitive);
+        expect(snapshot.snapshot_relationships).toEqual({ works_at: [] });
+        expect(JSON.parse(rawRelationships(snapshot.id)!)).toEqual({
+          works_at: [],
+          [SENSITIVE_KEY]: sensitive,
+        });
+      }
+    );
+
+    it('stores the flag alongside moved interaction ids without relationships', async () => {
+      const snapshot = await repository.create({
+        id: 'snap_sensitive_moved',
+        entity_id: 'contact_loser',
+        entity_type: 'Contact',
+        snapshot_data: {},
+        moved_interaction_ids: ['ci-1'],
+        sensitive: true,
+      });
+      expect(snapshot).toMatchObject({
+        sensitive: true,
+        moved_interaction_ids: ['ci-1'],
+        snapshot_relationships: {},
+      });
+    });
+
+    it('leaves the field absent on a snapshot without it (pre-72.1)', async () => {
+      const legacy = await repository.create({
+        id: 'snap_no_flag',
+        entity_id: 'contact_2',
+        entity_type: 'Contact',
+        snapshot_data: {},
+      });
+      expect(rawRelationships('snap_no_flag')).toBeNull();
+      expect(legacy).not.toHaveProperty('sensitive');
+    });
+
+    it('drops a malformed reserved value', () => {
+      expect(
+        parseSnapshotRelationships(JSON.stringify({ [SENSITIVE_KEY]: 'yes' }))
+      ).toEqual({ snapshot_relationships: {} });
+    });
+  });
+
+  describe('parseSnapshotRelationships', () => {
+    it('returns null relationships for an absent column', () => {
+      expect(parseSnapshotRelationships(null)).toEqual({
+        snapshot_relationships: null,
+      });
+      expect(parseSnapshotRelationships(undefined)).toEqual({
+        snapshot_relationships: null,
+      });
+    });
+
+    it('passes a pre-DW-55 row through untouched, with no moved ids', () => {
+      const parsed = parseSnapshotRelationships(
+        JSON.stringify({ has_email: [{ id: 'r1' }] })
+      );
+      expect(parsed).toEqual({
+        snapshot_relationships: { has_email: [{ id: 'r1' }] },
+      });
+      expect(parsed).not.toHaveProperty('moved_interaction_ids');
+    });
+
+    it('keeps only string ids and drops a malformed reserved value', () => {
+      expect(
+        parseSnapshotRelationships(
+          JSON.stringify({ [MOVED_INTERACTION_IDS_KEY]: ['ok', 7, null] })
+        )
+      ).toEqual({
+        snapshot_relationships: {},
+        moved_interaction_ids: ['ok'],
+      });
+      expect(
+        parseSnapshotRelationships(
+          JSON.stringify({ [MOVED_INTERACTION_IDS_KEY]: 'not-an-array' })
+        )
+      ).toEqual({ snapshot_relationships: {} });
+    });
+
+    it('is the inverse of serializeSnapshotRelationships', () => {
+      const relationships = { works_at: [{ id: 'w1' }] };
+      expect(
+        parseSnapshotRelationships(
+          serializeSnapshotRelationships({
+            snapshot_relationships: relationships,
+            moved_interaction_ids: ['a', 'b'],
+          })
+        )
+      ).toEqual({
+        snapshot_relationships: relationships,
+        moved_interaction_ids: ['a', 'b'],
+      });
     });
   });
 
@@ -292,11 +519,14 @@ describe('ContactSnapshotRepository', () => {
     });
 
     it('should find multiple snapshots by IDs', async () => {
-      const snapshots = await repository.findByIds(['snap_ids_1', 'snap_ids_3']);
+      const snapshots = await repository.findByIds([
+        'snap_ids_1',
+        'snap_ids_3',
+      ]);
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.map(s => s.id)).toContain('snap_ids_1');
-      expect(snapshots.map(s => s.id)).toContain('snap_ids_3');
+      expect(snapshots.map((s) => s.id)).toContain('snap_ids_1');
+      expect(snapshots.map((s) => s.id)).toContain('snap_ids_3');
     });
 
     it('should return empty array for empty IDs array', async () => {
@@ -306,7 +536,10 @@ describe('ContactSnapshotRepository', () => {
     });
 
     it('should return only found snapshots for partial matches', async () => {
-      const snapshots = await repository.findByIds(['snap_ids_1', 'non_existent']);
+      const snapshots = await repository.findByIds([
+        'snap_ids_1',
+        'non_existent',
+      ]);
 
       expect(snapshots).toHaveLength(1);
       expect(snapshots[0].id).toBe('snap_ids_1');
@@ -314,7 +547,7 @@ describe('ContactSnapshotRepository', () => {
 
     it('should order by created_at DESC', async () => {
       // Ensure different timestamps
-      await new Promise(resolve => setTimeout(resolve, 1100));
+      await new Promise((resolve) => setTimeout(resolve, 1100));
       await repository.create({
         id: 'snap_ids_4',
         entity_id: 'contact_4',
@@ -378,7 +611,7 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.find({ entity_id: 'contact_1' });
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.every(s => s.entity_id === 'contact_1')).toBe(true);
+      expect(snapshots.every((s) => s.entity_id === 'contact_1')).toBe(true);
     });
 
     it('should filter by entity_type', async () => {
@@ -392,14 +625,18 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.find({ snapshot_reason: 'pre_merge' });
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.every(s => s.snapshot_reason === 'pre_merge')).toBe(true);
+      expect(snapshots.every((s) => s.snapshot_reason === 'pre_merge')).toBe(
+        true
+      );
     });
 
     it('should filter by merge_history_id', async () => {
       const snapshots = await repository.find({ merge_history_id: 'merge_1' });
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.every(s => s.merge_history_id === 'merge_1')).toBe(true);
+      expect(snapshots.every((s) => s.merge_history_id === 'merge_1')).toBe(
+        true
+      );
     });
 
     it('should combine multiple filters', async () => {
@@ -418,7 +655,7 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.find({ entity_id: 'contact_1' });
 
       // Verify ordering (most recent first)
-      const timestamps = snapshots.map(s => new Date(s.created_at).getTime());
+      const timestamps = snapshots.map((s) => new Date(s.created_at).getTime());
       for (let i = 1; i < timestamps.length; i++) {
         expect(timestamps[i - 1]).toBeGreaterThanOrEqual(timestamps[i]);
       }
@@ -447,7 +684,7 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.findByEntity('contact_x');
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.every(s => s.entity_id === 'contact_x')).toBe(true);
+      expect(snapshots.every((s) => s.entity_id === 'contact_x')).toBe(true);
     });
 
     it('should return empty array for entity with no snapshots', async () => {
@@ -481,7 +718,9 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.findByMergeHistory('merge_x');
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.every(s => s.merge_history_id === 'merge_x')).toBe(true);
+      expect(snapshots.every((s) => s.merge_history_id === 'merge_x')).toBe(
+        true
+      );
     });
 
     it('should return empty array for merge with no snapshots', async () => {
@@ -501,7 +740,7 @@ describe('ContactSnapshotRepository', () => {
         snapshot_data: { version: 1 },
       });
 
-      await new Promise(resolve => setTimeout(resolve, 1100));
+      await new Promise((resolve) => setTimeout(resolve, 1100));
 
       await repository.create({
         id: 'snap_latest_2',
@@ -510,7 +749,7 @@ describe('ContactSnapshotRepository', () => {
         snapshot_data: { version: 2 },
       });
 
-      await new Promise(resolve => setTimeout(resolve, 1100));
+      await new Promise((resolve) => setTimeout(resolve, 1100));
 
       await repository.create({
         id: 'snap_latest_3',
@@ -581,19 +820,21 @@ describe('ContactSnapshotRepository', () => {
       const snapshots = await repository.findRestorable('contact_restore');
 
       expect(snapshots).toHaveLength(2);
-      expect(snapshots.map(s => s.id)).toContain('snap_restore_1');
-      expect(snapshots.map(s => s.id)).toContain('snap_restore_2');
-      expect(snapshots.map(s => s.id)).not.toContain('snap_restore_3');
+      expect(snapshots.map((s) => s.id)).toContain('snap_restore_1');
+      expect(snapshots.map((s) => s.id)).toContain('snap_restore_2');
+      expect(snapshots.map((s) => s.id)).not.toContain('snap_restore_3');
     });
   });
 
   describe('date range filtering', () => {
     beforeEach(async () => {
       // Create snapshots at specific timestamps (manually insert for precise dates)
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO contact_snapshots (id, entity_id, entity_type, snapshot_data, created_at)
         VALUES (?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         'snap_date_1',
         'contact_1',
         'Contact',
@@ -601,10 +842,12 @@ describe('ContactSnapshotRepository', () => {
         '2025-01-01 00:00:00'
       );
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO contact_snapshots (id, entity_id, entity_type, snapshot_data, created_at)
         VALUES (?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         'snap_date_2',
         'contact_2',
         'Contact',
@@ -612,10 +855,12 @@ describe('ContactSnapshotRepository', () => {
         '2025-11-15 00:00:00'
       );
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO contact_snapshots (id, entity_id, entity_type, snapshot_data, created_at)
         VALUES (?, ?, ?, ?, ?)
-      `).run(
+      `
+      ).run(
         'snap_date_3',
         'contact_3',
         'Contact',
@@ -630,7 +875,9 @@ describe('ContactSnapshotRepository', () => {
       });
 
       expect(snapshots.length).toBeGreaterThanOrEqual(2);
-      expect(snapshots.every(s => s.created_at >= '2025-11-10 00:00:00')).toBe(true);
+      expect(
+        snapshots.every((s) => s.created_at >= '2025-11-10 00:00:00')
+      ).toBe(true);
     });
 
     it('should filter by date_to', async () => {
@@ -638,9 +885,11 @@ describe('ContactSnapshotRepository', () => {
         date_to: '2025-11-16 00:00:00',
       });
 
-      expect(snapshots.map(s => s.id)).toContain('snap_date_1');
-      expect(snapshots.map(s => s.id)).toContain('snap_date_2');
-      expect(snapshots.every(s => s.created_at <= '2025-11-16 00:00:00')).toBe(true);
+      expect(snapshots.map((s) => s.id)).toContain('snap_date_1');
+      expect(snapshots.map((s) => s.id)).toContain('snap_date_2');
+      expect(
+        snapshots.every((s) => s.created_at <= '2025-11-16 00:00:00')
+      ).toBe(true);
     });
 
     it('should filter by date range', async () => {
@@ -691,18 +940,18 @@ describe('ContactSnapshotRepository', () => {
     it('should exclude expired snapshots by default', async () => {
       const snapshots = await repository.find();
 
-      expect(snapshots.map(s => s.id)).toContain('snap_exp_3');
-      expect(snapshots.map(s => s.id)).toContain('snap_exp_4');
-      expect(snapshots.map(s => s.id)).not.toContain('snap_exp_1');
-      expect(snapshots.map(s => s.id)).not.toContain('snap_exp_2');
+      expect(snapshots.map((s) => s.id)).toContain('snap_exp_3');
+      expect(snapshots.map((s) => s.id)).toContain('snap_exp_4');
+      expect(snapshots.map((s) => s.id)).not.toContain('snap_exp_1');
+      expect(snapshots.map((s) => s.id)).not.toContain('snap_exp_2');
     });
 
     it('should include expired when include_expired is true', async () => {
       const snapshots = await repository.find({ include_expired: true });
 
       expect(snapshots.length).toBeGreaterThanOrEqual(4);
-      expect(snapshots.map(s => s.id)).toContain('snap_exp_1');
-      expect(snapshots.map(s => s.id)).toContain('snap_exp_2');
+      expect(snapshots.map((s) => s.id)).toContain('snap_exp_1');
+      expect(snapshots.map((s) => s.id)).toContain('snap_exp_2');
     });
 
     it('should count expired snapshots', async () => {
@@ -717,10 +966,10 @@ describe('ContactSnapshotRepository', () => {
       expect(deleted).toBe(2);
 
       const remaining = await repository.find({ include_expired: true });
-      expect(remaining.map(s => s.id)).not.toContain('snap_exp_1');
-      expect(remaining.map(s => s.id)).not.toContain('snap_exp_2');
-      expect(remaining.map(s => s.id)).toContain('snap_exp_3');
-      expect(remaining.map(s => s.id)).toContain('snap_exp_4');
+      expect(remaining.map((s) => s.id)).not.toContain('snap_exp_1');
+      expect(remaining.map((s) => s.id)).not.toContain('snap_exp_2');
+      expect(remaining.map((s) => s.id)).toContain('snap_exp_3');
+      expect(remaining.map((s) => s.id)).toContain('snap_exp_4');
     });
   });
 
@@ -741,7 +990,9 @@ describe('ContactSnapshotRepository', () => {
       // Verify it's approximately 90 days in future
       const expiryDate = new Date(updated.expires_at!);
       const now = new Date();
-      const daysDiff = Math.round((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      const daysDiff = Math.round(
+        (expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+      );
       expect(daysDiff).toBeGreaterThanOrEqual(89);
       expect(daysDiff).toBeLessThanOrEqual(91);
     });
@@ -752,7 +1003,9 @@ describe('ContactSnapshotRepository', () => {
       expect(updated.expires_at).not.toBeNull();
       const expiryDate = new Date(updated.expires_at!);
       const now = new Date();
-      const daysDiff = Math.round((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      const daysDiff = Math.round(
+        (expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+      );
       expect(daysDiff).toBeGreaterThanOrEqual(29);
       expect(daysDiff).toBeLessThanOrEqual(31);
     });
@@ -769,7 +1022,9 @@ describe('ContactSnapshotRepository', () => {
 
       await expect(
         repository.update('snap_immutable', {} as never)
-      ).rejects.toThrow('Contact snapshots are immutable and cannot be updated');
+      ).rejects.toThrow(
+        'Contact snapshots are immutable and cannot be updated'
+      );
     });
   });
 

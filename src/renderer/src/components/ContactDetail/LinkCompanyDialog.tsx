@@ -24,6 +24,8 @@ interface LinkCompanyDialogProps {
   onOpenChange: (open: boolean) => void;
   contactId: string;
   onLinked: () => Promise<void>;
+  /** Story 49.3 — lets the host redirect focus when the opening trigger unmounted. */
+  onCloseAutoFocus?: (event: Event) => void;
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
@@ -187,6 +189,7 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
   onOpenChange,
   contactId,
   onLinked,
+  onCloseAutoFocus,
   t,
 }) => {
   const toast = useToast();
@@ -295,6 +298,7 @@ export const LinkCompanyDialog: React.FC<LinkCompanyDialogProps> = ({
           e.preventDefault();
           inputRef.current?.focus();
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
         aria-modal="true"
         data-testid="link-company-dialog"
       >

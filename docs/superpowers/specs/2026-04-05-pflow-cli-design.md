@@ -94,7 +94,7 @@ Every command returns a JSON object on stdout:
 |---|---|---|
 | `VALIDATION_ERROR` | 1 | Bad input (missing field, wrong type) |
 | `ENTITY_NOT_FOUND` | 1 | Referenced entity doesn't exist |
-| `DUPLICATE_DETECTED` | 1 | Contact creation found a likely duplicate (includes `data.duplicates`) |
+| `DUPLICATE_DETECTED` | 1 | Reserved. No longer emitted since Story 77.4: `create-contact` proposes, and a likely duplicate is a successful proposal flagged `possible_duplicate_of` |
 | `DB_UNAVAILABLE` | 2 | Can't open database or connect to app |
 | `DB_LOCKED` | 2 | Another process has a write lock |
 | `APP_UNREACHABLE` | 2 | Health check passed initially but request failed |
@@ -150,8 +150,8 @@ Creates a contact through the full workflow (entity + observations + optional re
 ```
 
 - `observations` and `relations` are optional.
-- If a likely duplicate is found, returns `DUPLICATE_DETECTED` with candidates in `data.duplicates`. The caller decides what to do.
-- `--force` flag skips the duplicate check.
+- Since Story 77.4 this proposes rather than creates: the contact is queued in Suggestions and created only when the user approves it. The answer is `proposed` (with `suggestion_id`) or `refused` (with a reason). A likely duplicate is still `proposed`, flagged `possible_duplicate_of` an existing contact id (exit 0).
+- `--force` sends `duplicate_handling: create_anyway`, which proposes without the possible-duplicate flag.
 
 ### `pflow search`
 

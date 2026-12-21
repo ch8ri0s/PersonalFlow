@@ -25,6 +25,7 @@ import type {
 // Infrastructure
 import { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
+import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { RepositoryManager } from '../../repositories/RepositoryManager';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
@@ -32,6 +33,7 @@ import { StructuredOutputValidator } from '../../services/kg/StructuredOutputVal
 
 // KG Core (delegated)
 import { initializeCoreKgServices } from '../../electron/initialization/core-services';
+import type { EntityRepository } from '../../repositories/EntityRepository';
 
 // User / Settings
 import { SettingsService } from '../../services/kg/SettingsService';
@@ -56,6 +58,7 @@ import { ContactSourceRecordRepository } from '../../repositories/ContactSourceR
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { createStoredStateBlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 
 // Type-only (used for cast)
 import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
@@ -220,7 +223,8 @@ export class CoreServiceRegistry {
       this._dbOwned = true;
     }
 
-    // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
+    // Optional busy_timeout when MCP opens while Electron holds the file
+    // (AD-2: MCP stays read-only; reads may still wait briefly on WAL).
     // Validated and floored already in bootstrap() before DB is opened.
     if (options.busyTimeout != null) {
       const timeout = Math.floor(Number(options.busyTimeout));
@@ -243,6 +247,7 @@ export class CoreServiceRegistry {
     return {
       db,
       transactionManager,
+      graphChangePort: options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT,
       validationService,
       repositoryManager,
       htmlParserService,
@@ -257,7 +262,13 @@ export class CoreServiceRegistry {
     infra: InfrastructureServices
   ): Promise<KGCoreServices> {
     const { kgEntityService, kgRelationshipService, kgSearchService } =
-      await initializeCoreKgServices(infra.db, infra.transactionManager);
+      await initializeCoreKgServices(
+        infra.db,
+        infra.transactionManager,
+        infra.repositoryManager.getEntityRepository() as EntityRepository,
+        // AD-28 (Story 80.2): the facades announce their own committed writes.
+        { graphChangePort: infra.graphChangePort }
+      );
 
     return {
       entityService: kgEntityService,
@@ -349,6 +360,11 @@ export class CoreServiceRegistry {
       snapshotRepo,
       fieldProvenanceRepo,
       deduplicationService,
+      // DW-301: re-key the survivor / losers after a merge or its undo.
+      blockingKeyService: createStoredStateBlockingKeyService(
+        db,
+        contactSourceRecordRepo
+      ),
     });
     await entityMergeService.initialize();
 

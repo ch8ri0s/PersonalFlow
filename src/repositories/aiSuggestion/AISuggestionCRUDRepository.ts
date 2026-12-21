@@ -3,7 +3,7 @@
  * AI suggestion CRUD + workflow sub-repository — owns single-row and
  * batch lifecycle for the `ai_suggestions` table plus the human-in-the-
  * loop status transitions (`approve` / `dismiss` / `defer` /
- * `bulkApprove` / `bulkDismiss`) and the integration teardown helper
+ * `bulkDismiss`) and the integration teardown helper
  * (`clearBySource`).
  *
  * Phase 2.8 split — extracted verbatim from the monolithic
@@ -28,6 +28,7 @@ import type {
   AISuggestion,
   AISuggestionRow,
   CreateSuggestionInput,
+  PendingCap,
 } from './AISuggestion.types';
 
 /**
@@ -129,6 +130,48 @@ export class AISuggestionCRUDRepository extends BaseRepository<
 
     transaction();
     return results;
+  }
+
+  /**
+   * Story 77.1: create one suggestion unless its `(source, session)` already
+   * has `cap.limit` rows awaiting review (`pending` or `deferred`). The count and the insert run in one
+   * synchronous transaction, so two concurrent proposals cannot both slip
+   * under the cap. The session is read from `payload.provenance.session_id`
+   * (no schema change: `payload` is JSON). Resolves null when over the cap;
+   * nothing is written then.
+   */
+  async createWithinPendingCap(
+    input: CreateSuggestionInput,
+    cap: PendingCap
+  ): Promise<AISuggestionRow | null> {
+    if (input.sourceContext !== cap.sourceContext) {
+      throw new Error(
+        'Pending cap source context does not match the suggestion source context'
+      );
+    }
+    const db = this.db.db;
+    const transaction = db.transaction((): AISuggestionRow | null => {
+      const counted = this.executeQueryOne<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ai_suggestions
+         WHERE status IN ('pending', 'deferred')
+           AND source_context = ?
+           AND json_extract(payload, '$.provenance.session_id') = ?`,
+        [cap.sourceContext, cap.sessionId]
+      );
+      if ((counted?.count ?? 0) >= cap.limit) return null;
+      const { id, sql, params } = this.buildInsertPayload(input);
+      this.executeStatement(sql, params);
+      this.audit.createAuditEntrySync(id, 'created');
+      const row = this.executeQueryOne<AISuggestionRow>(
+        `SELECT * FROM ai_suggestions WHERE id = ?`,
+        [id]
+      );
+      // The insert ran: a failed read is an error (the transaction rolls
+      // back), never a cap refusal.
+      if (!row) throw new Error('Failed to create suggestion');
+      return row;
+    });
+    return transaction();
   }
 
   /**
@@ -305,12 +348,11 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
-   * Shared workflow body for {@link bulkApprove} and
-   * {@link bulkDismiss}. Both methods used to be ~30-line
-   * copy-pastes that differed only in the status literal — Phase 2.8
-   * CPD remediation pulls the common shape (guarded UPDATE → re-query
-   * actually-updated rows → per-row audit entry → return changed
-   * count) into this helper.
+   * Body of {@link bulkDismiss}: guarded UPDATE → re-query the rows
+   * actually updated → per-row audit entry → changed count. There is no
+   * bulk approve here: approving runs each suggestion's applier, so it
+   * goes through `SuggestionWorkflowService` one suggestion at a time
+   * (Story 77.6, AD-24).
    */
   private async applyBulkReview(
     ids: string[],
@@ -348,13 +390,6 @@ export class AISuggestionCRUDRepository extends BaseRepository<
     }
 
     return result.changes;
-  }
-
-  /**
-   * Bulk approve suggestions
-   */
-  async bulkApprove(ids: string[], userId: string): Promise<number> {
-    return this.applyBulkReview(ids, userId, 'approved');
   }
 
   /**

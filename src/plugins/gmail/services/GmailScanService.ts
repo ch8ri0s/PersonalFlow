@@ -12,7 +12,6 @@ import type {
   ScanOptions,
   DiscoveredContact,
 } from './GmailScanService.types';
-import type { TransformersService } from '../../../services/kg/TransformersService';
 import { fetchMessageList } from './gmailApiClient';
 import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
@@ -33,24 +32,26 @@ import {
 import {
   buildLlmFallback,
   type LlmFallbackState,
+  type SenderClassifierPort,
 } from './GmailScanLlmFallback';
 import { processAllMessages } from './gmailScan/messageProcessor';
 import type { MessageProcessorContext } from './gmailScan/messageProcessor';
+import { resolveGmailAccessTokenOrThrow } from './resolveGmailAccessToken';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
 
 export class GmailScanService {
-  private companyExtractionService: CompanyExtractionService;
+  private readonly companyExtractionService: CompanyExtractionService;
   private scanProgress: ScanProgress | null = null;
   private cancelled = false;
   private scanLock = false;
-  private discoveredContacts = new Map<string, DiscoveredContact>();
+  private readonly discoveredContacts = new Map<string, DiscoveredContact>();
   private progressCallbacks: ScanProgressCallback[] = [];
   private userEmail: string | null = null;
   private suggestionRepository: AISuggestionRepository | null = null;
   private dbService: IDatabaseAccess | null = null;
-  private skipCache = new GmailScanSkipCache();
+  private readonly skipCache = new GmailScanSkipCache();
   private auditLogService: AuditLogService | null = null;
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
@@ -58,14 +59,15 @@ export class GmailScanService {
    * Story 5.12: Inline classifier + per-scan cache. Cleared on every
    * `startScan` so caches don't leak across scans.
    * Story 5.13: classifier may be reconstructed with an LLM fallback when
-   * `setLlmFallback` wires a `TransformersService`.
+   * `setLlmFallback` wires the generation port's sender classifier.
    */
   private contactClassifier = new ContactClassifier();
-  private senderClassificationCache = new Map<string, ClassificationResult>();
-  /** Story 5.13: optional Gemma fallback for ambiguous senders. */
-  private transformersService: TransformersService | null = null;
+  private readonly senderClassificationCache = new Map<
+    string,
+    ClassificationResult
+  >();
   /** Story 5.13: per-scan LLM call accounting (managed by the helper). */
-  private llmFallbackState: LlmFallbackState = {
+  private readonly llmFallbackState: LlmFallbackState = {
     callsMade: 0,
     capWarned: false,
   };
@@ -79,8 +81,8 @@ export class GmailScanService {
   private readonly processedMessageIds = new Set<string>();
 
   constructor(
-    private gmailService: GmailService,
-    private entityService: EntityService
+    private readonly gmailService: GmailService,
+    private readonly entityService: EntityService
   ) {
     this.companyExtractionService = new CompanyExtractionService();
   }
@@ -98,15 +100,15 @@ export class GmailScanService {
 
   /**
    * Story 5.13: wire the optional LLM fallback. When set, ambiguous senders
-   * (stage-1 confidence in [0.5, 0.75]) are re-classified by Gemma 3 1B,
-   * subject to the per-scan call cap.
+   * (stage-1 confidence in [0.5, 0.75]) are re-classified through the
+   * generation port (Ollama, task `classification`), subject to the per-scan
+   * call cap.
    */
-  setLlmFallback(transformersService: TransformersService | null): void {
-    this.transformersService = transformersService;
+  setLlmFallback(classifier: SenderClassifierPort | null): void {
     this.contactClassifier = new ContactClassifier({
-      llmFallback: transformersService
+      llmFallback: classifier
         ? buildLlmFallback({
-            transformersService,
+            classifier,
             state: this.llmFallbackState,
             getScanProgress: () => this.scanProgress,
           })
@@ -207,12 +209,15 @@ export class GmailScanService {
       this.executeScan(integrationId, options)
         .catch((error) => {
           logger.error('Gmail scan failed:', error);
-          if (this.scanProgress) {
-            this.scanProgress.status = 'error';
-            this.scanProgress.error_message =
-              error instanceof Error ? error.message : 'Scan failed';
-            this.emitProgress();
-          }
+          // DW-178 — reuse the shared mapper so a ConsentGatedError's code
+          // survives onto `scanProgress.error_code` on this path too.
+          this.activityId = applyGmailScanError({
+            error,
+            scanProgress: this.scanProgress,
+            emitProgress: () => this.emitProgress(),
+            activityRegistryService: this.activityRegistryService,
+            activityId: this.activityId,
+          });
         })
         .finally(() => {
           this.scanLock = false;
@@ -231,7 +236,7 @@ export class GmailScanService {
 
   /** Cancel an in-progress scan */
   async cancelScan(): Promise<ServiceResult<void>> {
-    if (!this.scanProgress || this.scanProgress.status !== 'scanning') {
+    if (this.scanProgress?.status !== 'scanning') {
       return { success: false, error: 'No scan is currently in progress' };
     }
 
@@ -427,16 +432,27 @@ export class GmailScanService {
   private async requireAccessToken(integrationId: string): Promise<string> {
     const tokenResult =
       await this.gmailService.getValidAccessToken(integrationId);
-    if (!tokenResult.success || !tokenResult.data) {
-      throw new Error('Failed to get access token for Gmail API');
-    }
-    return tokenResult.data;
+    return resolveGmailAccessTokenOrThrow(tokenResult);
   }
 
   private async initializeScanProgress(
     integrationId: string,
     afterTimestamp: string | null
   ): Promise<void> {
+    // An incremental scan has no server-side count available: the
+    // `gmail.metadata` scope forbids `q=after:`, so `resultSizeEstimate` would
+    // report the whole mailbox rather than the window we are about to walk.
+    // Publishing that as the total would peg the progress bar near zero for
+    // the entire scan, so leave `total_emails` unset and let the bar run
+    // indeterminate — a missing total is honest; a wrong one is not.
+    if (afterTimestamp) {
+      logger.info(
+        'GmailScanService: incremental scan, skipping pre-count (no server-side filter under gmail.metadata)',
+        { afterTimestamp }
+      );
+      return;
+    }
+
     const accessToken = await this.requireAccessToken(integrationId);
     // Note: this estimate covers the unlabeled (INBOX + archived) pass only.
     // The Story 5.14 SENT pass adds to `scanned_emails` as it runs but is
@@ -445,7 +461,6 @@ export class GmailScanService {
     // pass. `scanned_emails` in the final log is still accurate.
     const countResult = await fetchMessageList(accessToken, {
       maxResults: 1,
-      afterTimestamp,
     });
 
     if (countResult.resultSizeEstimate !== undefined && this.scanProgress) {

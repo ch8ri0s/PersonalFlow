@@ -13,14 +13,22 @@ import {
   type SuggestionType,
   type SuggestionQueryOptions,
 } from '../../hooks/ai/useSuggestions';
+import { gmailClient, gmailScanClient } from '../../ipc/clients';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
+import { isConsentRefusalCode } from '../../utils/consentRefusalMessage';
+import { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
+
+/** Story 77.1: every source, or only `agent:<host_id>` proposals. */
+export type SuggestionSourceFilter = 'all' | 'agents';
 
 interface StoredFilters {
   statusFilter: SuggestionStatus;
   typeFilter: SuggestionType | 'all';
   confidenceFilter: 'all' | 'high' | 'low';
   sortOrder: 'confidence' | 'created_at' | 'relevance';
+  sourceFilter: SuggestionSourceFilter;
 }
 
 function loadStoredFilters(): Partial<StoredFilters> {
@@ -97,6 +105,8 @@ function useSelectionState(suggestions: Array<{ id: string }>) {
 
 export interface UseSuggestionsInboxReturn {
   // Filter state
+  sourceFilter: SuggestionSourceFilter;
+  setSourceFilter: (v: SuggestionSourceFilter) => void;
   statusFilter: SuggestionStatus;
   setStatusFilter: (v: SuggestionStatus) => void;
   typeFilter: SuggestionType | 'all';
@@ -132,15 +142,24 @@ export interface UseSuggestionsInboxReturn {
   handleBulkDismissClick: () => void;
   executeBulkOperation: () => Promise<void>;
   refresh: () => void;
+  /** DW-279 — consent refusal code that stopped the last Gmail scan, if any. */
+  scanConsentCode: string | null;
+  /** DW-312 — consent was granted from the banner's row: hide the banner (no rescan). */
+  clearScanConsentCode: () => void;
 }
 
-/** Gmail scan trigger + polling, extracted to reduce main hook size. */
-function useGmailScanTrigger(refreshSuggestions: () => void) {
+/**
+ * Gmail scan trigger + polling, extracted to reduce main hook size.
+ * `enabled` is off while Gmail is hidden (AD-31, Story 89.3): the hook still
+ * runs, but `triggerGmailScan` returns at once and starts no scan or poll.
+ */
+function useGmailScanTrigger(refreshSuggestions: () => void, enabled: boolean) {
   const scanTriggeredRef = useRef(false);
   const scanInProgressRef = useRef(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [scanConsentCode, setScanConsentCode] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -151,24 +170,30 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
   }, []);
 
   const triggerGmailScan = useCallback(async () => {
-    if (scanInProgressRef.current) return;
+    if (!enabled || scanInProgressRef.current) return;
     scanInProgressRef.current = true;
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('gmail:refresh', { force: true });
+      const result = await gmailClient.refresh({ force: true });
       if (!result.success) {
+        // A refusal for another reason keeps a still-valid consent banner.
+        if (isConsentRefusalCode(result.code)) setScanConsentCode(result.code);
         // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
         console.warn('[SuggestionsInbox] Gmail scan failed:', result.error);
         scanInProgressRef.current = false;
         return;
       }
+      setScanConsentCode(null);
 
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = setInterval(async () => {
         try {
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-          const pr = await window.kg.invoke('gmail:scan:progress', {});
+          const pr = await gmailScanClient.progress();
           const s = pr?.data?.status;
+          // Raw snake_case: the gmailScan client applies no case transform.
+          const errorCode = pr?.data?.error_code;
+          if (s === 'error' && isConsentRefusalCode(errorCode)) {
+            setScanConsentCode(errorCode);
+          }
           if (
             s === 'completed' ||
             s === 'error' ||
@@ -198,9 +223,15 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     } catch {
       scanInProgressRef.current = false;
     }
-  }, [refreshSuggestions]);
+  }, [refreshSuggestions, enabled]);
 
-  return { scanTriggeredRef, triggerGmailScan };
+  const clearScanConsentCode = useCallback(() => setScanConsentCode(null), []);
+
+  return {
+    scanTriggeredRef,
+    triggerGmailScan,
+    consent: { scanConsentCode, clearScanConsentCode },
+  };
 }
 
 /** Action handlers for approve/dismiss/defer/bulk, extracted to reduce main hook size. */
@@ -280,7 +311,12 @@ function useActionHandlers(
   return { handleApprove, handleDismiss, handleDefer, executeBulkOperation };
 }
 
-export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
+/**
+ * Filter state, persisted under {@link STORAGE_KEY}, and the list query it
+ * maps to. Story 77.1 adds the From agents source filter, which combines
+ * with the type, status and confidence filters.
+ */
+function useInboxFilters() {
   // H5 fix: Call loadStoredFilters() once and reuse the result
   const [stored] = useState(() => loadStoredFilters());
 
@@ -296,10 +332,19 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   const [sortOrder, setSortOrder] = useState<
     'confidence' | 'created_at' | 'relevance'
   >(() => stored.sortOrder ?? 'relevance');
+  const [sourceFilter, setSourceFilter] = useState<SuggestionSourceFilter>(
+    () => (stored.sourceFilter === 'agents' ? 'agents' : 'all')
+  );
   // Persist filter preferences to local storage
   useEffect(() => {
-    saveFilters({ statusFilter, typeFilter, confidenceFilter, sortOrder });
-  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
+    saveFilters({
+      statusFilter,
+      typeFilter,
+      confidenceFilter,
+      sortOrder,
+      sourceFilter,
+    });
+  }, [statusFilter, typeFilter, confidenceFilter, sortOrder, sourceFilter]);
 
   const queryOptions = useMemo<SuggestionQueryOptions>(() => {
     // 'relevance' maps to 'confidence' since composite score is stored as confidence
@@ -314,8 +359,31 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     if (typeFilter !== 'all') options.type = typeFilter;
     if (confidenceFilter === 'high') options.minConfidence = 0.8;
     else if (confidenceFilter === 'low') options.maxConfidence = 0.6;
+    if (sourceFilter === 'agents') {
+      options.sourceContextPrefix = AGENT_SOURCE_PREFIX;
+    }
     return options;
-  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
+  }, [statusFilter, typeFilter, confidenceFilter, sortOrder, sourceFilter]);
+
+  return {
+    filters: {
+      statusFilter,
+      setStatusFilter,
+      typeFilter,
+      setTypeFilter,
+      confidenceFilter,
+      setConfidenceFilter,
+      sortOrder,
+      setSortOrder,
+      sourceFilter,
+      setSourceFilter,
+    },
+    queryOptions,
+  };
+}
+
+export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
+  const { filters, queryOptions } = useInboxFilters();
 
   const {
     suggestions,
@@ -331,18 +399,18 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     refresh: refreshSuggestions,
   } = useSuggestions({
     initialQueryOptions: queryOptions,
-    autoRefresh: true,
-    refreshIntervalMs: 60000,
   });
 
-  const { scanTriggeredRef, triggerGmailScan } =
-    useGmailScanTrigger(refreshSuggestions);
+  const { isHidden } = useHiddenSources();
+  const scan = useGmailScanTrigger(refreshSuggestions, !isHidden('gmail'));
+  const { scanTriggeredRef, triggerGmailScan } = scan;
 
   useEffect(() => {
     fetchSuggestions(queryOptions);
   }, [queryOptions, fetchSuggestions]);
 
-  // Enhanced refresh: re-query DB and trigger a Gmail scan for fresh suggestions
+  // Enhanced refresh: re-query DB and, while Gmail is visible, trigger a Gmail
+  // scan for fresh suggestions (also the error banner's Try again)
   const refresh = useCallback(() => {
     try {
       refreshSuggestions();
@@ -352,7 +420,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     triggerGmailScan();
   }, [refreshSuggestions, triggerGmailScan]);
 
-  // Auto-trigger a Gmail scan on first load when inbox is truly empty
+  // Auto-trigger a Gmail scan on first load when inbox is truly empty (a no-op
+  // while Gmail is hidden)
   useEffect(() => {
     if (scanTriggeredRef.current || isLoading) return;
     // Use pending count (not suggestions.length) to avoid triggering on empty filter views
@@ -385,14 +454,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     });
 
   return {
-    statusFilter,
-    setStatusFilter,
-    typeFilter,
-    setTypeFilter,
-    confidenceFilter,
-    setConfidenceFilter,
-    sortOrder,
-    setSortOrder,
+    ...filters,
     selectedIds: sel.selectedIds,
     toggleSelection: sel.toggleSelection,
     selectAll: sel.selectAll,
@@ -412,5 +474,6 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     handleBulkDismissClick: sel.handleBulkDismissClick,
     executeBulkOperation,
     refresh,
+    ...scan.consent,
   };
 }

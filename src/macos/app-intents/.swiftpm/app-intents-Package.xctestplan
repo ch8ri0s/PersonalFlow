@@ -1,0 +1,29 @@
+{
+  "configurations" : [
+    {
+      "id" : "EFC386DC-5676-4876-891D-A4773B96FAD8",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "performanceAntipatternCheckerEnabled" : true,
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:",
+      "identifier" : "PersonalFlowIntents",
+      "name" : "PersonalFlowIntents"
+    }
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:",
+        "identifier" : "AppIntentsCoreTests",
+        "name" : "AppIntentsCoreTests"
+      }
+    }
+  ],
+  "version" : 1
+}

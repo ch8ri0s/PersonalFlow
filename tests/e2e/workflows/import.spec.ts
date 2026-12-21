@@ -8,7 +8,7 @@
  *      exercised implicitly by the navigation helper — the previous two
  *      standalone menu tests were folded into this one).
  *   2. Full CSV import through the real UI wizard:
- *      upload (hidden `<input type="file">` in CSVUploadZone)
+ *      upload (hidden `<input type="file">` in ContactFileChooser)
  *      → column mapping (backend auto-detect)
  *      → validation → import options → execution,
  *      then asserts against the DATABASE via IPC read-back:
@@ -20,11 +20,10 @@
  * flow does NOT live in the sidebar — it's accessed from the
  * contacts page dropdown.
  *
- * Note on completion detection: `handleImportComplete` in
- * ImportContacts.tsx resets the wizard to the 'upload' step as soon as
- * `bulk-import:execute` resolves, unmounting ImportExecution — so the
- * ImportCompleteState summary is never observable. The reappearance of
- * the upload zone IS the completion signal.
+ * Note on completion detection: when `bulk-import:execute` resolves the
+ * wizard stays on the execution step and shows the ImportCompleteState
+ * summary. That summary IS the completion signal; "Import Another File"
+ * then returns to the upload step.
  */
 import * as path from 'path';
 import type { Page } from '@playwright/test';
@@ -111,9 +110,9 @@ test.describe('Import Workflow @regression @workflows', () => {
     await openImportPage(mainWindow);
 
     // ── Step 1: Upload ────────────────────────────────────────────
-    // CSVUploadZone renders a hidden <input type="file"> covering the
-    // drop zone; setInputFiles drives the same onFileInput handler the
-    // user's file picker would.
+    // ContactFileChooser renders a hidden <input type="file"> behind its
+    // "Choose files" button; setInputFiles drives the same change handler
+    // the user's file picker would.
     await mainWindow
       .locator('[data-testid="csv-upload-zone-input"]')
       .setInputFiles(CSV_FIXTURE);
@@ -167,12 +166,22 @@ test.describe('Import Workflow @regression @workflows', () => {
 
     // ── Step 5: Execution ─────────────────────────────────────────
     // ImportExecution starts the import on mount. When
-    // bulk-import:execute resolves, handleImportComplete resets the
-    // wizard to the upload step — the upload zone reappearing is the
-    // completion signal (see header comment).
+    // bulk-import:execute resolves, the summary replaces the progress
+    // state — its header is the completion signal (see header comment).
+    await expect(
+      mainWindow.locator('[data-testid="import-execution-complete-header"]')
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(
+      mainWindow.locator('[data-testid="import-execution-complete-success"]')
+    ).toBeVisible();
+
+    // "Import Another File" leaves the summary for a fresh upload step.
+    await mainWindow
+      .locator('[data-testid="import-execution-complete-import-another"]')
+      .click();
     await expect(
       mainWindow.locator('[data-testid="csv-upload-zone"]')
-    ).toBeVisible({ timeout: 60_000 });
+    ).toBeVisible({ timeout: 10_000 });
 
     // ── Assert: imported contact count matches the CSV rows ───────
     // Read back from the DATABASE via IPC (main process + SQLite).

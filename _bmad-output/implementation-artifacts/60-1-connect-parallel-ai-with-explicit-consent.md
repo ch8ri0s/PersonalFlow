@@ -1,6 +1,17 @@
 # Story 60.1: Connect Parallel.ai with Explicit Consent
 
-Status: ready-for-dev
+Status: backlog
+
+> **Held 2026-12-08: re-plan before use.** Epic 60 is deferred past the Contact-Focused Release (`planning-artifacts/sprint-change-proposal-2026-12-08.md`). Do not start this story from the text below. Corrections verified against code on 2026-12-08:
+>
+> - **AC2 / AC3.** Strict boundary (ADR-0040): no `src/services` or `src/repositories` import, type-only included. Host types and the consent gate come from `src/plugins/core`. Add `tests/unit/plugins/parallel/parallel-boundary.test.ts` modelled on `outlook-boundary.test.ts`. `'enrichment'` reaches the plugin through `core/types.ts` as a type-only re-export (the types-purity test applies).
+> - **AC5.** Replace `ConsentService.hasConsent('parallel')` and the `IntegrationType` addition with `createActivationConsentGate('parallel', { consentService, settingsService }, 'Parallel.ai')` from `src/plugins/core/activationConsent.ts`, consulted on start, on connect and on every key use. It fails closed (`CONSENT_UNAVAILABLE`).
+> - **AC6.** `parallel:connect` never calls `grantConsent`. `tests/unit/architecture/consent-single-writer.test.ts` allows activation grants only through the sanctioned writers (privacyHandlers, backfill, `useConsent`, `IntegrationConsentRow`). Connect checks the gate, then validates the key.
+> - **Task 1.3.** `src/renderer/src/utils/consentGate.ts` is deleted. The renderer path is the Epic 62 disclosure gate and `IntegrationConsentRow`; replace the task with "add Parallel disclosure copy and consent row".
+> - **Task 1.5.** The channel allowlist derives from `src/shared/ipcChannelAllowlist.ts`; add `parallel:` there once.
+> - **Open Question 3.** Decided by ADR-0040's direction: expose the allowlist `verifyRequest` seam on `PluginContext` or `plugins/core`, not through a service import.
+> - **Naming.** `IPluginContext` is now `PluginContext` (ADR-011); the channel prefix is flat `parallel:`, not `kg:parallel:`.
+> - **New dependency.** Epic 62 Stories 62.2 (disclosure gate) and 62.5 (withdraw row), both done.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -159,7 +170,7 @@ Files to UPDATE:
 - Registration/wiring: `src/electron/initialization/integration-services.ts:117-148, 168-268`
 - Precedent plugin: `src/plugins/gmail/index.ts`; api_key store precedent: `src/plugins/linkedin/services/LinkedInApiHelpers.ts:88-103`
 - Connector types: `src/services/kg/integrations/connectors/types.ts:13-19, 216-270`
-- Consent: `src/services/kg/privacy/ConsentService.ts` (Story 6.4); AI-cloud extension precedent: Story 29.2 `_bmad-output/implementation-artifacts/29-2-privacy-middleware-audit-logging.md`
+- Consent: `src/services/kg/privacy/ConsentService.ts` (Story 6.4); AI-cloud extension precedent: Story 29.2 `_bmad-output/implementation-artifacts/29-2-privacy-middleware-and-audit-logging.md`
 - Audit: `src/services/kg/privacy/AuditLogService.ts:20-26, 88-96`
 - Egress guard: `src/services/kg/privacy/NetworkAllowlistService.ts` (Story 6-11)
 - ESLint boundary: `eslint.config.js:357-413`

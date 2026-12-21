@@ -50,12 +50,12 @@ macOS  Windows  Linux
 | Bundling     | Rollup (via Vite) | Module bundling with tree-shaking            |
 | Transpiling  | esbuild          | Fast TypeScript/JSX transformation            |
 | Packaging    | electron-builder | Platform-specific installers and distribution |
-| Native Deps  | @electron/rebuild | Recompile native modules for Electron ABI    |
+| Native Deps  | Node-API prebuilds | SQLite + ONNX binaries load under Node and Electron; nothing is recompiled |
 
 ### Build Commands
 
 ```bash
-# Full production build (icon generation + native rebuild + compile + package)
+# Full production build (icon generation + compile + package)
 npm run build
 
 # Build Electron app only (no packaging step)
@@ -189,20 +189,7 @@ Native modules and certain large dependencies are unpacked from the ASAR archive
 
 ### Native Module Handling
 
-After `npm install`, the `postinstall` script automatically rebuilds native modules:
-
-```bash
-# Automatic (runs on npm install)
-electron-builder install-app-deps && node scripts/rebuild-native.cjs electron
-
-# Manual rebuild commands
-npm run rebuild                # Rebuild for Electron ABI
-npm run rebuild:node           # Rebuild for Node.js ABI (testing)
-npm run rebuild:all            # Rebuild for both ABIs
-npm run rebuild:force          # Clean cache and rebuild
-```
-
-The project uses a native module cache (`scripts/native-cache-manager.cjs`) to avoid unnecessary rebuilds when switching between Electron and Node.js ABIs for testing.
+Nothing is rebuilt after `npm install` or before a build. `better-sqlite3-multiple-ciphers` ships one prebuilt Node-API binary per platform (`prebuilds/<platform>-<arch>.node`), which loads under both Node.js and Electron. `electron-builder.config.cjs` keeps only the target platform's binary in each package, and `scripts/verify-packaged-win-app.cjs` checks it is present in the Windows build.
 
 ---
 
@@ -303,7 +290,9 @@ npm run build:win
 
 #### Code Signing
 
-Windows code signing uses Authenticode with a PFX certificate. The password is provided via the `WINDOWS_CERTIFICATE_PASSWORD` environment variable. In CI, the certificate is provided as a base64-encoded secret (`WINDOWS_CERTIFICATE`) and decoded to a `.pfx` file at build time.
+Windows code signing uses Authenticode with a PFX certificate. In CI, the release job passes the base64-encoded PFX secret `WINDOWS_CERTIFICATE_P12` and its password `WINDOWS_CERTIFICATE_PASSWORD` to electron-builder as `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`, on the Windows matrix leg only. Without the secret, `WIN_CSC_LINK` is set to an empty string and the Windows build is unsigned (it must not fall back to `CSC_LINK`, which carries the Apple certificate). When the secret is present, `scripts/verify-packaged-win-app.cjs --require-signature` asserts a `Valid` Authenticode signature on `PersonalFLOW.exe` and the installer.
+
+> **Auto-update:** `verifyUpdateCodeSignature` is on, so an installed Windows app only accepts updates signed by the publisher recorded in its own `app-update.yml`. Changing the signing identity — including v2.0.4's Apple-certificate signature to unsigned or to a Windows certificate — means existing Windows installs must reinstall once manually.
 
 ### 4.3 Linux
 
@@ -474,6 +463,29 @@ The application version is managed in `package.json` and must match the Git tag 
    # Via GitHub Actions UI: trigger release.yml with version input
    npm run build:draft   # or trigger manually in GitHub Actions
    ```
+
+### Release smoke test: assistants (manual, macOS)
+
+Run this once per release on the packaged macOS build, after installing it from the DMG. It repeats the ChatGPT desktop part of the PRD Q3 check (B1–B4, first run 2026-12-07) against the real app instead of the Q3 test server. It does not decide whether the release ships: a failure changes the release notes and the picker (see the fallbacks below). Record the result in the release notes. CI cannot run it.
+
+1. Install the packaged app and seed one contact you can recognise (for example "Ada Lovelace").
+2. In PersonalFLOW, open Settings → Integrations → AI Agent Access, pick **ChatGPT desktop** and confirm. Check the result rows: "Connected" and "Skills added". If PersonalFLOW later asks "Approve ChatGPT desktop?" (first connection, Story 92.7), approve it.
+3. Fully quit the ChatGPT desktop app (⌘Q), then reopen it.
+4. In a new ChatGPT chat, ask: *"Use PersonalFLOW to find Ada Lovelace."*
+   - [ ] **B1.** ChatGPT uses the PersonalFLOW skill copied to `~/.agents/skills/`.
+   - [ ] **B2.** ChatGPT calls `find-contacts` and answers with the seeded contact.
+5. Change any ChatGPT setting, quit and reopen ChatGPT, then relaunch PersonalFLOW.
+   - [ ] **B3.** The `personalflow` entry in `~/.codex/config.toml` and the copied skills are still present, and Settings still shows ChatGPT desktop as Connected.
+   - [ ] **B4.** Write down the ChatGPT plan you tested with (ChatGPT Settings → Account). The Free plan worked on 2026-12-07. If a plan or region now gates local tools, update the picker's "what it needs" line.
+6. Quit PersonalFLOW and ask again.
+   - [ ] **B5 (FR-L30).** ChatGPT relays that PersonalFLOW is not running and says how to open it, with no contact data. Ask it to open PersonalFLOW: `start-personalflow` starts the app in the background, and the same question then answers with the seeded contact.
+
+**Fallbacks (FR-L25):**
+
+- **Tool calls fail (B2 fails):** ChatGPT desktop is **listed as not supported** in that release's release notes. Taking it out of the picker (unsupported assistants are not listed there, only named in the line under the list) needs its own code change. Claude Desktop and "Other assistant" are unaffected.
+- **Only self-registration fails:** the entry or skills are not written or not picked up (step 2 or B3 fails), but a hand-added entry from "Other assistant" makes B2 pass. ChatGPT desktop then starts as **Manual setup** and opens the copyable setup. It is not listed as unsupported.
+
+Windows stays unverified until the same checklist runs there (NFR-CF11).
 
 ### Build Artifacts
 
@@ -688,7 +700,6 @@ The CI pipeline includes:
 | `NODE_ENV`                            | `development` | Enable development features           |
 | `ELECTRON_PRELOAD_TS`                 | `1`           | Enable TypeScript preload support     |
 | `VITE_DEV_SERVER_PORT`                | `3003`        | Vite dev server port                  |
-| `BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD`| `0`          | Allow prebuild downloads              |
 
 ### CI/CD Environment
 
@@ -702,8 +713,8 @@ The CI pipeline includes:
 | `APPLE_TEAM_ID`           | Apple Developer Team ID                      |
 | `APPLE_CERTIFICATE_P12`   | Base64-encoded signing certificate           |
 | `APPLE_CERTIFICATE_PASSWORD` | Certificate password                      |
-| `WINDOWS_CERTIFICATE`     | Base64-encoded Windows signing certificate   |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Windows certificate password             |
+| `WINDOWS_CERTIFICATE_P12` | Base64-encoded Windows PFX (→ `WIN_CSC_LINK`) |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Windows PFX password (→ `WIN_CSC_KEY_PASSWORD`) |
 | `CODECOV_TOKEN`           | Token for coverage upload                    |
 | `TIMESTAMP_SERVER`        | Override timestamp server URL                |
 
@@ -713,23 +724,11 @@ The CI pipeline includes:
 
 ### Build Issues
 
-#### Native module rebuild failures
+#### Native module fails to load
 
-**Symptom**: Build fails with errors related to `better-sqlite3`, `keytar`, or `onnxruntime-node`.
+**Symptom**: `npm start` / `npm run dev` stops at `[verify-native]`, or the build or app reports it cannot load `better-sqlite3-multiple-ciphers`.
 
-**Solution**:
-```bash
-# Clean native module cache and rebuild
-npm run native:clean
-npm run rebuild:force
-
-# Or rebuild specifically for Electron
-npm run rebuild:electron
-
-# Verify native modules load correctly
-npm run native:test
-npm run native:test:electron
-```
+**Solution**: there is no per-ABI rebuild. Check `node --version` (the prebuilds need Node.js >= 22.14), reinstall with `npm ci`, then run `node scripts/verify-native-modules.cjs` to see which binary loaded or why it failed.
 
 #### CJS shim injection errors
 
@@ -786,9 +785,8 @@ cross-env NODE_ENV=development npm run build:electron
 #### Tests pass locally but fail in CI
 
 **Common causes**:
-1. **Native module ABI mismatch**: CI rebuilds for a different Node.js/Electron ABI. Ensure the `pretest` script runs: `node scripts/native-cache-manager.cjs ensure node`
-2. **Memory limits**: CI runners have limited memory. Set `NODE_OPTIONS='--max-old-space-size=8192'` for test execution
-3. **Platform differences**: Some tests may behave differently on Linux (CI) vs macOS (local). Check the test matrix in the workflow file
+1. **Memory limits**: CI runners have limited memory. Set `NODE_OPTIONS='--max-old-space-size=8192'` for test execution
+2. **Platform differences**: Some tests may behave differently on Linux (CI) vs macOS (local). Check the test matrix in the workflow file
 
 #### Workflow not running for a push
 

@@ -1,115 +1,69 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { runCreateContact } from '../../../../src/cli/commands/create-contact';
-import { ErrorCode } from '../../../../src/cli/lib/output';
+import { fakeCaller } from './fakeCaller';
 
-describe('runCreateContact', () => {
-  const baseInput = {
-    first_name: 'Jane',
-    last_name: 'Doe',
-  };
+const INPUT = { first_name: 'Jane', last_name: 'Doe', note: 'Met at a fair' };
 
-  it('creates a contact and returns success envelope', async () => {
-    const mockServices = {
-      contactWorkflowService: {
-        createContact: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            entity: {
-              id: 'uuid-1',
-              properties: { first_name: 'Jane', last_name: 'Doe' },
-            },
-          },
-        }),
-      },
-    } as any;
-
-    const result = await runCreateContact(
-      mockServices,
-      'standalone',
-      baseInput,
-      false
-    );
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.entity_id).toBe('uuid-1');
-      expect(result.data.name).toBe('Jane Doe');
-    }
+describe('runCreateContact → add-contact', () => {
+  it('passes the input through with duplicate_handling check by default', async () => {
+    const data = { result: 'proposed', suggestion_id: 's-1' };
+    const agent = fakeCaller({ isError: false, data });
+    const result = await runCreateContact(agent, 'standalone', INPUT, false);
+    expect(agent.call).toHaveBeenCalledWith('add-contact', {
+      ...INPUT,
+      duplicate_handling: 'check',
+    });
+    expect(result).toEqual({ ok: true, mode: 'standalone', data });
   });
 
-  it('returns DUPLICATE_DETECTED when duplicates found', async () => {
-    const mockServices = {
-      contactWorkflowService: {
-        createContact: vi.fn().mockResolvedValue({
-          success: false,
-          data: {
-            duplicates: [
-              {
-                id: 'dup-1',
-                properties: { first_name: 'Jane', last_name: 'Doe' },
-                score: 0.95,
-              },
-            ],
-          },
-          error: 'Duplicates found',
-        }),
-      },
-    } as any;
-
-    const result = await runCreateContact(
-      mockServices,
-      'standalone',
-      baseInput,
-      false
-    );
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe(ErrorCode.DUPLICATE_DETECTED);
-      expect(result.data?.duplicates).toHaveLength(1);
-    }
+  it('maps --force to create_anyway', async () => {
+    const agent = fakeCaller({ isError: false, data: {} });
+    await runCreateContact(agent, 'standalone', INPUT, true);
+    expect(agent.call).toHaveBeenCalledWith('add-contact', {
+      ...INPUT,
+      duplicate_handling: 'create_anyway',
+    });
   });
 
-  it('skips duplicate check with force flag', async () => {
-    const mockServices = {
-      contactWorkflowService: {
-        createContact: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            entity: {
-              id: 'uuid-2',
-              properties: { first_name: 'Jane', last_name: 'Doe' },
-            },
-          },
-        }),
-      },
-    } as any;
-
-    await runCreateContact(mockServices, 'standalone', baseInput, true);
-    expect(
-      mockServices.contactWorkflowService.createContact
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({ skip_duplicate_check: true })
-    );
+  it('a proposal flagged as a possible duplicate is a success that keeps the flag', async () => {
+    // Story 77.4: nothing is created until the user approves, so a flagged
+    // proposal is not an error (no DUPLICATE_DETECTED, exit 0).
+    const data = {
+      result: 'proposed',
+      suggestion_id: 's-1',
+      possible_duplicate_of: 'existing-1',
+      message: 'Queued for review, flagged as a possible duplicate.',
+    };
+    const agent = fakeCaller({ isError: false, data });
+    const result = await runCreateContact(agent, 'standalone', INPUT, false);
+    expect(result).toEqual({ ok: true, mode: 'standalone', data });
+    expect(result.ok && 'error' in result).toBe(false);
   });
 
-  it('returns error on service failure', async () => {
-    const mockServices = {
-      contactWorkflowService: {
-        createContact: vi.fn().mockResolvedValue({
-          success: false,
-          error: 'Database write failed',
-        }),
-      },
-    } as any;
+  it('a refused proposal passes through with its reason', async () => {
+    const data = {
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: 'existing-1' },
+    };
+    const agent = fakeCaller({ isError: false, data });
+    expect(await runCreateContact(agent, 'standalone', INPUT, false)).toEqual({
+      ok: true,
+      mode: 'standalone',
+      data,
+    });
+  });
 
-    const result = await runCreateContact(
-      mockServices,
-      'standalone',
-      baseInput,
-      false
-    );
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe(ErrorCode.INTERNAL_ERROR);
-    }
+  it('reports a tool failure with its code', async () => {
+    const agent = fakeCaller({
+      isError: true,
+      code: 'TOOL_OFF',
+      message: 'locked',
+    });
+    const result = await runCreateContact(agent, 'standalone', INPUT, true);
+    expect((result as any).error).toEqual({
+      code: 'TOOL_OFF',
+      message: 'locked',
+    });
   });
 });

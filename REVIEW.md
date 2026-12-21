@@ -12,7 +12,7 @@ The project-specific review checklist. Used by the `/code-review` command, human
 
 ## 2. Knowledge Graph correctness
 
-- [ ] Every mutation path that bypasses `dataService.query` (merge, undo, importers, plugins) broadcasts `kg:change` via `broadcastKgChange()` with **lowercase** `entityType` (manual — stale live views otherwise)
+- [ ] Every mutation path that bypasses `dataService.query` (merge, undo, importers, plugins) emits `{ entity_type, operation, entity_ids }` through the injected `GraphChangePort` (AD-28; plugins via `PluginContext.graphChangePort`) — never a direct `broadcastKgChange()` / `sendToRenderer('kg:change')` (CI: `check:graph-change-ratchet`; manual — stale live views otherwise)
 - [ ] Soft delete only: `is_current` + `valid_to`; never hard-delete entities/relations (manual)
 - [ ] `ServiceResult.data` guarded with `|| !data` — it is not a discriminated union (manual)
 - [ ] No hardcoded entity-type strings; use constants/types (manual)
@@ -33,7 +33,7 @@ The project-specific review checklist. Used by the `/code-review` command, human
 ## 5. Tests
 
 - [ ] Test file lands in the right vitest project — integration `.ts` → `node-db` (real SQLite), `.tsx` → `happy-dom`; see `tests/CLAUDE.md` (manual)
-- [ ] **Integration tests don't gate the PR** — the "Integration (related, observe)" check runs the related subset but is observe-only; full suite is nightly. For dedup/merge changes check that job's output and ask: "did you run `npm run test:integration` locally?" (manual)
+- [ ] **Integration related gate** — the "Integration (related)" check runs the related SQLite subset and **blocks** the PR on failure (QA-01). Full suite is still nightly. Dedup _unit_ scoring / GoldenRecordBuilder suites under `tests/unit/.../deduplication/**` also gate via `test:ci:unit`. For deep SQLite pipeline changes also run `npm run test:integration` locally when related graph coverage might miss a path.
 - [ ] Assertions on actual values, not `toBeTruthy()`; new i18n keys added to `tests/setup/vitest.setup.ts` mock (manual)
 - [ ] Test isn't a mock-echo (asserting the mock returns what the mock was told to return) (manual)
 

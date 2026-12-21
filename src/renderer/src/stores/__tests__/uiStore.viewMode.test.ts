@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useUIStore } from '../uiStore';
-import type { ViewMode, GraphModeState } from '../uiStore';
+import type { ClassicRouter, GraphModeState } from '../uiStore';
 
 /**
  * UI Store - viewMode slice tests
  *
  * Tests the view mode state management including classic/graph switching,
- * graph overlay controls, localStorage persistence, and route restoration.
+ * graph overlay controls and localStorage persistence. Leaving Graph mode is
+ * `navigateClassic` alone — its own suite is
+ * viewModeSlice.navigateClassic.test.ts (Story 86.9 removed the older
+ * `switchToClassic` and its `lastClassicRoute` copy of the URL).
  */
 
 // Helper to get the current graphMode state
@@ -20,13 +23,10 @@ describe('uiStore - viewMode', () => {
     // Reset the store to its initial state
     useUIStore.setState({
       viewMode: 'classic',
-      lastClassicRoute: '/contacts',
       graphMode: {
         centerEntityId: null,
         selectedNodeId: null,
         zoom: 1,
-        searchOverlayOpen: false,
-        filterPanelOpen: false,
         nodeDetailOpen: false,
         graphViewMode: 'workRelationships',
         graphStats: {
@@ -55,15 +55,8 @@ describe('uiStore - viewMode', () => {
       expect(useUIStore.getState().viewMode).toBe('classic');
     });
 
-    it('should have lastClassicRoute as /contacts by default', () => {
-      expect(useUIStore.getState().lastClassicRoute).toBe('/contacts');
-    });
-
-    it('should have all graph overlays closed by default', () => {
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
+    it('should have node detail closed by default', () => {
+      expect(getGraphMode().nodeDetailOpen).toBe(false);
     });
 
     it('should have null centerEntityId and selectedNodeId by default', () => {
@@ -73,134 +66,42 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // setViewMode
-  // ---------------------------------------------------------------------------
-
-  describe('setViewMode', () => {
-    it('should change viewMode to graph', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(useUIStore.getState().viewMode).toBe('graph');
-    });
-
-    it('should change viewMode to classic', () => {
-      useUIStore.getState().setViewMode('graph');
-      useUIStore.getState().setViewMode('classic');
-      expect(useUIStore.getState().viewMode).toBe('classic');
-    });
-
-    it('should persist viewMode to localStorage', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(localStorage.getItem('viewMode')).toBe('graph');
-    });
-
-    it('should update localStorage when switching back to classic', () => {
-      useUIStore.getState().setViewMode('graph');
-      useUIStore.getState().setViewMode('classic');
-      expect(localStorage.getItem('viewMode')).toBe('classic');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // switchToGraph
   // ---------------------------------------------------------------------------
 
   describe('switchToGraph', () => {
     it('should set viewMode to graph', () => {
-      useUIStore.getState().switchToGraph('/companies');
+      useUIStore.getState().switchToGraph();
       expect(useUIStore.getState().viewMode).toBe('graph');
     });
 
-    it('should save the current route as lastClassicRoute', () => {
-      useUIStore.getState().switchToGraph('/companies');
-      expect(useUIStore.getState().lastClassicRoute).toBe('/companies');
-    });
-
     it('should persist graph to localStorage', () => {
-      useUIStore.getState().switchToGraph('/contacts');
+      useUIStore.getState().switchToGraph();
       expect(localStorage.getItem('viewMode')).toBe('graph');
     });
 
-    it('should overwrite any previous lastClassicRoute', () => {
-      useUIStore.getState().switchToGraph('/contacts');
-      useUIStore.getState().switchToClassic();
-      useUIStore.getState().switchToGraph('/settings');
-      expect(useUIStore.getState().lastClassicRoute).toBe('/settings');
-    });
-  });
+    it('never navigates', () => {
+      const router = {
+        navigate: vi.fn<ClassicRouter['navigate']>(),
+        getPathname: () => '/contacts',
+      };
+      const unregister = useUIStore.getState().registerClassicRouter(router);
+      try {
+        useUIStore.getState().switchToGraph();
 
-  // ---------------------------------------------------------------------------
-  // switchToClassic
-  // ---------------------------------------------------------------------------
-
-  describe('switchToClassic', () => {
-    it('should set viewMode to classic', () => {
-      useUIStore.getState().switchToGraph('/contacts');
-      useUIStore.getState().switchToClassic();
-      expect(useUIStore.getState().viewMode).toBe('classic');
+        expect(router.navigate).not.toHaveBeenCalled();
+      } finally {
+        unregister();
+      }
     });
 
-    it('should return the lastClassicRoute', () => {
-      useUIStore.getState().switchToGraph('/companies');
-      const route = useUIStore.getState().switchToClassic();
-      expect(route).toBe('/companies');
-    });
-
-    it('should close all graph overlays', () => {
-      // Open some overlays first
-      useUIStore.getState().openGraphSearch();
-      useUIStore.getState().toggleGraphFilter();
-      useUIStore.getState().openNodeDetail('node-1');
-
-      useUIStore.getState().switchToClassic();
-
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should persist classic to localStorage', () => {
-      useUIStore.getState().switchToGraph('/contacts');
-      useUIStore.getState().switchToClassic();
-      expect(localStorage.getItem('viewMode')).toBe('classic');
-    });
-
-    it('should preserve other graphMode state like centerEntityId', () => {
+    it('keeps the graph overlays and the rest of graphMode', () => {
       useUIStore.getState().setGraphCenterEntity('entity-42');
-      useUIStore.getState().switchToClassic();
-      expect(getGraphMode().centerEntityId).toBe('entity-42');
-    });
-  });
+      const graphModeBefore = getGraphMode();
 
-  // ---------------------------------------------------------------------------
-  // openGraphSearch / closeGraphSearch
-  // ---------------------------------------------------------------------------
+      useUIStore.getState().switchToGraph();
 
-  describe('openGraphSearch / closeGraphSearch', () => {
-    it('opens, closes (idempotently), and reopens the search overlay', () => {
-      useUIStore.getState().openGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(true);
-
-      useUIStore.getState().closeGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
-
-      // idempotent when already closed
-      useUIStore.getState().closeGraphSearch();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // toggleGraphFilter
-  // ---------------------------------------------------------------------------
-
-  describe('toggleGraphFilter', () => {
-    it('flips filterPanelOpen on then off', () => {
-      useUIStore.getState().toggleGraphFilter();
-      expect(getGraphMode().filterPanelOpen).toBe(true);
-
-      useUIStore.getState().toggleGraphFilter();
-      expect(getGraphMode().filterPanelOpen).toBe(false);
+      expect(getGraphMode()).toBe(graphModeBefore);
     });
   });
 
@@ -238,63 +139,6 @@ describe('uiStore - viewMode', () => {
       useUIStore.getState().openNodeDetail('node-1');
       useUIStore.getState().closeNodeDetail();
       expect(getGraphMode().selectedNodeId).toBeNull();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // closeAllGraphOverlays
-  // ---------------------------------------------------------------------------
-
-  describe('closeAllGraphOverlays', () => {
-    it('should close search overlay', () => {
-      useUIStore.getState().openGraphSearch();
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
-    });
-
-    it('should close filter panel', () => {
-      useUIStore.getState().toggleGraphFilter();
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().filterPanelOpen).toBe(false);
-    });
-
-    it('should close node detail', () => {
-      useUIStore.getState().openNodeDetail('node-1');
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().nodeDetailOpen).toBe(false);
-    });
-
-    it('should close all overlays when all are open simultaneously', () => {
-      useUIStore.getState().openGraphSearch();
-      useUIStore.getState().toggleGraphFilter();
-      useUIStore.getState().openNodeDetail('node-1');
-
-      useUIStore.getState().closeAllGraphOverlays();
-
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should be safe to call when no overlays are open', () => {
-      useUIStore.getState().closeAllGraphOverlays();
-
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should preserve non-overlay state like centerEntityId and view mode', () => {
-      useUIStore.getState().setGraphCenterEntity('entity-7');
-      useUIStore.getState().setGraphViewMode('tagLinked');
-      useUIStore.getState().openGraphSearch();
-
-      useUIStore.getState().closeAllGraphOverlays();
-
-      expect(getGraphMode().centerEntityId).toBe('entity-7');
-      expect(getGraphMode().graphViewMode).toBe('tagLinked');
     });
   });
 
@@ -404,36 +248,13 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // triggerGraphRefresh
-  // ---------------------------------------------------------------------------
-
-  describe('triggerGraphRefresh', () => {
-    it('increments the graphRefreshTrigger counter', () => {
-      const before = useUIStore.getState().graphRefreshTrigger;
-      useUIStore.getState().triggerGraphRefresh();
-      expect(useUIStore.getState().graphRefreshTrigger).toBe(before + 1);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // localStorage persistence
   // ---------------------------------------------------------------------------
 
   describe('localStorage persistence', () => {
-    it('should write to localStorage on setViewMode', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(localStorage.getItem('viewMode')).toBe('graph');
-    });
-
     it('should write to localStorage on switchToGraph', () => {
-      useUIStore.getState().switchToGraph('/contacts');
+      useUIStore.getState().switchToGraph();
       expect(localStorage.getItem('viewMode')).toBe('graph');
-    });
-
-    it('should write to localStorage on switchToClassic', () => {
-      useUIStore.getState().switchToGraph('/contacts');
-      useUIStore.getState().switchToClassic();
-      expect(localStorage.getItem('viewMode')).toBe('classic');
     });
   });
 
@@ -444,23 +265,17 @@ describe('uiStore - viewMode', () => {
   describe('selectors', () => {
     it('selectViewMode should return the current viewMode', async () => {
       const { selectViewMode } = await import('../uiStore');
-      useUIStore.getState().setViewMode('graph');
+      useUIStore.getState().switchToGraph();
       expect(selectViewMode(useUIStore.getState())).toBe('graph');
     });
 
     it('selectGraphMode should return the full graphMode state', async () => {
       const { selectGraphMode } = await import('../uiStore');
       useUIStore.getState().setGraphCenterEntity('entity-5');
-      useUIStore.getState().openGraphSearch();
+      useUIStore.getState().openNodeDetail('node-5');
       const gm = selectGraphMode(useUIStore.getState());
       expect(gm.centerEntityId).toBe('entity-5');
-      expect(gm.searchOverlayOpen).toBe(true);
-    });
-
-    it('selectLastClassicRoute should return lastClassicRoute', async () => {
-      const { selectLastClassicRoute } = await import('../uiStore');
-      useUIStore.getState().switchToGraph('/settings');
-      expect(selectLastClassicRoute(useUIStore.getState())).toBe('/settings');
+      expect(gm.nodeDetailOpen).toBe(true);
     });
   });
 

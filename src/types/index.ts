@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Window.api interface is already declared in src/renderer/src/types/electron.d.ts
-// This provides the comprehensive ElectronAPI interface with all methods
+// Window.kg is declared in src/renderer/src/types/window.d.ts.
+// Typed IPC lives in src/renderer/src/ipc/clients.ts — not window.api.
 
 // Re-export main types from database.ts for consistency
 export type {

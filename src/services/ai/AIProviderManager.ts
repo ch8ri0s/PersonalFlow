@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * AI Provider Manager
- * Manages multiple AI providers (Transformers.js, Ollama) with automatic fallback
+ * AI Provider Manager — the single generation port (AD-29, Story 91.1).
  *
- * Configuration values are centralized in src/config/ai.config.ts
+ * - Generation (chat, NL query, extraction, sender classification, dedup
+ *   analysis) always goes to Ollama through `OllamaProvider`, whatever the
+ *   stored `ai.mode`. The model is read from `ai.model` on every call
+ *   (`resolveOllamaModel`).
+ * - Embeddings always run on Transformers.js (`TransformersProvider`).
+ * - An unreachable Ollama never blocks startup: generation methods throw the
+ *   typed `AIModeProviderUnavailableError('ollama', 'ollama_unreachable')`
+ *   (chat, generateText, generateObject) or fall back as before
+ *   (extraction → [], dedup → embedding cosine, sender → business_contact).
+ *
+ * Ollama status (Story 91.2): `LocalAIStatusService`, owned here, is the
+ * only Ollama prober and poller. `canChat`, `capabilities.chat/generate` and
+ * the provider's availability equal `state === 'ready'` from its cache; a
+ * failed or timed-out call invalidates it.
+ *
+ * Configuration values for caching/retry are centralized in
+ * src/config/ai.config.ts; Ollama constants live in ./ollamaConfig.ts.
  */
 
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -11,8 +26,8 @@ import type { Entity } from '../kg/EntityService.types';
 import { TransformersProvider } from './TransformersProvider';
 import { OllamaProvider } from './OllamaProvider';
 import type {
-  AIMode,
   AIProvider,
+  ChatOptions,
   Message,
   DuplicationAnalysis,
   ProviderStatus,
@@ -21,22 +36,55 @@ import type {
   AICapabilities,
   ProviderCacheEntry,
 } from './types';
-import { AIModeProviderUnavailableError } from './types';
+import type {
+  GenerateObjectRequest,
+  GenerateObjectResult,
+  GenerateTextRequest,
+  GenerationPort,
+  SenderClassificationInput,
+  SenderClassificationResult,
+} from './GenerationPort';
 import {
   selectActiveProviderName,
-  executeWithFallback,
   initializeProviders,
   cleanupProviders,
-  canChatViaRegistry,
-  chatViaRegistry,
-  type LLMRegistryChatPort,
 } from './helpers/AIProviderHelpers';
+import { OllamaPromptServices } from './helpers/OllamaPromptServices';
+import {
+  OLLAMA_ALTERNATIVE_MODEL,
+  OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB,
+  OLLAMA_DEFAULT_MODEL,
+  resolveOllamaModel,
+} from './ollamaConfig';
+import {
+  LocalAIStatusService,
+  normalizeOllamaTag,
+} from './LocalAIStatusService';
+import type {
+  LocalAIStatus,
+  LocalAIStatusListener,
+  LocalModelChoice,
+  LocalModelChoices,
+} from './LocalAIStatusService';
 import { getAIConfigDefaults } from '../../config/ai.config';
-import { CLOUD_AI_PROVIDERS_ENABLED } from '../../shared/featureFlags';
 import type { SettingsService } from '../kg/SettingsService';
+import { logger } from '../../utils/logger';
+
+/** The part of the status read the manager uses (injectable for tests). */
+export interface LocalAIStatusReader {
+  getStatus(options?: { recheck?: boolean }): Promise<LocalAIStatus>;
+  /** The last read, without triggering one (null before the first read). */
+  getCachedStatus(): LocalAIStatus | null;
+  invalidate(): void;
+  onChange(listener: LocalAIStatusListener): () => void;
+  /** Eligible installed models (on demand; `[]` when Ollama is silent). */
+  listUsableModels(exclude?: readonly string[]): Promise<string[]>;
+  start(): void;
+  stop(): void;
+}
 
 /**
- * Features that depend on AI being available
+ * Features that depend on the local (Transformers.js) embeddings provider.
  */
 const AI_DEPENDENT_FEATURES = [
   'semantic-search',
@@ -45,7 +93,7 @@ const AI_DEPENDENT_FEATURES = [
   'embedding-generation',
 ];
 
-export class AIProviderManager {
+export class AIProviderManager implements GenerationPort {
   private readonly providers: Map<string, AIProvider> = new Map();
   private activeProviderName: string = 'transformers';
   private isInitialized = false;
@@ -61,18 +109,15 @@ export class AIProviderManager {
   private lastCheckedAt: Date | null = null;
 
   private readonly settingsService?: SettingsService;
-
-  /**
-   * Optional cloud chat backend (#593). Wired via setLLMRegistry() after the
-   * LLMProviderRegistry is constructed during startup. When absent,
-   * mode='cloud' chat reports canChat()=false and chat() fails fast.
-   */
-  private llmRegistry?: LLMRegistryChatPort;
+  private readonly ollama: OllamaProvider;
+  private readonly promptServices: OllamaPromptServices;
+  private readonly localAIStatus: LocalAIStatusReader;
 
   constructor(
     private readonly db: IDatabaseAccess,
     config?: AIProviderManagerConfig,
-    settingsService?: SettingsService
+    settingsService?: SettingsService,
+    localAIStatus?: LocalAIStatusReader
   ) {
     this.config = {
       preferredProvider: config?.preferredProvider || 'auto',
@@ -81,94 +126,249 @@ export class AIProviderManager {
       cloudProvider: config?.cloudProvider,
       fallbackChain: config?.fallbackChain,
       modelsPath: config?.modelsPath,
+      isolatedInference: config?.isolatedInference,
     };
     this.settingsService = settingsService;
+    this.localAIStatus =
+      localAIStatus ??
+      new LocalAIStatusService({
+        resolveModel: () => this.resolveModel(),
+        ttlMs: this.CACHE_TTL,
+        refreshIntervalMs: this.RETRY_INTERVAL,
+      });
+    this.ollama = new OllamaProvider(db, {
+      resolveModel: () => this.resolveModel(),
+      isReady: () => this.isLocalAIReady(),
+      onUnavailable: () => this.onGenerationUnavailable(),
+    });
+    // The reported "active" provider follows the status (cache is fresh here).
+    this.localAIStatus.onChange(() => {
+      if (this.config.preferredProvider !== 'auto') return;
+      this.selectActiveProvider().catch(() => undefined);
+    });
+    this.promptServices = new OllamaPromptServices(
+      this.ollama,
+      (text) => this.generateEmbedding(text),
+      () => this.isLocalAIReady()
+    );
   }
 
   /**
-   * Initialize all providers and detect availability
+   * Initialize all providers and detect availability. Never throws on an
+   * unreachable Ollama — generation degrades per call, embeddings work.
    */
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
 
-    // Register Transformers.js provider (always available).
+    // Register Transformers.js provider (embeddings; always local).
     // Forward modelsPath so the internal TransformersService downloads to the
     // same directory the IPC handlers probe for "installed" status.
-    const transformersProvider = new TransformersProvider(
-      this.db,
-      this.config.modelsPath
-        ? { modelsPath: this.config.modelsPath }
-        : undefined
-    );
+    const transformersProvider = new TransformersProvider(this.db, {
+      ...(this.config.modelsPath ? { modelsPath: this.config.modelsPath } : {}),
+      ...(this.config.isolatedInference
+        ? { isolatedInference: this.config.isolatedInference }
+        : {}),
+    });
     this.providers.set('transformers', transformersProvider);
+    this.providers.set('ollama', this.ollama);
 
-    // Register Ollama provider (may not be available)
-    const ollamaProvider = new OllamaProvider(this.db);
-    this.providers.set('ollama', ollamaProvider);
-
-    // Initialize all providers
     await initializeProviders(this.providers);
-
-    // Load user-selected mode from settings (Layer 2: mode is authoritative)
-    await this.loadModeFromSettings();
-
-    // Select active provider based on mode + availability
     await this.selectActiveProvider();
-
-    // Start periodic retry for provider availability
     this.startPeriodicRetry();
+    // The status read refreshes on its own interval (the only Ollama poller).
+    // The first read runs in the background: startup never waits on Ollama.
+    this.localAIStatus.start();
+    this.localAIStatus.getStatus().catch(() => undefined);
 
     this.isInitialized = true;
   }
 
   /**
-   * Read `ai.mode` from SettingsService and cache it on this.config.
-   * No-op if SettingsService was not injected (preserves legacy behavior for
-   * test fixtures constructed without a settings service).
+   * Model tag for the next request: `ai.model` when it is a real tag, the
+   * pinned default otherwise (empty / legacy `embedded` / `openai`).
    */
-  private async loadModeFromSettings(): Promise<void> {
-    if (!this.settingsService) return;
+  private async resolveModel(): Promise<string> {
+    if (!this.settingsService) return resolveOllamaModel(undefined);
     try {
-      const result = await this.settingsService.getSetting('ai.mode');
-      if (result.success && typeof result.data === 'string') {
-        const value = result.data as AIMode;
-        if (
-          value === 'local' ||
-          value === 'ollama' ||
-          (value === 'cloud' && CLOUD_AI_PROVIDERS_ENABLED)
-        ) {
-          this.config.mode = value;
-        } else if (value === 'cloud') {
-          // Cloud tier disabled (CLOUD_AI_PROVIDERS_ENABLED=false): a stored
-          // 'cloud' mode fails closed to 'local' — never route to a cloud
-          // provider on the strength of a leftover setting.
-          this.config.mode = 'local';
-        }
-      }
+      const result = await this.settingsService.getSetting('ai.model');
+      return resolveOllamaModel(result.success ? result.data : undefined);
     } catch {
-      // Settings read failure is non-fatal — falls back to legacy routing
+      return resolveOllamaModel(undefined);
+    }
+  }
+
+  // ===== Local AI status (Story 91.2) =====
+
+  /**
+   * The local AI status: cached for the provider TTL, one shared read when
+   * stale, a fresh read with `recheck`. Never throws.
+   */
+  async getLocalAIStatus(options?: {
+    recheck?: boolean;
+  }): Promise<LocalAIStatus> {
+    return this.localAIStatus.getStatus(options);
+  }
+
+  /**
+   * "Use this model" (Story 91.9): adopt the installed model the status
+   * found. A fresh read decides: only when it is still
+   * `other_model_available` with that exact `found_model` is `ai.model`
+   * saved (the raw `/api/tags` name, so the next probe matches it), then the
+   * status is read again. Otherwise nothing is written and the fresh status
+   * is returned. Never throws.
+   */
+  async adoptFoundLocalModel(model: string): Promise<LocalAIStatus> {
+    const fresh = await this.localAIStatus.getStatus({ recheck: true });
+    if (
+      fresh.state !== 'other_model_available' ||
+      fresh.found_model !== model
+    ) {
+      return fresh;
+    }
+    return this.saveLocalModel(model, fresh);
+  }
+
+  /**
+   * The Settings model picker (Story 91.10): the model in use and the
+   * models offered — the default, the alternative at
+   * {@link OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB} GB or more (nominal
+   * `total_memory_gb`), then the eligible installed models (same rule as the
+   * status read's found model). The default and alternative tags are never
+   * listed as installed, so the alternative stays gated. Never throws.
+   */
+  async getLocalModelChoices(): Promise<LocalModelChoices> {
+    const status = await this.localAIStatus.getStatus();
+    const current = normalizeOllamaTag(await this.resolveModel());
+    const defaultModel = normalizeOllamaTag(OLLAMA_DEFAULT_MODEL);
+    const alternative = normalizeOllamaTag(OLLAMA_ALTERNATIVE_MODEL);
+    const choices: LocalModelChoice[] = [
+      { model: defaultModel, kind: 'default' },
+    ];
+    if (status.total_memory_gb >= OLLAMA_ALTERNATIVE_MODEL_MIN_MEMORY_GB) {
+      choices.push({ model: alternative, kind: 'alternative' });
+    }
+    const installed = await this.localAIStatus.listUsableModels([
+      defaultModel,
+      alternative,
+    ]);
+    for (const model of installed) {
+      choices.push({ model, kind: 'installed' });
+    }
+    return { current, choices };
+  }
+
+  /**
+   * Save a picked model as `ai.model` (Story 91.10). Main recomputes the
+   * choices: a model not among them, or equal to the current `ai.model`,
+   * writes nothing. Returns the status after it. Never throws.
+   */
+  async setLocalModel(model: string): Promise<LocalAIStatus> {
+    const { current, choices } = await this.getLocalModelChoices();
+    const picked = normalizeOllamaTag(model);
+    if (picked === current || !choices.some((c) => c.model === picked)) {
+      return this.localAIStatus.getStatus({ recheck: true });
+    }
+    return this.saveLocalModel(picked, await this.localAIStatus.getStatus());
+  }
+
+  /**
+   * Save `ai.model`, then read the status again. On a failed write nothing
+   * changes and `fallback` is returned (also without a settings service).
+   */
+  private async saveLocalModel(
+    model: string,
+    fallback: LocalAIStatus
+  ): Promise<LocalAIStatus> {
+    if (!this.settingsService) return fallback;
+    try {
+      const saved = await this.settingsService.setSetting({
+        key: 'ai.model',
+        value: model,
+        category: 'ai',
+      });
+      if (!saved.success) {
+        logger.warn('[AIProviderManager] could not save ai.model', {
+          error: saved.error,
+        });
+        return fallback;
+      }
+    } catch (error) {
+      logger.warn('[AIProviderManager] could not save ai.model', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fallback;
+    }
+    // A background read started under the old `ai.model` must not answer
+    // for the reread: invalidate() makes the next read wait for it, then
+    // read again.
+    this.localAIStatus.invalidate();
+    return this.localAIStatus.getStatus({ recheck: true });
+  }
+
+  /** Subscribe to status changes (state, model, found model). */
+  onLocalAIStatusChange(listener: LocalAIStatusListener): () => void {
+    return this.localAIStatus.onChange(listener);
+  }
+
+  /**
+   * Availability for the reported "active" provider: Ollama from the last
+   * status read only, so selection (startup, periodic retry) never triggers
+   * an Ollama read.
+   */
+  private async isAvailableForSelection(name: string): Promise<boolean> {
+    if (name === 'ollama') {
+      return this.localAIStatus.getCachedStatus()?.state === 'ready';
+    }
+    return this.isProviderAvailable(name);
+  }
+
+  /** `state === 'ready'` from the cache (a stale cache reads once). */
+  private async isLocalAIReady(): Promise<boolean> {
+    try {
+      return (await this.localAIStatus.getStatus()).state === 'ready';
+    } catch {
+      return false;
     }
   }
 
   /**
-   * Re-read the mode from settings and re-select the active provider.
-   * Called by IPC handlers when the user changes `ai.mode` in Settings.
+   * A generation call failed after the status said `ready` (connection,
+   * timeout, model missing): drop the cached status and refresh it in the
+   * background so the renderer hears about the change.
+   */
+  private onGenerationUnavailable(): void {
+    this.localAIStatus.invalidate();
+    this.localAIStatus.getStatus().catch(() => undefined);
+  }
+
+  /**
+   * Re-check availability after the user changes AI settings. Generation
+   * routing does not depend on `ai.mode` (AD-29); `ai.model` is read per
+   * request, so there is nothing else to reload.
    */
   async reloadMode(): Promise<void> {
-    await this.loadModeFromSettings();
     this.invalidateCache();
+    // `ai.model` may have changed: the cached status names the old tag.
+    this.localAIStatus.invalidate();
     await this.selectActiveProvider();
   }
 
   /**
-   * Select active provider based on configuration and availability
+   * Pick the provider reported as "active" in status. Status only — routing
+   * never reads it. Never throws (startup trap removed in Story 91.1).
    */
   private async selectActiveProvider(): Promise<void> {
-    this.activeProviderName = await selectActiveProviderName(
-      this.config.preferredProvider ?? 'auto',
-      this.isProviderAvailable.bind(this),
-      this.config.mode
-    );
+    try {
+      this.activeProviderName = await selectActiveProviderName(
+        this.config.preferredProvider ?? 'auto',
+        (name) => this.isAvailableForSelection(name)
+      );
+    } catch (error) {
+      logger.debug('[AIProviderManager] active provider selection fell back', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      this.activeProviderName = 'transformers';
+    }
   }
 
   /**
@@ -184,14 +384,14 @@ export class AIProviderManager {
   async isProviderAvailable(providerName: string): Promise<boolean> {
     const provider = this.providers.get(providerName);
     if (!provider) return false;
+    // Ollama availability is the status read's own cache (no second TTL).
+    if (providerName === 'ollama') return this.isLocalAIReady();
 
-    // Check cache first
     const cached = this.providerCache.get(providerName);
     if (cached && Date.now() - cached.checkedAt < this.CACHE_TTL) {
       return cached.available;
     }
 
-    // Check actual availability
     const available = await this.checkProviderHealth(providerName);
     this.providerCache.set(providerName, {
       available,
@@ -212,7 +412,6 @@ export class AIProviderManager {
     try {
       return await provider.isAvailable();
     } catch {
-      // Provider check failed - mark as unavailable
       return false;
     }
   }
@@ -229,14 +428,15 @@ export class AIProviderManager {
   }
 
   /**
-   * Get currently active provider name
+   * Get currently active provider name (status reporting only).
    */
   getActiveProvider(): string {
     return this.activeProviderName;
   }
 
   /**
-   * Set active provider by name
+   * Set the provider reported as active. Status only — generation always
+   * goes to Ollama and embeddings always to Transformers.js.
    */
   async setActiveProvider(
     providerName: 'auto' | 'transformers' | 'ollama'
@@ -264,9 +464,8 @@ export class AIProviderManager {
    * Generate embedding.
    *
    * **INVARIANT**: embeddings always run on Transformers.js
-   * (`Xenova/all-MiniLM-L6-v2`) regardless of the active mode. This preserves
-   * the privacy-first guarantee that text-vectors never leave the device and
-   * keeps existing 384-dim vectors in SQLite compatible across mode switches.
+   * (`Xenova/all-MiniLM-L6-v2`) and never depend on Ollama, keeping the
+   * existing 384-dim vectors in SQLite compatible.
    */
   async generateEmbedding(text: string): Promise<Float32Array | number[]> {
     const transformers = this.providers.get('transformers');
@@ -285,167 +484,76 @@ export class AIProviderManager {
     return Promise.all(texts.map((text) => this.generateEmbedding(text)));
   }
 
+  // ===== Generation port (AD-29) =====
+
+  /** @throws AIModeProviderUnavailableError when Ollama is unreachable. */
+  async generateText(request: GenerateTextRequest): Promise<string> {
+    return this.ollama.generateText(request);
+  }
+
+  /** @throws AIModeProviderUnavailableError when Ollama is unreachable. */
+  async generateObject<T>(
+    request: GenerateObjectRequest<T>
+  ): Promise<GenerateObjectResult<T>> {
+    return this.ollama.generateObject(request);
+  }
+
+  /** Never throws: failures resolve to `business_contact` / 0. */
+  async classifySender(
+    input: SenderClassificationInput
+  ): Promise<SenderClassificationResult> {
+    return this.promptServices.classifySender(input);
+  }
+
   /**
-   * Extract entities.
-   *
-   * Always runs locally on Transformers.js, even when `mode='cloud'` or
-   * `mode='ollama'`. Entity extraction is a background/batch operation that
-   * handles raw user data (contact details, notes) and is deliberately kept
-   * off the wire. Chat/summaries route via LLMProviderRegistry instead.
+   * Extract entities on Ollama (task `extraction`, `think: false`).
+   * Never throws: any failure (including an unreachable Ollama) is logged
+   * and returns `[]`, so callers keep their regex/heuristic entities.
    */
   async extractEntities(
     text: string,
     entityTypes: string[]
   ): Promise<Entity[]> {
-    const transformers = this.providers.get('transformers');
-    if (!transformers) {
-      throw new Error('Transformers provider not initialized');
-    }
-    return transformers.extractEntities(text, entityTypes);
+    return this.promptServices.extractEntities(text, entityTypes);
   }
 
   /**
-   * Analyze for duplication.
-   *
-   * Always runs locally on Transformers.js — see `extractEntities` for
-   * rationale (batch privacy-sensitive operation).
+   * Analyze for duplication on Ollama (task `dedup`). Story 91.8: when local
+   * AI is not `ready` nothing is generated or embedded and the verdict is
+   * for review; when the LLM fails while ready, the embedding cosine (local
+   * Transformers.js) is returned as `confidence` only — `isDuplicate: false`,
+   * `requiresReview: true`, never a merge verdict on a guess.
    */
   async analyzeForDuplication(
     text1: string,
     text2: string
   ): Promise<DuplicationAnalysis> {
-    const transformers = this.providers.get('transformers');
-    if (!transformers) {
-      throw new Error('Transformers provider not initialized');
-    }
-    return transformers.analyzeForDuplication(text1, text2);
+    return this.promptServices.analyzeForDuplication(text1, text2);
   }
 
   /**
-   * @deprecated Reports only that the active provider *has* a chat method —
-   * NOT that a chat() call will succeed (TransformersProvider.chat() throws
-   * until #565, and cloud mode is served by the registry, which this never
-   * consults). Use the async {@link canChat} probe instead; Story 51.2 (AC6)
-   * decides this method's final fate. No production callers remain (#593).
+   * @deprecated Reports only that chat is implemented, NOT that a chat()
+   * call will succeed. Use the async {@link canChat} probe instead.
    */
   supportsChatInterface(): boolean {
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider) return false;
-
-    return typeof activeProvider.chat === 'function';
+    return true;
   }
 
   /**
-   * Wire the cloud chat backend (#593). The LLMProviderRegistry is
-   * constructed after this manager during startup (Story 29-1 ordering), so
-   * this uses setter injection and stays optional: without a registry,
-   * mode='cloud' chat honestly reports canChat()=false and chat() fails fast
-   * with a typed error.
-   */
-  setLLMRegistry(registry: LLMRegistryChatPort | null): void {
-    this.llmRegistry = registry ?? undefined;
-  }
-
-  /**
-   * Honest chat-capability signal (#593). True only when a chat() call made
-   * right now can actually be serviced:
-   * - mode='cloud'  → the LLMProviderRegistry can select a cloud model
-   *   (registry wired + API key + consent). Never throws.
-   * - other modes / legacy routing → the active provider implements chat AND
-   *   its own capability probe passes; providers without a probe fall back to
-   *   isAvailable(). TransformersProvider reports false until #565 lands, so
-   *   mode='local' is honestly chat-unavailable.
-   *
-   * Consult this before calling chat() — getAIStatus().available covers the
-   * always-local pipelines (embeddings/extraction/dedup) and deliberately
-   * says nothing about chat.
+   * Honest chat-capability signal: the local AI status is `ready` (cached
+   * for the provider TTL). Never throws.
    */
   async canChat(): Promise<boolean> {
-    if (this.config.mode === 'cloud') {
-      return canChatViaRegistry(this.llmRegistry);
-    }
-
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider || typeof activeProvider.chat !== 'function') {
-      return false;
-    }
-    if (activeProvider.canChat) {
-      return activeProvider.canChat();
-    }
-    return this.isProviderAvailable(this.activeProviderName);
+    return this.isLocalAIReady();
   }
 
   /**
-   * Chat using the mode-appropriate backend (#593).
-   *
-   * - mode='ollama' → OllamaProvider (strict, no fallback)
-   * - mode='cloud'  → the LLMProviderRegistry-selected cloud provider; fails
-   *   fast with AIModeProviderUnavailableError when the registry is not
-   *   wired or cannot serve (no API key / consent)
-   * - mode='local'  → TransformersProvider.chat(), unimplemented until #565;
-   *   canChat() reports false so gated callers degrade instead of calling in
-   *
-   * Strict: no cross-mode fallback. Use executeWithFallback with an empty
-   * `fallbackChain` to guarantee errors propagate instead of being silently
-   * rerouted.
+   * Chat on Ollama (task `chat`). `options.max_new_tokens` becomes
+   * `num_predict`. Strict: no fallback to another backend.
+   * @throws AIModeProviderUnavailableError when Ollama is unreachable.
    */
-  async chat(messages: Message[]): Promise<string> {
-    if (this.config.mode === 'cloud') {
-      if (!this.llmRegistry) {
-        throw new AIModeProviderUnavailableError(
-          'cloud',
-          'unknown',
-          'No cloud chat backend is wired (LLMProviderRegistry unavailable)'
-        );
-      }
-      return chatViaRegistry(this.llmRegistry, messages);
-    }
-
-    const activeProvider = this.providers.get(this.activeProviderName);
-    if (!activeProvider) {
-      throw new Error('No active provider available');
-    }
-
-    if (!activeProvider.chat) {
-      throw new Error(
-        `Chat interface not supported by ${this.activeProviderName} provider. Please use Ollama provider.`
-      );
-    }
-
-    return executeWithFallback({
-      activeProvider,
-      activeProviderName: this.activeProviderName,
-      operation: (provider) => provider.chat!(messages),
-      fallbackChain: this.config.mode ? [] : undefined,
-      providersMap: this.providers,
-    });
-  }
-
-  /**
-   * Trigger download of the local text-generation model (Gemma-3-1B-IT).
-   * Forwards progress events to the caller via `onProgress`. No-op when the
-   * model is already cached on disk.
-   *
-   * The user deletion flag (`ai.localModelDeleted`) is not cleared here —
-   * the caller (IPC handler) is responsible for setting it to false after
-   * a successful download.
-   */
-  async downloadLocalTextModel(
-    onProgress?: (event: {
-      status: string;
-      file?: string;
-      progress?: number;
-      loaded?: number;
-      total?: number;
-    }) => void
-  ): Promise<{ modelId: string }> {
-    const transformers = this.providers.get('transformers');
-    if (!(transformers instanceof TransformersProvider)) {
-      throw new Error(
-        'Transformers provider does not expose downloadTextModel'
-      );
-    }
-    return transformers.downloadTextModel(onProgress);
+  async chat(messages: Message[], options?: ChatOptions): Promise<string> {
+    return this.ollama.chat(messages, options);
   }
 
   /**
@@ -466,32 +574,19 @@ export class AIProviderManager {
   }
 
   /**
-   * Per-capability serveability (Story 51.2, AC4/AC6).
-   *
-   * `generate`/`embed` always run on the local Transformers provider
-   * (privacy invariant — see extractEntities/generateEmbedding), so they
-   * track ITS health regardless of the active mode. `chat` tracks the
-   * ACTIVE provider: presence of the method is necessary but not
-   * sufficient — the provider must also be healthy. Post-51.2 the
-   * Transformers provider serves chat on the same Gemma pipeline as
-   * generate, so both share one health signal (the pre-fix bug was
-   * reporting chat available while `chat()` threw unconditionally).
+   * Per-capability serveability. `chat` and `generate` equal the local AI
+   * status being `ready` (Ollama running WITH `ai.model` pulled — DW-395);
+   * `embed` follows the local Transformers provider, which never depends
+   * on Ollama.
    */
   async getCapabilities(): Promise<AICapabilities> {
-    const transformersHealthy = await this.isProviderAvailable('transformers');
-    const activeProvider = this.providers.get(this.activeProviderName);
-
-    let chat = false;
-    if (activeProvider && typeof activeProvider.chat === 'function') {
-      chat =
-        this.activeProviderName === 'transformers'
-          ? transformersHealthy
-          : await this.isProviderAvailable(this.activeProviderName);
-    }
-
+    const [ready, transformersHealthy] = await Promise.all([
+      this.isLocalAIReady(),
+      this.isProviderAvailable('transformers'),
+    ]);
     return {
-      chat,
-      generate: transformersHealthy,
+      chat: ready,
+      generate: ready,
       embed: transformersHealthy,
     };
   }
@@ -507,14 +602,14 @@ export class AIProviderManager {
   }
 
   /**
-   * Get overall AI status for frontend
+   * Get overall AI status for frontend. `available` / `degradedFeatures`
+   * track the local embeddings provider, so an absent Ollama never marks
+   * semantic search or embeddings degraded; generation shows in
+   * `capabilities.chat` / `capabilities.generate` (from the status read).
    */
   async getAIStatus(): Promise<AIStatus> {
     const providerDetails = await this.getProviderStatus();
-    const activeProvider = this.providers.get(this.activeProviderName);
-    const isAvailable = activeProvider
-      ? await this.isProviderAvailable(this.activeProviderName)
-      : false;
+    const isAvailable = await this.isProviderAvailable('transformers');
     const capabilities = await this.getCapabilities();
 
     return {
@@ -528,20 +623,20 @@ export class AIProviderManager {
   }
 
   /**
-   * Start periodic provider availability retry
+   * Start periodic provider availability retry. Ollama is skipped: its
+   * status read refreshes on its own interval (the only Ollama poller).
    */
   startPeriodicRetry(): void {
     if (this.retryIntervalId) return;
 
     this.retryIntervalId = setInterval(async () => {
       try {
-        // Re-check all providers
         for (const providerName of this.providers.keys()) {
+          if (providerName === 'ollama') continue;
           const wasAvailable = this.providerCache.get(providerName)?.available;
           const isNowAvailable = await this.checkProviderHealth(providerName);
 
           if (!wasAvailable && isNowAvailable) {
-            // Provider recovered - this is intentionally debug-level
             // eslint-disable-next-line no-console
             console.debug(
               `[AIProviderManager] Provider '${providerName}' recovered`
@@ -556,23 +651,17 @@ export class AIProviderManager {
 
         this.lastCheckedAt = new Date();
 
-        // Re-select active provider if current is unavailable.
-        // Only when the user has NOT pinned an explicit mode — otherwise
-        // honoring the mode is more important than silently recovering.
-        const currentAvailable = await this.isProviderAvailable(
+        const currentAvailable = await this.isAvailableForSelection(
           this.activeProviderName
         );
-        if (
-          !currentAvailable &&
-          this.config.preferredProvider === 'auto' &&
-          !this.config.mode
-        ) {
+        if (!currentAvailable && this.config.preferredProvider === 'auto') {
           await this.selectActiveProvider();
         }
       } catch {
         // Periodic retry should never crash the interval
       }
     }, this.RETRY_INTERVAL);
+    this.retryIntervalId.unref?.();
   }
 
   /**
@@ -590,6 +679,7 @@ export class AIProviderManager {
    */
   async cleanup(): Promise<void> {
     this.stopPeriodicRetry();
+    this.localAIStatus.stop();
     this.providerCache.clear();
     await cleanupProviders(this.providers);
     this.providers.clear();

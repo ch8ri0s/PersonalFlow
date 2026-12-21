@@ -26,12 +26,15 @@ import { GraphModeEmptyState } from './GraphModeEmptyState';
 import { useGraphDeclutterDisclosure } from '../../hooks/domain/useGraphDeclutterDisclosure';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
+import { useClearHiddenFocus } from '../../hooks/domain/useClearHiddenFocus';
 import { useModeFocusHandoff } from '../../hooks/domain/useModeFocusHandoff';
 import type { FocusedEntitySnapshot } from '../../hooks/domain/useModeFocusHandoff';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
+import { useSeedRefreshFrame } from '../../hooks/domain/useSeedRefreshFrame';
 import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
-import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
+import type { GraphMirrorState } from '../../hooks/domain/useGraphModel';
+import { useGraphEscape } from './useGraphEscape';
 
 /**
  * The focus seam both shells consume (Story 61.4).
@@ -74,6 +77,10 @@ interface KnowledgeGraphViewProps {
    * re-render, so consumers key their annotation memo on this (61.4).
    */
   onGraphRevisionChange?: (revision: number) => void;
+  /** Replaces the Sigma failure message — Graph mode's load error (86.7). */
+  canvasErrorFallback?: React.ReactNode;
+  /** Shown instead of the canvas when there is no contact at all (Story 90.8). */
+  noContactsContent?: React.ReactNode;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -84,6 +91,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   onPaneClick: onPaneClickProp,
   graphFocusRef,
   onGraphRevisionChange,
+  canvasErrorFallback,
+  noContactsContent,
 }) => {
   const [sigmaMirrorState, setSigmaMirrorState] =
     useState<GraphMirrorState | null>(null);
@@ -96,6 +105,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const canvasMountedRef = useRef(true);
   // Graphology graph ref — read-only access for bridge/community attrs
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
+  /** The canvas container, the focus fallback (DW-247/331). */
+  const canvasContainerRef = useRef<HTMLElement | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
   // "Show past employment" toggle (Story 61.1, AC6) — default on.
@@ -108,9 +119,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
-  // "Select a contact, see their company + coworkers" — set by the graph
-  // search overlay (Cmd+K) and double-clicking a node (GraphModeCanvas).
-  const { centerEntityId, searchOverlayOpen } = useUIStore(selectGraphMode);
+  const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
+  // "Select a contact, see their company + coworkers" — set by
+  // double-clicking a node (GraphModeCanvas).
+  const { centerEntityId, selectedNodeId, nodeDetailOpen } =
+    useUIStore(selectGraphMode);
 
   // The graph node mode (Companies | Tags) comes from `uiStore.graphViewMode`,
   // hydrated from the settings service (Story 61.2). It is NOT re-derived from
@@ -131,13 +144,51 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const {
     seedNodes: modeSeedNodes,
     seedNodesMode,
-    error: seedError,
+    seedOrigin: modeSeedOrigin,
+    error: modeSeedError,
+    isLoading: modeSeedLoading,
+    refetch: refetchModeSeed,
   } = useGraphSeed({
     viewMode: graphNodeMode,
     enabled: graphNodeModeHydrated && !centerEntityId,
   });
-  const { seedNodes: focusedSeedNodes } = useFocusedNetworkSeed(centerEntityId);
+  const {
+    seedNodes: focusedSeedNodes,
+    seedOrigin: focusedSeedOrigin,
+    error: focusedSeedError,
+    isLoading: focusedSeedLoading,
+    refetch: refetchFocusedSeed,
+  } = useFocusedNetworkSeed(centerEntityId);
   const seedNodes = centerEntityId ? focusedSeedNodes : modeSeedNodes;
+  // DW-322 — the error shell, its Retry and the retrying state follow the
+  // seed source on screen: a failed focused load is not an empty canvas.
+  const seedError = centerEntityId ? focusedSeedError : modeSeedError;
+  const seedLoading = centerEntityId ? focusedSeedLoading : modeSeedLoading;
+  const refetchSeed = centerEntityId ? refetchFocusedSeed : refetchModeSeed;
+
+  /**
+   * The focused node's id AND entity type, captured at focus time (61.4).
+   * `useFocusCamera` nulls `focusedNodeId` on every new `graphKey` without
+   * routing through `clearFocus`, so by the time the post-mode-switch graph
+   * arrives there is nothing left to read — hence this ref.
+   */
+  const focusedEntityRef = useRef<FocusedEntitySnapshot | null>(null);
+
+  // Both seed hooks refetch on `kg:change` (Story 86.5). A refresh of the
+  // source on screen keeps the camera, the focus and a surviving selection;
+  // a removed focused node clears focus through `clearFocus`, once settled.
+  const seedFrame = useSeedRefreshFrame({
+    seedNodes,
+    origin: centerEntityId ? focusedSeedOrigin : modeSeedOrigin,
+    sourceKey: centerEntityId
+      ? `focus:${centerEntityId}`
+      : `mode:${seedNodesMode}`,
+    focusedNodeId: focusedEntityRef.current?.nodeId ?? null,
+    selectedNodeId: nodeDetailOpen ? selectedNodeId : null,
+    onSelectionLost: closeNodeDetail,
+    graphLayout: sigmaMirrorState,
+    onFocusLost: () => clearFocus(),
+  });
 
   // Memoized filter options to avoid new object references on every render.
   const filterOptions = useMemo(
@@ -165,14 +216,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   }, [sigmaMirrorState, setGraphStats]);
 
   // ── Focus-driven camera (Story 61.3) ──────────────────────────────────────
-  /**
-   * The focused node's id AND entity type, captured at focus time (61.4).
-   * `useFocusCamera` nulls `focusedNodeId` on every new `graphKey` without
-   * routing through `clearFocus`, so by the time the post-mode-switch graph
-   * arrives there is nothing left to read — hence this ref.
-   */
-  const focusedEntityRef = useRef<FocusedEntitySnapshot | null>(null);
-
   const handleFocusCleared = useCallback(() => {
     focusedEntityRef.current = null;
   }, []);
@@ -180,10 +223,34 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     useFocusCamera({
       cameraRef,
       layoutSettled: sigmaMirrorState?.layoutSettled ?? false,
-      graphKey: seedNodes,
-      searchOverlayOpen,
+      graphKey: seedFrame.focusKey,
       onFocusCleared: handleFocusCleared,
     });
+
+  // A filter that hides the focused node drops the focus (DW-126).
+  useClearHiddenFocus({
+    focusedNodeId,
+    graphRef: sigmaGraphRef,
+    filterOptions: activeFilterOptions,
+    graphRevision: sigmaMirrorState,
+    clearFocus,
+  });
+
+  // The graph's one Escape (Story 86.10): isolation, focus and node detail
+  // in one press. Closing node detail hands
+  // focus left on <body> back to the canvas container (DW-247).
+  useGraphEscape({
+    clearIsolation: () => cameraRef.current?.clearIsolation() ?? false,
+    clearFocus,
+    closeNodeDetail: () => {
+      if (!nodeDetailOpen) return false;
+      closeNodeDetail();
+      return true;
+    },
+    focusFallback: () => {
+      canvasContainerRef.current?.focus();
+    },
+  });
 
   /** Label of the focused node, for the focus chip. */
   const focusedNodeLabel = useMemo(() => {
@@ -257,6 +324,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       seedNodes,
       seedNodesMode,
       seedError,
+      seedLoading,
       isFocusedNetwork: centerEntityId !== null,
       declutter: sigmaMirrorState?.declutter ?? null,
       graphRevision,
@@ -298,6 +366,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     focusedEntityRef.current = null;
     // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
     if (centerEntityId) setGraphCenterEntity(null);
+  };
+  /** DW-322 — the error shell's way out of a focused view that keeps failing:
+   * the canvas (and its exit control) is unmounted, so leave directly. */
+  const handleExitFocusedView = () => {
+    focusedEntityRef.current = null;
+    setGraphCenterEntity(null);
+  };
+  /** Reset to seed view clears focus first, like `handleReset`, so the
+   * reset's layout bump is free to reframe the camera (DW-115/156). The
+   * focus clear skips its own camera reset: the bump's reframe is the one
+   * animation. */
+  const handleResetToSeed = () => {
+    clearFocus({ skipCamera: true });
+    focusedEntityRef.current = null;
+    resetToSeedRef.current?.();
   };
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
   const handleTogglePastEmployment = () =>
@@ -361,10 +444,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             onNodeDoubleClick={onNodeDoubleClickProp}
             onPaneClick={handlePaneClick}
             focusActive={focusedNodeId !== null || hasPendingFocus}
+            keepCamera={seedFrame.keepCamera}
             onMirrorStateChange={setSigmaMirrorState}
             resetToSeedRef={resetToSeedRef}
             cameraRef={cameraRef}
             graphRef={sigmaGraphRef}
+            canvasContainerRef={canvasContainerRef}
+            errorFallback={canvasErrorFallback}
           />
 
           {/* Controls, legend and chips are scoped to the canvas branch: over
@@ -378,7 +464,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             onToggleLabels={handleToggleLabels}
             showLabels={showLabels}
             hasCenterNode={false}
-            onResetToSeed={() => resetToSeedRef.current?.()}
+            onResetToSeed={handleResetToSeed}
             visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
             onTogglePastEmployment={handleTogglePastEmployment}
             showPastEmployment={showPastEmployment}
@@ -416,6 +502,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           <GraphModeEmptyState
             decision={emptyDecision.state}
             mode={emptyDecision.mode}
+            onRetry={() => void refetchSeed()}
+            retrying={seedLoading}
+            onExitFocus={centerEntityId ? handleExitFocusedView : undefined}
+            noContactsContent={noContactsContent}
           />
         </>
       )}

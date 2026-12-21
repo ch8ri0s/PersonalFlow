@@ -32,6 +32,7 @@ vi.mock('../../../../src/plugins/gmail/services/GmailService', () => ({
       }
       return {
         isConnected: vi.fn().mockResolvedValue(false),
+        dispose: vi.fn(),
       };
     }
   },
@@ -128,6 +129,7 @@ function createMockElectronContext(
     settingsService: {} as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: {} as any,
     connectorRegistry: connectorRegistry as any,
@@ -161,6 +163,47 @@ describe('GmailPlugin onLoad', () => {
       expect(ctx.connectorRegistry.register).toHaveBeenCalledTimes(1);
       // registerGmailHandlers and registerDataSourceHandlers both contributed
       expect(plugin.scanService).not.toBeNull();
+    });
+
+    /**
+     * Story 62.3 AC10 — the one assertion that distinguishes "wired" from
+     * "silently ungated". `ctx.consentService` is non-nullable, so onLoad has
+     * no branch that may construct a GmailService without a gate, and the
+     * `gmail:startOAuth` handler must receive the SAME gate instance.
+     */
+    it('composes ONE consent gate and hands it to both GmailService and the handlers', async () => {
+      let gateGivenToService: unknown;
+      mocks.gmailServiceImpl = (...args: unknown[]) => {
+        gateGivenToService = args[3];
+        return { isConnected: vi.fn().mockResolvedValue(false) };
+      };
+      let servicesGivenToHandlers: any;
+      mocks.registerHandlersImpl = (_factory: unknown, services: any) => {
+        servicesGivenToHandlers = services;
+        return ['gmail:getStatus', 'gmail:startOAuth'];
+      };
+
+      const plugin = new GmailPlugin();
+      const getConsent = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { granted: true } });
+      const getSetting = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: true });
+      const ctx = createMockElectronContext({
+        consentService: { getConsent } as any,
+        settingsService: { getSetting } as any,
+      });
+
+      await plugin.onLoad(ctx);
+
+      expect(typeof gateGivenToService).toBe('function');
+      expect(servicesGivenToHandlers.consentGate).toBe(gateGivenToService);
+
+      // The composed gate really reads the host services it was given.
+      await (gateGivenToService as () => Promise<unknown>)();
+      expect(getConsent).toHaveBeenCalledWith('gmail');
+      expect(getSetting).toHaveBeenCalledWith('privacy.consentBackfill.v1');
     });
   });
 
@@ -231,5 +274,31 @@ describe('GmailPlugin onLoad', () => {
       expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith('gmail');
       expect(plugin.scanService).toBeNull();
     });
+  });
+});
+
+// DW-277 — a pending sign-in must not time out on the released service.
+describe('GmailPlugin onUnload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.gmailServiceImpl = null;
+    mocks.gmailScanServiceImpl = null;
+    mocks.registerHandlersImpl = null;
+    mocks.registerDataSourceHandlersImpl = null;
+    mocks.connectorImpl = null;
+  });
+
+  it('disposes the Gmail service before releasing it', async () => {
+    const dispose = vi.fn();
+    mocks.gmailServiceImpl = () => ({
+      isConnected: vi.fn().mockResolvedValue(false),
+      dispose,
+    });
+    const plugin = new GmailPlugin();
+    await plugin.onLoad(createMockElectronContext());
+
+    await plugin.onUnload();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });

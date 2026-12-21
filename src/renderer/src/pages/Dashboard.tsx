@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Users, Building2, ShieldAlert } from 'lucide-react';
+import { Users, Building2, ShieldAlert, ListChecks } from 'lucide-react';
 import { useTranslation } from '../hooks';
-import { analyticsService } from '../services/AnalyticsService';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { useStaleContactsCount } from '../hooks/domain/useStaleContactsCount';
+import { useGapReviewCount } from '../hooks/domain/useGapReviewCount';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { RecentEntitiesList } from '../components/Recent/RecentEntitiesList';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
+import { DueTasksCard } from '../components/tasks/DueTasksCard';
 
 interface DashboardMetrics {
   totalContacts: number;
@@ -20,11 +21,6 @@ interface DashboardMetrics {
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { tDashboard, tNavigation } = useTranslation();
-
-  // Track dashboard page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('dashboard');
-  }, []);
 
   // Use recent entities hook — also provides total counts, eliminating separate count queries
   const {
@@ -41,10 +37,24 @@ export const Dashboard: React.FC = () => {
   const { count: staleContactsCount, error: staleContactsError } =
     useStaleContactsCount();
 
+  // Story 49.5: contacts with open profile gaps, a different signal from
+  // verification staleness; the tile opens the Re-check Queue's What to Fix tab.
+  const { count: gapContactsCount, error: gapContactsError } =
+    useGapReviewCount();
+
   const metrics: DashboardMetrics = {
     totalContacts,
     totalCompanies,
   };
+
+  // A count close to the total says little on its own ("2337" of 2338
+  // contacts); the share makes the tile readable at a glance.
+  const shareOfContacts = (count: number | null): string | undefined =>
+    count === null || totalContacts <= 0
+      ? undefined
+      : tDashboard('shareOfContacts', {
+          percent: Math.min(100, Math.round((count / totalContacts) * 100)),
+        });
 
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorMessage message={error} />;
@@ -56,7 +66,7 @@ export const Dashboard: React.FC = () => {
         description={tDashboard('description')}
       />
 
-      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={<Users className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalContacts}
@@ -86,9 +96,33 @@ export const Dashboard: React.FC = () => {
             )
           }
           label={tDashboard('unverifiedContacts')}
+          hint={shareOfContacts(staleContactsError ? null : staleContactsCount)}
           onClick={() => navigate('/contacts?stale=1')}
           data-testid="stat-unverified-contacts"
         />
+        <StatCard
+          icon={<ListChecks className="h-6 w-6" aria-hidden="true" />}
+          value={
+            gapContactsCount ?? (
+              <span
+                role="img"
+                aria-label={tDashboard(
+                  gapContactsError ? 'profileGapsUnavailable' : 'loadingData'
+                )}
+              >
+                —
+              </span>
+            )
+          }
+          label={tDashboard('profileGaps')}
+          hint={shareOfContacts(gapContactsCount)}
+          onClick={() => navigate('/recheck-queue?tab=what-to-fix')}
+          data-testid="stat-profile-gaps"
+        />
+      </div>
+
+      <div className="mb-8">
+        <DueTasksCard />
       </div>
 
       <div className="grid grid-cols-1 gap-6">
@@ -102,7 +136,7 @@ export const Dashboard: React.FC = () => {
                 to="/contacts"
                 className="text-xs text-primary hover:text-primary/80 transition-colors underline"
               >
-                {tNavigation('contacts')}
+                {tDashboard('viewAllContacts')}
               </Link>
             </div>
 

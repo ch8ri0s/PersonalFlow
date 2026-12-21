@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { useCallback, useMemo } from 'react';
 import { useTranslation as useI18nTranslation } from 'react-i18next';
 import {
   changeLanguage,
@@ -40,9 +41,9 @@ export const useTranslation = () => {
    * Change the application language
    * @param language - The language code to switch to
    */
-  const setLanguage = async (language: SupportedLanguage) => {
+  const setLanguage = useCallback(async (language: SupportedLanguage) => {
     await changeLanguage(language);
-  };
+  }, []);
 
   /**
    * Get the current language
@@ -55,93 +56,54 @@ export const useTranslation = () => {
   const supportedLanguages = SUPPORTED_LANGUAGES;
 
   /**
-   * Get translations for specific namespaces
-   * Returns string since all translation values are strings
+   * Namespace-scoped translation functions.
+   *
+   * Memoized on `t`, which react-i18next only replaces when the language
+   * changes. Callers put these in effect and callback deps (e.g.
+   * ManualMergeDialog's group-creation effect): rebuilding them on every
+   * render re-ran such effects on every state update, an endless loop of
+   * `duplicate:create-manual-group` calls that kept the merge dialog
+   * stuck on its spinner.
    */
-  const tCommon: NamespacedTranslationFn = (key, params) =>
-    t(`common.${key}`, params);
-  const tNavigation: NamespacedTranslationFn = (key, params) =>
-    t(`navigation.${key}`, params);
-  const tDashboard: NamespacedTranslationFn = (key, params) =>
-    t(`dashboard.${key}`, params);
-  const tContacts: NamespacedTranslationFn = (key, params) =>
-    t(`contacts.${key}`, params);
-  const tCompanies: NamespacedTranslationFn = (key, params) =>
-    t(`companies.${key}`, params);
-  const tSettings: NamespacedTranslationFn = (key, params) =>
-    t(`settings.${key}`, params);
-  const tForms: NamespacedTranslationFn = (key, params) =>
-    t(`forms.${key}`, params);
-  const tMessages: NamespacedTranslationFn = (key, params) =>
-    t(`messages.${key}`, params);
-  const tTooltips: NamespacedTranslationFn = (key, params) =>
-    t(`tooltips.${key}`, params);
-  const tTheme: NamespacedTranslationFn = (key, params) =>
-    t(`theme.${key}`, params);
-  const tNetwork: NamespacedTranslationFn = (key, params) =>
-    t(`network.${key}`, params);
-  const tSidebar: NamespacedTranslationFn = (key, params) =>
-    t(`sidebar.${key}`, params);
-  const tRelationships: NamespacedTranslationFn = (key, params) =>
-    t(`relationships.${key}`, params);
-  const tIntelligence: NamespacedTranslationFn = (key, params) =>
-    t(`intelligence.${key}`, params);
-  const tErrors: NamespacedTranslationFn = (key, params) =>
-    t(`errors.${key}`, params);
-  const tAccessibility: NamespacedTranslationFn = (key, params) =>
-    t(`accessibility.${key}`, params);
-  const tPlaceholders: NamespacedTranslationFn = (key, params) =>
-    t(`placeholders.${key}`, params);
-  const tDuplicates: NamespacedTranslationFn = (key, params) =>
-    t(`duplicates.${key}`, params);
-  const tBulkImport: NamespacedTranslationFn = (key, params) =>
-    t(`bulkImport.${key}`, params);
-  const tAnalytics: NamespacedTranslationFn = (key, params) =>
-    t(`analytics.${key}`, params);
-  const tToasts: NamespacedTranslationFn = (key, params) =>
-    t(`toasts.${key}`, params);
-  const tNotFound: NamespacedTranslationFn = (key, params) =>
-    t(`notFound.${key}`, params);
-  const tSuggestions: NamespacedTranslationFn = (key, params) =>
-    t(`suggestions.${key}`, params);
-  const tOffline: NamespacedTranslationFn = (key, params) =>
-    t(`offline.${key}`, params);
-  const tCompanyDuplicates: NamespacedTranslationFn = (key, params) =>
-    t(`companyDuplicates.${key}`, params);
-  const tViewMode: NamespacedTranslationFn = (key, params) =>
-    t(`viewMode.${key}`, params);
-  const tGraphMode: NamespacedTranslationFn = (key, params) =>
-    t(`graphMode.${key}`, params);
+  const scoped = useMemo(() => {
+    const ns =
+      (prefix: string): NamespacedTranslationFn =>
+      (key, params) =>
+        t(`${prefix}.${key}`, params);
+    return {
+      tCommon: ns('common'),
+      tNavigation: ns('navigation'),
+      tDashboard: ns('dashboard'),
+      tContacts: ns('contacts'),
+      tCompanies: ns('companies'),
+      tSettings: ns('settings'),
+      tForms: ns('forms'),
+      tMessages: ns('messages'),
+      tTooltips: ns('tooltips'),
+      tTheme: ns('theme'),
+      tNetwork: ns('network'),
+      tSidebar: ns('sidebar'),
+      tRelationships: ns('relationships'),
+      tIntelligence: ns('intelligence'),
+      tErrors: ns('errors'),
+      tAccessibility: ns('accessibility'),
+      tPlaceholders: ns('placeholders'),
+      tDuplicates: ns('duplicates'),
+      tBulkImport: ns('bulkImport'),
+      tAnalytics: ns('analytics'),
+      tToasts: ns('toasts'),
+      tNotFound: ns('notFound'),
+      tSuggestions: ns('suggestions'),
+      tOffline: ns('offline'),
+      tCompanyDuplicates: ns('companyDuplicates'),
+      tViewMode: ns('viewMode'),
+      tGraphMode: ns('graphMode'),
+    };
+  }, [t]);
 
   return {
     t,
-    tCommon,
-    tNavigation,
-    tDashboard,
-    tContacts,
-    tCompanies,
-    tSettings,
-    tForms,
-    tMessages,
-    tTooltips,
-    tTheme,
-    tNetwork,
-    tSidebar,
-    tRelationships,
-    tIntelligence,
-    tErrors,
-    tAccessibility,
-    tPlaceholders,
-    tDuplicates,
-    tBulkImport,
-    tAnalytics,
-    tToasts,
-    tNotFound,
-    tSuggestions,
-    tOffline,
-    tCompanyDuplicates,
-    tViewMode,
-    tGraphMode,
+    ...scoped,
     setLanguage,
     currentLanguage,
     supportedLanguages,

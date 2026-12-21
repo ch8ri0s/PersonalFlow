@@ -48,6 +48,7 @@ describe('AggregateRecomputeService', () => {
         id           TEXT PRIMARY KEY,
         entity_id    TEXT NOT NULL,
         connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
         remote_id    TEXT,
         payload      TEXT NOT NULL,
         provenance   TEXT NOT NULL,
@@ -55,7 +56,7 @@ describe('AggregateRecomputeService', () => {
         created_at   INTEGER NOT NULL,
         updated_at   INTEGER NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE TABLE aggregation_rules (
         id         TEXT PRIMARY KEY,
@@ -199,6 +200,7 @@ describe('AggregateRecomputeService', () => {
       {
         entityId: 'a',
         connector: 'linkedin',
+        source: 'linkedin',
         remoteId: 'li-1',
         payload: { firstName: 'A' },
         provenance: {},
@@ -210,6 +212,7 @@ describe('AggregateRecomputeService', () => {
       {
         entityId: 'b',
         connector: 'gmail',
+        source: 'gmail',
         remoteId: 'gm-1',
         payload: { firstName: 'B' },
         provenance: {},

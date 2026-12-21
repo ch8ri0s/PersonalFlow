@@ -447,55 +447,6 @@ describe('AISuggestionRepository', () => {
     });
   });
 
-  describe('bulkApprove', () => {
-    it('should approve multiple suggestions', async () => {
-      const ids: string[] = [];
-
-      for (let i = 0; i < 3; i++) {
-        const created = await repo.create({
-          suggestionType: 'contact',
-          payload: { name: `Contact ${i}` },
-          confidence: 0.8,
-        });
-        ids.push(created.id);
-      }
-
-      const count = await repo.bulkApprove(ids, 'user-123');
-
-      expect(count).toBe(3);
-
-      // Verify all are approved
-      for (const id of ids) {
-        const suggestion = await repo.findByIdAsEntity(id);
-        expect(suggestion?.status).toBe('approved');
-      }
-    });
-
-    it('should not approve already processed suggestions', async () => {
-      const created1 = await repo.create({
-        suggestionType: 'contact',
-        payload: { name: 'Contact 1' },
-        confidence: 0.8,
-      });
-      const created2 = await repo.create({
-        suggestionType: 'contact',
-        payload: { name: 'Contact 2' },
-        confidence: 0.8,
-      });
-
-      // Pre-approve one
-      await repo.approve(created1.id, 'user-1');
-
-      const count = await repo.bulkApprove(
-        [created1.id, created2.id],
-        'user-2'
-      );
-
-      // Only one should be newly approved
-      expect(count).toBe(1);
-    });
-  });
-
   describe('bulkDismiss', () => {
     it('should dismiss multiple suggestions', async () => {
       const ids: string[] = [];

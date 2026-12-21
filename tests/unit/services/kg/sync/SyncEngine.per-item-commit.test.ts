@@ -26,7 +26,7 @@ describe('SyncEngine per-item commit + failure isolation (AC8)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     txCalls = 0;
     withTransaction = (fn) => {
       txCalls += 1;
@@ -75,5 +75,4 @@ describe('SyncEngine per-item commit + failure isolation (AC8)', () => {
     // Clean run advances the cursor.
     expect(second.newToken).toBe('tok-advanced');
   });
-
 });

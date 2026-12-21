@@ -2,285 +2,28 @@
 /**
  * Import Contacts Page
  *
- * Main page for CSV bulk import workflow
+ * One CSV file runs the CSV wizard; vCard files run `VCardImportFlow`. The
+ * flow itself is `ContactImportFlow` (Story 93.5), shared with the
+ * onboarding import dialog; the page keeps its header and history view.
  * Feature: 001-csv-bulk-import (T033-T036)
- * Story: 10.1 - Import Contacts from CSV
+ * Story: 10.1 - Import Contacts from CSV; 90.1 - Import vCard files;
+ * 90.2 - export steps at the top until a file is chosen (expanded off macOS)
  */
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../hooks';
-import { useToast } from '../hooks/app/useToast';
-import {
-  ArrowLeft,
-  FileText,
-  Settings,
-  CheckCircle,
-  Upload,
-  Sliders,
-  History,
-} from 'lucide-react';
+import { ArrowLeft, History } from 'lucide-react';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { Button } from '../ui';
-import { logger } from '../utils/logger';
-import { CSVUploadZone } from '../components/BulkImport/CSVUploadZone';
-import { ColumnMappingInterface } from '../components/BulkImport/ColumnMappingInterface';
-import { ValidationResults } from '../components/BulkImport/ValidationResults';
-import {
-  ImportOptionsPanel,
-  ImportOptions,
-} from '../components/BulkImport/ImportOptionsPanel';
-import { ImportExecution } from '../components/BulkImport/ImportExecution';
+import { ContactImportFlow } from '../components/BulkImport/ContactImportFlow';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
-import { bulkImportClient } from '../ipc/clients';
-
-type ImportStep =
-  | 'upload'
-  | 'mapping'
-  | 'validation'
-  | 'options'
-  | 'execution'
-  | 'complete';
-
-interface ImportSession {
-  sessionId: string;
-  filename: string;
-  totalRows: number;
-  csvColumns: string[];
-  previewRows: Array<Record<string, string>>;
-  filePath?: string; // Store file path for later use
-}
-
-interface ColumnMapping {
-  csvColumnName: string;
-  mappedToField: string | null;
-  confidence: number;
-  sampleValues: string[];
-}
-
-interface ValidationError {
-  rowNumber: number;
-  fieldName: string;
-  errorType: string;
-  errorMessage: string;
-}
-
-interface ValidationResult {
-  sessionId: string;
-  validCount: number;
-  errorCount: number;
-  duplicateCount: number;
-  errors: ValidationError[];
-  validatedAt: string;
-}
-
-interface ImportResult {
-  sessionId: string;
-  totalProcessed: number;
-  successful: number;
-  failed: number;
-  skipped: number;
-  errors: Array<{
-    rowNumber: number;
-    error: string;
-  }>;
-  completedAt: string;
-}
 
 const ImportContacts: React.FC = () => {
   const navigate = useNavigate();
-  const toast = useToast();
   const { t } = useTranslation();
-  const [currentStep, setCurrentStep] = useState<ImportStep>('upload');
-  const [session, setSession] = useState<ImportSession | null>(null);
-  const [mappings, setMappings] = useState<ColumnMapping[]>([]);
-  const [validationResult, setValidationResult] =
-    useState<ValidationResult | null>(null);
-  const [importOptions, setImportOptions] = useState<ImportOptions | null>(
-    null
-  );
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isValidating, setIsValidating] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
-  const handleFileSelected = async (file: File) => {
-    setIsUploading(true);
-    setUploadError(null);
-
-    try {
-      // Read file content in renderer process (browser File API doesn't have .path)
-      const fileContent = await file.text();
-
-      // Call IPC handler to upload and parse CSV
-      const result = await bulkImportClient['upload-csv']({
-        fileContent,
-        fileName: file.name,
-        maxPreviewRows: 5,
-      });
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to upload CSV');
-      }
-
-      const data = result.data as any;
-      // bulkImportClient transforms response keys to camelCase
-      const parseResult = data.parseResult || data.parse_result;
-      const previewRows = parseResult.previewRows || parseResult.preview_rows;
-      const csvColumns =
-        previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
-
-      // Set session data
-      setSession({
-        sessionId: data.sessionId || data.session_id,
-        filename: parseResult.filename,
-        totalRows: parseResult.totalRows ?? parseResult.total_rows,
-        csvColumns,
-        previewRows,
-        filePath: file.name, // Store filename for display
-      });
-
-      // Move to mapping step
-      setCurrentStep('mapping');
-    } catch (error) {
-      logger.error('CSV upload failed', error as Record<string, any>);
-      setUploadError((error as Error).message);
-      toast.error(
-        t('bulkImport.uploadFailed', { message: (error as Error).message })
-      );
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleMappingsConfigured = async (
-    configuredMappings: ColumnMapping[]
-  ) => {
-    // Save mappings to session
-    setMappings(configuredMappings);
-
-    // Save to backend
-    try {
-      const result = await bulkImportClient['configure-mapping']({
-        sessionId: session?.sessionId ?? '',
-        mappings: configuredMappings,
-      });
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to save mappings');
-      }
-
-      // Move to validation step
-      setCurrentStep('validation');
-    } catch (error) {
-      logger.error(
-        'Mapping configuration failed',
-        error as Record<string, any>
-      );
-      toast.error(
-        t('bulkImport.mappingFailed', { message: (error as Error).message })
-      );
-    }
-  };
-
-  const handleBackToUpload = () => {
-    setCurrentStep('upload');
-    setSession(null);
-    setMappings([]);
-  };
-
-  const handleBackToMapping = () => {
-    setCurrentStep('mapping');
-  };
-
-  const handleStartValidation = async () => {
-    if (!session) return;
-
-    setIsValidating(true);
-
-    try {
-      // Let backend handle full CSV validation with mappings
-      const result = await bulkImportClient.validate({
-        sessionId: session.sessionId,
-        mappings: mappings,
-        checkDuplicates: true,
-      });
-
-      if (!result.success) {
-        throw new Error(result.error || 'Validation failed');
-      }
-
-      setValidationResult(result.data as ValidationResult);
-    } catch (error) {
-      logger.error('Validation failed', error as Record<string, any>);
-      toast.error(
-        t('bulkImport.validationFailed', { message: (error as Error).message })
-      );
-    } finally {
-      setIsValidating(false);
-    }
-  };
-
-  const handleDownloadErrorReport = async () => {
-    if (!validationResult) return;
-
-    try {
-      await bulkImportClient['generate-error-report']({
-        validationResult: validationResult,
-        outputPath: `validation-errors-${session?.sessionId}.csv`,
-      });
-
-      toast.success(t('bulkImport.errorReportDownloaded'));
-    } catch (error) {
-      logger.error(
-        'Error report download failed',
-        error as Record<string, any>
-      );
-      toast.error(
-        t('bulkImport.errorReportFailed', {
-          message: (error as Error).message,
-        })
-      );
-    }
-  };
-
-  const handleProceedToImport = () => {
-    setCurrentStep('options');
-  };
-
-  const handleOptionsConfigured = (options: ImportOptions) => {
-    setImportOptions(options);
-    setCurrentStep('execution');
-  };
-
-  const handleImportComplete = (_result: ImportResult) => {
-    // Import complete - user can view results or start new import
-    setCurrentStep('upload');
-  };
-
-  const handleBackToValidation = () => {
-    setCurrentStep('validation');
-  };
-
-  const handleBackToOptions = () => {
-    setCurrentStep('options');
-  };
-
-  const steps = [
-    { key: 'upload', label: t('bulkImport.stepUpload'), icon: Upload },
-    { key: 'mapping', label: t('bulkImport.stepMapping'), icon: Settings },
-    {
-      key: 'validation',
-      label: t('bulkImport.stepValidation'),
-      icon: CheckCircle,
-    },
-    { key: 'options', label: t('bulkImport.stepConfigure'), icon: Sliders },
-    { key: 'execution', label: t('bulkImport.stepImport'), icon: FileText },
-  ];
-
-  const currentStepIndex = steps.findIndex((s) => s.key === currentStep);
-
-  // Show history view
   if (showHistory) {
     return <ImportHistory onClose={() => setShowHistory(false)} />;
   }
@@ -290,7 +33,6 @@ const ImportContacts: React.FC = () => {
       className="container mx-auto px-4 pb-8"
       data-testid="page-import-contacts"
     >
-      {/* Header */}
       <PageHeader
         title={t('bulkImport.pageTitle')}
         description={t('bulkImport.pageDescription')}
@@ -319,123 +61,8 @@ const ImportContacts: React.FC = () => {
         data-testid="page-import-contacts-header"
       />
 
-      {/* Progress Steps */}
-      <div
-        className="mt-6 space-y-6"
-        data-testid="page-import-contacts-content"
-      >
-        <div
-          className="rounded-lg border bg-card p-6"
-          data-testid="page-import-contacts-steps-container"
-        >
-          <div className="flex items-center justify-between">
-            {steps.map((step, index) => {
-              const Icon = step.icon;
-              const isActive = index === currentStepIndex;
-              const isComplete = index < currentStepIndex;
-
-              return (
-                <React.Fragment key={step.key}>
-                  <div className="flex items-center space-x-3">
-                    <div
-                      className={`
-                        flex items-center justify-center w-10 h-10 rounded-full
-                        ${
-                          isComplete
-                            ? 'bg-success-600 text-white'
-                            : isActive
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted text-muted-foreground'
-                        }
-                      `}
-                    >
-                      {isComplete ? (
-                        <CheckCircle className="w-6 h-6" />
-                      ) : (
-                        <Icon className="w-6 h-6" />
-                      )}
-                    </div>
-                    <div>
-                      <p
-                        className={`text-sm font-medium ${
-                          isActive ? 'text-foreground' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {step.label}
-                      </p>
-                    </div>
-                  </div>
-
-                  {index < steps.length - 1 && (
-                    <div
-                      className={`flex-1 h-0.5 mx-4 ${
-                        index < currentStepIndex
-                          ? 'bg-success-600'
-                          : 'bg-border'
-                      }`}
-                    />
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Step Content */}
-        <div className="rounded-lg border bg-card p-8">
-          {currentStep === 'upload' && (
-            <div>
-              <h2 className="text-lg font-semibold text-foreground mb-6">
-                {t('bulkImport.uploadCsvFile')}
-              </h2>
-              <CSVUploadZone
-                onFileSelected={handleFileSelected}
-                isUploading={isUploading}
-                error={uploadError}
-              />
-            </div>
-          )}
-
-          {currentStep === 'mapping' && session && (
-            <ColumnMappingInterface
-              csvColumns={session.csvColumns}
-              previewRows={session.previewRows}
-              onMappingsConfigured={handleMappingsConfigured}
-              onBack={handleBackToUpload}
-            />
-          )}
-
-          {currentStep === 'validation' && session && (
-            <ValidationResults
-              sessionId={session.sessionId}
-              validationResult={validationResult}
-              isValidating={isValidating}
-              onStartValidation={handleStartValidation}
-              onDownloadErrorReport={handleDownloadErrorReport}
-              onProceedToImport={handleProceedToImport}
-              onBack={handleBackToMapping}
-            />
-          )}
-
-          {currentStep === 'options' && session && validationResult && (
-            <ImportOptionsPanel
-              onOptionsConfigured={handleOptionsConfigured}
-              onBack={handleBackToValidation}
-              validRowCount={validationResult.validCount}
-              duplicateCount={validationResult.duplicateCount}
-            />
-          )}
-
-          {currentStep === 'execution' && session && importOptions && (
-            <ImportExecution
-              sessionId={session.sessionId}
-              mappings={mappings}
-              importOptions={importOptions}
-              onImportComplete={handleImportComplete}
-              onBack={handleBackToOptions}
-            />
-          )}
-        </div>
+      <div className="mt-6">
+        <ContactImportFlow onViewContacts={() => navigate('/contacts')} />
       </div>
     </div>
   );

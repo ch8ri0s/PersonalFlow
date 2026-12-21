@@ -1,7 +1,7 @@
 ---
-allowed-tools: Bash(git:*), Read, Edit, Write
+allowed-tools: Bash(git:*), Bash(gh pr create:*), Read, Edit, Write
 argument-hint: <version>
-description: Create a new Git Flow release branch from develop with version bumping and changelog generation
+description: Create a new Git Flow release branch from dev with version bumping and changelog generation
 model: sonnet
 ---
 
@@ -27,6 +27,7 @@ Create a Git Flow release branch following these steps:
 Validate the version format and ensure it's newer than current:
 
 **Version Format Requirements:**
+
 - Must follow semantic versioning: `vMAJOR.MINOR.PATCH`
 - Examples: `v1.0.0`, `v2.1.3`, `v0.5.0-beta.1`
 - Pattern: `v` + `NUMBER.NUMBER.NUMBER` + optional `-prerelease.NUMBER`
@@ -34,11 +35,13 @@ Validate the version format and ensure it's newer than current:
 **Version Increment Logic:**
 
 Analyze commits since last tag to suggest version:
+
 - **MAJOR** (v2.0.0): Breaking changes (contains "BREAKING CHANGE:" in commits)
 - **MINOR** (v1.3.0): New features (contains "feat:" commits)
 - **PATCH** (v1.2.1): Bug fixes only (only "fix:" and "chore:" commits)
 
 **Current Version Analysis:**
+
 ```
 Latest tag: [from git describe]
 Suggested version: [based on commit analysis]
@@ -46,6 +49,7 @@ Provided version: $ARGUMENTS
 ```
 
 If version is invalid or not newer, show:
+
 ```
 ❌ Invalid version format: "$ARGUMENTS"
 
@@ -64,9 +68,9 @@ Examples:
 ### 2. Create Release Branch Workflow
 
 ```bash
-# Switch to develop and update
-git checkout develop
-git pull origin develop
+# Switch to dev and update
+git checkout dev
+git pull origin dev
 
 # Create release branch
 git checkout -b release/$ARGUMENTS
@@ -101,30 +105,39 @@ Generate changelog from commits since last tag, grouped by type:
 ## [$ARGUMENTS] - [Current Date]
 
 ### ✨ Features
+
 - [List all feat: commits with PR links]
 
 ### 🐛 Bug Fixes
+
 - [List all fix: commits with PR links]
 
 ### 📝 Documentation
+
 - [List all docs: commits]
 
 ### ♻️ Refactoring
+
 - [List all refactor: commits]
 
 ### ⚡️ Performance
+
 - [List all perf: commits]
 
 ### 🔒️ Security
+
 - [List all security-related commits]
 
 ### 💥 Breaking Changes
+
 - [List all commits with BREAKING CHANGE]
 
 ### 🧪 Tests
+
 - [List all test: commits]
 
 ### 🔧 Chore
+
 - [List all chore: commits]
 ```
 
@@ -157,23 +170,22 @@ Deployment Preparation:
 - [ ] Monitoring and alerts configured
 
 Final Steps:
-- [ ] Create PR to main (run: gh pr create)
-- [ ] Get required approvals (minimum 2 reviewers)
-- [ ] Run /finish to merge and tag release
+- [ ] Run /finish to push and open the PR into main
+- [ ] Human reviews and merges once the 10 required checks pass
+- [ ] After merge: tag the release on main, then open the back-merge PR into dev
 - [ ] Announce release to team
 
 🎯 Next Commands:
 - Review CHANGELOG: cat CHANGELOG.md
 - Run tests: npm test
-- Create PR: gh pr create --base main --head release/$ARGUMENTS
-- When ready: /finish
+- When ready: /finish (opens the PR: gh pr create --base main --head release/$ARGUMENTS)
 ```
 
 ### 5. Success Response
 
 ```
-✓ Switched to develop branch
-✓ Pulled latest changes from origin/develop
+✓ Switched to dev branch
+✓ Pulled latest changes from origin/dev
 ✓ Created branch: release/$ARGUMENTS
 ✓ Updated package.json version to ${ARGUMENTS#v}
 ✓ Generated CHANGELOG.md (15 commits analyzed)
@@ -184,8 +196,8 @@ Final Steps:
 🚀 Release Branch Ready: $ARGUMENTS
 
 Branch: release/$ARGUMENTS
-Base: develop
-Target: main (after review)
+Base: dev
+Target: main (via PR; a human merges), then back-merge PR into dev
 
 📊 Release Statistics:
   - 5 new features
@@ -204,20 +216,21 @@ Target: main (after review)
 1. Review CHANGELOG.md for accuracy
 2. Run final tests: npm test
 3. Test on staging environment
-4. Create PR to main: gh pr create
-5. Get team approvals
-6. Run /finish to complete release
+4. Run /finish to open the PR into main
+5. Human merges once the 10 required checks pass
+6. After merge: tag the release, open the back-merge PR into dev
 
 💡 Release Tips:
 - No new features should be added to release branch
 - Only bug fixes and documentation updates allowed
 - Keep release branch short-lived (hours, not days)
-- Tag will be created automatically when merged to main
+- Tag the merge commit on main after the human merges the PR (not automatic)
 ```
 
 ### 6. Error Handling
 
 **No Version Provided:**
+
 ```
 ❌ Version is required
 
@@ -232,6 +245,7 @@ Suggested version: v1.2.0 (based on commits)
 ```
 
 **Invalid Version Format:**
+
 ```
 ❌ Invalid version format: "1.0"
 
@@ -247,6 +261,7 @@ Examples:
 ```
 
 **Version Not Incremented:**
+
 ```
 ❌ Version $ARGUMENTS is not newer than current v1.2.0
 
@@ -264,6 +279,7 @@ Recommended: v1.3.0
 ```
 
 **Uncommitted Changes:**
+
 ```
 ⚠️  Uncommitted changes detected:
 M  src/feature.js
@@ -277,19 +293,20 @@ Before creating release:
 Please clean your working directory first.
 ```
 
-**Develop Behind Remote:**
+**Dev Behind Remote:**
+
 ```
-⚠️  Local develop is behind origin/develop by 3 commits
+⚠️  Local dev is behind origin/dev by 3 commits
 
 ✓ Pulling latest changes...
 ✓ Fetched 3 commits
-✓ Develop is now up to date with remote
+✓ Dev is now up to date with remote
 ✓ Ready to create release branch
 ```
 
 ## Creating Pull Request
 
-If `gh` CLI is available, offer to create PR:
+If `gh` CLI is available, offer to create the PR (this is what `/finish` does). `main` is protected: a PR is required and the 10 required CI checks must pass. Open the PR and stop; a human merges (never `gh pr merge`, never `--admin`):
 
 ```bash
 gh pr create \
@@ -298,7 +315,7 @@ gh pr create \
 ## Release Summary
 
 Version: $ARGUMENTS
-Base: develop
+Base: dev
 Target: main
 
 ## Changes Included
@@ -316,10 +333,10 @@ Target: main
 
 ## Deployment Plan
 
-1. Merge to main
-2. Tag release: $ARGUMENTS
+1. Human merges this PR into main (required checks green)
+2. Tag release on main: $ARGUMENTS
 3. Deploy to production
-4. Merge back to develop
+4. Open back-merge PR: release/$ARGUMENTS → dev; a human merges it
 5. Monitor for issues
 
 ---
@@ -335,29 +352,32 @@ EOF
 ## Semantic Versioning Guide
 
 **MAJOR version (X.0.0)**: Breaking changes
+
 - API changes that break backward compatibility
 - Removal of deprecated features
 - Major architectural changes
 
 **MINOR version (1.X.0)**: New features
+
 - New functionality added
 - Backward compatible changes
 - New APIs or methods
 
 **PATCH version (1.0.X)**: Bug fixes
+
 - Bug fixes only
 - No new features
 - No breaking changes
 
 ## Environment Variables
 
-- `GIT_FLOW_DEVELOP_BRANCH`: Develop branch name (default: "develop")
+- `GIT_FLOW_DEVELOP_BRANCH`: Integration branch name (default: "dev")
 - `GIT_FLOW_MAIN_BRANCH`: Main branch name (default: "main")
 - `GIT_FLOW_PREFIX_RELEASE`: Release prefix (default: "release/")
 
 ## Related Commands
 
-- `/finish` - Complete release (merge to main and develop, create tag)
+- `/finish` - Complete release (open PR into main; tag and back-merge PR into dev after merge)
 - `/flow-status` - Check current Git Flow status
 - `/feature <name>` - Create feature branch
 - `/hotfix <name>` - Create hotfix branch
@@ -365,6 +385,7 @@ EOF
 ## Best Practices
 
 **DO:**
+
 - ✅ Analyze commits to determine correct version bump
 - ✅ Generate comprehensive CHANGELOG
 - ✅ Test thoroughly on release branch
@@ -373,9 +394,10 @@ EOF
 - ✅ Create PR for team review
 
 **DON'T:**
+
 - ❌ Add new features to release branch
 - ❌ Skip testing phase
 - ❌ Let release branch live for days
 - ❌ Skip CHANGELOG generation
-- ❌ Forget to merge back to develop
+- ❌ Forget the back-merge PR into dev
 - ❌ Create releases without team approval

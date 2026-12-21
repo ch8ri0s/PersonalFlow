@@ -34,14 +34,13 @@ import type { ExportEvents } from './events/exportEvents';
 import type { AppEvents } from './events/appEvents';
 import type { LinkedInEvents } from './events/linkedinEvents';
 import type { CompanyEvents } from './events/companyEvents';
-import type { AIEvents } from './events/aiEvents';
+import type { LocalAIStatusEvents } from './events/aiEvents';
 import type { DatasourceScanEvents } from './events/datasourceEvents';
 import type {
   ContactOperations,
   ContactEntityOperations,
   ContactStreamlinedOperations,
   ContactQuickOperations,
-  ContactBatchOperations,
   WorkflowContactOperations,
   EntityDirectOperations,
   EntityInvokeOperations,
@@ -52,10 +51,7 @@ import type {
   CompanyOperations,
   CompanyEntityOperations,
 } from './operations/companyOperations';
-import type {
-  TagOperations,
-  TagEntityOperations,
-} from './operations/tagOperations';
+import type { TagOperations } from './operations/tagOperations';
 import type {
   DuplicateOperations,
   DuplicateDirectOperations,
@@ -90,6 +86,7 @@ import type {
   ExportOperations,
   ConnectorOperations,
   AppOperations,
+  KgChangeOperations,
 } from './operations/miscOperations';
 import type { AppleSyncOperations } from './operations/appleSyncOperations';
 import type {
@@ -97,7 +94,20 @@ import type {
   GmailScanOperations,
 } from './operations/gmailOperations';
 import type { LinkedInOperations } from './operations/linkedinOperations';
+import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
+import type {
+  AttributeOperations,
+  AttributeOptionOperations,
+  AttributeValueOperations,
+  HistoryOperations,
+  RecordsOperations,
+  ViewOperations,
+} from './operations/recordsOperations';
+import type { StrengthOperations } from './operations/strengthOperations';
+import type { SensitivityOperations } from './operations/sensitivityOperations';
+import type { TimelineOperations } from './operations/timelineOperations';
+import type { TaskOperations } from './operations/taskOperations';
 
 /**
  * Default configuration for all clients
@@ -107,6 +117,16 @@ const defaultConfig: IPCClientConfig = {
   debug: process.env.NODE_ENV === 'development',
   transformToSnakeCase: true,
   transformToCamelCase: true,
+};
+
+/**
+ * Mixed-key IPC schemas (connector:*, macContacts:*, gmail:*, linkedin:*).
+ * Auto snake/camel transform would rewrite `integrationId` and fail Zod.
+ */
+const integrationConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
 };
 
 /**
@@ -166,12 +186,6 @@ export const contactEntityClient =
  * // Get company by ID
  * const result = await companyClient.getById('uuid-123');
  *
- * // Get dashboard data
- * const dashboard = await companyClient.getDashboard({
- *   search: 'tech',
- *   limit: 20
- * });
- *
  * // Get company contacts
  * const contacts = await companyClient.getContacts('company-uuid');
  * ```
@@ -192,38 +206,15 @@ export const companyEntityClient =
 /**
  * Tag IPC Client
  *
- * Provides type-safe access to all tag operations.
+ * Type-safe access to the tag channels the main process serves.
  * Channel pattern: tag:${methodName}
  *
  * @example
  * ```typescript
- * // Get all tags
- * const result = await tagClient.getAll({ limit: 100 });
- *
- * // Create tag
- * const newTag = await tagClient.create({
- *   name: 'VIP',
- *   color: '#ff0000'
- * });
- *
- * // Add tag to entity
- * await tagClient.addToEntity({
- *   entityId: 'contact-uuid',
- *   tagId: 'tag-uuid'
- * });
+ * const result = await tagClient.search({ query: 'vip', limit: 10 });
  * ```
  */
 export const tagClient = createIPCClient<TagOperations>('tag', defaultConfig);
-
-/**
- * Tag Entity Client (Direct API)
- *
- * Provides direct access to window.kg.entity methods for tags.
- */
-export const tagEntityClient = createDirectIPCClient<TagEntityOperations>(
-  'entity',
-  defaultConfig
-);
 
 /**
  * Duplicate Detection IPC Client
@@ -443,6 +434,68 @@ export const syncConflictClient = createIPCClient<SyncConflictOperations>(
 );
 
 /**
+ * Typed-records clients (ADR-0047 / ADR-0048, slice 1a). One client per
+ * channel namespace, because the Proxy builds `${namespace}:${method}`.
+ */
+export const attributeClient = createIPCClient<AttributeOperations>(
+  'kg:attribute',
+  defaultConfig
+);
+export const attributeOptionClient = createIPCClient<AttributeOptionOperations>(
+  'kg:attribute:option',
+  defaultConfig
+);
+export const attributeValueClient = createIPCClient<AttributeValueOperations>(
+  'kg:attribute:value',
+  defaultConfig
+);
+export const recordsClient = createIPCClient<RecordsOperations>(
+  'kg:records',
+  defaultConfig
+);
+export const viewClient = createIPCClient<ViewOperations>(
+  'kg:view',
+  defaultConfig
+);
+export const historyClient = createIPCClient<HistoryOperations>(
+  'kg:history',
+  defaultConfig
+);
+
+/**
+ * Relationship Strength Client (Story 11.2)
+ *
+ * Invoke pattern for kg:strength:* (get / recompute / list). Rides the generic
+ * `window.kg.invoke` bridge, which the `kg:` allowlist prefix already covers,
+ * so no dedicated preload module is needed.
+ */
+export const strengthClient = createIPCClient<StrengthOperations>(
+  'kg:strength',
+  defaultConfig
+);
+
+/**
+ * Record Timeline Client
+ *
+ * Uses invoke pattern for kg:timeline:* channels (Story 11-3). Backs the
+ * contact page's Activity tab: one merged, cursor-paginated event stream.
+ */
+export const timelineClient = createIPCClient<TimelineOperations>(
+  'kg:timeline',
+  defaultConfig
+);
+
+/**
+ * Task Client
+ *
+ * Uses invoke pattern for kg:task:* channels (M9: tasks and reminders).
+ */
+export const taskClient = createIPCClient<TaskOperations>(
+  'kg:task',
+  defaultConfig
+);
+
+/**
  * Navigation Direct Client
  *
  * Provides direct access to window.kg.navigation methods.
@@ -464,15 +517,6 @@ export const bookmarkDirectClient =
   createDirectIPCClient<BookmarkDirectOperations>('bookmark', defaultConfig);
 
 /**
- * Search Direct Client
- *
- * Provides direct access to window.kg.search methods.
- */
-export const searchDirectClient = createDirectIPCClient<{
-  companyDashboard: (params: any) => Promise<any>;
-}>('search', defaultConfig);
-
-/**
  * Contact Streamlined Client
  *
  * Handles contact:streamlined:* channels (colon-separated).
@@ -491,16 +535,6 @@ export const contactStreamlinedClient =
  */
 export const contactQuickClient = createIPCClient<ContactQuickOperations>(
   'contact:quick',
-  defaultConfig
-);
-
-/**
- * Contact Batch Client
- *
- * Handles contact:batch:* channels.
- */
-export const contactBatchClient = createIPCClient<ContactBatchOperations>(
-  'contact:batch',
   defaultConfig
 );
 
@@ -616,16 +650,14 @@ export const suggestionClient = createIPCClient<SuggestionOperations>(
 );
 
 /**
- * AI Hardware Client
+ * Local AI client
  *
- * Provides type-safe access to AI hardware operations.
+ * Provides type-safe access to the local AI status and model choice.
  * Channel pattern: ai:${methodName}
  *
  * @example
  * ```typescript
- * const profile = await aiClient.getHardwareProfile();
- * const ollamaStatus = await aiClient.getOllamaStatus();
- * const modelInfo = await aiClient.getLocalModelInfo();
+ * const localAI = await aiClient.getLocalAIStatus({ recheck: true });
  * ```
  */
 export const aiClient = createIPCClient<AIHardwareOperations>(
@@ -674,6 +706,18 @@ export const privacyClient = createIPCClient<PrivacyOperations>(
 );
 
 /**
+ * Entity Sensitivity Client (Story 72.1)
+ *
+ * kg:sensitivity:* (get / set / getMany) — the "Keep private from AI
+ * assistants" flag. Rides the generic `window.kg.invoke` bridge, which the
+ * `kg:` allowlist prefix already covers.
+ */
+export const sensitivityClient = createIPCClient<SensitivityOperations>(
+  'kg:sensitivity',
+  defaultConfig
+);
+
+/**
  * Analytics Client
  *
  * Provides type-safe access to analytics operations.
@@ -714,7 +758,7 @@ export const exportClient = createIPCClient<ExportOperations>(
  */
 export const connectorClient = createIPCClient<ConnectorOperations>(
   'connector',
-  defaultConfig
+  integrationConfig
 );
 
 /**
@@ -767,18 +811,6 @@ export function createCustomDirectClient<TOperations extends object>(
 }
 
 /**
- * Integration clients (Apple sync, Gmail, LinkedIn) use NO case transformation
- * because their backend strict-zod schemas mix snake_case and camelCase keys.
- * Auto-transforming would cause `.strict()` validation failures. Callers must
- * pass keys verbatim matching the handler schema.
- */
-const integrationConfig: IPCClientConfig = {
-  debug: process.env.NODE_ENV === 'development',
-  transformToSnakeCase: false,
-  transformToCamelCase: false,
-};
-
-/**
  * Apple Contacts Sync Client
  *
  * Provides type-safe access to Apple Contacts sync operations.
@@ -829,6 +861,37 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
   integrationConfig
 );
 
+/**
+ * Outlook contact-sync client (Story 54.2) — `outlook:sync`,
+ * `outlook:getSyncStatus`, (Story 54.3) `outlook:getSyncHealth` and
+ * `outlook:setAppRegistration`. camelCase params are sent snake_case;
+ * snake_case responses arrive camelCase.
+ */
+export const outlookClient = createIPCClient<OutlookOperations>('outlook', {
+  ...integrationConfig,
+  transformToSnakeCase: true,
+  transformToCamelCase: true,
+});
+
+/**
+ * kg:subscribe / kg:unsubscribe — UnifiedData change-feed bookkeeping.
+ */
+export const kgChangeClient = createIPCClient<KgChangeOperations>(
+  'kg',
+  integrationConfig
+);
+
+interface PluginDisconnectOps {
+  disconnect: () => Promise<ServiceResult<void>>;
+}
+
+/** Plugin-owned `*:disconnect` channels (gmail, linkedin, macContacts, …). */
+export function pluginDisconnectClient(
+  pluginName: string
+): PluginDisconnectOps {
+  return createIPCClient<PluginDisconnectOps>(pluginName, integrationConfig);
+}
+
 // =============================================================================
 // Event Clients (push events from main process)
 // =============================================================================
@@ -854,9 +917,15 @@ export const companyEvents = createIPCEventClient<CompanyEvents>({
   channelPrefix: 'company',
 });
 
-/** AI events (prefix: 'ai') */
-export const aiEvents = createIPCEventClient<AIEvents>({
+/**
+ * Local AI status events (prefix: 'ai', Story 91.2). camelCase payload, the
+ * same shape `aiClient.getLocalAIStatus()` returns. The first status may be
+ * broadcast before the window exists and be dropped: consumers read
+ * `aiClient.getLocalAIStatus()` on mount and treat this event as changes only.
+ */
+export const localAIStatusEvents = createIPCEventClient<LocalAIStatusEvents>({
   channelPrefix: 'ai',
+  transformToCamelCase: true,
 });
 
 /**

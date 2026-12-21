@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import enLocale from '../../src/renderer/src/i18n/locales/en.json';
 
 // Initialize i18n for tests
 // Exported for backward compatibility with tests that call setupI18n() directly
@@ -17,6 +18,24 @@ i18n.use(initReactI18next).init({
   resources: {
     en: {
       translation: {
+        // Tasks (M9): the real catalog, so component tests assert real copy
+        tasks: enLocale.tasks,
+        // Story 72.1: "Keep private from AI assistants" — the real catalog
+        aiPrivacy: enLocale.aiPrivacy,
+        // Saved paths (bookmarks): the real catalog, incl. the delete confirmation
+        savedPaths: enLocale.savedPaths,
+        // (A duplicate `errors: enLocale.errors` stood here; the DW-234
+        // assignment below is the one that applies.)
+        // Story 91.4: local AI status sentences — the real catalog
+        localAiStatus: enLocale.localAiStatus,
+        // Story 90.3: the contacts search "more results" hint — the real catalog
+        contactSearch: enLocale.contactSearch,
+        // Story 90.8: the empty contacts list / graph choices and the data
+        // table's translated defaults — the real catalogs
+        emptyChoices: enLocale.emptyChoices,
+        dataTable: enLocale.dataTable,
+        // Story 90.2: the import page's export steps — the real catalog
+        import: enLocale.import,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -25,6 +44,8 @@ i18n.use(initReactI18next).init({
           edit: 'Edit',
           create: 'Create',
           loading: 'Loading...',
+          previous: 'Previous',
+          next: 'Next',
           error: 'Error',
           success: 'Success',
           progress: 'progress',
@@ -51,6 +72,40 @@ i18n.use(initReactI18next).init({
         },
         contacts: {
           title: 'Contacts',
+          activity: {
+            tabLabel: 'Activity',
+            filterLabel: 'Activity types',
+            kinds: {
+              interaction: 'Emails & calendar',
+              meeting: 'Meetings',
+              note: 'Notes',
+              field_update: 'Field changes',
+              merge: 'Merges',
+            },
+            loading: 'Loading activity…',
+            loadError: 'Could not load activity.',
+            empty: 'No activity yet.',
+            noKindsSelected: 'Select at least one activity type.',
+            loadMore: 'Load more',
+            loadingMore: 'Loading…',
+            interaction: {
+              email: 'Email',
+              meeting: 'Calendar event',
+              other: 'Interaction ({{type}})',
+            },
+            meeting: 'Meeting: {{title}}',
+            meetingUntitled: 'Meeting',
+            cancelled: 'Cancelled',
+            note: 'Note: {{title}}',
+            noteUntitled: 'Note',
+            noteUnavailable: 'This note is no longer available.',
+            fieldUpdate: '{{field}} changed from {{from}} to {{to}}',
+            unknownField: 'A field',
+            emptyValue: '—',
+            merge: 'Merged {{count}} records: {{names}}',
+            mergeUnnamed: 'Merged {{count}} records',
+            undone: 'Undone',
+          },
           tagCenterUnavailable:
             'Could not centre the graph on this tag — showing all tagged contacts instead.',
           firstName: 'First Name',
@@ -151,6 +206,14 @@ i18n.use(initReactI18next).init({
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:
             'AI suggestions will appear here when you import data or extract entities.',
+          // Story 89.3: the tag-scan button and the pending tab's copy while
+          // Gmail is hidden — the real catalog.
+          scanForTags: enLocale.suggestions.scanForTags,
+          scanningForTags: enLocale.suggestions.scanningForTags,
+          emptyPendingAssistantTitle:
+            enLocale.suggestions.emptyPendingAssistantTitle,
+          emptyPendingAssistantDescription:
+            enLocale.suggestions.emptyPendingAssistantDescription,
           emptyDeferredTitle: 'No snoozed suggestions',
           emptyDeferredDescription:
             'Suggestions you snooze for later review will appear here.',
@@ -158,13 +221,35 @@ i18n.use(initReactI18next).init({
           emptyApprovedDescription: 'Approved suggestions will appear here.',
           emptyDismissedTitle: 'No dismissed suggestions',
           emptyDismissedDescription: 'Dismissed suggestions will appear here.',
+          // Story 77.1: the agent provenance line and the From agents filter.
+          agentSource: enLocale.suggestions.agentSource,
+          // Story 77.2: the possible-duplicate flag and the merge review.
+          duplicate: enLocale.suggestions.duplicate,
+          // Story 77.4: an add-contact proposal's phones, job title, note.
+          proposalFields: enLocale.suggestions.proposalFields,
         },
         intelligence: {
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
+          // Story 91.5: the palette's plain-language question sentences.
+          nlQuery: enLocale.intelligence.nlQuery,
         },
         linkedinTab: {
-          tabLabel: 'LinkedIn',
+          column: {
+            open: 'Enrich',
+            openLabel: 'Enrich from LinkedIn',
+            title: 'LinkedIn',
+            close: 'Close LinkedIn column',
+            offline: 'LinkedIn needs a connection. Saved data is unchanged.',
+            profileStop: 'LinkedIn profile',
+          },
+          review: {
+            found_one: '{{count}} suggested update from LinkedIn',
+            found_other: '{{count}} suggested updates from LinkedIn',
+          },
           connect: {
             headline: 'Connect your LinkedIn account',
             explanation:
@@ -242,14 +327,46 @@ i18n.use(initReactI18next).init({
           domain: 'Domain',
           industry: 'Industry',
           addCompany: 'Add Company',
+          deleteCompany: enLocale.companies.deleteCompany,
+          deleteConfirmation: enLocale.companies.deleteConfirmation,
+          deleteError: enLocale.companies.deleteError,
+          deleteSelected: enLocale.companies.deleteSelected,
+          deleteImpactLoading: enLocale.companies.deleteImpactLoading,
+          deleteImpactUnavailable: enLocale.companies.deleteImpactUnavailable,
+          deleteNoLinks: enLocale.companies.deleteNoLinks,
+          deleteLinks_one: enLocale.companies.deleteLinks_one,
+          deleteLinks_other: enLocale.companies.deleteLinks_other,
+          deleteLinksBulk_one: enLocale.companies.deleteLinksBulk_one,
+          deleteLinksBulk_other: enLocale.companies.deleteLinksBulk_other,
+          deleteBulkPartial_one: enLocale.companies.deleteBulkPartial_one,
+          deleteBulkPartial_other: enLocale.companies.deleteBulkPartial_other,
+          selectCompany: enLocale.companies.selectCompany,
+          deleteCompaniesTitle: enLocale.companies.deleteCompaniesTitle,
+          deleteBulkConfirmation_one:
+            enLocale.companies.deleteBulkConfirmation_one,
+          deleteBulkConfirmation_other:
+            enLocale.companies.deleteBulkConfirmation_other,
+          companiesDeleted_one: enLocale.companies.companiesDeleted_one,
+          companiesDeleted_other: enLocale.companies.companiesDeleted_other,
+          actionsMenuLabel: enLocale.companies.actionsMenuLabel,
+          actionsFor: enLocale.companies.actionsFor,
+          openMenu: enLocale.companies.openMenu,
+          viewContactsCount: enLocale.companies.viewContactsCount,
+          viewDetails: enLocale.companies.viewDetails,
         },
         duplicates: {
+          mergeHistory: enLocale.duplicates.mergeHistory,
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           historicalSweep: {
             description:
               'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
             run: 'Scan existing contacts',
             running: 'Scanning…',
             complete: 'Historical scan complete',
+            cancelled: 'Historical scan cancelled',
+            cancel: 'Cancel scan',
             summary:
               'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
             failed:
@@ -381,33 +498,10 @@ i18n.use(initReactI18next).init({
           },
           actions: {
             merging: 'Merging...',
+            refreshAria: 'Refresh duplicate detection',
+            scanningAria: 'Refreshing duplicate groups...',
           },
-          undo: {
-            dialogTitle: 'Confirm Undo Merge',
-            closeDialog: 'Close dialog',
-            warningTitle: 'This action will:',
-            restoreEntities: 'Restore the original {{count}} entity',
-            deleteMergedEntity: 'Delete the merged entity',
-            restoreRelationships: 'Restore all original relationships',
-            mergeDetails: 'Merge Details',
-            entityType: 'Entity Type:',
-            mergedAt: 'Merged At:',
-            mergedBy: 'Merged By:',
-            unknown: 'Unknown',
-            strategy: 'Strategy:',
-            entitiesMerged: 'Entities Merged:',
-            mergedInto: 'Merged Into:',
-            reasonLabel: 'Reason for undo (optional)',
-            reasonPlaceholder: 'Enter a reason for undoing this merge...',
-            reasonDescription:
-              'Optionally provide a reason for undoing this merge operation.',
-            cancel: 'Cancel',
-            undoMerge: 'Undo Merge',
-            undoing: 'Undoing...',
-            postMergeWarningTitle: 'Post-Merge Changes Detected',
-            postMergeWarningDescription:
-              'The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.',
-          },
+          undo: enLocale.duplicates.undo,
         },
         merge: {
           success: {
@@ -440,6 +534,18 @@ i18n.use(initReactI18next).init({
         },
         settings: {
           title: 'Settings',
+          // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+          consentDialog: enLocale.settings.consentDialog,
+          // Story 6-3 AC4: database backup — the real catalog
+          databaseBackup: enLocale.settings.databaseBackup,
+          exportDatabaseBackup: enLocale.settings.exportDatabaseBackup,
+          databaseBackupNote: enLocale.settings.databaseBackupNote,
+          databaseBackupNoteEncrypted:
+            enLocale.settings.databaseBackupNoteEncrypted,
+          databaseBackupNoteUnencrypted:
+            enLocale.settings.databaseBackupNoteUnencrypted,
+          databaseBackupSaved: enLocale.settings.databaseBackupSaved,
+          databaseBackupFailed: enLocale.settings.databaseBackupFailed,
           general: 'General',
           privacy: 'Privacy',
           integrations: {
@@ -533,6 +639,8 @@ i18n.use(initReactI18next).init({
                 syncError: 'Write-back sync failed',
                 retrySuccess: 'Failed items retried successfully',
                 retryError: 'Retry failed',
+                partialFailure:
+                  '{{succeeded}} change(s) synced, {{failed}} failed',
                 // Legacy aliases kept for backward compat
                 queuePending: 'Pending',
                 queueProcessing: 'Processing',
@@ -634,34 +742,24 @@ i18n.use(initReactI18next).init({
                 },
               },
             },
-            mcp: {
-              title: 'AI Agent Access (MCP)',
-              description:
-                'Allow AI agents to read and write your contact data through the Model Context Protocol.',
-              dataAccess:
-                'AI agents can create, read, update, and search contacts, companies, relationships, and observations in your Knowledge Graph.',
-              enableConfirmation:
-                'AI agents can now read and write contact data via MCP. Start the MCP server to connect AI tools.',
-              disableNote:
-                'MCP access has been revoked. Any running MCP server process must be restarted for this to take effect.',
-              configTitle: 'MCP Configuration',
-              binaryPath: 'Server Binary',
-              dbPath: 'Database Path',
-              mcpJsonTitle: 'Claude Code Configuration',
-              mcpJsonHint:
-                'Add this to your Claude Code mcp.json or .mcp.json file:',
-              copyButton: 'Copy',
-              copiedMessage: 'Copied to clipboard',
-              enabled: 'Enabled',
-              disabled: 'Disabled',
-              toggleLabel: 'Enable AI agent access via MCP',
-            },
+            // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+            mcp: enLocale.settings.integrations.mcp,
+            // Consent block copy on the Integrations cards (DW-258), shipped strings.
+            consentRequiredMessage:
+              enLocale.settings.integrations.consentRequiredMessage,
+            consentNotGrantedMessage:
+              enLocale.settings.integrations.consentNotGrantedMessage,
+            consentUnavailableMessage:
+              enLocale.settings.integrations.consentUnavailableMessage,
+            // DW-308 — neutral refusal copy outside the Integrations card.
+            consentInactiveMessage:
+              enLocale.settings.integrations.consentInactiveMessage,
           },
           items: {
             mcpServer: {
-              title: 'AI Agent Access (MCP)',
+              title: 'AI Agent Access',
               description:
-                'Allow AI agents to read and write contact data via MCP',
+                'Allow AI assistants to look up contacts from your network',
             },
           },
           applicationSettings: 'Application Settings',
@@ -672,7 +770,7 @@ i18n.use(initReactI18next).init({
           lightMode: 'Light',
           darkMode: 'Dark',
           systemMode: 'System',
-          themeDescription: 'Choose how PersonalFlow appears',
+          themeDescription: 'Choose how PersonalFLOW appears',
           displayDensity: 'Display Density',
           displayDensityDescription:
             'Adjust spacing between interface elements',
@@ -680,6 +778,8 @@ i18n.use(initReactI18next).init({
           compact: 'Compact',
           tablePagination: 'Table Pagination',
           tablePaginationDescription: 'Number of items to display per page',
+          // Open at login: the real catalog
+          openAtLogin: enLocale.settings.openAtLogin,
           connected: 'Connected',
           profile: {
             title: 'User Profile',
@@ -700,7 +800,7 @@ i18n.use(initReactI18next).init({
             privacy: 'Privacy',
             integrations: 'Integrations',
             ai: 'AI & Automation',
-            aiProviders: 'AI Providers',
+            aiProviders: enLocale.settings.tabs.aiProviders,
             diagnostics: 'Diagnostics',
             sync: 'Synchronization',
             analytics: 'Analytics',
@@ -777,109 +877,8 @@ i18n.use(initReactI18next).init({
               calendar: 'Calendar',
             },
           },
-          aiProviders: {
-            title: 'AI Providers',
-            description: 'Configure AI providers and manage model access',
-            tierStatus: {
-              title: 'AI Provider Status',
-              inAppSlm: 'In-App SLM',
-              ollama: 'Ollama (Local)',
-              cloud: 'Cloud Providers',
-              alwaysOn: 'Always on',
-              detected: 'Connected',
-              notDetected: 'Not detected',
-              configured: 'Configured',
-              notConfigured: 'Not configured',
-            },
-            ollama: {
-              title: 'Ollama',
-              description: 'Local AI inference via Ollama',
-              running: 'Running',
-              notRunning: 'Not running',
-              availableModels: 'Available models',
-              helpLink: 'Install Ollama',
-              checking: 'Checking...',
-            },
-            cloud: {
-              title: 'Cloud AI Providers',
-              description:
-                'Connect to cloud AI services for enhanced capabilities',
-              anthropic: 'Anthropic (Claude)',
-              openai: 'OpenAI',
-              mistral: 'Mistral AI',
-              apiKeyPlaceholder: 'Enter API key...',
-              testConnection: 'Test Connection',
-              testing: 'Testing...',
-              connected: 'Connected',
-              connectionFailed: 'Connection failed',
-              modelName: 'Model: {{model}}',
-              saveKey: 'Save Key',
-              deleteKey: 'Delete Key',
-              keyConfigured: 'API key configured',
-              keyNotConfigured: 'No API key',
-              showKey: 'Show API key',
-              hideKey: 'Hide API key',
-              keySaved: 'API key saved securely',
-              keyDeleted: 'API key removed',
-              keySecureNote:
-                'API keys are stored in your system keychain and never sent to the renderer.',
-            },
-            consent: {
-              title: 'Enable Cloud AI',
-              description:
-                'When Cloud AI is enabled, text generation prompts (not your contact data) may be sent to third-party AI providers.',
-              enableLabel: 'Cloud AI',
-              confirm: 'I understand, enable Cloud AI',
-              cancel: 'Cancel',
-              enabled: 'Cloud AI enabled',
-              disabled: 'Cloud AI disabled',
-              revokedMessage:
-                'Cloud AI consent revoked. No data will be sent to cloud providers.',
-            },
-            usage: {
-              title: 'Token Usage',
-              description: 'Cumulative token usage per cloud provider',
-              promptTokens: 'Prompt tokens',
-              completionTokens: 'Completion tokens',
-              totalTokens: 'Total tokens',
-              resetUsage: 'Reset Usage',
-              usageReset: 'Usage counters reset',
-              lastReset: 'Last reset: {{date}}',
-              noUsage: 'No usage recorded',
-            },
-            localModel: {
-              title: 'In-App SLM (Gemma-3-1b)',
-              description: 'Bundled local model for offline AI features',
-              installed: 'Installed',
-              notInstalled: 'Not installed (deleted)',
-              modelId: 'Model',
-              diskSize: 'Disk usage',
-              deleteButton: 'Delete local model',
-              redownloadButton: 'Re-download',
-              deleteDisabledTooltip:
-                'Configure Ollama or a cloud provider with consent before deleting the local model',
-              deleteConfirmTitle: 'Delete Local Model?',
-              deleteConfirmDescription:
-                'This will free {{size}} of disk space.',
-              deleteConfirmButton: 'Delete local model',
-              deleting: 'Deleting...',
-              deleted: 'Local model deleted — {{size}} reclaimed',
-              deleteFailed: 'Failed to delete local model',
-              deleteBlockedNoFallback:
-                'Cannot delete: no external provider available',
-              downloading: 'Downloading...',
-              downloadProgress: '{{percent}}% ({{downloaded}} / {{total}})',
-              downloadComplete: 'Model re-downloaded successfully',
-              downloadFailed: 'Download failed',
-            },
-            errors: {
-              saveKeyFailed: 'Failed to save API key',
-              deleteKeyFailed: 'Failed to delete API key',
-              consentUpdateFailed: 'Failed to update consent',
-              consentSaveFailed: 'Failed to save consent',
-              resetUsageFailed: 'Failed to reset usage',
-            },
-          },
+          // Story 91.10: Settings → Local AI — the real catalog
+          aiProviders: enLocale.settings.aiProviders,
         },
         aiSettings: {
           gmailSyncPreview: 'Gmail & Calendar Preview',
@@ -902,19 +901,36 @@ i18n.use(initReactI18next).init({
           companies: 'Companies',
           duplicates: 'Duplicates',
           suggestions: 'AI Suggestions',
+          recheckQueue: 'Re-check Queue',
           network: 'Network',
           bookmarks: 'Bookmarks',
           settings: 'Settings',
+          itemWithCount_one: '{{label}}, {{count}} pending',
+          itemWithCount_other: '{{label}}, {{count}} pending',
           badge: {
             pending: '{{count}} pending',
-            pendingDuplicates: '{{count}} pending duplicate',
-            pendingDuplicates_plural: '{{count}} pending duplicates',
+            pendingDuplicates_one: '{{count}} pending duplicate',
+            pendingDuplicates_other: '{{count}} pending duplicates',
+            pendingRecheck_one: '{{count}} pending re-check',
+            pendingRecheck_other: '{{count}} pending re-checks',
           },
         },
         sidebar: {
           sectionViews: 'Views',
           sectionSmartLists: 'Smart Lists',
-          aboutPersonalCRM: 'About PersonalCRM',
+          sectionLibrary: 'Library',
+          navLandmark: 'Navigation',
+          region: 'Sidebar',
+          pin: 'Pin sidebar',
+          unpin: 'Unpin sidebar',
+          pinTooNarrow: 'Window too narrow to pin',
+          pinBlockedByColumn: 'Close the LinkedIn column to pin',
+          pinned: 'Sidebar pinned',
+          unpinned: 'Sidebar unpinned',
+          expandOnHover: 'Expand sidebar on hover',
+          expandOnHoverDescription:
+            'Expand the rail when the pointer rests on it or keyboard focus enters it',
+          firstRunHint: 'Hover the rail for labels · Pin with {{shortcut}}',
           profileSettings: 'Profile Settings',
           logout: 'Log out',
         },
@@ -922,6 +938,9 @@ i18n.use(initReactI18next).init({
           panelTitle: 'Duplicate Companies',
           scanForDuplicates: 'Scan for Duplicates',
           scanning: 'Scanning...',
+          cancelScan: 'Cancel',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           loadingDuplicates: 'Loading duplicate companies...',
           scanningDescription:
             'Analyzing companies for potential duplicates...',
@@ -941,6 +960,8 @@ i18n.use(initReactI18next).init({
           aria: {
             duplicatePanel: 'Company duplicate detection panel',
             scanButton: 'Scan for duplicate companies',
+            cancelScanButton: 'Cancel the duplicate company scan',
+            scanProgress: 'Duplicate company scan progress',
             mergeButton: 'Merge duplicate companies in this group',
             skipButton: 'Skip this duplicate group for now',
             dismissButton: 'Dismiss this group as not duplicates',
@@ -990,6 +1011,7 @@ i18n.use(initReactI18next).init({
           importing: 'Importing Contacts...',
           startingImport: 'Starting import...',
           rowsProcessed: '{{processed}} of {{total}} rows processed',
+          percentImported: '{{percent}}% of the rows imported',
           processed: 'Processed',
           successful: 'Successful',
           failed: 'Failed',
@@ -1011,8 +1033,11 @@ i18n.use(initReactI18next).init({
           commandPlaceholder: 'Type a command...',
           noCommandsFound: 'No commands found.',
           noContactsFound: 'No contacts found.',
-          noResultsFor: 'No results for "{{query}}"',
+          noResultsFor: 'No exact matches for "{{query}}"',
           semanticMatches: 'Similar matches',
+          aiInterpretation: 'Answers to your question',
+          semanticNotReady:
+            'Semantic search is not ready yet, so only exact matches are shown.',
           createNewContact: 'Create new contact',
           createContactNamed: 'Create "{{name}}"',
           createCompanyNamed: 'Create company "{{name}}"',
@@ -1023,14 +1048,18 @@ i18n.use(initReactI18next).init({
           commands: {
             createContact: '/create contact',
             createCompany: '/create company',
-            recent: '/recent',
-            activity: '/activity',
             newContact: 'New Contact',
             settings: 'Settings',
             goToDashboard: 'Go to Dashboard',
             goToContacts: 'Go to Contacts',
             goToCompanies: 'Go to Companies',
+            goToTasks: 'Go to Tasks',
+            goToDuplicates: 'Go to Duplicates',
+            goToSuggestions: 'Go to AI Suggestions',
+            goToRecheckQueue: 'Go to Re-check Queue',
+            goToBookmarks: 'Go to Bookmarks',
           },
+          badges: { new: 'New' },
           keyboard: {
             toNavigate: 'to navigate',
             toSelect: 'to select',
@@ -1075,8 +1104,13 @@ i18n.use(initReactI18next).init({
             nodes: 'Nodes',
             links: 'Links',
             entityTypes: 'Entity Types',
-            collapse: 'Collapse sidebar',
-            expand: 'Expand sidebar',
+            viewMode: 'View Mode',
+            viewModeGroup: 'Graph view mode',
+            workRelationships: 'Work Relationships',
+            workRelationshipsDesc: 'Explore company connections',
+            tagLinked: 'Tag Linked',
+            tagLinkedDesc: 'View by contact tags',
+            networkStats: 'Network Statistics',
           },
           hint: {
             clickInstruction:
@@ -1132,17 +1166,19 @@ i18n.use(initReactI18next).init({
               tipLabel: 'Tip:',
               tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
             },
-            workRelationships: {
-              title: 'No companies to show',
-              description:
-                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
-              cta: 'Import from LinkedIn',
-            },
+            // Story 90.8: no longer names LinkedIn — the real catalog
+            workRelationships: enLocale.graphMode.emptyState.workRelationships,
             tagLinked: {
               title: 'No tags to show',
               description:
                 'A tag appears here once a contact is tagged with it.',
               cta: 'Tag your contacts',
+            },
+            error: {
+              title: "Couldn't load the graph",
+              description: 'Something went wrong while loading your network.',
+              cta: 'Retry',
+              exitFocus: 'Back to the full graph',
             },
           },
         },
@@ -1158,67 +1194,6 @@ i18n.use(initReactI18next).init({
           showingRange: '{{start}}\u2013{{end}} of {{total}}',
         },
         onboarding: {
-          welcome: {
-            title: 'Welcome to PersonalFLOW',
-            subtitle:
-              "Your private, local-first CRM. Choose how you'd like to get started.",
-            gmailPath: {
-              title: 'Connect Gmail',
-              description:
-                'Automatically discover your contacts from your email history',
-            },
-            manualPath: {
-              title: 'Add Your First Contact',
-              description: 'Get started by manually entering your key contacts',
-            },
-            linkedinPath: {
-              title: 'Connect LinkedIn Extension',
-              description:
-                'Capture LinkedIn profiles with our Chrome extension',
-              compatibility: 'Works with Chrome, Edge, Brave, and Arc',
-            },
-            skip: 'Skip for now',
-            skipAriaLabel: 'Skip onboarding and go to dashboard',
-            languageSelector: 'Select language',
-          },
-          manual: {
-            title: 'Add Your First Contact',
-            subtitle:
-              "Enter the details of someone you'd like to keep in touch with.",
-            fields: {
-              firstName: 'First Name',
-              lastName: 'Last Name',
-              email: 'Email',
-              company: 'Company',
-              jobTitle: 'Job Title',
-              firstNamePlaceholder: 'e.g. John',
-              lastNamePlaceholder: 'e.g. Doe',
-              emailPlaceholder: 'e.g. john@example.com',
-              companyPlaceholder: 'e.g. Acme Corp',
-              jobTitlePlaceholder: 'e.g. Product Manager',
-            },
-            saveButton: 'Save Contact',
-            saving: 'Saving...',
-            success: {
-              title: 'Contact Created!',
-              message:
-                'Your contact has been saved to your PersonalFLOW database.',
-              contactSummary: '{{name}} ({{count}} contact(s) added so far)',
-            },
-            addAnother: 'Add Another Contact',
-            continue: 'Continue to App',
-            validation: {
-              nameRequired: 'First name is required',
-              emailInvalid: 'Please enter a valid email address',
-            },
-            error: {
-              title: 'Something Went Wrong',
-              message: "We couldn't save the contact. Please try again.",
-              retry: 'Try Again',
-            },
-            skip: 'Skip for now',
-            backToWelcome: 'Back to Welcome',
-          },
           gmail: {
             title: 'Connect Your Gmail',
             explanation:
@@ -1296,44 +1271,18 @@ i18n.use(initReactI18next).init({
                 'The LinkedIn extension requires an internet connection. Please check your connection and try again.',
             },
           },
-          complete: {
-            title: "You're All Set!",
-            subtitle: 'PersonalFLOW is ready to help you manage your network.',
-            celebration: 'Setup Complete',
-            gmailStats: {
-              title: "Here's What We Found",
-              contacts: '{{count}} contacts imported',
-              companies: '{{count}} companies detected',
-              relationships: '{{count}} relationships discovered',
-            },
-            manualStats: {
-              title: 'Great Start!',
-              contacts: '{{count}} contact created',
-              contactsPlural: '{{count}} contacts created',
-            },
-            linkedinStats: {
-              title: 'LinkedIn Extension Active',
-              contacts: '{{count}} contacts captured',
-              companies: '{{count}} companies detected',
-            },
-            linkedinNextSteps: {
-              keepBrowsing: 'Keep browsing LinkedIn to grow your network',
-              tryGmail: 'Try Gmail import too',
-            },
-            nextSteps: {
-              title: "What's Next?",
-              addMore: 'Add more contacts',
-              connectGmail: 'Connect Gmail to discover contacts',
-              exploreNetwork: 'Explore your network graph',
-            },
-            revelation: {
-              title: 'Connections Discovered',
-              sharedCompany: '{{count}} contacts work at {{company}}!',
-              exploreNetwork: 'Explore your network to see all connections',
-            },
-            goToDashboard: 'Go to Dashboard',
-            startExploring: 'Start Exploring',
-          },
+          status: enLocale.onboarding.status,
+          // Story 93.1: the onboarding frame — the real catalog
+          steps: enLocale.onboarding.steps,
+          // Story 93.3: step 1's ways in
+          contacts: enLocale.onboarding.contacts,
+          ai: enLocale.onboarding.ai,
+          summary: enLocale.onboarding.summary,
+          localAi: enLocale.onboarding.localAi,
+          // Story 92.4: the assistant guide's shipped strings
+          assistant: enLocale.onboarding.assistant,
+          // Story 93.2: the graph pane — the real catalog
+          graph: enLocale.onboarding.graph,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
             sidebar:
@@ -1345,6 +1294,14 @@ i18n.use(initReactI18next).init({
           },
         },
         chat: {
+          inputPlaceholder: enLocale.chat.inputPlaceholder,
+          sendLabel: enLocale.chat.sendLabel,
+          localAiNotReady: enLocale.chat.localAiNotReady,
+          // Story 91.7: kept-text reply and the extraction over-cap line.
+          localAiNotReadyKept: enLocale.chat.localAiNotReadyKept,
+          extract: enLocale.chat.extract,
+          // Story 91.5: query replies (no provider, too long, no results).
+          query: enLocale.chat.query,
           clarifyDefault:
             'I could not extract enough information. Please include a name, email, or company.',
           extractionError:
@@ -1415,7 +1372,7 @@ i18n.use(initReactI18next).init({
             resultCount_other: '{{count}} results found',
             noResults: 'No contacts found matching your query.',
             noProvider:
-              'Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.',
+              'Answering questions needs local AI, which is not ready yet.',
             entityType: {
               Contact: 'Contact',
               Company: 'Company',
@@ -1430,15 +1387,15 @@ i18n.use(initReactI18next).init({
             'Both sides changed the same item differently. Choose which value to keep for each field.',
           emptyTitle: 'No sync conflicts',
           emptyDescription:
-            'Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.',
+            'Conflicts appear here when a connector and PersonalFLOW both changed the same contact differently.',
           cardAriaLabel: 'Sync conflict for {{source}}',
           sourceLabel: 'Source',
           fieldLabel: 'Field',
           baseValue: 'Base',
-          localValue: 'PersonalFlow',
+          localValue: 'PersonalFLOW',
           remoteValue: '{{source}}',
           emptyValue: '(empty)',
-          acceptLocal: 'Keep PersonalFlow value',
+          acceptLocal: 'Keep PersonalFLOW value',
           acceptRemote: 'Keep {{source}} value',
           fieldChoiceAriaLabel: 'Choose value for {{field}}',
           applyResolution: 'Apply Resolution',
@@ -1450,6 +1407,35 @@ i18n.use(initReactI18next).init({
           alreadyResolved: 'This conflict was already resolved',
           loadError: 'Failed to load sync conflicts',
           tryAgain: 'Try again',
+        },
+        // Story 87.9 — the top bar's names, mirrored from en.json.
+        accessibility: {
+          toggleTheme: 'Toggle theme',
+          aiAssistant: 'AI Assistant',
+          notifications: 'Notifications',
+          openCommandPalette: 'Open command palette',
+          searchOrCreate: 'Search or create…',
+          // DW-248: the Network search box's clear button.
+          clearSearch: 'Clear search',
+        },
+        // DW-234: the route error fallback reads the real catalogs.
+        errors: enLocale.errors,
+        notFound: enLocale.notFound,
+        // Story 86.7: the rail and graph load-error fallbacks; DW-233: the
+        // shell region fallback.
+        shell: {
+          skipToContent: 'Skip to content',
+          railLoadError: 'The navigation could not be loaded.',
+          railRetry: 'Retry',
+          regionFailed: 'This part of the window failed to load.',
+          closedChatForLinkedIn:
+            'Assistant panel closed to make room for LinkedIn',
+          closedLinkedInForChat:
+            'LinkedIn column closed to make room for the assistant',
+        },
+        graph: {
+          loadError: 'The graph could not be loaded.',
+          backToClassic: 'Back to Classic',
         },
       },
       provenance: {

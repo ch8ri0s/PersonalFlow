@@ -169,18 +169,72 @@ export class AppleWriteBackTap {
     // exactly as the queue path refuses at `syncContactToApple`. Fail-closed.
     if (!(await this.isWriteBackEnabled())) return;
 
-    const record = this.findLiveAppleRecord(change.entityId);
-    if (!record?.remoteId) return; // unlinked contact — never fabricate a record
-
     if (change.operation === 'deleted') {
-      await this.deps.localStore.tombstone(record.remoteId);
-      this.deps.triggerSync();
+      // User delete of an Apple-linked contact. Merge/reset MUST re-home or
+      // drop the apple source record first — otherwise this tombstone makes
+      // the engine DELETE_REMOTE the live address-book card. The "no live
+      // apple row -> no-op" guard that makes that safe lives in
+      // `tombstoneIfLinked`.
+      await this.tombstoneIfLinked(change.entityId);
       return;
     }
 
-    // created/updated: project the golden fields onto the Apple payload.
+    await this.projectOrRevive(change);
+  }
+
+  /** Soft-delete write-back: tombstone every live apple row so the engine can
+   * decide `DELETE_REMOTE` for each card. Merge re-homes every loser's apple
+   * ident onto the survivor, so a single `.find()` would leave the other
+   * cards live and the next engine run would keep (or later recreate) them.
+   * A contact with no live row (unlinked, or already tombstoned) is a no-op
+   * — never fabricate a record. */
+  private async tombstoneIfLinked(entityId: string): Promise<void> {
+    const records = this.listAppleRecords(entityId, {
+      includeTombstoned: false,
+    });
+    if (records.length === 0) return;
+    for (const record of records) {
+      await this.deps.localStore.tombstone(record.remoteId as string);
+    }
+    this.deps.triggerSync();
+  }
+
+  /** created/updated: project mapped fields onto every stored Apple payload.
+   * Delete-undo must revive every tombstone — after a two-Apple-contact
+   * merge the survivor owns multiple idents, and leaving one tombstoned
+   * lets the engine `DELETE_REMOTE` that macOS card even though the user
+   * undid the delete. */
+  private async projectOrRevive(change: PluginEntityChange): Promise<void> {
+    const records = this.listAppleRecords(change.entityId, {
+      includeTombstoned: true,
+    });
+    if (records.length === 0) return; // unlinked contact — never fabricate
+
+    const hydrated = change.entity?.properties
+      ? await this.fetchHydratedMethods(change.entity)
+      : null;
+
+    let wrote = false;
+    for (const record of records) {
+      if (await this.writeProjectedOrRevived(change, record, hydrated)) {
+        wrote = true;
+      }
+    }
+    if (wrote) this.deps.triggerSync();
+  }
+
+  /** Project or revive a single apple ident. Returns true when a local-store
+   * write happened so the caller can trigger the engine once for the batch. */
+  private async writeProjectedOrRevived(
+    change: PluginEntityChange,
+    record: ContactSourceRecord,
+    hydrated: TapHydratedMethods | null
+  ): Promise<boolean> {
+    const remoteId = record.remoteId;
+    if (!remoteId) return false;
+
+    const tombstoned = isAppleSourceRecordTombstoned(record);
     const props = change.entity?.properties;
-    if (!props) return;
 
     // F3(b): a null/absent stored payload must NOT be projected onto -- doing
     // so builds a near-empty base that would later upload a card MISSING its
@@ -191,36 +245,43 @@ export class AppleWriteBackTap {
     if (!existing || typeof existing !== 'object') {
       logger.debug(
         'AppleWriteBackTap: skipping edit — no stored Apple payload to project onto',
-        { entityId: change.entityId, ident: record.remoteId }
+        { entityId: change.entityId, ident: remoteId }
       );
-      return;
+      return false;
     }
     const existingPayload = existing as RawRecord;
+    const lastKnown: RawRecord = {
+      ...existingPayload,
+      ident: remoteId,
+    };
 
-    // Scalar name/org/note projection (null when no mapped scalar changed).
+    if (!props) {
+      if (!tombstoned) return false;
+      await this.deps.localStore.write({
+        ident: remoteId,
+        payload: lastKnown,
+      });
+      return true;
+    }
+
     const scalarProjected = projectMappedFields(
       existingPayload,
-      record.remoteId,
+      remoteId,
       props
     );
-
-    // Emails/phones (multi-value): UNION-safe projection onto the payload's
-    // `methods` (F1/F2). A null hydration result (port unwired or hydration
-    // failed) leaves the methods family untouched.
-    const hydrated = await this.fetchHydratedMethods(change.entity);
-    const base: RawRecord = scalarProjected ?? {
-      ...existingPayload,
-      ident: record.remoteId,
-    };
+    const base: RawRecord = scalarProjected ?? lastKnown;
     const methodsChanged = projectContactMethodsUnion(base, hydrated);
 
-    if (!scalarProjected && !methodsChanged) return; // nothing changed — no write
+    // A tombstone must be written even when no mapped field changed — that
+    // write is what clears `provenance.deleted` so the engine's local list
+    // includes the ident again.
+    if (!tombstoned && !scalarProjected && !methodsChanged) return false;
 
     await this.deps.localStore.write({
-      ident: record.remoteId,
+      ident: remoteId,
       payload: base,
     });
-    this.deps.triggerSync();
+    return true;
   }
 
   /** Resolve a contact's KG emails/phones via the hydration port, or `null`
@@ -261,16 +322,19 @@ export class AppleWriteBackTap {
     }
   }
 
-  private findLiveAppleRecord(
-    entityId: string
-  ): ContactSourceRecord | undefined {
-    return this.deps.sourceRecordRepo
+  /** Every apple ident on this entity. Delete uses live rows only; restore
+   * and edit must also see tombstones so a multi-ident survivor cannot leave
+   * a leftover `DELETE_REMOTE` pending after undo. Rows without a remote id
+   * are dropped — they cannot be written or tombstoned. */
+  private listAppleRecords(
+    entityId: string,
+    options: { includeTombstoned: boolean }
+  ): ContactSourceRecord[] {
+    const appleRows = this.deps.sourceRecordRepo
       .getByEntity(entityId)
-      .find(
-        (r) =>
-          r.connector === APPLE_SOURCE_CONNECTOR &&
-          !isAppleSourceRecordTombstoned(r)
-      );
+      .filter((r) => r.connector === APPLE_SOURCE_CONNECTOR && r.remoteId);
+    if (options.includeTombstoned) return appleRows;
+    return appleRows.filter((r) => !isAppleSourceRecordTombstoned(r));
   }
 }
 

@@ -2,6 +2,9 @@
 
 export type MergeSource =
   | 'apple_contacts'
+  // Story 54.2: Microsoft 365 contacts. Ranked after Apple Contacts in every
+  // survivorship priority (both are user-curated address books).
+  | 'outlook'
   | 'gmail'
   | 'linkedin'
   | 'csv'
@@ -13,6 +16,7 @@ export type MergeSource =
 
 const VALID_MERGE_SOURCES = new Set<string>([
   'apple_contacts',
+  'outlook',
   'gmail',
   'linkedin',
   'csv',
@@ -70,6 +74,9 @@ export type SourceConnector =
   // above, since it's a separate OAuth identity producing its own raw
   // records.
   | 'linkedin_api'
+  // Story 54.2: Microsoft Graph contacts. Provenance only — the sync scope is
+  // the per-account `source` (`outlook:<Graph user id>`), never this value.
+  | 'outlook'
   | 'unknown';
 
 const VALID_SOURCE_CONNECTORS = new Set<string>([
@@ -78,6 +85,7 @@ const VALID_SOURCE_CONNECTORS = new Set<string>([
   'apple',
   'manual',
   'linkedin_api',
+  'outlook',
   'unknown',
 ]);
 
@@ -89,6 +97,7 @@ export interface ContactSourceRecordRow {
   id: string;
   entity_id: string;
   connector: SourceConnector;
+  source: string;
   remote_id: string | null;
   payload: string;
   provenance: string;

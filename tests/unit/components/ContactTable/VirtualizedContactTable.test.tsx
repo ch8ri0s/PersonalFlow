@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { VirtualizedContactTable } from '../../../../src/renderer/src/components/ContactTable/VirtualizedContactTable';
@@ -34,15 +40,30 @@ vi.mock('../../../../src/renderer/src/hooks/app/useToast', async (original) => {
   };
 });
 
+// Story 72.1: the Sensitive ids for the visible page.
+const mockGetMany = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ success: true, data: [] })
+);
+vi.mock('../../../../src/renderer/src/ipc/clients', async (original) => {
+  const actual = await original<Record<string, unknown>>();
+  return { ...actual, sensitivityClient: { getMany: mockGetMany } };
+});
+
+// Delete-dialog state of the mocked actions hook; tests may override it.
+const tableActions = vi.hoisted(() => ({
+  deleteModalContact: null as null | Record<string, unknown>,
+  confirmDeleteContact: vi.fn(),
+}));
+
 // Mock the hooks
 vi.mock(
   '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions',
   () => ({
     useContactTableActions: () => ({
       deleteContact: vi.fn(),
-      deleteModalContact: null,
+      deleteModalContact: tableActions.deleteModalContact,
       setDeleteModalContact: vi.fn(),
-      confirmDeleteContact: vi.fn(),
+      confirmDeleteContact: tableActions.confirmDeleteContact,
       updateContactField: vi.fn(),
       enhanceContact: vi.fn(),
     }),
@@ -229,6 +250,37 @@ describe('VirtualizedContactTable', () => {
     vi.clearAllMocks();
   });
 
+  it('keeps working when the confirmed delete fails', async () => {
+    tableActions.deleteModalContact = {
+      id: 'c1',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    };
+    tableActions.confirmDeleteContact = vi
+      .fn()
+      .mockRejectedValue(new Error('delete failed'));
+    try {
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable {...defaultProps} />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByText('Confirm'));
+
+      expect(tableActions.confirmDeleteContact).toHaveBeenCalledWith(
+        tableActions.deleteModalContact
+      );
+      // The rejection is handled: the table is still on screen.
+      await waitFor(() =>
+        expect(screen.getByRole('table')).toBeInTheDocument()
+      );
+    } finally {
+      tableActions.deleteModalContact = null;
+      tableActions.confirmDeleteContact = vi.fn();
+    }
+  });
+
   it('should render without crashing', () => {
     render(
       <MemoryRouter>
@@ -256,6 +308,26 @@ describe('VirtualizedContactTable', () => {
     );
     expect(screen.getByText('Error loading contacts')).toBeInTheDocument();
     expect(screen.getByText(errorMessage)).toBeInTheDocument();
+  });
+
+  it('renders custom-field columns passed as extraColumns (typed records 1b)', () => {
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          extraColumns={[
+            {
+              id: 'attr:tier',
+              header: 'Tier',
+              enableSorting: false,
+              cell: ({ row }) => <span>{`tier-of-${row.original.id}`}</span>,
+            },
+          ]}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Tier')).toBeInTheDocument();
+    expect(screen.getByText('tier-of-1')).toBeInTheDocument();
   });
 
   it('should render contact data correctly', () => {
@@ -371,9 +443,10 @@ describe('VirtualizedContactTable', () => {
     // Search for John
     fireEvent.change(searchInput, { target: { value: 'john' } });
 
-    // Should show John but not Jane
+    // Must exclude non-matches — presence-only would pass if filtering is a no-op.
     await waitFor(() => {
       expect(screen.getByText('John Doe')).toBeInTheDocument();
+      expect(screen.queryByText('Jane Smith')).not.toBeInTheDocument();
     });
   });
 
@@ -571,6 +644,35 @@ describe('VirtualizedContactTable', () => {
       expect(onSelectedIdsChange).toHaveBeenCalledWith(['2']);
     });
 
+    it('select-all uses all-rows APIs and selects every visible contact id', () => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(
+        screen.getByTestId('virtualized-contact-table-select-all')
+      );
+
+      expect(onSelectedIdsChange).toHaveBeenCalledWith(
+        expect.arrayContaining(['1', '2'])
+      );
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-all')
+      ).toBeChecked();
+    });
+
     it('should keep selection attached to the same contact after row order changes', () => {
       const { rerender } = render(
         <MemoryRouter>
@@ -715,6 +817,59 @@ describe('VirtualizedContactTable', () => {
     expect(screen.getByText('No results found.')).toBeInTheDocument();
   });
 
+  it('survives remounts with a fresh empty contacts array each render (v9 no page-reset loop)', () => {
+    const Parent = ({ tick }: { tick: number }) => (
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          // New [] reference every render — the v8 autoResetPageIndex loop.
+          contacts={[]}
+          key={`empty-${tick}`}
+        />
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(<Parent tick={0} />);
+    expect(screen.getByText('No results found.')).toBeInTheDocument();
+
+    for (let i = 1; i <= 5; i++) {
+      rerender(<Parent tick={i} />);
+      expect(screen.getByText('No results found.')).toBeInTheDocument();
+    }
+  });
+
+  it('keeps server-provided row order when manualSorting is on (header click)', () => {
+    // John before Jane in data; "Jane Smith" sorts before "John Doe" client-side.
+    // With serverRowCount set, client must not reorder after a sort click.
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          totalContacts={100}
+          serverPagination={{ pageIndex: 0, pageSize: 20 }}
+          onServerPaginationChange={vi.fn()}
+          onSortChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    const johnBefore = screen.getByText('John Doe');
+    const janeBefore = screen.getByText('Jane Smith');
+    expect(
+      johnBefore.compareDocumentPosition(janeBefore) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Name'));
+
+    const johnAfter = screen.getByText('John Doe');
+    const janeAfter = screen.getByText('Jane Smith');
+    expect(
+      johnAfter.compareDocumentPosition(janeAfter) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it('should persist column settings to localStorage', () => {
     render(
       <MemoryRouter>
@@ -739,5 +894,29 @@ describe('VirtualizedContactTable', () => {
 
     // Component should render with enhance callback (complex dropdown interactions skipped)
     expect(screen.getByRole('table')).toBeInTheDocument();
+  });
+
+  it('shows the AI-privacy lock beside the name of sensitive rows only (Story 72.1)', async () => {
+    mockGetMany.mockResolvedValue({ success: true, data: ['1'] });
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    // Re-query inside waitFor: the name cell re-renders once the ids arrive.
+    await waitFor(() =>
+      expect(
+        within(
+          screen.getByTestId('virtualized-contact-table-name-1')
+        ).getByTestId('sensitive-lock-indicator')
+      ).toBeInTheDocument()
+    );
+    expect(mockGetMany).toHaveBeenCalledWith({ entityIds: ['1', '2'] });
+    expect(
+      within(
+        screen.getByTestId('virtualized-contact-table-name-2')
+      ).queryByTestId('sensitive-lock-indicator')
+    ).toBeNull();
   });
 });

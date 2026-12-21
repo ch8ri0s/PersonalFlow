@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { linkedinClient } from '../../ipc/clients';
 
 const POLL_INTERVAL_MS = 2000;
 const TIMEOUT_MS = 30000;
@@ -60,8 +61,7 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
 
     // Get the port first to store it
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const portResult = await window.kg.invoke('linkedin:getApiPort', {});
+      const portResult = await linkedinClient.getApiPort();
       if (!mountedRef.current) return;
 
       if (portResult?.success && portResult.data?.port) {
@@ -79,8 +79,7 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
       }
 
       try {
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-        const result = await window.kg.invoke('linkedin:healthCheck', {});
+        const result = await linkedinClient.healthCheck();
         if (
           result?.success &&
           result.data?.status === 'ok' &&

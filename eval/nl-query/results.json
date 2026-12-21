@@ -1,0 +1,155 @@
+{
+  "date": "2026-12-11T18:52:10.586Z",
+  "host": {
+    "platform": "darwin arm64",
+    "cpu": "Apple M5 Pro",
+    "memory_gb": 64
+  },
+  "ollama_version": "0.40.21",
+  "min_ollama_version": "0.40.0",
+  "model_digests": {
+    "qwen3.5:4b-q4_K_M": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "qwen3.5:9b-q4_K_M": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90"
+  },
+  "num_ctx": 8192,
+  "think": false,
+  "k": 20,
+  "langs": ["en", "fr", "de"],
+  "cases": 20,
+  "metrics": {
+    "qwen3.5:4b-q4_K_M": {
+      "en": {
+        "pass_at_1": 0.8225,
+        "pass_hat_k": 0.4,
+        "trials": 400,
+        "cases": 20
+      },
+      "all": {
+        "pass_at_1": 0.7767,
+        "pass_hat_k": 0.35,
+        "trials": 1200,
+        "cases": 60
+      },
+      "fr": {
+        "pass_at_1": 0.775,
+        "pass_hat_k": 0.35,
+        "trials": 400,
+        "cases": 20
+      },
+      "de": {
+        "pass_at_1": 0.7325,
+        "pass_hat_k": 0.3,
+        "trials": 400,
+        "cases": 20
+      }
+    },
+    "qwen3.5:9b-q4_K_M": {
+      "en": {
+        "pass_at_1": 0.86,
+        "pass_hat_k": 0.6,
+        "trials": 400,
+        "cases": 20
+      },
+      "all": {
+        "pass_at_1": 0.8583,
+        "pass_hat_k": 0.55,
+        "trials": 1200,
+        "cases": 60
+      },
+      "fr": {
+        "pass_at_1": 0.825,
+        "pass_hat_k": 0.5,
+        "trials": 400,
+        "cases": 20
+      },
+      "de": {
+        "pass_at_1": 0.89,
+        "pass_hat_k": 0.55,
+        "trials": 400,
+        "cases": 20
+      }
+    }
+  },
+  "latency": {
+    "qwen3.5:4b-q4_K_M": {
+      "p50_ms": 850,
+      "p95_ms": 1445
+    },
+    "qwen3.5:9b-q4_K_M": {
+      "p50_ms": 1692,
+      "p95_ms": 3845
+    }
+  },
+  "failures": {
+    "qwen3.5:4b-q4_K_M": {
+      "works-at-company en": "query_type:fts, days:unexpected, query_type:fts, query_type:fts",
+      "works-at-company fr": "query_type:fts, query_type:fts+relation_type:null, query_type:fts, days:unexpected, query_type:fts, query_type:fts, query_type:fts+relation_type:null, query_type:fts",
+      "works-at-company de": "query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, days:unexpected, query_type:fts, days:unexpected",
+      "works-at-company-two-words en": "query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, days:unexpected, query_type:fts",
+      "works-at-company-two-words fr": "query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts",
+      "works-at-company-two-words de": "query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts",
+      "formerly-at-company en": "relation_type:null+days:unexpected, query_type:fts+relation_type:null+days:unexpected",
+      "formerly-at-company fr": "query_type:fts, query_type:fts, relation_type:null+days:unexpected, relation_type:null+days:unexpected",
+      "formerly-at-company de": "relation_type:null+days:unexpected, query_type:fts, query_type:fts, query_type:fts, relation_type:null+days:unexpected",
+      "knows-person fr": "query_type:fts+relation_type:null",
+      "knows-person de": "query_type:fts, query_type:fts+relation_type:null",
+      "reported-to-person en": "no_plan, no_plan, no_plan, no_plan",
+      "companies-in-city en": "no_plan, no_plan",
+      "companies-in-city fr": "no_plan, query_type:graph",
+      "companies-in-city de": "no_plan",
+      "people-with-job-title fr": "terms:missing",
+      "people-with-job-title de": "query_type:graph, query_type:graph",
+      "people-in-industry en": "query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph",
+      "people-in-industry fr": "query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph",
+      "people-in-industry de": "query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph+entity_types:missing_Contact",
+      "not-spoken-six-months en": "days:none",
+      "not-spoken-six-months fr": "days:none",
+      "not-spoken-six-months de": "days:none, days:none, days:none, days:none",
+      "not-spoken-one-year de": "days:none, days:none",
+      "not-spoken-three-weeks en": "days:none",
+      "not-spoken-three-weeks fr": "days:none",
+      "not-spoken-three-weeks de": "days:none, days:none",
+      "company-and-time en": "days:none, days:none, days:none, query_type:fts",
+      "company-and-time fr": "query_type:fts, query_type:fts+days:none, query_type:fts, query_type:fts, days:none, relation_type:reported_to, relation_type:reported_to, relation_type:knows, relation_type:member_of+days:none, query_type:fts",
+      "company-and-time de": "query_type:fts, query_type:fts+days:180, query_type:fts+days:180, days:180, query_type:fts, query_type:fts+days:180, query_type:fts, query_type:fts+days:180, query_type:fts, query_type:fts, query_type:fts, query_type:fts+days:none, query_type:fts+company:not_a_seed_type+relation_type:null+days:180, query_type:fts, query_type:fts, query_type:fts",
+      "tagged-with en": "query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag",
+      "tagged-with fr": "query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts, query_type:fts, query_type:fts, no_plan, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag",
+      "tagged-with de": "query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag+relation_type:null, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag",
+      "works-at-company-with-article en": "query_type:fts, query_type:fts",
+      "works-at-company-with-article fr": "query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, days:unexpected",
+      "works-at-company-with-article de": "query_type:fts, query_type:fts, query_type:fts, query_type:fts+relation_type:null, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts+relation_type:null, query_type:fts+relation_type:null, query_type:fts",
+      "member-of-group en": "company:not_a_seed_type, query_type:semantic, query_type:fts, query_type:fts+relation_type:null, query_type:fts, query_type:fts, company:not_a_seed_type",
+      "member-of-group fr": "company:not_a_seed_type, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, company:not_a_seed_type, query_type:fts, company:not_a_seed_type, query_type:fts, query_type:fts, query_type:fts",
+      "member-of-group de": "query_type:fts, company:not_a_seed_type, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, query_type:fts, company:not_a_seed_type, query_type:fts+relation_type:null, company:missing, query_type:fts, query_type:fts, company:not_a_seed_type, query_type:fts"
+    },
+    "qwen3.5:9b-q4_K_M": {
+      "knows-person fr": "terms:missing",
+      "reported-to-person en": "no_plan, no_plan, no_plan, no_plan, no_plan",
+      "reported-to-person fr": "no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan, no_plan",
+      "reported-to-person de": "no_plan, no_plan, no_plan, no_plan, no_plan",
+      "find-company-by-name fr": "query_type:graph, query_type:graph",
+      "find-company-by-name de": "query_type:graph",
+      "companies-in-city en": "days:unexpected, query_type:graph, query_type:graph+days:unexpected, query_type:graph",
+      "companies-in-city fr": "query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph+days:unexpected, days:unexpected, query_type:graph",
+      "companies-in-city de": "query_type:graph, days:unexpected",
+      "people-with-job-title en": "query_type:graph",
+      "people-with-job-title fr": "no_plan",
+      "people-with-job-title de": "query_type:graph",
+      "people-in-industry en": "query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph",
+      "people-in-industry fr": "query_type:graph, query_type:graph, query_type:graph+entity_types:missing_Contact, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph",
+      "people-in-industry de": "query_type:graph, query_type:graph, query_type:graph+entity_types:missing_Contact, query_type:graph, days:unexpected, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph, query_type:graph",
+      "not-spoken-six-months fr": "no_plan",
+      "not-spoken-three-weeks en": "days:none, days:7",
+      "not-spoken-three-weeks fr": "days:none, no_plan",
+      "not-spoken-three-weeks de": "days:30",
+      "company-and-time en": "relation_type:reported_to, relation_type:reported_to, relation_type:reported_to",
+      "company-and-time de": "days:none, days:180",
+      "tagged-with en": "entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:semantic, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, entity_types:missing_Tag, query_type:semantic+entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, query_type:fts+entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag",
+      "tagged-with fr": "entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag",
+      "tagged-with de": "entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, entity_types:missing_Tag, query_type:semantic+entity_types:missing_Tag, entity_types:missing_Tag",
+      "member-of-group en": "company:not_a_seed_type, query_type:semantic+company:not_a_seed_type, company:not_a_seed_type, company:not_a_seed_type, company:not_a_seed_type, query_type:semantic+company:not_a_seed_type+relation_type:null",
+      "member-of-group fr": "company:not_a_seed_type, query_type:semantic+company:not_a_seed_type, company:not_a_seed_type, query_type:semantic+company:not_a_seed_type+relation_type:null",
+      "member-of-group de": "company:not_a_seed_type, query_type:semantic+company:not_a_seed_type, query_type:semantic+company:not_a_seed_type, query_type:semantic"
+    }
+  }
+}

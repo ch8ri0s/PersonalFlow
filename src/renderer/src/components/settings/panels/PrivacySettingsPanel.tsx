@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { FC, useState } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import {
   HardDrive,
-  ShieldCheck,
   BarChart3,
   ClipboardList,
   ChevronRight,
@@ -14,7 +13,6 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import DataStoragePanel from './DataStoragePanel';
-import ConsentToggle from '../privacy/ConsentToggle';
 import TelemetrySettings from '../privacy/TelemetrySettings';
 import AuditLogView from '../privacy/AuditLogView';
 
@@ -27,13 +25,31 @@ interface Section {
 
 export interface PrivacySettingsPanelProps {
   'data-testid'?: string;
+  /**
+   * Section a deep link asked for (Story 69.9). Passed down by the Settings
+   * page because this panel is unmounted while another tab is active.
+   */
+  openSectionRequest?: string;
+  /** Audit entry to highlight when the Audit Log opens. */
+  highlightedAuditEntryId?: string;
+  /** Changes on every request, so repeating one re-opens the section. */
+  requestId?: number;
 }
 
 const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   'data-testid': dataTestId,
+  openSectionRequest,
+  highlightedAuditEntryId,
+  requestId,
 }) => {
   const { tSettings } = useTranslation();
-  const [openSection, setOpenSection] = useState<string | null>(null);
+  const [openSection, setOpenSection] = useState<string | null>(
+    openSectionRequest ?? null
+  );
+
+  useEffect(() => {
+    if (openSectionRequest) setOpenSection(openSectionRequest);
+  }, [openSectionRequest, requestId]);
 
   const toggle = (id: string) =>
     setOpenSection((prev) => (prev === id ? null : id));
@@ -46,12 +62,6 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
       content: <DataStoragePanel />,
     },
     {
-      id: 'consent',
-      icon: ShieldCheck,
-      labelKey: 'consentManagement',
-      content: <ConsentToggle />,
-    },
-    {
       id: 'analytics',
       icon: BarChart3,
       labelKey: 'telemetry.title',
@@ -61,7 +71,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
       id: 'audit',
       icon: ClipboardList,
       labelKey: 'auditLog.title',
-      content: <AuditLogView />,
+      content: <AuditLogView highlightedEntryId={highlightedAuditEntryId} />,
     },
   ];
 

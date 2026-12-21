@@ -13,7 +13,13 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { MergeFieldSelectionHandlerServices } from './merge-field-selection-services.types';
 import { logger } from '../../../utils/logger';
 import { MergeFieldSelectionService } from '../../../services/kg/workflows/merge/MergeFieldSelectionService';
+import {
+  loadMethodTargetProperties,
+  stampRelationDisplayValues,
+  type MethodEntityLookup,
+} from '../../../services/kg/workflows/merge/mergeRelationOptionValues';
 import type { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';
+import type { GraphChangePort } from '../../../services/kg/graphChange';
 import type { Entity } from '../../../types/kg';
 import type { RelationOption, MergeCandidate } from '../../../types/merge';
 import {
@@ -106,6 +112,42 @@ function entityToMergeCandidate(
   };
 }
 
+async function stampMethodValuesOnRelations(
+  relations: RelationData[],
+  getEntity: MethodEntityLookup
+): Promise<void> {
+  const propertiesById = await loadMethodTargetProperties(relations, getEntity);
+  stampRelationDisplayValues(relations, propertiesById);
+}
+
+/**
+ * Mirror `merge:execute`: after an N-way merge the survivor is updated and
+ * each duplicate is soft-deleted. Without this emit, UnifiedDataFacade keeps
+ * the cached GET of the survivor (stale name/company) and live views keep
+ * showing the absorbed contacts until a full reload.
+ *
+ * Emitted through GraphChangePort (AD-28) — do not add a direct
+ * `broadcastKgChange` here; the ratchet forbids new call sites.
+ */
+function emitNWayMergeGraphChanges(
+  port: GraphChangePort | null | undefined,
+  mergedEntityId: string | undefined,
+  duplicateEntityIds: string[]
+): void {
+  if (!port || !mergedEntityId) return;
+  port.emit({
+    entity_type: 'contact',
+    operation: 'updated',
+    entity_ids: [mergedEntityId],
+  });
+  if (duplicateEntityIds.length === 0) return;
+  port.emit({
+    entity_type: 'contact',
+    operation: 'deleted',
+    entity_ids: duplicateEntityIds,
+  });
+}
+
 export function registerMergeFieldSelectionHandlers(
   factory: IPCHandlerFactory,
   services: MergeFieldSelectionHandlerServices,
@@ -178,6 +220,11 @@ export function registerMergeFieldSelectionHandlers(
         if (!representativeEntityId && entities.length > 0) {
           representativeEntityId = entities[0].id;
         }
+
+        await stampMethodValuesOnRelations(allRelations, async (id) => {
+          if (!services.kgEntityService) return undefined;
+          return services.kgEntityService.getEntity(id);
+        });
 
         // 4. Build candidates array
         const candidates: MergeCandidate[] = entities.map((entity) =>
@@ -275,6 +322,12 @@ export function registerMergeFieldSelectionHandlers(
           merge_history_id: result.data?.merge_history_id,
         });
 
+        emitNWayMergeGraphChanges(
+          services.graphChangePort,
+          result.data?.merged_entity_id,
+          params.duplicate_entity_ids
+        );
+
         return {
           success: true,
           data: {
@@ -353,6 +406,11 @@ export function registerMergeFieldSelectionHandlers(
             }
           }
         }
+
+        await stampMethodValuesOnRelations(allRelations, async (id) => {
+          if (!services.kgEntityService) return undefined;
+          return services.kgEntityService.getEntity(id);
+        });
 
         // Generate field options for preview building
         const fieldOptions = mergeFieldSelectionService.generateAllOptions(

@@ -35,7 +35,7 @@ type SeedResult = { ok: true; value: unknown } | { ok: false; reason: string };
  * return the contact entity ID plus the IDs of any `works_at` relations
  * (which point at implicitly-created Company entities).
  */
-async function createContactViaIpc(
+export async function createContactViaIpc(
   window: Page,
   contactData: Record<string, unknown>
 ): Promise<{ contactId: string; worksAtCompanyIds: string[] }> {
@@ -208,7 +208,7 @@ export async function seedDuplicates(window: Page): Promise<{
       };
     }
     try {
-      const r = await kg.duplicate.findAll({ entityType: 'Contact' });
+      const r = await kg.duplicate.findAll({ entity_type: 'Contact' });
       return { ok: true, value: r };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };

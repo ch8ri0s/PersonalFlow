@@ -2,9 +2,15 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import {
+  agentScopedEntitySql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { batchCheckRelationExists } from './helpers/batchCheckRelationExists';
 import { sqliteToBool } from '../../../utils/sqliteBooleans';
 import { RelationRepository } from '../../../repositories/RelationRepository';
+import { readOnboardingGraph } from './helpers/readOnboardingGraph';
 
 // Import types from RelationshipService.types
 import type {
@@ -12,6 +18,7 @@ import type {
   GraphEdgeRelation,
   EmploymentAsOf,
   ContactAtCompany,
+  OnboardingGraphSnapshot,
 } from '../RelationshipService.types';
 
 /**
@@ -263,7 +270,8 @@ export class RelationshipQueryService extends BaseService {
   async findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
@@ -293,6 +301,9 @@ export class RelationshipQueryService extends BaseService {
           query += ` AND r1.relation_type IN (${placeholders})`;
           params.push(...relationTypes);
         }
+
+        // Story 72.5: the shared entity must be in the agent scope.
+        if (agent_scope) query += ` AND ${agentScopedEntitySql('e')}`;
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
         return await this.db!.all(query, params);
@@ -344,41 +355,7 @@ export class RelationshipQueryService extends BaseService {
   async batchCheckRelationExists(
     checks: Array<{ from: string; to: string; type: string }>
   ): Promise<Set<string>> {
-    if (checks.length === 0) return new Set();
-
-    const existingSet = new Set<string>();
-
-    // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
-    const chunkSize = 300;
-
-    for (let i = 0; i < checks.length; i += chunkSize) {
-      const chunk = checks.slice(i, i + chunkSize);
-
-      // Build UNION ALL query for batch checking
-      const queries = chunk
-        .map(
-          () => `
-        SELECT from_entity_id, to_entity_id, relation_type
-        FROM relations
-        WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
-          AND is_current = 1 AND deleted_at IS NULL
-      `
-        )
-        .join(' UNION ALL ');
-
-      const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-      // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-      const rows = await this.db!.all(queries, params);
-
-      // Add to set
-      for (const row of rows) {
-        existingSet.add(
-          `${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`
-        );
-      }
-    }
-
-    return existingSet;
+    return batchCheckRelationExists(this.db as IDatabaseAccess, checks);
   }
 
   /**
@@ -508,6 +485,24 @@ export class RelationshipQueryService extends BaseService {
         }));
       },
       { service: this.serviceName, operation: 'contactsAtCompany' }
+    );
+  }
+
+  /**
+   * Story 93.2 — the onboarding graph pane's compact read: true contact and
+   * organisation totals plus at most `limit` (≤ 10,000) contacts and
+   * organisations in arrival order, and the current `works_at` rows between
+   * them. See `readOnboardingGraph`.
+   */
+  async getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>> {
+    return safeExecute(
+      () => readOnboardingGraph(this.db as IDatabaseAccess, limit),
+      {
+        service: this.serviceName,
+        operation: 'getOnboardingGraph',
+      }
     );
   }
 }

@@ -22,8 +22,26 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+const yields = vi.hoisted(() => ({ count: 0, real: true }));
+
+vi.mock('../../../../../src/utils/yieldToEventLoop', async (importActual) => {
+  const actual =
+    await importActual<
+      typeof import('../../../../../src/utils/yieldToEventLoop')
+    >();
+  return {
+    yieldToEventLoop: async () => {
+      yields.count += 1;
+      if (yields.real) await actual.yieldToEventLoop();
+    },
+  };
+});
+
 import Database from 'better-sqlite3';
-import { RelationshipNetworkService } from '../../../../../src/services/kg/relationship/RelationshipNetworkService';
+import {
+  FIND_PATH_YIELD_CHUNK_NODES,
+  RelationshipNetworkService,
+} from '../../../../../src/services/kg/relationship/RelationshipNetworkService';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -369,6 +387,45 @@ describe('RelationshipNetworkService', () => {
       const result = await service.findPath(ACME, ALICE, 3);
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
+    });
+
+    describe('chunked yields (Story 70.4)', () => {
+      const ROOT = 'fan-root';
+      const TARGET = 'fan-target';
+
+      /** ROOT → 150 children; with `withTarget`, every 20th child → TARGET. */
+      function seedFan(withTarget: boolean): void {
+        for (let i = 0; i < 150; i++) {
+          const child = `fan-${String(i).padStart(3, '0')}`;
+          seedRelation(db, ROOT, child, 'knows');
+          if (withTarget && i % 20 === 0) {
+            seedRelation(db, child, TARGET, 'knows');
+          }
+        }
+      }
+
+      beforeEach(() => {
+        yields.count = 0;
+        yields.real = true;
+      });
+
+      it('yields every 64 dequeued nodes', async () => {
+        expect(FIND_PATH_YIELD_CHUNK_NODES).toBe(64);
+        seedFan(false);
+        // Unreachable target: the root and its 150 children are dequeued.
+        await service.findPath(ROOT, 'nowhere', 3);
+        expect(yields.count).toBe(Math.floor(151 / 64));
+      });
+
+      it('finds the same paths with and without yielding', async () => {
+        seedFan(true);
+        yields.real = false;
+        const without = await service.findPath(ROOT, TARGET, 3);
+        yields.real = true;
+        const withYields = await service.findPath(ROOT, TARGET, 3);
+        expect(without.data!.length).toBeGreaterThan(0);
+        expect(withYields).toEqual(without);
+      });
     });
   });
 });

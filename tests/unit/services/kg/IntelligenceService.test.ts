@@ -1045,4 +1045,87 @@ describe('IntelligenceService', () => {
       expect(emailInsight).toBeDefined();
     });
   });
+
+  describe('gapAnalysis (Epic 49, Story 49.1 Task 4.5)', () => {
+    it('forwards to the gap analysis and returns its ServiceResult', async () => {
+      mockRelationshipService.getEntityRelations = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+
+      const result = await intelligenceService.gapAnalysis('entity-123');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.map((g) => g.gap_type)).toContain('orphan');
+      expect(mockRelationshipService.getEntityRelations).toHaveBeenCalledWith(
+        'entity-123',
+        'both'
+      );
+    });
+
+    it('passes the staleness_days option through', async () => {
+      mockRelationshipService.getEntityRelations = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          properties: {},
+          last_interaction_at: new Date(
+            Date.now() - 50 * 86_400_000
+          ).toISOString(),
+          is_current: 1,
+          created_at: new Date(Date.now() - 365 * 86_400_000).toISOString(),
+        },
+      });
+
+      const tight = await intelligenceService.gapAnalysis('entity-123', {
+        staleness_days: 30,
+      });
+      const loose = await intelligenceService.gapAnalysis('entity-123');
+
+      expect(tight.data!.map((g) => g.gap_type)).toContain('stale_interaction');
+      expect(loose.data!.map((g) => g.gap_type)).not.toContain(
+        'stale_interaction'
+      );
+    });
+  });
+
+  describe('gapRollup (Epic 49, Story 49.2)', () => {
+    it('forwards to the insights rollup and returns its ServiceResult', async () => {
+      const result = await intelligenceService.gapRollup();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.counts.orphan).toEqual({ total: 0, open: 0 });
+    });
+  });
+
+  describe('gapReview (Epic 49, Story 49.5)', () => {
+    it('forwards to the insights review list and returns its ServiceResult', async () => {
+      const result = await intelligenceService.gapReview({ page: 1 });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({
+        items: [],
+        total_contacts: 0,
+        page: 1,
+        page_size: 50,
+      });
+    });
+  });
+
+  describe('recordGapDisposition (Epic 49, Story 49.4)', () => {
+    it('forwards to the insights recorder and returns its failed ServiceResult on invalid input', async () => {
+      const result = await intelligenceService.recordGapDisposition({
+        entity_id: 'entity-123',
+        gap_type: 'orphan',
+        action: 'snooze',
+        snooze_days: 366,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('snooze_days');
+    });
+  });
 });

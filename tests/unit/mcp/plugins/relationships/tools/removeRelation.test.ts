@@ -8,15 +8,21 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerRemoveRelation } from '../../../../../../src/mcp/plugins/relationships/tools/removeRelation';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
+import {
+  agentErrorResult,
+  readAgentErrorCode,
+} from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type {
   ServiceContainer,
   ToolGate,
 } from '../../../../../../src/mcp/types';
 
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerRemoveRelation = catalogRegistrar('remove-relation');
+
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 describe('remove-relation tool', () => {
@@ -44,19 +50,27 @@ describe('remove-relation tool', () => {
     );
   });
 
-  it('soft-deletes as a correction when ended_on is omitted', async () => {
-    const result = await tool_handler({ relation_id: 'r-1' });
-    const data = JSON.parse(result.content[0].text);
+  it.each([
+    ['omitted', { relation_id: 'r-1' }],
+    ['blank', { relation_id: 'r-1', ended_on: '  ' }],
+  ])(
+    'returns INVALID_INPUT and touches nothing when ended_on is %s (Story 69.3)',
+    async (_label, args) => {
+      const result = await tool_handler(args);
 
-    expect(data.removed).toBe(true);
-    expect(data.mode).toBe('deleted');
-    expect(
-      (mock_services.relationshipService as any).deleteRelation
-    ).toHaveBeenCalledWith('r-1');
-    expect(
-      (mock_services.relationshipService as any).endRelation
-    ).not.toHaveBeenCalled();
-  });
+      expect(result.isError).toBe(true);
+      expect(readAgentErrorCode(result)).toBe('INVALID_INPUT');
+      expect(result.content[0].text).toContain(
+        'Deleting a relation is done in the PersonalFLOW app'
+      );
+      expect(
+        (mock_services.relationshipService as any).deleteRelation
+      ).not.toHaveBeenCalled();
+      expect(
+        (mock_services.relationshipService as any).endRelation
+      ).not.toHaveBeenCalled();
+    }
+  );
 
   it('ends the relation temporally when ended_on is provided', async () => {
     const result = await tool_handler({
@@ -77,19 +91,22 @@ describe('remove-relation tool', () => {
   });
 
   it('returns error when the service fails', async () => {
-    (mock_services.relationshipService as any).deleteRelation.mockResolvedValue(
-      { success: false, error: 'relation not found' }
-    );
+    (mock_services.relationshipService as any).endRelation.mockResolvedValue({
+      success: false,
+      error: 'relation not found',
+    });
 
-    const result = await tool_handler({ relation_id: 'bad' });
+    const result = await tool_handler({
+      relation_id: 'bad',
+      ended_on: '2026-06-30',
+    });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('relation not found');
   });
 
-  it('refuses when delete consent has been revoked at runtime', async () => {
+  it('refuses with TOOL_OFF when the gate turns the tool off at runtime', async () => {
     const revoked_gate: ToolGate = {
-      allows: () => true,
-      check: async () => false,
+      check: async () => agentErrorResult('TOOL_OFF', 'off'),
     };
     registerRemoveRelation(
       mock_server,
@@ -97,10 +114,27 @@ describe('remove-relation tool', () => {
       revoked_gate
     );
 
-    const result = await tool_handler({ relation_id: 'r-1' });
+    const result = await tool_handler({
+      relation_id: 'r-1',
+      ended_on: '2026-06-30',
+    });
     expect(result.isError).toBe(true);
+    expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
     expect(
-      (mock_services.relationshipService as any).deleteRelation
+      (mock_services.relationshipService as any).endRelation
     ).not.toHaveBeenCalled();
+  });
+
+  it('asks the gate once, with its own name and class (Story 71.3)', async () => {
+    const asked: unknown[] = [];
+    registerRemoveRelation(mock_server, mock_services as ServiceContainer, {
+      check: async (tool) => {
+        asked.push(tool);
+        return null;
+      },
+    });
+
+    await tool_handler({ relation_id: 'r-1', ended_on: '2026-06-30' });
+    expect(asked).toEqual([{ name: 'remove-relation', class: 'write' }]);
   });
 });

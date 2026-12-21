@@ -23,6 +23,7 @@ const mockClearSearch = vi.fn();
 let mockResults: any[] = [];
 let mockIsSearching = false;
 let mockHasSearched = false;
+let mockHasMore = false;
 
 vi.mock(
   '../../../../src/renderer/src/hooks/domain/useContactTextSearch',
@@ -33,9 +34,16 @@ vi.mock(
       setSearchQuery: mockSetSearchQuery,
       clearSearch: mockClearSearch,
       hasSearched: mockHasSearched,
+      hasMore: mockHasMore,
     }),
   })
 );
+
+// Story 90.5: the AD-29 local AI status read (null = not known yet).
+let mockLocalAIStatus: { state: string; model: string } | null = null;
+vi.mock('../../../../src/renderer/src/hooks/ai/useLocalAIStatus', () => ({
+  useLocalAIStatus: () => ({ status: mockLocalAIStatus }),
+}));
 
 // Mock useNavigationHistory (Story 3.8)
 let mockRecentEntries: any[] = [];
@@ -56,27 +64,28 @@ vi.mock(
   })
 );
 
-// Mock useNavigate
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  };
-});
-
-// Mock useUIStore (used by commands and create-from-search)
+// Mock useUIStore (used by commands and create-from-search, by every
+// navigating result through `navigateClassic` — Story 86.9 — and by the
+// shadcn Dialog root's modal presence — Story 86.2)
+const mockNavigateClassic = vi.fn();
 const mockSetShowGlobalAddModal = vi.fn();
 const mockSetShowGlobalAddCompanyModal = vi.fn();
-vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: Object.assign(() => ({}), {
-    getState: () => ({
-      setShowGlobalAddModal: mockSetShowGlobalAddModal,
-      setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
-    }),
-  }),
-}));
+vi.mock('../../../../src/renderer/src/stores/uiStore', () => {
+  const storeState = () => ({
+    navigateClassic: mockNavigateClassic,
+    setShowGlobalAddModal: mockSetShowGlobalAddModal,
+    setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+    incrementModalCount: vi.fn(),
+    decrementModalCount: vi.fn(),
+  });
+  return {
+    useUIStore: Object.assign(
+      (selector: (state: ReturnType<typeof storeState>) => unknown) =>
+        selector(storeState()),
+      { getState: storeState }
+    ),
+  };
+});
 
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
@@ -91,8 +100,12 @@ vi.mock('react-i18next', () => ({
         'commandPalette.commandPlaceholder': 'Type a command...',
         'commandPalette.noCommandsFound': 'No commands found.',
         'commandPalette.noContactsFound': 'No contacts found.',
-        'commandPalette.noResultsFor': `No results for "${options?.query || ''}"`,
+        'commandPalette.noResultsFor': `No exact matches for "${options?.query || ''}"`,
         'commandPalette.semanticMatches': 'Similar matches',
+        'commandPalette.aiInterpretation': 'Answers to your question',
+        'intelligence.nlQuery.processing': 'Processing...',
+        'commandPalette.semanticNotReady':
+          'Semantic search is not ready yet, so only exact matches are shown.',
         'commandPalette.createNewContact': 'Create new contact',
         'commandPalette.createContactNamed': `Create "${options?.name || ''}"`,
         'commandPalette.createCompanyNamed': `Create company "${options?.name || ''}"`,
@@ -115,6 +128,7 @@ vi.mock('react-i18next', () => ({
         'commandPalette.lastInteraction.daysAgo': `${options?.count || 0} days ago`,
         'commandPalette.lastInteraction.weeksAgo': `${options?.count || 0} weeks ago`,
         'commandPalette.lastInteraction.monthsAgo': `${options?.count || 0} months ago`,
+        'contactSearch.moreResults': `Only the first ${options?.count} results are shown. Type more to narrow the search.`,
         'navigation.commands': 'Commands',
         'navigation.contacts': 'Contacts',
         'navigation.companies': 'Companies',
@@ -139,8 +153,10 @@ describe('CommandPalette', () => {
     mockResults = [];
     mockIsSearching = false;
     mockHasSearched = false;
+    mockHasMore = false;
     mockRecentEntries = [];
     mockIsLoadingRecent = false;
+    mockLocalAIStatus = null;
 
     // Mock window.kg.search.semantic for semantic search fallback
     (window as any).kg = {
@@ -226,6 +242,67 @@ describe('CommandPalette', () => {
       expect(screen.getByText(/Engineer at Acme Corp/)).toBeInTheDocument();
     });
 
+    describe('name and email with no model (Story 90.3)', () => {
+      const zoe = {
+        entity: {
+          id: 'contact-zoe',
+          type: 'Contact',
+          name: 'Zoé Lefèvre',
+          properties: {},
+        },
+      };
+
+      it.each([['zoe'], ['zoe.lefevre@example.org'], ['lefevre@exa']])(
+        'lists the deterministic match for %j and makes no AI call',
+        async (query) => {
+          mockResults = [zoe];
+          mockHasSearched = true;
+          const invoke = vi.fn().mockResolvedValue({ success: true, data: [] });
+          (window as any).kg = { invoke };
+          const user = userEvent.setup();
+
+          renderWithRouter(
+            <CommandPalette open={true} onOpenChange={vi.fn()} />
+          );
+          await user.type(screen.getByTestId('command-palette-input'), query);
+
+          expect(screen.getByText('Zoé Lefèvre')).toBeInTheDocument();
+          const channels = invoke.mock.calls.map(([channel]) => channel);
+          expect(channels).not.toContain('kg:search:semantic');
+          expect(channels).not.toContain('kg:intelligence:nlQuery');
+        }
+      );
+
+      it('says more results exist after the exact matches', async () => {
+        mockResults = [zoe];
+        mockHasSearched = true;
+        mockHasMore = true;
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), '@gmail');
+
+        expect(
+          screen.getByTestId('command-palette-more-results')
+        ).toHaveTextContent(
+          'Only the first 1 results are shown. Type more to narrow the search.'
+        );
+      });
+
+      it('shows no hint when every match is listed', async () => {
+        mockResults = [zoe];
+        mockHasSearched = true;
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'zoe');
+
+        expect(
+          screen.queryByTestId('command-palette-more-results')
+        ).not.toBeInTheDocument();
+      });
+    });
+
     it('should display avatar with initials fallback', async () => {
       mockResults = [
         {
@@ -302,7 +379,9 @@ describe('CommandPalette', () => {
       const companyItem = screen.getByTestId('contact-item-company-123');
       fireEvent.click(companyItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/company-123');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/companies/company-123'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -325,6 +404,92 @@ describe('CommandPalette', () => {
       expect(
         screen.getByTestId('command-palette-create-company')
       ).toBeInTheDocument();
+    });
+
+    describe('semantic fallback readiness (Story 91.3)', () => {
+      const SENTENCE =
+        'Semantic search is not ready yet, so only exact matches are shown.';
+
+      it('says semantic search is not ready, keeping the create rows', async () => {
+        mockHasSearched = true;
+        const invoke = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Semantic search is not ready',
+          errorCode: 'SEMANTIC_SEARCH_NOT_READY',
+        });
+        (window as any).kg = { invoke };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(
+          await screen.findByTestId('command-palette-semantic-not-ready')
+        ).toHaveTextContent(SENTENCE);
+        expect(invoke).toHaveBeenCalledWith(
+          'kg:search:semantic',
+          expect.objectContaining({ query: 'xyz' })
+        );
+        expect(
+          screen.getByTestId('command-palette-no-results')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByTestId('command-palette-create-contact')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByTestId('command-palette-create-company')
+        ).toBeInTheDocument();
+      });
+
+      it('shows semantic matches and no sentence when the model is present', async () => {
+        mockHasSearched = true;
+        (window as any).kg = {
+          invoke: vi.fn().mockResolvedValue({
+            success: true,
+            data: [
+              {
+                entity: {
+                  id: 'contact-9',
+                  type: 'Contact',
+                  name: 'Xavier Yz',
+                  properties: {},
+                },
+                similarity: 0.9,
+              },
+            ],
+          }),
+        };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(await screen.findByText('Xavier Yz')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('command-palette-semantic-not-ready')
+        ).toBeNull();
+      });
+
+      it('treats a thrown semantic call as no match, without the sentence', async () => {
+        mockHasSearched = true;
+        const invoke = vi.fn().mockRejectedValue(new Error('IPC down'));
+        (window as any).kg = { invoke };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(
+          await screen.findByTestId('command-palette-no-results')
+        ).toBeInTheDocument();
+        expect(invoke).toHaveBeenCalledWith(
+          'kg:search:semantic',
+          expect.objectContaining({ query: 'xyz' })
+        );
+        expect(
+          screen.queryByTestId('command-palette-semantic-not-ready')
+        ).toBeNull();
+      });
     });
   });
 
@@ -352,7 +517,7 @@ describe('CommandPalette', () => {
       const contactItem = screen.getByTestId('contact-item-contact-123');
       fireEvent.click(contactItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/contact-123');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/contact-123');
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -379,8 +544,9 @@ describe('CommandPalette', () => {
 
       expect(screen.getByText('/create contact')).toBeInTheDocument();
       expect(screen.getByText('/create company')).toBeInTheDocument();
-      expect(screen.getByText('/recent')).toBeInTheDocument();
-      expect(screen.getByText('/activity')).toBeInTheDocument();
+      expect(screen.queryByText('/recent')).not.toBeInTheDocument();
+      expect(screen.getByTestId('command-item-tasks')).toBeInTheDocument();
+      expect(screen.getByTestId('command-item-bookmarks')).toBeInTheDocument();
       expect(screen.getByText('Settings')).toBeInTheDocument();
     });
 
@@ -409,7 +575,7 @@ describe('CommandPalette', () => {
       const settingsItem = screen.getByTestId('command-item-settings');
       fireEvent.click(settingsItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -430,7 +596,7 @@ describe('CommandPalette', () => {
       fireEvent.click(createContactItem);
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -451,7 +617,7 @@ describe('CommandPalette', () => {
       fireEvent.click(createCompanyItem);
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -682,7 +848,9 @@ describe('CommandPalette', () => {
       const recentItem = screen.getByTestId('recent-item-contact-recent-1');
       fireEvent.click(recentItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/contact-recent-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/contacts/contact-recent-1'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -707,8 +875,316 @@ describe('CommandPalette', () => {
       const recentItem = screen.getByTestId('recent-item-company-recent-1');
       fireEvent.click(recentItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/company-recent-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/companies/company-recent-1'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe('search results first, AI beside them (Story 90.5)', () => {
+    const contact = (id: string, name: string) => ({
+      entity: { id, type: 'Contact', name, properties: {} },
+    });
+    const nlRow = (entityId: string, name: string) => ({
+      entityId,
+      name,
+      entityType: 'Contact',
+      properties: {},
+    });
+
+    /** window.kg with a channel router for `invoke` and a direct nlQuery. */
+    const installKg = (opts: {
+      nlQuery?: ReturnType<typeof vi.fn>;
+      semantic?: () => Promise<unknown>;
+    }) => {
+      const invoke = vi.fn((channel: string) => {
+        if (channel === 'kg:search:semantic' && opts.semantic) {
+          return opts.semantic();
+        }
+        return Promise.resolve({ success: true, data: [] });
+      });
+      const nlQuery =
+        opts.nlQuery ?? vi.fn().mockResolvedValue({ success: true, data: {} });
+      (window as any).kg = {
+        invoke,
+        on: vi.fn(() => () => undefined),
+        intelligence: { nlQuery },
+      };
+      return { invoke, nlQuery };
+    };
+
+    const NOT_RUNNING = { state: 'not_running', model: 'qwen3.5:4b-q4_K_M' };
+    const spinnerCount = () =>
+      document.querySelectorAll('.animate-spin').length;
+    const isBefore = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('adds the interpretation after the deterministic results, without repeating or removing them', async () => {
+      mockResults = [contact('c-zoe', 'Zoé Lefèvre')];
+      mockHasSearched = true;
+      mockLocalAIStatus = { state: 'ready', model: 'qwen3.5:4b-q4_K_M' };
+      installKg({
+        nlQuery: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            results: [
+              nlRow('c-zoe', 'Zoé Lefèvre'),
+              nlRow('c-anna', 'Anna Weber'),
+            ],
+          },
+        }),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(
+        screen.getByTestId('command-palette-input'),
+        'who is zoe?'
+      );
+
+      const interpretation = await screen.findByText(
+        'Answers to your question',
+        {},
+        { timeout: 3000 }
+      );
+      expect(screen.getByText('Anna Weber')).toBeInTheDocument();
+      // The deterministic row is still listed, once, above the AI group.
+      const zoeRows = screen.getAllByText('Zoé Lefèvre');
+      expect(zoeRows).toHaveLength(1);
+      expect(isBefore(screen.getByText('Contacts'), interpretation)).toBe(true);
+      expect(isBefore(zoeRows[0], interpretation)).toBe(true);
+    });
+
+    it('with no model, shows the results with no spinner or processing line', async () => {
+      mockResults = [contact('c-zoe', 'Zoé Lefèvre')];
+      mockHasSearched = true;
+      mockLocalAIStatus = NOT_RUNNING;
+      // The question is still sent (91.5's lookup pre-route) but never answers.
+      const { nlQuery } = installKg({
+        nlQuery: vi.fn(() => new Promise(() => undefined)),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(
+        screen.getByTestId('command-palette-input'),
+        'who is zoe?'
+      );
+      await waitFor(() => expect(nlQuery).toHaveBeenCalled(), {
+        timeout: 3000,
+      });
+
+      expect(screen.getByText('Zoé Lefèvre')).toBeInTheDocument();
+      expect(screen.queryByText('Processing...')).not.toBeInTheDocument();
+      expect(spinnerCount()).toBe(0);
+    });
+
+    it('with no model, puts the local AI status sentence below the results', async () => {
+      mockResults = [contact('c-zoe', 'Zoé Lefèvre')];
+      mockHasSearched = true;
+      mockLocalAIStatus = NOT_RUNNING;
+      installKg({
+        nlQuery: vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Local AI is not ready',
+          errorCode: 'NL_QUERY_NO_PROVIDER',
+        }),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(
+        screen.getByTestId('command-palette-input'),
+        'who is zoe?'
+      );
+
+      const notice = await screen.findByTestId(
+        'nl-query-error',
+        {},
+        { timeout: 3000 }
+      );
+      expect(isBefore(screen.getByText('Zoé Lefèvre'), notice)).toBe(true);
+      expect(spinnerCount()).toBe(0);
+    });
+
+    it('with no model, still lists a lookup question answered by the pre-route', async () => {
+      mockResults = [];
+      mockHasSearched = true;
+      mockLocalAIStatus = NOT_RUNNING;
+      const { nlQuery } = installKg({
+        nlQuery: vi.fn().mockResolvedValue({
+          success: true,
+          data: { results: [nlRow('c-anna', 'Anna Weber')] },
+        }),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(
+        screen.getByTestId('command-palette-input'),
+        'whose email is anna@example.com?'
+      );
+
+      expect(
+        await screen.findByText('Anna Weber', {}, { timeout: 3000 })
+      ).toBeInTheDocument();
+      expect(nlQuery).toHaveBeenCalledWith('whose email is anna@example.com?');
+      expect(spinnerCount()).toBe(0);
+    });
+
+    it('shows "No results" and the create rows while semantic search is still running', async () => {
+      mockHasSearched = true;
+      const { invoke } = installKg({
+        semantic: () => new Promise(() => undefined),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith(
+          'kg:search:semantic',
+          expect.objectContaining({ query: 'xyz' })
+        )
+      );
+      expect(
+        screen.getByTestId('command-palette-no-results')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('command-palette-create-contact')
+      ).toBeInTheDocument();
+      expect(spinnerCount()).toBe(0);
+    });
+
+    it('adds semantic matches beside "No results", keeping the create rows', async () => {
+      mockHasSearched = true;
+      installKg({
+        semantic: () =>
+          Promise.resolve({
+            success: true,
+            data: [
+              {
+                entity: {
+                  id: 'c-sim',
+                  name: 'Similar Person',
+                  type: 'Contact',
+                  properties: {},
+                },
+              },
+            ],
+          }),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+      const heading = await screen.findByText('Similar matches');
+      expect(screen.getByText('Similar Person')).toBeInTheDocument();
+      const noResults = screen.getByTestId('command-palette-no-results');
+      expect(
+        screen.getByTestId('command-palette-create-company')
+      ).toBeInTheDocument();
+      expect(isBefore(noResults, heading)).toBe(true);
+    });
+
+    it.each([
+      ['ready', { state: 'ready', model: 'qwen3.5:4b-q4_K_M' }],
+      ['not known yet', null],
+    ])(
+      'shows the processing line while a question is pending and the status is %s',
+      async (_label, status) => {
+        mockResults = [contact('c-zoe', 'Zoé Lefèvre')];
+        mockHasSearched = true;
+        mockLocalAIStatus = status;
+        installKg({ nlQuery: vi.fn(() => new Promise(() => undefined)) });
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(
+          screen.getByTestId('command-palette-input'),
+          'who is zoe?'
+        );
+
+        expect(
+          await screen.findByText('Processing...', {}, { timeout: 3000 })
+        ).toBeInTheDocument();
+        expect(screen.getByText('Zoé Lefèvre')).toBeInTheDocument();
+      }
+    );
+
+    it('does not repeat a semantic match in the interpretation', async () => {
+      mockHasSearched = true;
+      mockLocalAIStatus = { state: 'ready', model: 'qwen3.5:4b-q4_K_M' };
+      installKg({
+        semantic: () =>
+          Promise.resolve({
+            success: true,
+            data: [
+              {
+                entity: {
+                  id: 'c-sim',
+                  name: 'Similar Person',
+                  type: 'Contact',
+                  properties: {},
+                },
+              },
+            ],
+          }),
+        nlQuery: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            results: [
+              nlRow('c-sim', 'Similar Person'),
+              nlRow('c-anna', 'Anna Weber'),
+            ],
+          },
+        }),
+      });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      await user.type(
+        screen.getByTestId('command-palette-input'),
+        'who is similar?'
+      );
+
+      expect(
+        await screen.findByText('Anna Weber', {}, { timeout: 3000 })
+      ).toBeInTheDocument();
+      expect(screen.getAllByText('Similar Person')).toHaveLength(1);
+    });
+
+    it('with no model, drops the previous question rows while the next one is pending', async () => {
+      mockHasSearched = true;
+      mockLocalAIStatus = NOT_RUNNING;
+      const nlQuery = vi
+        .fn()
+        .mockResolvedValueOnce({
+          success: true,
+          data: { results: [nlRow('c-anna', 'Anna Weber')] },
+        })
+        .mockImplementation(() => new Promise(() => undefined));
+      installKg({ nlQuery });
+      const user = userEvent.setup();
+
+      renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+      const input = screen.getByTestId('command-palette-input');
+      await user.type(input, 'whose email is anna@example.com?');
+      expect(
+        await screen.findByText('Anna Weber', {}, { timeout: 3000 })
+      ).toBeInTheDocument();
+
+      await user.clear(input);
+      await user.type(input, 'whose email is bob@example.com?');
+      await waitFor(() => expect(nlQuery).toHaveBeenCalledTimes(2), {
+        timeout: 3000,
+      });
+
+      expect(screen.queryByText('Anna Weber')).not.toBeInTheDocument();
+      expect(spinnerCount()).toBe(0);
     });
   });
 });

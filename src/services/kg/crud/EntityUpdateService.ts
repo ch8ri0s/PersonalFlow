@@ -15,9 +15,13 @@ import type { Entity, EntityUpdateData } from '../../../types/kg';
 import type { EntityValidationService } from '../validation/EntityValidationService';
 import type { EntityCacheService } from '../cache/EntityCacheService';
 import type { TransactionManager } from '../TransactionManager';
+import { writeEntityWithAudit } from '../audit/EntityAuditWriter';
+import type { FieldUpdateSource } from '../../../types/kg/fieldUpdate.types';
 
 export interface EntityUpdateOptions {
   userId?: string;
+  /** Who caused the write, recorded on `field_update` observations (default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export class EntityUpdateService extends BaseServiceDB {
@@ -119,7 +123,11 @@ export class EntityUpdateService extends BaseServiceDB {
   }
 
   /**
-   * Perform database update and return updated entity
+   * Perform the database update and return the updated entity.
+   *
+   * Story 40.2: the UPDATE runs through writeEntityWithAudit, which adds one
+   * `field_update` observation per changed property in this same
+   * transaction (ADR-0048).
    */
   private performUpdate(
     id: string,
@@ -134,21 +142,28 @@ export class EntityUpdateService extends BaseServiceDB {
     const { updates, mergedProperties, updatedName, options } = updateData;
     const now = new Date().toISOString();
 
-    this.executeStatement(
-      `UPDATE entities
+    writeEntityWithAudit(this.db as IDatabaseAccess, {
+      entityId: id,
+      entityType: existing.type,
+      before: (existing.properties || {}) as Record<string, unknown>,
+      after: mergedProperties,
+      source: options?.source ?? 'system',
+      update: {
+        sql: `UPDATE entities
        SET properties = ?, name = ?, confidence = ?, updated_at = ?, updated_by = ?
        WHERE id = ? AND deleted_at IS NULL`,
-      [
-        JSON.stringify(mergedProperties),
-        updatedName,
-        updates.confidence !== undefined
-          ? updates.confidence
-          : existing.confidence,
-        now,
-        options?.userId || null,
-        id,
-      ]
-    );
+        params: [
+          JSON.stringify(mergedProperties),
+          updatedName,
+          updates.confidence !== undefined
+            ? updates.confidence
+            : existing.confidence,
+          now,
+          options?.userId || null,
+          id,
+        ],
+      },
+    });
 
     return {
       ...existing,

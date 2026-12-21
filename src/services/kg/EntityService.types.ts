@@ -47,6 +47,7 @@ import type {
 } from '../../types/kg/entity.types';
 import type { Relation } from './RelationshipService.types';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { TypedEventHandler } from './events/BaseTypedEventEmitter';
 
 // Re-export all types for backward compatibility
@@ -106,6 +107,15 @@ export interface EntityEventPayload {
 
 export type EntityEventHandler = TypedEventHandler<EntityEventPayload>;
 
+/**
+ * DW-335: why an entity is deleted. `'merge'` marks a duplicate retired by a
+ * merge (its data lives on in the survivor); the `'deleted'` event carries it
+ * as `metadata.cause` so subscribers can tell a merge from a user delete.
+ */
+export interface DeleteEntityOptions {
+  cause?: 'merge';
+}
+
 export interface EntityService {
   // Inherited from BaseService
   initialize(): Promise<void>;
@@ -164,7 +174,8 @@ export interface EntityService {
   ): Promise<ServiceResult<{ lastVerifiedAt: string }>>;
   deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<DeleteEntityResult>>;
   getCascadeImpact(
     id: string
@@ -185,7 +196,8 @@ export interface EntityService {
   // Query
   queryEntities(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>>;
   searchEntities(
     filters: EntityQueryFilter,

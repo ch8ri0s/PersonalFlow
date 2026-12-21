@@ -40,11 +40,7 @@ export type {
 } from '../../types/domain/company';
 
 // Tag types
-export type {
-  Tag,
-  CreateTagInput,
-  UpdateTagInput,
-} from '../../types/domain/tag';
+export type { Tag } from '../../types/domain/tag';
 
 // Note types
 export type { Note } from '../../types/domain/note';

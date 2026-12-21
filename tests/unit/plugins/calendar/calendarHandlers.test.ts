@@ -7,12 +7,13 @@
  *   - the exact channel set registered
  *   - calendar:getStatus reporting the REAL auto-sync state (scheduler
  *     isRunning), not a hardcoded false
- *   - calendar:syncNow broadcasting kg:change (contact cache invalidation)
+ *   - calendar:syncNow announcing contacts through the graph-change port
  *     when the pass touched data, and staying silent otherwise
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerCalendarHandlers } from '../../../../src/plugins/calendar/handlers/calendarHandlers';
 import type { CalendarHandlerServices } from '../../../../src/plugins/calendar/handlers/handler-services.types';
+import { createRecordingGraphChangePort } from '../../../../src/services/kg/graphChange';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import {
   makeMockFactory,
@@ -73,7 +74,7 @@ describe('registerCalendarHandlers', () => {
     registerCalendarHandlers(factory, {
       coordinator: null,
       scheduler: null,
-      broadcastKgChange: null,
+      graphChangePort: null,
       ...services,
     } as CalendarHandlerServices);
   }
@@ -160,8 +161,8 @@ describe('registerCalendarHandlers', () => {
   });
 
   describe('calendar:syncNow', () => {
-    it('broadcasts kg:change with the scheduler-path payload when events were synced', async () => {
-      const broadcastKgChange = vi.fn(async () => undefined);
+    it('announces contacts with the scheduler-path change when events were synced', async () => {
+      const graphChangePort = createRecordingGraphChangePort();
       register({
         coordinator: makeCoordinator({
           syncAllConnected: vi.fn(async () => ({
@@ -175,7 +176,7 @@ describe('registerCalendarHandlers', () => {
             errors: 0,
           })),
         }) as never,
-        broadcastKgChange,
+        graphChangePort,
       });
 
       const result = await registeredHandlers
@@ -183,21 +184,22 @@ describe('registerCalendarHandlers', () => {
         .handler({});
 
       expect(result.success).toBe(true);
-      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-      // Must mirror the scheduler broadcast in src/plugins/calendar/index.ts
-      // exactly — lowercase 'contact', 'updated', 'calendar-sync'.
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: 'calendar-sync',
-      });
+      // Same change as the scheduler path in src/plugins/calendar/index.ts
+      // (both go through announceCalendarSync).
+      expect(graphChangePort.changes).toEqual([
+        {
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: ['calendar-sync'],
+        },
+      ]);
     });
 
-    it('does not broadcast when the pass synced nothing', async () => {
-      const broadcastKgChange = vi.fn(async () => undefined);
+    it('announces nothing when the pass synced nothing', async () => {
+      const graphChangePort = createRecordingGraphChangePort();
       register({
         coordinator: makeCoordinator() as never, // synced: 0
-        broadcastKgChange,
+        graphChangePort,
       });
 
       const result = await registeredHandlers
@@ -205,10 +207,10 @@ describe('registerCalendarHandlers', () => {
         .handler({});
 
       expect(result.success).toBe(true);
-      expect(broadcastKgChange).not.toHaveBeenCalled();
+      expect(graphChangePort.changes).toEqual([]);
     });
 
-    it('survives a null broadcast callback (plugin unloaded mid-flight)', async () => {
+    it('survives a null graph-change port (plugin unloaded mid-flight)', async () => {
       register({
         coordinator: makeCoordinator({
           syncAllConnected: vi.fn(async () => ({
@@ -222,7 +224,7 @@ describe('registerCalendarHandlers', () => {
             errors: 0,
           })),
         }) as never,
-        broadcastKgChange: null,
+        graphChangePort: null,
       });
 
       const result = await registeredHandlers

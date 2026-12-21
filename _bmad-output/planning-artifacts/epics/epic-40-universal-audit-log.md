@@ -1,7 +1,7 @@
 ---
 epicNumber: 40
 title: 'Universal Audit Log for Contact Changes'
-status: 'draft'
+status: 'done'
 dependencies: []
 sourceFile: 'epics-observation-sourced.md'
 ---
@@ -48,31 +48,41 @@ As a PersonalFLOW operator,
 I want every change to a contact's properties to leave a row in the `observations` table, in the same transaction as the entity write,
 So that I have a complete audit trail and no write path can silently bypass the log.
 
+> Amended 2026-10-18 to ADR-0048 (`field_update` observations are the single value history; PR #975, status Proposed) and to the Story 40.1 inventory `docs/05-implementation/40-1-entity-write-inventory/inventory.md`. Slice docs: `docs/05-implementation/40-2-field-update-observations/`.
+
 **Acceptance Criteria:**
 
-**Given** the call-site inventory from Story 40.1 lists all "Y" write paths
-**When** Story 40.2 implementation begins
-**Then** every "Y" call site is rerouted through a new `writeEntityWithAudit(entityId, changes, source, txn)` helper that takes the active transaction as a parameter (no new transactions opened)
+**Given** the call-site inventory from Story 40.1 (`docs/05-implementation/40-1-entity-write-inventory/inventory.md`) lists the "Y" write paths (`EntityUpdateService.performUpdate`, `EntityBatchService.updateSingleEntity`)
+**When** Story 40.2 ships
+**Then** every "Y" call site writes through `writeEntityWithAudit(txn, write)` in `src/services/kg/audit/EntityAuditWriter.ts`, which runs on the active transaction and opens none
 
-**Given** a call to `writeEntityWithAudit` changes N fields on an entity
+**Given** a call to `writeEntityWithAudit` changes N properties on a `Contact` or `Company` entity
 **When** the call returns successfully
-**Then** exactly N rows are inserted into `observations` with `observer_type = 'system'`, `observation_type = 'field_update'`, `source = <passed source>`, and `data` containing `{ field, old_value, new_value }`
+**Then** exactly N rows are inserted into `observations` with `observer_type = 'system'`, `observation_type = 'field_update'`, and `data = { field, list_id: null, old_value, new_value, source }` (`observations` has no `source` column, so `source` lives in `data`; values are `'user' | 'system' | 'import:<id>' | 'sync:<connector>' | 'merge:<id>' | 'agent:<host_id>'`, default `'system'`)
+
+**Given** an update whose normalised old and new values are equal (object key order ignored, absent equals `null`), or that only changes the derived `dedupe_keys`, or that targets any other entity type (Integration, Consent, Setting, UserSession: their properties hold OAuth and session state)
+**When** it is written
+**Then** it emits no observation
 
 **Given** the helper is called inside a SQL transaction
 **When** either the entity `UPDATE` or any observation `INSERT` fails
-**Then** the entire transaction rolls back and neither the entity nor any observation row is persisted
+**Then** the entire transaction rolls back and neither the entity nor any observation row is persisted; in a batch, a failing item rolls back only its own rows (savepoint per item)
 
-**Given** an index `idx_observations_entity_observed` on `observations(entity_id, observed_at)` does not yet exist
-**When** the story's migration is applied
-**Then** the index exists and subsequent `SELECT * FROM observations WHERE entity_id = ? ORDER BY observed_at DESC` queries use it (verifiable via `EXPLAIN QUERY PLAN`)
+**Given** the story's migration (`20261018200000-add-observations-entity-type-observed-index`)
+**When** it is applied
+**Then** `idx_observations_entity_type_observed` exists on `observations(entity_id, observation_type, observed_at DESC)`, replacing the narrower `(entity_id, observed_at)` index this story first specified, and `SELECT * FROM observations WHERE entity_id = ? AND observation_type = 'field_update' ORDER BY observed_at DESC` uses it without a temp B-tree (verifiable via `EXPLAIN QUERY PLAN`)
 
-**Given** the NFR1 budget from Story 40.1
-**When** the wrapper is benchmarked with the same 1,000-call harness
-**Then** the p95 latency is ≤ the budget; if it exceeds, the story is blocked and the maintainer escalates rather than merging
+**Given** the NFR1 budget from Story 40.1 (`NFR1 budget = 5 ms p95`)
+**When** the audited path is benchmarked with the same 1,000-call harness (`tests/performance/entity-update-latency.perf.test.ts`)
+**Then** the p95 latency is ≤ 5 ms p95 and the harness proves one observation per measured call; if it exceeds, the story is blocked and the maintainer escalates rather than merging
 
 **Given** a fresh-start backfill policy
 **When** Story 40.2 ships
 **Then** existing entities have no backfilled observations — the log begins at the migration timestamp (consistent with the ADR's "fresh start" default)
+
+**Given** the user-edit IPC entry points `kg:entity:update` and `kg:workflow:updateContact`
+**When** they write
+**Then** they pass `source: 'user'`; other callers keep the `'system'` default until they are attributed (follow-up)
 
 **Given** unit tests for `writeEntityWithAudit`
 **When** the test suite runs

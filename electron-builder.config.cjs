@@ -13,6 +13,11 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Apple signing identity is NOT configured here: `mac.identity` is null, so
+// electron-builder never signs. Both signing hooks own the identity instead --
+// scripts/sign-macos-app.cjs (app bundle) and scripts/notarize-macos-artifacts.cjs
+// (DMG), each honouring APPLE_SIGNING_IDENTITY for CI certificate overrides.
+
 // Timestamp server with fallback options
 const timestampServers = [
   'http://timestamp.apple.com/ts01',
@@ -20,6 +25,16 @@ const timestampServers = [
   'http://timestamp.sectigo.com'
 ];
 const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
+
+// Keep only the target's prebuilt SQLite binary. better-sqlite3-multiple-ciphers
+// ships one Node-API binary per platform (prebuilds/<platform>-<arch>.node);
+// shipping all eight would add the other platforms' files to every bundle and
+// hand foreign ELF/PE files to the macOS signing hook. electron-builder expands
+// ${arch} per packed arch (x64, arm64). A mac `universal` build would expand
+// it to "universal" and drop both darwin files, so it would need its own rule.
+const sqlitePrebuildFilter = (platform) => [
+  `!node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-\${arch}).node`
+];
 
 // Base configuration
 const config = {
@@ -50,13 +65,9 @@ const config = {
     // process cannot read a file inside app.asar.
     'dist-mcp/**/*',
     'package.json',
-    // Exclude problematic native binaries
     // NOTE: onnxruntime-node native binary MUST be included — it was previously
     // excluded here, which broke the app at launch with
     // "Cannot find module '../bin/napi-v6/darwin/arm64/onnxruntime_binding.node'".
-    // better-sqlite3's .node is excluded here and re-added via mac extraFiles
-    // below (see `extraFiles` in `mac`) to ensure it lands in app.asar.unpacked.
-    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
     // Exclude dev-only auto-updater config (must not ship in prod builds)
     '!dev-app-update.yml',
     // --- Size optimizations ---
@@ -75,12 +86,33 @@ const config = {
     // engine). They leak into `dependencies` but have no runtime callers.
     '!node_modules/@tailwindcss/**/*',
     '!node_modules/lightningcss/**/*',
-    '!node_modules/lightningcss-*/**/*'
+    '!node_modules/lightningcss-*/**/*',
+    // better-sqlite3-multiple-ciphers v13+ is Node-API: at run time its loader
+    // (lib/binding.js) needs only lib/ and prebuilds/<platform>-<arch>.node.
+    // deps/ (SQLite + cipher C sources), src/ (C++) and build/ (node-gyp
+    // scratch, and the place a stale pre-v13 binary would sit) are build
+    // inputs/outputs. The other platforms' prebuilds are dropped per platform
+    // in mac/win/linux `files` (after the config object).
+    '!node_modules/better-sqlite3-multiple-ciphers/{build,deps,src}/**/*'
   ],
 
   // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
+
+  // Custom macOS signing that handles pre-signed Electron framework.
+  // Runs INSTEAD of electron-builder's automatic signing (identity is set to null above).
+  // Handles validation of Electron framework and re-signing with proper flags.
+  afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
+
+  // Signs the DMG container, submits it to Apple, and staples the ticket.
+  // electron-builder's own notarization never runs because `mac.identity` is
+  // null (that disables its entire signing path), so this closes the release
+  // flow. Skips itself when Apple credentials are absent; set NOTARIZE_REQUIRED=1
+  // in the release workflow to make a skip a hard failure.
+  afterAllArtifactBuild: isDevelopment
+    ? undefined
+    : './scripts/notarize-macos-artifacts.cjs',
 
   // Directories configuration
   directories: {
@@ -98,6 +130,10 @@ const config = {
     '**/*.node',
     '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
+    // sqlite-vec's vec0.<dylib|dll|so> is dlopen()ed by SQLite, which cannot
+    // read inside app.asar. vector-extension-loader.ts loads it from
+    // app.asar.unpacked; verify-packaged-{mac,win}-app.cjs assert it is there.
+    '**/node_modules/sqlite-vec-*/**/*',
     '**/database/migrations/**/*',
     // Spawned by external MCP clients, which cannot read inside app.asar.
     // `resolveMcpServerPath()` maps app.asar -> app.asar.unpacked to match.
@@ -114,7 +150,9 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
+    // NOTE: identity is set to null to disable electron-builder's automatic signing.
+    // The afterSign hook handles ALL signing explicitly with proper framework exclusion.
+    identity: null,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 
@@ -122,11 +160,22 @@ const config = {
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
     entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
 
-    // Notarization configuration (boolean only)
-    notarize: !isDevelopment,
+    // Notarization is handled by the afterAllArtifactBuild hook, not here.
+    // electron-builder skips its own notarization anyway while identity is null,
+    // so leaving this true only created the illusion that it ran.
+    notarize: false,
 
-    // Code signing configuration with improved timestamp handling
-    signIgnore: [],
+    // Code signing configuration for notarization compliance.
+    // The afterSign hook (sign-macos-app.cjs) re-signs the entire app bundle recursively,
+    // including all frameworks, dylibs, and helper processes.
+    // NOTE: We do NOT exclude binaries here — notarization requires all of them to be
+    // signed with the developer's certificate and timestamp.
+    signIgnore: [
+      '.*\\.so($|\\.).*',     // Shared objects including versioned
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource files
+    ],
 
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,
@@ -139,6 +188,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
 
@@ -150,15 +200,6 @@ const config = {
       NSLocationUsageDescription: 'This app does not use location services.',
       NSContactsUsageDescription: 'PersonalFLOW needs access to your contacts to import and sync your address book.'
     },
-
-    // Extra files to copy
-    extraFiles: [
-      {
-        from: 'node_modules/better-sqlite3/build/Release',
-        to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
-        filter: ['*.node']
-      }
-    ],
 
     // Extra resources (non-ASAR) bundled into Contents/Resources
     extraResources: [
@@ -185,6 +226,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [
@@ -192,11 +234,13 @@ const config = {
         from: 'extensions/linkedin',
         to: 'extensions/linkedin'
       }
-    ],
+    ]
 
-    // Windows signing (if configured)
-    // cscLink/cscKeyPassword can be set via env
-    cscKeyPassword: process.env.WINDOWS_CERTIFICATE_PASSWORD
+    // Windows signing is configured only through electron-builder's own env
+    // vars, WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD, which CI maps from the
+    // WINDOWS_CERTIFICATE_P12 / WINDOWS_CERTIFICATE_PASSWORD secrets
+    // (.github/workflows/optimized-unified-ci-cd.yml). Keep cscLink out of
+    // this block: a config cscLink outranks WIN_CSC_LINK.
   },
 
   // NSIS installer configuration
@@ -221,6 +265,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [
@@ -234,6 +279,25 @@ const config = {
 
   // Compression configuration
   compression: 'maximum',
+
+  // Electron binary fuses — flipped after pack, before signing (electron-builder
+  // @electron/fuses integration). Cleared for NODE_ENV=development below so
+  // unsigned local packs stay debuggable.
+  //
+  // runAsNode MUST stay enabled: packaged MCP launch runs this binary with
+  // ELECTRON_RUN_AS_NODE=1 so the MCP server runs on the app's own runtime
+  // (no system Node.js needed on the user's machine). AD-14 inference uses
+  // utilityProcess and does not need this fuse; MCP still does
+  // (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse makes
+  // ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the GUI app
+  // instead of the MCP stdio server.
+  electronFuses: {
+    runAsNode: true,
+    enableNodeCliInspectArguments: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  },
 
   // Artifact name templates
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
@@ -259,6 +323,15 @@ const config = {
   }
 };
 
+// Per-platform `files` = the shared list + that platform's SQLite prebuild
+// filter. The shared list must be repeated: electron-builder 26 builds the app
+// file set from the platform's `files` alone when one is set (measured: with
+// only the filter here, app.asar picked up the whole repo — src/, tests/,
+// .claude/ — and grew by ~139 MB).
+config.mac.files = [...config.files, ...sqlitePrebuildFilter('darwin')];
+config.win.files = [...config.files, ...sqlitePrebuildFilter('win32')];
+config.linux.files = [...config.files, ...sqlitePrebuildFilter('linux')];
+
 // Development-specific overrides
 if (isDevelopment) {
   console.log('🔧 Building in development mode - code signing disabled');
@@ -270,6 +343,8 @@ if (isDevelopment) {
   config.mac.notarize = false;
   config.mac.hardenedRuntime = false;
   config.mac.gatekeeperAssess = false;
+  // Keep ELECTRON_RUN_AS_NODE / inspect available for unsigned local packs.
+  config.electronFuses = undefined;
   
   // Add development suffix to app name
   config.productName = 'PersonalFLOW (Dev)';

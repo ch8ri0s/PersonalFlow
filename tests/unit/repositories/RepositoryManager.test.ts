@@ -155,6 +155,20 @@ describe('RepositoryManager', () => {
       expect(relationRepo.findById).toBeDefined();
     });
 
+    it('should get the agent scope repository, one instance per manager', () => {
+      const scopeRepo = manager.getAgentScopeRepository();
+
+      expect(typeof scopeRepo.isRelationInScope).toBe('function');
+      expect(manager.getAgentScopeRepository()).toBe(scopeRepo);
+    });
+
+    it('should get the agent activity repository, one instance per manager (Story 71.6)', () => {
+      const activityRepo = manager.getAgentActivityRepository();
+
+      expect(typeof activityRepo.listAgentCalls).toBe('function');
+      expect(manager.getAgentActivityRepository()).toBe(activityRepo);
+    });
+
     it('should return null for vector repository when not configured', () => {
       const vectorRepo = manager.getVectorRepository();
 
@@ -236,6 +250,53 @@ describe('RepositoryManager', () => {
       const entityRepo2 = manager.getEntityRepository();
 
       expect(entityRepo1).toBe(entityRepo2);
+    });
+
+    it('should lazy-construct handler repositories as singletons', () => {
+      const first = manager.getObservationRepository();
+      const second = manager.getObservationRepository();
+      expect(first).toBe(second);
+      expect(manager.getContactSourceRecordRepository()).toBe(
+        manager.getContactSourceRecordRepository()
+      );
+      expect(manager.getFieldPinRepository()).toBe(
+        manager.getFieldPinRepository()
+      );
+      expect(manager.getGapRollupRepository()).toBe(
+        manager.getGapRollupRepository()
+      );
+      expect(manager.getCrmSummaryRepository()).toBe(
+        manager.getCrmSummaryRepository()
+      );
+      expect(manager.getContactPhoneRepository()).toBe(
+        manager.getContactPhoneRepository()
+      );
+      expect(manager.getContactEmailRepository()).toBe(
+        manager.getContactEmailRepository()
+      );
+      expect(manager.getRelationshipScoreRepository()).toBe(
+        manager.getRelationshipScoreRepository()
+      );
+      expect(manager.getDuplicateGroupRepository()).toBe(
+        manager.getDuplicateGroupRepository()
+      );
+      expect(manager.getChatMessageRepository()).toBe(
+        manager.getChatMessageRepository()
+      );
+      expect(manager.getSyncConflictRepository()).toBe(
+        manager.getSyncConflictRepository()
+      );
+      expect(manager.getSyncStatusRepository()).toBe(
+        manager.getSyncStatusRepository()
+      );
+    });
+
+    it('should throw when getting handler repositories before initialization', () => {
+      const uninitializedManager = new RepositoryManager(dbService);
+
+      expect(() => uninitializedManager.getObservationRepository()).toThrow(
+        'RepositoryManager not initialized'
+      );
     });
   });
 

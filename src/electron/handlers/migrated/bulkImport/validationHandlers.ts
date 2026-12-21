@@ -13,6 +13,8 @@
  * `bulkImportHelpers` (shared with `executionHandlers`).
  */
 
+import * as path from 'node:path';
+import { app, dialog } from 'electron';
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
@@ -21,12 +23,34 @@ import {
   applyColumnMappings,
   assertPathWithinHome,
   parseCsvFromSession,
+  bulkImportRequirements,
 } from './bulkImportHelpers';
+
+/** Ask where to save the error report; null when the user cancels. */
+async function pickErrorReportPath(): Promise<string | null> {
+  const defaultPath = path.join(
+    app.getPath('downloads'),
+    `validation-errors-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Save Validation Error Report',
+    defaultPath,
+    filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+  });
+  return canceled || !filePath ? null : filePath;
+}
 
 export function registerBulkImportValidationHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
+  const requiresValidationService = {
+    service: () => services.validationService,
+    error: 'Validation service not available',
+  };
+
   /**
    * T070: Validate CSV data
    */
@@ -34,45 +58,24 @@ export function registerBulkImportValidationHandlers(
     channel: 'bulk-import:validate',
     schema: schemas.bulkImport.validate,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async (params) => {
+    requires: [
+      requiresValidationService,
+      requirements.bulkImport,
+      requirements.csvParser,
+      requirements.entity,
+    ],
+    handler: async (
+      params,
+      _event,
+      _context,
+      [validationService, bulkImportService]
+    ) => {
       logger.debug('[bulk-import:validate] Request received', {
         session_id: params.session_id,
         has_mappings: !!params.mappings,
         mapping_count: params.mappings.length,
         check_duplicates: params.check_duplicates,
       });
-
-      if (!services.validationService) {
-        return {
-          success: false,
-          error: 'Validation service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.csvParserService) {
-        return {
-          success: false,
-          error: 'CSV Parser service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // 1. Load session + re-parse full CSV (helper accepts a fallback
       //    filename because validate uses it only as a parser hint).
@@ -84,7 +87,7 @@ export function registerBulkImportValidationHandlers(
       const transformedData = applyColumnMappings(rows, params.mappings);
 
       // 3. Validate all transformed contacts
-      const result = await services.validationService.validateBatchContacts(
+      const result = await validationService.validateBatchContacts(
         transformedData,
         {
           check_duplicates: params.check_duplicates ?? true,
@@ -97,7 +100,7 @@ export function registerBulkImportValidationHandlers(
 
       // 4. Save validation result
       result.data.session_id = params.session_id;
-      await services.bulkImportService.saveValidationResult(
+      await bulkImportService.saveValidationResult(
         params.session_id,
         result.data
       );
@@ -116,28 +119,33 @@ export function registerBulkImportValidationHandlers(
     channel: 'bulk-import:generate-error-report',
     schema: schemas.bulkImport.generateErrorReport,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresValidationService,
+    handler: async (params, _event, _context, validationService) => {
       logger.debug('[bulk-import:generate-error-report] Generating report', {
         error_count: params.validation_result.errors?.length || 0,
       });
 
-      if (!services.validationService) {
-        return {
-          success: false,
-          error: 'Validation service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      // Validate output_path is within home directory (defence-in-depth)
-      let safe_output_path: string | undefined;
+      // A renderer-supplied path is checked against the home directory
+      // (defence-in-depth). Without one the user picks the file in a save
+      // dialog — a path they chose needs no further check.
+      let output_path: string;
       if (params.output_path) {
-        safe_output_path = assertPathWithinHome(params.output_path);
+        output_path = assertPathWithinHome(params.output_path);
+      } else {
+        const picked = await pickErrorReportPath();
+        if (!picked) {
+          return {
+            success: false,
+            error: 'Error report cancelled by user',
+            code: 'CANCELLED',
+          };
+        }
+        output_path = picked;
       }
 
-      const result = await services.validationService.generateErrorReport(
+      const result = await validationService.generateErrorReport(
         params.validation_result,
-        safe_output_path
+        output_path
       );
 
       if (!result.success) {

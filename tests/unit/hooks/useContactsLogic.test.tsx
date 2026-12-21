@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useContactsLogic } from '../../../src/renderer/src/pages/contacts/useContactsLogic';
 
@@ -76,10 +76,7 @@ global.window = {
   },
 } as any;
 
-import {
-  useContacts,
-  useCompany,
-} from '../../../src/renderer/src/hooks/domain/useUnifiedData';
+import { useContacts } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 import { useContactsCRUD } from '../../../src/renderer/src/pages/contacts/useContactsCRUD';
 
 describe('useContactsLogic', () => {
@@ -115,8 +112,6 @@ describe('useContactsLogic', () => {
     (useContactsCRUD as any).mockReturnValue({
       submitting: false,
       localError: null,
-      handleCreateContact: vi.fn().mockResolvedValue({ success: true }),
-      handleUpdateContact: vi.fn().mockResolvedValue({ success: true }),
       handleDeleteContact: vi.fn().mockResolvedValue({ success: true }),
     });
   });
@@ -131,7 +126,6 @@ describe('useContactsLogic', () => {
     expect(result.current.showEditModal).toBe(false);
     expect(result.current.editingContact).toBe(null);
     expect(result.current.companyFilter).toBe(null);
-    expect(result.current.companyFilterName).toBe(null);
   });
 
   it('should open add modal when handleAddContact is called', () => {
@@ -177,69 +171,6 @@ describe('useContactsLogic', () => {
     expect(result.current.editingContact).toBe(null);
   });
 
-  it('should create contact and close modal on success', async () => {
-    const mockHandleCreateContact = vi
-      .fn()
-      .mockResolvedValue({ success: true });
-    (useContactsCRUD as any).mockReturnValue({
-      submitting: false,
-      localError: null,
-      handleCreateContact: mockHandleCreateContact,
-      handleUpdateContact: vi.fn(),
-      handleDeleteContact: vi.fn(),
-    });
-
-    const { result } = renderHook(() => useContactsLogic(), { wrapper });
-
-    const newContactData = {
-      first_name: 'Bob',
-      last_name: 'Johnson',
-      email: 'bob@example.com',
-    };
-
-    act(() => {
-      result.current.handleAddContact();
-    });
-
-    await act(async () => {
-      await result.current.handleCreateContact(newContactData);
-    });
-
-    expect(mockHandleCreateContact).toHaveBeenCalledWith(newContactData);
-  });
-
-  it('should update contact and close modal on success', async () => {
-    const mockHandleUpdateContact = vi
-      .fn()
-      .mockResolvedValue({ success: true });
-    (useContactsCRUD as any).mockReturnValue({
-      submitting: false,
-      localError: null,
-      handleCreateContact: vi.fn(),
-      handleUpdateContact: mockHandleUpdateContact,
-      handleDeleteContact: vi.fn(),
-    });
-
-    const { result } = renderHook(() => useContactsLogic(), { wrapper });
-
-    const updates = {
-      first_name: 'John Updated',
-    };
-
-    act(() => {
-      result.current.handleEditContact(mockContacts[0]);
-    });
-
-    await act(async () => {
-      await result.current.handleUpdateContact(mockContacts[0].id, updates);
-    });
-
-    expect(mockHandleUpdateContact).toHaveBeenCalledWith(
-      mockContacts[0].id,
-      updates
-    );
-  });
-
   it('should delete contact when handleDeleteContact is called', async () => {
     const mockHandleDeleteContact = vi
       .fn()
@@ -247,8 +178,6 @@ describe('useContactsLogic', () => {
     (useContactsCRUD as any).mockReturnValue({
       submitting: false,
       localError: null,
-      handleCreateContact: vi.fn(),
-      handleUpdateContact: vi.fn(),
       handleDeleteContact: mockHandleDeleteContact,
     });
 
@@ -271,32 +200,6 @@ describe('useContactsLogic', () => {
     });
 
     expect(result.current.showExportDialog).toBe(true);
-  });
-
-  it('should handle import functionality', async () => {
-    const mockInvoke = vi.fn().mockResolvedValue({
-      success: true,
-      data: { imported: 5 },
-    });
-    global.window.kg.invoke = mockInvoke;
-
-    const { result } = renderHook(() => useContactsLogic(), { wrapper });
-
-    const mockFile = new File(['contact data'], 'contacts.csv', {
-      type: 'text/csv',
-    });
-
-    await act(async () => {
-      await result.current.handleImport(mockFile);
-    });
-
-    expect(mockInvoke).toHaveBeenCalledWith(
-      'contact:import',
-      expect.objectContaining({
-        data: 'contact data',
-        format: 'csv',
-      })
-    );
   });
 
   it('should propagate loading state from useContacts', () => {
@@ -330,8 +233,6 @@ describe('useContactsLogic', () => {
     (useContactsCRUD as any).mockReturnValue({
       submitting: true,
       localError: null,
-      handleCreateContact: vi.fn(),
-      handleUpdateContact: vi.fn(),
       handleDeleteContact: vi.fn(),
     });
 
@@ -345,7 +246,6 @@ describe('useContactsLogic', () => {
       const { result } = renderHook(() => useContactsLogic(), { wrapper });
 
       expect(result.current.companyFilter).toBe(null);
-      expect(result.current.companyFilterName).toBe(null);
     });
 
     it('should provide handleCompanyFilterChange function', () => {
@@ -397,28 +297,6 @@ describe('useContactsLogic', () => {
       // Contacts returned from backend are passed through as-is
       expect(result.current.contacts.length).toBe(1);
       expect(result.current.contacts[0].id).toBe('1');
-    });
-
-    it('should call useCompany with the filter id for a targeted single-entity lookup (not useCompanies)', () => {
-      const wrapperWithFilter = ({
-        children,
-      }: {
-        children: React.ReactNode;
-      }) => (
-        <MemoryRouter initialEntries={['/?company=company-42']}>
-          {children}
-        </MemoryRouter>
-      );
-
-      renderHook(() => useContactsLogic(), { wrapper: wrapperWithFilter });
-
-      expect(useCompany).toHaveBeenCalledWith('company-42');
-    });
-
-    it('should call useCompany with an empty id when no company filter is set', () => {
-      renderHook(() => useContactsLogic(), { wrapper });
-
-      expect(useCompany).toHaveBeenCalledWith('');
     });
 
     it('builds verification_stale filters from ?stale=1 in the URL (Story 55.3)', () => {
@@ -475,29 +353,5 @@ describe('useContactsLogic', () => {
       );
     });
 
-    it('should resolve companyFilterName from the targeted useCompany lookup', () => {
-      (useCompany as any).mockReturnValue({
-        data: { id: 'company-42', name: 'Acme Corp' },
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-      });
-
-      const wrapperWithFilter = ({
-        children,
-      }: {
-        children: React.ReactNode;
-      }) => (
-        <MemoryRouter initialEntries={['/?company=company-42']}>
-          {children}
-        </MemoryRouter>
-      );
-
-      const { result } = renderHook(() => useContactsLogic(), {
-        wrapper: wrapperWithFilter,
-      });
-
-      expect(result.current.companyFilterName).toBe('Acme Corp');
-    });
   });
 });

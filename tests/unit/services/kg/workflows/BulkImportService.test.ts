@@ -207,6 +207,31 @@ describe('BulkImportService', () => {
       expect(result.data?.created.length).toBe(1);
     });
 
+    it('should accept Contact with UI camelCase firstName/lastName and persist snake_case', async () => {
+      const items = [
+        createImportItem('Contact', { firstName: 'Jane', lastName: 'Doe' }),
+      ];
+
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact', {
+          properties: { first_name: 'Jane', last_name: 'Doe' },
+        }),
+      });
+
+      const result = await bulkImportService.bulkImport({ items });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+      expect(result.data?.errors).toEqual([]);
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Contact',
+          data: { first_name: 'Jane', last_name: 'Doe' },
+        })
+      );
+    });
+
     it('should reject Company without name', async () => {
       const items = [
         createImportItem('Company', { website: 'https://example.com' }), // No name
@@ -493,6 +518,82 @@ describe('BulkImportService', () => {
         data: expect.objectContaining({ phone: '+1-555-0123' }),
         userId: undefined,
       });
+    });
+
+    it('does not write CSV fields onto an existing contact when duplicate_handling is skip', async () => {
+      const existingEntity = createTestEntity('Contact', {
+        id: 'existing-contact-1',
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          job_title: 'Engineer',
+        },
+      });
+
+      const items = [
+        createImportItem('Contact', {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          job_title: 'Stale title from CSV',
+        }),
+      ];
+
+      mockSearchService.findDuplicates.mockResolvedValue({
+        success: true,
+        data: [{ entity: existingEntity, similarity: 0.95 }],
+      });
+
+      const result = await bulkImportService.bulkImport({
+        items,
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(0);
+      expect(result.data?.merged.length).toBe(0);
+      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      // Story 90.1: the untouched contact is reported as skipped.
+      expect(result.data?.skipped.map((e) => e.id)).toEqual([
+        'existing-contact-1',
+      ]);
+    });
+
+    it('keeps the 0.7 contact threshold when no duplicate_threshold is passed', async () => {
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact'),
+      });
+
+      const result = await bulkImportService.bulkImport({
+        items: [createImportItem('Contact', { first_name: 'Ann' })],
+        auto_deduplicate: true,
+      });
+
+      expect(result.data?.skipped).toEqual([]);
+      expect(mockSearchService.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({ similarity_threshold: 0.7 })
+      );
+    });
+
+    it('passes duplicate_threshold to contact duplicate detection (Story 90.1)', async () => {
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact'),
+      });
+
+      await bulkImportService.bulkImport({
+        items: [createImportItem('Contact', { first_name: 'Ann' })],
+        auto_deduplicate: true,
+        duplicate_threshold: 0.93,
+      });
+
+      expect(mockSearchService.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({ similarity_threshold: 0.93 })
+      );
     });
 
     it('should create new entity when no duplicate found', async () => {

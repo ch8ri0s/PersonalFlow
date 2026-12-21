@@ -15,7 +15,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, RefreshCw, AlertTriangle, Search, X } from 'lucide-react';
+import { RefreshCw, AlertTriangle, Search, X } from 'lucide-react';
+import { PageHeader } from '../components/molecules/PageHeader';
 import { Button } from '../ui/shadcn/button';
 import { Input } from '../ui/shadcn/input';
 import {
@@ -26,6 +27,7 @@ import {
 } from '../ui/Tooltip';
 import { SavedPathsList } from '../components/Bookmarks';
 import { useSavedPaths } from '../hooks/domain/useSavedPaths';
+import { useConfirmationModal } from '../hooks/ui/useConfirmationModal';
 import { cn } from '../lib/utils';
 
 /**
@@ -47,56 +49,46 @@ const BookmarksHeader = ({
   const { t } = useTranslation();
 
   return (
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-3">
-        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10">
-          <Bookmark className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-semibold">
-            {t('savedPaths.pageTitle')}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t('savedPaths.pageDescription')}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2">
-        {/* Stats badges */}
-        <div className="flex items-center gap-2 mr-4">
-          <span className="text-sm text-muted-foreground">
-            {t('savedPaths.totalPaths', { count: pathCount })}
-          </span>
-          {brokenCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-destructive/10 text-destructive">
-              <AlertTriangle className="h-3 w-3" />
-              {t('savedPaths.brokenCount', { count: brokenCount })}
+    <PageHeader
+      title={t('savedPaths.pageTitle')}
+      description={t('savedPaths.pageDescription')}
+      actions={
+        <>
+          {/* Stats badges */}
+          <div className="flex items-center gap-2 mr-4">
+            <span className="text-sm text-muted-foreground">
+              {t('savedPaths.totalPaths', { count: pathCount })}
             </span>
-          )}
-        </div>
+            {brokenCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-destructive/10 text-destructive">
+                <AlertTriangle className="h-3 w-3" />
+                {t('savedPaths.brokenCount', { count: brokenCount })}
+              </span>
+            )}
+          </div>
 
-        {/* Refresh button */}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onRefresh}
-                disabled={isLoading}
-                aria-label={t('common.refresh')}
-              >
-                <RefreshCw
-                  className={cn('h-4 w-4', isLoading && 'animate-spin')}
-                />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('common.refresh')}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
-    </div>
+          {/* Refresh button */}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onRefresh}
+                  disabled={isLoading}
+                  aria-label={t('common.refresh')}
+                >
+                  <RefreshCw
+                    className={cn('h-4 w-4', isLoading && 'animate-spin')}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('common.refresh')}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </>
+      }
+    />
   );
 };
 
@@ -167,6 +159,8 @@ const FilterControls = ({
 const Bookmarks: React.FC = () => {
   const navigate = useNavigate();
 
+  const { t } = useTranslation();
+
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [showBrokenOnly, setShowBrokenOnly] = useState(false);
@@ -214,17 +208,31 @@ const Bookmarks: React.FC = () => {
     [navigate]
   );
 
-  // Handle delete path
+  // Handle delete path: confirmed first, the delete cannot be undone.
+  const { confirm } = useConfirmationModal();
   const handleDeletePath = useCallback(
-    async (pathId: string) => {
-      setDeletingPathId(pathId);
-      try {
-        await deletePath(pathId);
-      } finally {
-        setDeletingPathId(null);
-      }
+    (pathId: string) => {
+      const path = savedPaths.find((p) => p.id === pathId);
+      confirm({
+        title: t('savedPaths.deleteConfirmTitle'),
+        message: t('savedPaths.deleteConfirmMessage', {
+          from: path?.startEntityName ?? '',
+          to: path?.endEntityName ?? '',
+        }),
+        confirmText: t('common.delete'),
+        cancelText: t('common.cancel'),
+        variant: 'danger',
+        onConfirm: async () => {
+          setDeletingPathId(pathId);
+          try {
+            await deletePath(pathId);
+          } finally {
+            setDeletingPathId(null);
+          }
+        },
+      });
     },
-    [deletePath]
+    [confirm, deletePath, savedPaths, t]
   );
 
   // Toggle broken only filter
@@ -233,7 +241,10 @@ const Bookmarks: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex flex-col gap-6 p-1" data-testid="page-bookmarks">
+    <div
+      className="container mx-auto flex flex-col gap-6 px-4 pb-8"
+      data-testid="page-bookmarks"
+    >
       {/* Header */}
       <BookmarksHeader
         onRefresh={refresh}

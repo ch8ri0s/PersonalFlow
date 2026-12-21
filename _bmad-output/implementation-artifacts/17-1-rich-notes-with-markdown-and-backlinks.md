@@ -1,6 +1,6 @@
 # Story 17.1: Rich Notes with Markdown and Obsidian-Style Backlinks
 
-Status: review
+Status: done
 Plan: ~/.claude/plans/snazzy-beaming-sifakis.md
 
 ## Story

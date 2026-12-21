@@ -22,6 +22,7 @@ import Database from 'better-sqlite3';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 import {
   EntityCRUDFacade,
   EntityCreateService,
@@ -145,7 +146,8 @@ describe('ContactWorkflowService - Contact Method Entity Creation', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: new EntityRepository(dbService) }
     );
     relationshipService = new RelationshipService(dbService);
     searchService = new SearchService(dbService);

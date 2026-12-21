@@ -3,7 +3,7 @@ epicNumber: 4
 title: 'Duplicate Detection & Merge'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 4: Duplicate Detection & Merge

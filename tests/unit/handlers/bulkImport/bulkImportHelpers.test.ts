@@ -305,6 +305,39 @@ describe('bulkImportHelpers', () => {
       expect(result).toEqual([{ first_name: 'John', last_name: 'Doe' }]);
     });
 
+    it('converts UI camelCase PersonalFlowField values to KG snake_case keys', () => {
+      const rows = [
+        {
+          'First Name': 'Jane',
+          'Last Name': 'Doe',
+          Title: 'Engineer',
+        },
+      ];
+      const mappings = [
+        { csv_column_name: 'First Name', mapped_to_field: 'firstName' },
+        { csv_column_name: 'Last Name', mapped_to_field: 'lastName' },
+        { csv_column_name: 'Title', mapped_to_field: 'jobTitle' },
+      ];
+
+      const result = applyColumnMappings(rows, mappings);
+
+      expect(result).toEqual([
+        { first_name: 'Jane', last_name: 'Doe', job_title: 'Engineer' },
+      ]);
+    });
+
+    it('skips a column the user set to "don\'t import" (mapped_to_field: null)', () => {
+      const rows = [{ csv_first: 'John', notes: 'skip me' }];
+      const mappings = [
+        { csv_column_name: 'csv_first', mapped_to_field: 'first_name' },
+        { csv_column_name: 'notes', mapped_to_field: null },
+      ];
+
+      const result = applyColumnMappings(rows, mappings);
+
+      expect(result).toEqual([{ first_name: 'John' }]);
+    });
+
     it('drops a row whose only present columns are unmapped (no mapped_to_field)', () => {
       const rows = [{ ignored_col: 'value' }];
       const mappings = [{ csv_column_name: 'ignored_col' }]; // no mapped_to_field

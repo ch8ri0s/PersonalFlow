@@ -92,13 +92,48 @@ export interface SyncConnector {
    * previously-synced (`remote` side present in the base snapshot) ident as
    * an authoritative "gone" signal (guarded mark-and-sweep) instead of
    * "unchanged since last run", and the StorageEmpty rail (NFR-AR4) does not
-   * treat the resulting sweep as the storage-empty glitch it otherwise
-   * guards against. Optional; connectors that don't implement it (53.1/53.2
-   * fakes) are treated as always-incremental -- existing behavior is
-   * unchanged. Never provider-specific: both Graph and Apple connectors
-   * report through this single boolean.
+   * treat a PARTIAL sweep as the storage-empty glitch it otherwise guards
+   * against. A full resync that enumerates ZERO remote items while the base
+   * snapshot still holds remote rows is NOT trusted on this signal alone:
+   * the engine aborts with `full-resync-empty` unless
+   * {@link SyncConnector.confirmsGenuineEmpty} vouches for the emptiness.
+   * Optional; connectors that don't implement it (53.1/53.2 fakes) are
+   * treated as always-incremental -- existing behavior is unchanged. Never
+   * provider-specific: both Graph and Apple connectors report through this
+   * single boolean.
    */
   isFullResync?(): boolean;
+
+  /**
+   * Opt-in proof that an EMPTY full resync is real (DW-46). Consulted only
+   * when `isFullResync()` is `true`, the base snapshot holds remote-present
+   * rows, and the just-drained enumeration listed zero remote items -- the
+   * shape a transient provider glitch (an empty page, a throttled or
+   * half-provisioned mailbox) shares with a genuinely emptied account. Return
+   * `true` ONLY when the connector has independently verified the remote is
+   * empty; the engine then sweeps every previously-synced ident.
+   *
+   * Absent, `false`, or a rejected promise all leave the run unconfirmed: the
+   * engine aborts with `full-resync-empty`, writing nothing and withholding
+   * the cursor (a rejection rejects the run before any write). That
+   * fail-safe abort is the intended default -- do not implement this unless
+   * emptiness can be proven, not merely observed again.
+   */
+  confirmsGenuineEmpty?(): boolean | Promise<boolean>;
+
+  /**
+   * Optional per-write capability check (DW-160). The engine awaits it
+   * immediately before EVERY `upload()`/`deleteRemote()` it decides on, so an
+   * implementation must re-read its inputs on each call -- never cache. A
+   * `false` DEFERS that one write: the connector is not called, no base row
+   * is written or tombstoned, the item is not counted as failed, and the
+   * cursor still advances. Like any non-throwing outcome it breaks the item's
+   * consecutive-failure streak. The ident stays un-synced and is re-decided
+   * on the next run (`SyncRunSummary.deferred`). A rejection is a
+   * per-item failure like any other throw. Connectors that don't implement it
+   * write unconditionally -- existing behavior is unchanged.
+   */
+  canWriteRemote?(): Promise<boolean>;
 
   readonly capabilities?: ConnectorCapabilities;
 }
@@ -117,6 +152,13 @@ export interface LocalRecord {
  * Apple connector (Story 53.5, Open Question 3).
  */
 export interface LocalStore {
+  /**
+   * The sync source this store is scoped to — exactly one delta stream's
+   * scope of authority (Story 54.0 AC6). `SyncEngine.run()` asserts this
+   * matches the connector's source, so a mis-scoped composition fails loudly
+   * on the first run rather than corrupting data quietly.
+   */
+  readonly source: string;
   /** Full current local listing (used for presence + StorageEmpty rail). */
   list(): Promise<LocalRecord[]> | LocalRecord[];
   /** Read a single local record by ident. */
@@ -240,11 +282,23 @@ export interface ConflictSink {
 }
 
 /**
- * Typed StorageEmpty abort (NFR-AR4). When a side that was non-empty in the
- * base snapshot suddenly lists zero items, the run aborts writing nothing.
+ * Why the engine refused to write anything this run.
+ *  - `storage-empty` (NFR-AR4): a side that was non-empty in the base
+ *    snapshot suddenly lists zero items on an ordinary run.
+ *  - `full-resync-empty` (DW-46): the connector reported an authoritative
+ *    full resync that enumerated zero remote items while the base snapshot
+ *    still holds remote rows, and did not confirm the emptiness via
+ *    `SyncConnector.confirmsGenuineEmpty()`. Always `side: 'remote'`.
+ */
+export type SyncAbortReason = 'storage-empty' | 'full-resync-empty';
+
+/**
+ * Typed empty-side abort. When a side that was non-empty in the base
+ * snapshot suddenly lists zero items, the run aborts writing nothing and
+ * withholds the cursor -- see {@link SyncAbortReason} for the two rails.
  */
 export interface StorageEmptyAbort {
-  reason: 'storage-empty';
+  reason: SyncAbortReason;
   source: string;
   /** The side that went unexpectedly empty. */
   side: 'remote' | 'local';
@@ -263,7 +317,10 @@ export interface SyncRunSummary {
   conflicts: number;
   skipped: number;
   failed: number;
-  /** Non-null only when the StorageEmpty rail tripped (nothing was written). */
+  /**
+   * Non-null only when an empty-side rail tripped -- `storage-empty` or
+   * `full-resync-empty` (nothing was written, `newToken` is undefined).
+   */
   aborted: StorageEmptyAbort | null;
   /** Divergent-content conflicts surfaced for Story 53.2. */
   conflictOutcomes: ConflictOutcome[];
@@ -280,6 +337,14 @@ export interface SyncRunSummary {
    * `skipped`, which counts NONE/REFRESH/GC outcomes of processed items.
    */
   quarantinedSkipped: number;
+  /**
+   * Remote writes (`upload`/`deleteRemote`) the connector declined this run
+   * via `canWriteRemote()` (DW-160). Not failures: they write or tombstone no
+   * base row, never hold the cursor, and are re-decided next run -- but, like
+   * any non-throwing outcome, each one breaks its item's consecutive-failure
+   * streak. Additive: always 0 for connectors without the check.
+   */
+  deferred: number;
   /**
    * Connector cursor to persist after a fully successful, non-aborted run
    * (Open Question 1). `undefined` means the run aborted or had per-item

@@ -24,9 +24,14 @@ interface ImportOptions {
 
 interface ImportProgressStateProps {
   progress: ImportProgress | null;
-  percentage: number;
+  /** Whole percent; null while unknown. */
+  percentage: number | null;
   estimatedTimeRemaining: string;
   importOptions: ImportOptions;
+  /** Stop between batches (DW-1132); omitted, no Stop button shows. */
+  onStop?: () => void;
+  /** A stop was asked and the import has not answered yet. */
+  isStopping?: boolean;
   'data-testid'?: string;
 }
 
@@ -35,9 +40,24 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
   percentage,
   estimatedTimeRemaining,
   importOptions,
+  onStop,
+  isStopping = false,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
+  const progressText = () => {
+    if (progress) {
+      return t('importProgress.rowsProcessed', {
+        processed: progress.processedRows,
+        total: progress.totalRows,
+      });
+    }
+    // A host percent (the onboarding dialog) without row counts.
+    if (percentage !== null) {
+      return t('importProgress.percentImported', { percent: percentage });
+    }
+    return t('importProgress.startingImport');
+  };
 
   return (
     <div
@@ -51,18 +71,11 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
         data-testid="import-execution-progress-header"
         className="text-center"
       >
-        <ProgressCircle percentage={percentage} />
+        <ProgressCircle percentage={percentage ?? 0} />
         <h3 className="text-lg font-semibold text-foreground mt-4">
           {t('importProgress.importing')}
         </h3>
-        <p className="text-sm text-muted-foreground mt-1">
-          {progress
-            ? t('importProgress.rowsProcessed', {
-                processed: progress.processedRows,
-                total: progress.totalRows,
-              })
-            : t('importProgress.startingImport')}
-        </p>
+        <p className="text-sm text-muted-foreground mt-1">{progressText()}</p>
       </div>
 
       {/* Progress stats */}
@@ -80,12 +93,36 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
       >
         <div
           className="bg-primary h-full transition-all duration-300"
-          style={{ width: `${percentage}%` }}
+          style={{ width: `${percentage ?? 0}%` }}
         />
       </div>
 
       {/* Import options info */}
       <ImportSettingsInfo importOptions={importOptions} />
+
+      {onStop && (
+        <div className="flex items-center justify-end gap-3">
+          {/* Announced once when a stop is asked (DW-1132 review). */}
+          <span
+            role="status"
+            className="text-sm text-muted-foreground"
+            data-testid="import-execution-stop-status"
+          >
+            {isStopping ? t('bulkImport.stop.stopping') : ''}
+          </span>
+          <button
+            type="button"
+            data-testid="import-execution-stop"
+            // aria-disabled, not disabled: the button keeps keyboard focus
+            // after the click instead of dropping it to the page.
+            aria-disabled={isStopping}
+            onClick={isStopping ? undefined : onStop}
+            className="px-4 py-2 border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+          >
+            {t('bulkImport.stop.button')}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve, join } from 'path';
 import { writeFileSync } from 'fs';
 import { config as dotenvConfig } from 'dotenv';
+import { chunkModuleMapPlugin } from './scripts/chunk-module-map-plugin.mjs';
 
 // Load .env and .env.local so build-time defines pick up Google OAuth credentials
 dotenvConfig({ path: resolve(__dirname, '.env') });
@@ -59,6 +60,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
+          aiProcess: resolve(__dirname, 'src/main/aiProcess.ts'),
         },
         external: [
           'better-sqlite3',
@@ -101,6 +103,16 @@ export default defineConfig({
       'process.env.GOOGLE_CLIENT_ID': JSON.stringify(process.env.GOOGLE_CLIENT_ID || ''),
       'process.env.GOOGLE_CLIENT_SECRET': JSON.stringify(process.env.GOOGLE_CLIENT_SECRET || ''),
       'process.env.GOOGLE_REDIRECT_URI': JSON.stringify(process.env.GOOGLE_REDIRECT_URI || ''),
+      // Story 54.1 — Outlook (Microsoft 365) public-client OAuth. No secret:
+      // the Outlook plugin uses PKCE only.
+      'process.env.MICROSOFT_CLIENT_ID': JSON.stringify(process.env.MICROSOFT_CLIENT_ID || ''),
+      'process.env.MICROSOFT_TENANT': JSON.stringify(process.env.MICROSOFT_TENANT || ''),
+      // PostHog project key is a public, write-only ingestion key (designed to
+      // ship in clients). Runtime dotenv only loads from the cwd, which a
+      // packaged app does not have — without this define an opted-in user's
+      // events are never sent. Capture still requires explicit opt-in.
+      'process.env.POSTHOG_API_KEY': JSON.stringify(process.env.POSTHOG_API_KEY || ''),
+      'process.env.POSTHOG_HOST': JSON.stringify(process.env.POSTHOG_HOST || ''),
     },
     resolve: {
       alias: {
@@ -172,13 +184,27 @@ export default defineConfig({
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      sourcemap: true,
+      sourcemap: process.env.NODE_ENV !== 'production',
+      minify: 'terser',
+      // Story 86.8: `.vite/manifest.json` (plus the chunk → module map from
+      // chunkModuleMapPlugin) lets `npm run check:startup-bundle` prove the
+      // entry chunk's static closure stays free of graph code.
+      manifest: true,
+      terserOptions: {
+        compress: { drop_console: false },
+        format: { comments: false },
+      },
       // Explicitly disable SSR for Electron app
       ssr: false,
       // Optimize for SPA (Single Page Application)
       rollupOptions: {
         output: {
-          manualChunks: undefined,
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react'],
+            'vendor-graph': ['sigma', 'graphology'],
+            'vendor-table': ['@tanstack/react-table', '@tanstack/react-virtual'],
+          },
         },
       },
     },
@@ -238,6 +264,7 @@ export default defineConfig({
       },
     },
     plugins: [
+      chunkModuleMapPlugin({ root: __dirname }),
       react({
         // Configure React Fast Refresh to be more lenient
         fastRefresh: true,

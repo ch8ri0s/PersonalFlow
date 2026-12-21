@@ -33,15 +33,61 @@ export function errorResponse(message: string): {
   };
 }
 
-/** Extract base contact fields from an entity. */
+/**
+ * Story 72.5: the one answer for an entity or relation id an agent may not
+ * see — unknown, non-current, of a hidden type, Sensitive, or attached to a
+ * Sensitive record. Untyped, and identical in every case, so the answer never
+ * tells a private record from a missing one.
+ */
+export const AGENT_RECORD_NOT_FOUND_TEMPLATE =
+  'No PersonalFLOW record with id `<id>` was found.';
+
+/** The not-found error response for `id` ({@link AGENT_RECORD_NOT_FOUND_TEMPLATE}). */
+export function recordNotFoundResponse(id: string): {
+  content: { type: 'text'; text: string }[];
+  isError: true;
+} {
+  return errorResponse(
+    AGENT_RECORD_NOT_FOUND_TEMPLATE.replace('<id>', () => id)
+  );
+}
+
+/**
+ * Typed error codes a host can branch on. Only the codes this server emits
+ * today are listed; the full AR-29 set lands with the shared host types.
+ */
+export type McpErrorCode = 'MCP_DISABLED';
+
+/**
+ * Build an MCP tool error response whose text is JSON carrying a typed code:
+ * `{"error":{"code":"MCP_DISABLED","message":"..."}}`.
+ */
+export function typedErrorResponse(
+  code: McpErrorCode,
+  message: string
+): {
+  content: { type: 'text'; text: string }[];
+  isError: true;
+} {
+  return errorResponse(JSON.stringify({ error: { code, message } }));
+}
+
+/**
+ * Extract base contact fields from an entity. `company` and `job_title` fall
+ * back to the keys the app's contact view (`entityToContact`) and the gap
+ * engine (`gapPresence`) also read — `company_name`; `current_position`, then
+ * `title` — so an assistant sees the role or company a gap says is there
+ * (user decision 2026-12-12). The hidden-company rule strips every company
+ * key, `company_name` included, before this runs (`AgentReadService`).
+ */
 function baseContact(entity: any): Record<string, any> {
   const props = entity.properties || {};
   return {
     id: entity.id,
     first_name: props.first_name || '',
     last_name: props.last_name || '',
-    company: props.company || null,
-    job_title: props.job_title || null,
+    company: props.company || props.company_name || null,
+    job_title: props.job_title || props.current_position || props.title || null,
     tags: props.tags || [],
     emails: props.emails?.map((e: any) => e.address || e) || [],
   };

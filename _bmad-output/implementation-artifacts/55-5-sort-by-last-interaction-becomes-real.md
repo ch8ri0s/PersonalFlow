@@ -1,6 +1,6 @@
 # Story 55.5: "Sort by Last Interaction" Becomes Real
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -98,7 +98,7 @@ UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 55.5" (L833-845); FR-AR30 (L82).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.5" (L833-845); FR-AR30 (L82).
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-6, O-4, Appendix (`ContactListService.ts:121-122`).
 - Existing trigger reference: `src/database/migrations/20260609000000-fix-contact-list-cache-triggers.ts` (tests 45-49 for interaction triggers).
 - MEMORY.md → "Fix shipped migrations forward, not in place"; "Two entity row transformers differ in shape"; "Test-setup CREATE TABLE masks missing prod migrations"; "kg.entity.get returns flat camelCase Contact".

@@ -11,6 +11,7 @@
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
 import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 import type { JobChangeHintSuppressionWriterLike } from '../../../../repositories/JobChangeHintSuppressionRepository.types';
 
 /**
@@ -89,16 +90,57 @@ export type LinkedInDmaJobChangeApplier = (
 ) => Promise<{ success: boolean; error?: string }>;
 
 /**
- * Story 50.6 patch — broadcast a `kg:change` event after a
- * `linkedin_field_conflict` approval mutates the graph (works_at rotation
- * / contact-scalar update). Kept as a minimal callback (rather than
- * importing the main-process `broadcastKgChange`) so this shared
- * workflow-dependencies file stays free of an electron/main-process
- * coupling — the handler wires it to `broadcastKgChange`. `undefined` when
- * unwired (tests / non-electron callers) → the broadcast is skipped, never
- * a hard failure.
+ * Story 77.2 — the search reads an approval needs to find an existing
+ * company before it creates one (`CompanyExtractionService.matchCompanyInKG`:
+ * by domain, then by name).
  */
-export type FieldConflictBroadcaster = (entityId: string) => void;
+export interface CompanyLookupSearch {
+  findCompanyByDomain(domain: string): Promise<ServiceResult<Entity[]>>;
+  fullTextSearch(
+    query: string,
+    entityTypes?: string[]
+  ): Promise<ServiceResult<Array<{ entity: Entity }>>>;
+}
+
+/** Story 77.2 — the proposed fields a user chose to merge, as values. */
+export interface ProposalMergeValues {
+  first_name?: string | null;
+  last_name?: string | null;
+  /** Added as an extra email, never replacing one. */
+  email?: string;
+  company?: string;
+  /** The proposal's company domain, to match an existing company first. */
+  company_domain?: string;
+  /** The proposal's already-matched company, when it carries one. */
+  company_id?: string;
+}
+
+/** Why a merge into an existing contact was refused with nothing written. */
+export type ProposalMergeRefusal =
+  | 'NOT_PENDING_CONTACT'
+  | 'NOT_FLAGGED_TARGET'
+  | 'TARGET_NOT_FOUND'
+  | 'NO_FIELDS'
+  | 'EMAIL_OWNED_BY_OTHER';
+
+/**
+ * Story 77.2 — applies the chosen proposed fields onto an existing contact:
+ * name / company through the shared `applyProfileDiff` engine (provenance
+ * stamped), the email through the email-ownership path. Injected the same
+ * way as {@link FieldConflictApplier}. A refusal returns `code` and must
+ * have written nothing; any other failure is thrown or returned without a
+ * code, and the merge rolls back.
+ */
+export type ProposalMergeApplier = (input: {
+  target_entity_id: string;
+  values: ProposalMergeValues;
+  /** `agent:<host_id>` for an agent proposal, otherwise the reviewer. */
+  actor: string;
+}) => Promise<{
+  success: boolean;
+  error?: string;
+  code?: ProposalMergeRefusal;
+}>;
 
 export interface SuggestionApprovalDependencies {
   entityService: {
@@ -106,6 +148,12 @@ export interface SuggestionApprovalDependencies {
       type: string,
       properties: Record<string, unknown>
     ): Promise<ServiceResult<Entity>>;
+    /** Story 77.6 — attribute the row to an agent actor (`created_by`). */
+    createEntity(options: {
+      type: string;
+      data: Record<string, unknown>;
+      userId?: string;
+    }): Promise<ServiceResult<Entity>>;
   };
   relationshipService?: {
     createRelation(options: {
@@ -142,12 +190,56 @@ export interface SuggestionApprovalDependencies {
    */
   linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
   /**
-   * Story 50.6 patch — invoked with the contact's `entity_id` after a
-   * successful `linkedin_field_conflict` approval so the renderer refreshes
-   * (project rule: every graph mutation broadcasts `kg:change`). Not called
-   * on failure. `undefined` when unwired.
+   * Story 77.2 — "Merge into existing" on a flagged contact proposal.
+   * `undefined` when unwired → the merge is refused, nothing changes.
    */
-  fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  proposalMergeApplier?: ProposalMergeApplier;
+  /**
+   * Story 77.2 — company lookup before approval creates one. `undefined` →
+   * an unmatched company is created as before.
+   */
+  companySearch?: CompanyLookupSearch;
+  /**
+   * Story 77.4 — who owns an address now, so approving an add-contact
+   * proposal re-checks every email: owned by another live contact → the
+   * approval is refused (stays pending); an orphan `Email` entity is reused.
+   * `undefined` → approving a proposal that lists `emails` throws.
+   */
+  emailOwnership?: {
+    /** The contact a current `has_email` links to `address`, or null. */
+    resolveContactIdByEmail(address: string): Promise<string | null>;
+    findByEmail(address: string): Promise<ServiceResult<Entity[]>>;
+  };
+  /**
+   * Story 77.4 — normalises an approved contact proposal's `tags` into Tag
+   * entities and `tagged_with` relations (`TagNormalizationService`).
+   * `undefined` → approving a proposal that carries tags throws, leaving it
+   * pending.
+   */
+  tagNormalizer?: {
+    normalizeEntityTags(entityId: string, userId?: string): Promise<unknown>;
+  };
+  /**
+   * Story 77.4 — writes an approved contact proposal's note (the contact
+   * workflow's `addNote`). `undefined` → approving a proposal that carries a
+   * note throws, leaving it pending.
+   */
+  noteWriter?: {
+    addNote(params: {
+      contactId: string;
+      content: string;
+      title?: string;
+      format?: 'plain' | 'markdown';
+      userId?: string;
+    }): Promise<ServiceResult<Entity>>;
+  };
+  /**
+   * AD-28 (Story 80.3) — outward channel for committed changes. The
+   * service's suggestion repository announces every suggestion write
+   * (`entity_type: 'suggestion'`), and a confirmed conflict approval
+   * announces the contact it rotated. Omitted → the no-op port.
+   */
+  graphChangePort?: GraphChangePort;
   /**
    * Story 55.6 — writes a permanent `(contact_id, sender_domain)` suppression
    * when a `job_change` hint is dismissed, so the same mismatch never

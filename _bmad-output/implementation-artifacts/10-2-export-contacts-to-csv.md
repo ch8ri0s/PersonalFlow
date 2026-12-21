@@ -288,9 +288,9 @@ Both stories can be developed in parallel — they share no components. Coordina
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic-10] - Epic definition and ACs
+- [Source: _bmad-output/planning-artifacts/epics/epic-10-csv-import-export.md#Epic-10] - Epic definition and ACs
 - [Source: _bmad-output/planning-artifacts/architecture.md#FR39-FR46] - CSV Import/Export requirements
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md] - Data portability UX patterns
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md] - Data portability UX patterns
 - [Source: src/services/kg/export/ExportService.ts] - Export service (409 lines, batch processing)
 - [Source: src/electron/handlers/migrated/exportHandlers.ts] - Export IPC handlers (160 lines, 3 channels + progress event)
 - [Source: src/renderer/src/components/export/ExportDialog.tsx] - Existing export dialog

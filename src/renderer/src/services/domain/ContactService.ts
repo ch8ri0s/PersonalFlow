@@ -17,10 +17,6 @@ import type {
   UpdateContactInput,
   ListQueryParams,
   PaginatedResult,
-  ExportOptions,
-  ExportResult,
-  ImportOptions,
-  ImportResult,
   EntityId,
 } from './types';
 import { contactClient } from '../../ipc/clients';
@@ -198,39 +194,6 @@ export const ContactService = {
   },
 
   /**
-   * Export contacts to file
-   */
-  async export(options: ExportOptions): Promise<ServiceResult<ExportResult>> {
-    try {
-      return await contactClient.export(options);
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('ContactService.export failed', { options, error: message });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
-   * Import contacts from file
-   */
-  async import(
-    filePath: string,
-    options: ImportOptions
-  ): Promise<ServiceResult<ImportResult>> {
-    try {
-      return await contactClient.import({ filePath, options });
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('ContactService.import failed', {
-        filePath,
-        options,
-        error: message,
-      });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
    * Get contacts for a specific company
    */
   async getByCompany(companyId: EntityId): Promise<ServiceResult<Contact[]>> {
@@ -257,39 +220,6 @@ export const ContactService = {
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('ContactService.getNavigation failed', {
-        contactId,
-        error: message,
-      });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
-   * Get deduplication configuration
-   */
-  async getDeduplicationConfig(): Promise<
-    ServiceResult<Record<string, unknown>>
-  > {
-    try {
-      return await contactClient.getDeduplicationConfig();
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('ContactService.getDeduplicationConfig failed', {
-        error: message,
-      });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
-   * Auto-tag a contact based on AI analysis
-   */
-  async autoTag(contactId: EntityId): Promise<ServiceResult<string[]>> {
-    try {
-      return await contactClient.autoTag(contactId);
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('ContactService.autoTag failed', {
         contactId,
         error: message,
       });

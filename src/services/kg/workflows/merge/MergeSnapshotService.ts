@@ -4,6 +4,7 @@
  * Handles snapshot creation and restoration for merge operations
  */
 
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../../utils/logger';
 import { DatabaseError } from '../../../../utils/errors';
 import type { Entity } from '../../EntityService.types';
@@ -53,6 +54,60 @@ interface EntityServiceLike {
   }): Promise<ServiceResult<Entity>>;
 }
 
+/**
+ * `EntityUpdateService.mergeProperties` shallow-merges the patch onto the
+ * live row and only deletes a key when the patch value is `null`. Passing
+ * the snapshot bag alone therefore leaves every field the merge *filled*
+ * (linkedin_url, company, …) on the survivor after undo.
+ *
+ * Null every live key the snapshot does not own so the stored properties
+ * match the pre-merge bag. Snapshot values win for shared keys.
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function buildRevertPropertyPatch(
+  currentProperties: Record<string, unknown>,
+  snapshotProperties: Record<string, unknown>
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = { ...snapshotProperties };
+  for (const key of Object.keys(currentProperties)) {
+    if (!Object.hasOwn(snapshotProperties, key)) {
+      patch[key] = null;
+      continue;
+    }
+    const currentVal = currentProperties[key];
+    const snapshotVal = snapshotProperties[key];
+    // mergeEntityData deep-merges nested objects, so a top-level shared
+    // key is not enough: merge-filled nested fields (dedupe_keys.linkedin_url_key)
+    // would survive undo unless we null them here too.
+    if (isPlainObject(currentVal) && isPlainObject(snapshotVal)) {
+      patch[key] = buildRevertPropertyPatch(currentVal, snapshotVal);
+    }
+  }
+  return patch;
+}
+
+function asPropertyBag(value: unknown): Record<string, unknown> {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+    return {};
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
 /** Minimal interface for relationship operations during snapshot/restore */
 interface RelationshipServiceLike {
   getEntityRelations(
@@ -67,54 +122,59 @@ interface RelationshipServiceLike {
   }): Promise<ServiceResult<unknown>>;
 }
 
+/** Id for a new `contact_snapshots` row. */
+function newSnapshotId(): string {
+  return `snap_${randomUUID()}`;
+}
+
 export class MergeSnapshotService {
+  /**
+   * @param sensitivityOf Story 72.1: the entity's current Sensitive flag,
+   *   recorded per snapshot so undo restores it; `undefined` (or no reader)
+   *   records nothing and undo then leaves the flag untouched.
+   */
   constructor(
-    private entityService: EntityServiceLike,
-    private relationshipService: RelationshipServiceLike,
-    private snapshotRepo: ContactSnapshotRepository
+    private readonly entityService: EntityServiceLike,
+    private readonly relationshipService: RelationshipServiceLike,
+    private readonly snapshotRepo: ContactSnapshotRepository,
+    private readonly sensitivityOf?: (entityId: string) => boolean | undefined
   ) {}
 
   /**
    * Create snapshots for entities before merge, including relationships.
    * Relationships are grouped by relation_type for structured restoration.
+   *
+   * `movedInteractionIds` (keyed by duplicate id) records which
+   * `contact_interactions` rows the merge re-homed off each duplicate, so
+   * undo can move exactly those back (see `reassignInteractions.ts`).
    */
   async createMergeSnapshots(
     primary: Entity,
     duplicates: Entity[],
-    mergeHistoryId: string
+    mergeHistoryId: string,
+    movedInteractionIds: ReadonlyMap<string, string[]> = new Map()
   ): Promise<string[]> {
-    const snapshotIds: string[] = [];
-
-    // Create snapshots for duplicate entities
-    for (const duplicate of duplicates) {
-      try {
-        const relationships = await this.fetchGroupedRelationships(
-          duplicate.id
-        );
-        const snapshot = await this.snapshotRepo.create({
-          id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
-          entity_id: duplicate.id,
-          entity_type: duplicate.type as 'Contact' | 'Company',
-          snapshot_data: duplicate.properties || {},
-          snapshot_relationships: relationships,
-          snapshot_reason: 'pre_merge',
-          merge_history_id: mergeHistoryId,
-          expires_at: null,
-        });
-        snapshotIds.push(snapshot.id);
-      } catch (error) {
-        logger.warn('Failed to create snapshot for duplicate entity', {
-          entityId: duplicate.id,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
+    // Create snapshots for duplicate entities. Each one catches its own
+    // failure, so Promise.all never rejects early: every insert settles before
+    // this returns, still inside the caller's merge transaction.
+    const duplicateSnapshotIds = await Promise.all(
+      duplicates.map((duplicate) =>
+        this.snapshotDuplicate(
+          duplicate,
+          mergeHistoryId,
+          movedInteractionIds.get(duplicate.id)
+        )
+      )
+    );
+    const snapshotIds = duplicateSnapshotIds.filter(
+      (id): id is string => id !== null
+    );
 
     // Create snapshot for primary entity
     try {
       const relationships = await this.fetchGroupedRelationships(primary.id);
       const primarySnapshot = await this.snapshotRepo.create({
-        id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
+        id: newSnapshotId(),
         entity_id: primary.id,
         entity_type: primary.type as 'Contact' | 'Company',
         snapshot_data: primary.properties || {},
@@ -122,6 +182,7 @@ export class MergeSnapshotService {
         snapshot_reason: 'pre_merge',
         merge_history_id: mergeHistoryId,
         expires_at: null,
+        sensitive: this.sensitivityOf?.(primary.id),
       });
       snapshotIds.push(primarySnapshot.id);
     } catch (error) {
@@ -132,6 +193,39 @@ export class MergeSnapshotService {
     }
 
     return snapshotIds;
+  }
+
+  /**
+   * Snapshot one duplicate before merge. Returns the snapshot id, or null
+   * (logged) when the snapshot could not be written.
+   */
+  private async snapshotDuplicate(
+    duplicate: Entity,
+    mergeHistoryId: string,
+    movedInteractionIds: string[] | undefined
+  ): Promise<string | null> {
+    try {
+      const relationships = await this.fetchGroupedRelationships(duplicate.id);
+      const snapshot = await this.snapshotRepo.create({
+        id: newSnapshotId(),
+        entity_id: duplicate.id,
+        entity_type: duplicate.type as 'Contact' | 'Company',
+        snapshot_data: duplicate.properties || {},
+        snapshot_relationships: relationships,
+        snapshot_reason: 'pre_merge',
+        merge_history_id: mergeHistoryId,
+        expires_at: null,
+        moved_interaction_ids: movedInteractionIds,
+        sensitive: this.sensitivityOf?.(duplicate.id),
+      });
+      return snapshot.id;
+    } catch (error) {
+      logger.warn('Failed to create snapshot for duplicate entity', {
+        entityId: duplicate.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return null;
+    }
   }
 
   /**
@@ -259,6 +353,10 @@ export class MergeSnapshotService {
    * Silently no-ops if the target snapshot wasn't captured (defensive —
    * pre-merge snapshot creation can fail per createMergeSnapshots'
    * try/catch logging).
+   *
+   * `updateEntity` merges properties and only drops a key on explicit
+   * `null`, so the patch must null merge-filled fields the snapshot
+   * never had. Reading the live row first is required to know those keys.
    */
   async revertTargetPropertiesFromSnapshot(
     targetEntityId: string,
@@ -275,9 +373,26 @@ export class MergeSnapshotService {
       });
       return;
     }
+
+    const currentResult = await this.entityService.getEntity(targetEntityId);
+    if (!currentResult.success || !currentResult.data) {
+      throw new DatabaseError(
+        `Failed to load merge target ${targetEntityId} before reverting properties`,
+        {
+          targetEntityId,
+          operation: 'undoMerge',
+          error: currentResult.error,
+        }
+      );
+    }
+
+    const properties = buildRevertPropertyPatch(
+      asPropertyBag(currentResult.data.properties),
+      asPropertyBag(targetSnapshot.snapshot_data)
+    );
     const updateResult = await this.entityService.updateEntity({
       id: targetEntityId,
-      data: { properties: targetSnapshot.snapshot_data },
+      data: { properties },
       userId,
     });
     if (!updateResult.success) {

@@ -133,7 +133,7 @@ describe('EntityMergeService', () => {
 
     // Mock FieldProvenanceRepository
     mockFieldProvenanceRepo = {
-      upsertBatch: vi.fn(),
+      replaceForEntity: vi.fn(),
       getByEntity: vi.fn().mockReturnValue([]),
       deleteByEntity: vi.fn(),
     };
@@ -214,6 +214,68 @@ describe('EntityMergeService', () => {
       expect(result.data!.deleted_entities).toContain('contact-2');
       expect(result.data!.merged_entity.properties.phone).toBe('+1-555-0123');
       expect(result.data!.merged_entity.properties.company).toBe('Acme Corp');
+    });
+
+    it('reassigns the loser source records onto the representative before delete', async () => {
+      const run = vi.fn().mockReturnValue({ changes: 1 });
+      const prepare = vi.fn().mockReturnValue({ run });
+      mergeService = new EntityMergeService({ prepare } as any, {
+        entityService: mockEntityService,
+        relationshipService: mockRelationshipService,
+        transactionManager: mockTransactionManager,
+        mergeHistoryRepo: mockMergeHistoryRepo,
+        snapshotRepo: mockSnapshotRepo,
+        fieldProvenanceRepo: mockFieldProvenanceRepo,
+        deduplicationService: mockDeduplicationService,
+      });
+
+      const primary = createTestEntity('Contact', {
+        id: 'contact-1',
+        properties: { first_name: 'John', last_name: 'Doe' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-2',
+        properties: { first_name: 'John', last_name: 'Doe' },
+      });
+
+      mockEntityService.getEntity
+        .mockResolvedValueOnce({ success: true, data: primary })
+        .mockResolvedValueOnce({ success: true, data: duplicate });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({ success: true });
+
+      const callOrder: string[] = [];
+      prepare.mockImplementation((sql: string) => {
+        if (String(sql).includes('UPDATE contact_source_records')) {
+          callOrder.push('reassign');
+        }
+        return { run, all: () => [], get: () => undefined };
+      });
+      mockEntityService.deleteEntity.mockImplementation(async () => {
+        callOrder.push('delete');
+        return { success: true };
+      });
+
+      const result = await mergeService.mergeEntities({
+        primary_entity_id: 'contact-1',
+        duplicate_entity_ids: ['contact-2'],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(prepare).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE contact_source_records')
+      );
+      expect(run).toHaveBeenCalledWith(
+        'contact-1',
+        'contact-2',
+        expect.any(Number),
+        'contact-2'
+      );
+      expect(callOrder).toEqual(['reassign', 'delete']);
     });
 
     it('should merge multiple entities at once', async () => {
@@ -1134,6 +1196,337 @@ describe('EntityMergeService', () => {
           userId: 'test-user-123',
         })
       );
+    });
+  });
+
+  describe('mergeWithFieldSelections - remaining relations', () => {
+    it('transfers notes and employment before the duplicate is cascade-deleted', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const remainingRelations = [
+        {
+          id: 'rel-note',
+          from_entity_id: duplicate.id,
+          to_entity_id: 'note-1',
+          relation_type: 'has_note',
+          properties: {},
+        },
+        {
+          id: 'rel-job',
+          from_entity_id: duplicate.id,
+          to_entity_id: 'company-acme',
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+        },
+      ];
+
+      mockRelationshipService.getEntityRelations.mockImplementation(
+        async (entityId: string) => {
+          if (entityId === duplicate.id) {
+            return { success: true, data: remainingRelations };
+          }
+          return { success: true, data: [] };
+        }
+      );
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-1',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representative.id,
+          to: 'note-1',
+          type: 'has_note',
+        })
+      );
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representative.id,
+          to: 'company-acme',
+          type: 'works_at',
+        })
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-note'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-job'
+      );
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(
+        duplicate.id,
+        undefined,
+        { cause: 'merge' }
+      );
+    });
+
+    it('copies duplicate-only scalars the N-way UI cannot select', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: {
+          first_name: 'Ada',
+          last_name: 'King',
+          linkedin_url: 'https://linkedin.com/in/ada',
+          job_title: 'Analyst',
+          headline: 'Analytical Engine',
+        },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-scalars',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: representative.id,
+          data: expect.objectContaining({
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            company_id: null,
+            linkedin_url: 'https://linkedin.com/in/ada',
+            job_title: 'Analyst',
+            headline: 'Analytical Engine',
+          }),
+        })
+      );
+    });
+
+    it('keeps explicit field selections over duplicate values', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ann', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: {
+          first_name: 'Ada',
+          last_name: 'King',
+          job_title: 'Engineer',
+          company_id: 'co-acme',
+        },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-override',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ann',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      const updatePayload = mockEntityService.updateEntity.mock.calls[0][0];
+      expect(updatePayload.data.first_name).toBe('Ann');
+      expect(updatePayload.data.last_name).toBe('Lovelace');
+      expect(updatePayload.data.company_id).toBeNull();
+      expect(updatePayload.data.job_title).toBe('Engineer');
+    });
+  });
+
+  // DW-55/DW-59: the loser's contact_interactions move to the survivor
+  // before the snapshots are written, so the loser snapshot can carry the
+  // exact moved ids for undo. Real-SQLite behaviour lives in
+  // tests/integration/kg/merge-interactions.test.ts.
+  describe('interaction re-homing', () => {
+    const primary = createTestEntity('Contact', {
+      id: 'contact-1',
+      properties: { first_name: 'Ada' },
+    });
+    const duplicate = createTestEntity('Contact', {
+      id: 'contact-2',
+      properties: { first_name: 'Ada' },
+    });
+
+    function serviceWithInteractionDb(callOrder: string[]) {
+      const prepare = vi.fn((sql: string) => ({
+        run: vi.fn(() => {
+          if (
+            sql.includes('SET (last_interaction_at, last_interaction_type)')
+          ) {
+            callOrder.push('recompute');
+          }
+          return { changes: 1 };
+        }),
+        all: vi.fn(() => {
+          if (!sql.includes('UPDATE contact_interactions')) return [];
+          callOrder.push('reassign-interactions');
+          return [{ id: 'ci-1' }, { id: 'ci-2' }];
+        }),
+        get: () => undefined,
+      }));
+      mockSnapshotRepo.create.mockImplementation(async (data: any) => {
+        callOrder.push(`snapshot:${data.entity_id}`);
+        return { ...data, created_at: new Date().toISOString() };
+      });
+      mockEntityService.getEntity.mockImplementation(async (id: string) => ({
+        success: true,
+        data: id === primary.id ? primary : duplicate,
+      }));
+      mockEntityService.updateEntity.mockImplementation(async () => {
+        callOrder.push('update-primary');
+        return { success: true, data: primary };
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({ success: true });
+      return new EntityMergeService({ prepare } as any, {
+        entityService: mockEntityService,
+        relationshipService: mockRelationshipService,
+        transactionManager: mockTransactionManager,
+        mergeHistoryRepo: mockMergeHistoryRepo,
+        snapshotRepo: mockSnapshotRepo,
+        fieldProvenanceRepo: mockFieldProvenanceRepo,
+        deduplicationService: mockDeduplicationService,
+      });
+    }
+
+    const snapshotFor = (entityId: string) =>
+      mockSnapshotRepo.create.mock.calls
+        .map(([data]: [any]) => data)
+        .find((data: any) => data.entity_id === entityId);
+
+    it('mergeEntities moves interactions, recomputes, then snapshots the moved ids', async () => {
+      const callOrder: string[] = [];
+      const service = serviceWithInteractionDb(callOrder);
+
+      const result = await service.mergeEntities({
+        primary_entity_id: primary.id,
+        duplicate_entity_ids: [duplicate.id],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(callOrder.slice(0, 5)).toEqual([
+        'reassign-interactions',
+        'recompute',
+        `snapshot:${duplicate.id}`,
+        `snapshot:${primary.id}`,
+        'update-primary',
+      ]);
+      expect(snapshotFor(duplicate.id).moved_interaction_ids).toEqual([
+        'ci-1',
+        'ci-2',
+      ]);
+      expect(snapshotFor(primary.id).moved_interaction_ids).toBeUndefined();
+    });
+
+    it('mergeWithFieldSelections records the moved ids on the loser snapshot too', async () => {
+      const callOrder: string[] = [];
+      const service = serviceWithInteractionDb(callOrder);
+
+      const result = await service.mergeWithFieldSelections({
+        duplicate_group_id: 'group-ci',
+        representative_entity_id: primary.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: null,
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(callOrder.indexOf('reassign-interactions')).toBeLessThan(
+        callOrder.indexOf(`snapshot:${duplicate.id}`)
+      );
+      expect(snapshotFor(duplicate.id).moved_interaction_ids).toEqual([
+        'ci-1',
+        'ci-2',
+      ]);
     });
   });
 });

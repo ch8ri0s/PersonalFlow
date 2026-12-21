@@ -20,6 +20,9 @@ import {
 import { JobChangeHintSuppressionRepository } from '../../../repositories/JobChangeHintSuppressionRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { CompanyRelationManager } from '../../../services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
+import type { SuggestionApprovalDependencies } from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import {
   normalizeExperienceDate,
   toStorableDate,
@@ -33,7 +36,7 @@ import {
 } from '../../../services/kg/intelligence/linkedin/employmentOverlap';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 import { applyDmaJobChange } from '../../services/linkedinDmaJobChangeApply';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { createProposalMergeApplier } from '../../services/proposalMergeApply';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
@@ -238,6 +241,21 @@ export async function applyEmploymentConflict(
   }
 }
 
+/** Story 77.4: the email-ownership reads an add-contact approval needs. */
+function emailOwnershipFor(
+  services: SuggestionHandlerServices
+): SuggestionApprovalDependencies['emailOwnership'] {
+  const search = services.kgSearchService;
+  const relations = services.kgRelationshipService;
+  if (!search || !relations) return undefined;
+  const resolver = new KgContactEmailResolver(search, relations);
+  return {
+    resolveContactIdByEmail: (address) =>
+      resolver.resolveContactIdByEmail(address),
+    findByEmail: (address) => search.findByEmail(address),
+  };
+}
+
 /**
  * Initialize suggestion service lazily
  */
@@ -260,15 +278,9 @@ function getSuggestionService(
           observationRepository: new ObservationRepository(db),
           transactionManager: new TransactionManager(db),
         }),
-      // Story 50.6 patch: a confirmed field-conflict rotates works_at /
-      // updates a contact scalar — broadcast kg:change so the renderer
-      // refreshes, mirroring buildCaptureReconciler's post-apply broadcast.
-      fieldConflictBroadcaster: (entityId) =>
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId,
-        }),
+      // AD-28 (Story 80.3): suggestion writes and confirmed conflict
+      // approvals announce themselves through the composition root's port.
+      graphChangePort: services.graphChangePort ?? undefined,
       // Story 59.3: approving a LinkedIn-DMA job-change suggestion (standalone
       // or coalesced into a 55.6 hint) applies the observed company/position
       // through the SAME shared diff/apply engine as the field-conflict
@@ -302,35 +314,61 @@ function getSuggestionService(
           relationService: services.kgRelationshipService,
           observationRepo: new ObservationRepository(db),
         }),
+      // Story 77.2: an agent proposal's inferred company is looked up (by
+      // domain, then name) before approval creates one.
+      companySearch: services.kgSearchService ?? undefined,
+      // Story 77.4: an approved add-contact proposal's tags are normalised
+      // into Tag entities, and its note written, in the approval
+      // transaction.
+      tagNormalizer: services.kgRelationshipService
+        ? new TagNormalizationService(
+            db,
+            services.kgEntityService,
+            services.kgRelationshipService
+          )
+        : undefined,
+      noteWriter: services.kgContactWorkflowService ?? undefined,
+      // Story 77.4: every proposed email's owner is re-checked at approval.
+      emailOwnership: emailOwnershipFor(services),
+      // Story 77.2: "Merge into existing" applies the ticked proposed fields
+      // onto the flagged contact — name / company through the SAME shared
+      // diff/apply engine, the email through the email-ownership path.
+      proposalMergeApplier: services.kgSearchService
+        ? createProposalMergeApplier({
+            entityService: services.kgEntityService,
+            relationService: services.kgRelationshipService,
+            observationRepository: new ObservationRepository(db),
+            transactionManager: new TransactionManager(db),
+            searchService: services.kgSearchService,
+          })
+        : undefined,
     });
   }
   return suggestionService;
 }
 
-const SERVICE_UNAVAILABLE_RESPONSE = {
-  success: false,
-  error: 'Suggestion service not available',
-  code: 'SERVICE_UNAVAILABLE' as const,
-};
-
 export function registerSuggestionHandlers(
   factory: IPCHandlerFactory,
   services: SuggestionHandlerServices
 ): void {
+  const requiresSuggestionService = {
+    service: () => getSuggestionService(services),
+    error: 'Suggestion service not available',
+  };
+
   // Suggestion: List pending suggestions
   factory.register({
     channel: 'suggestion:list',
     schema: schemas.suggestion.list,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
-
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       const options: SuggestionQueryOptions = {
         status: params.status || 'pending',
         suggestionType: params.type,
         minConfidence: params.min_confidence,
         maxConfidence: params.max_confidence,
+        sourceContextPrefix: params.source_context_prefix,
         limit: params.limit || 50,
         offset: params.offset || 0,
         orderBy: params.order_by || 'confidence',
@@ -352,9 +390,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:get',
     schema: schemas.suggestion.get,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       return await service.getSuggestion(params.id);
     },
   });
@@ -364,11 +401,29 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:approve',
     schema: schemas.suggestion.approve,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.approveSuggestion(
         params.id,
+        context.userId || 'system'
+      );
+    },
+  });
+
+  // Suggestion: Merge a flagged contact proposal into its existing contact
+  // (Story 77.2). Console only — no agent tool reaches this channel.
+  factory.register({
+    channel: 'suggestion:mergeIntoExisting',
+    schema: schemas.suggestion.mergeIntoExisting,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
+      return await service.mergeIntoExisting(
+        {
+          suggestion_id: params.suggestion_id,
+          target_entity_id: params.target_entity_id,
+          fields: params.fields,
+        },
         context.userId || 'system'
       );
     },
@@ -379,9 +434,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:dismiss',
     schema: schemas.suggestion.dismiss,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.dismissSuggestion(
         params.id,
         context.userId || 'system'
@@ -394,9 +448,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:defer',
     schema: schemas.suggestion.defer,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.deferSuggestion(
         params.id,
         context.userId || 'system'
@@ -409,9 +462,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:bulkApprove',
     schema: schemas.suggestion.bulkApprove,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.bulkApprove(params.ids, context.userId || 'system');
     },
   });
@@ -421,9 +473,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:bulkDismiss',
     schema: schemas.suggestion.bulkDismiss,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.bulkDismiss(params.ids, context.userId || 'system');
     },
   });
@@ -433,9 +484,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:counts',
     schema: schemas.suggestion.counts,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (_params, _event, _context, service) => {
       return await service.getSuggestionCounts();
     },
   });
@@ -445,23 +495,9 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:auditHistory',
     schema: schemas.suggestion.auditHistory,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       return await service.getAuditHistory(params.id);
-    },
-  });
-
-  // Suggestion: Check if email is blocked
-  factory.register({
-    channel: 'suggestion:isEmailBlocked',
-    schema: schemas.suggestion.isEmailBlocked,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
-      const blocked = await service.isEmailBlocked(params.email);
-      return { success: true, data: blocked };
     },
   });
 
@@ -470,9 +506,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:blockedEmails',
     schema: schemas.suggestion.blockedEmails,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async () => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (_params, _event, _context, service) => {
       const emails = await service.getBlockedEmails();
       return { success: true, data: emails };
     },
@@ -483,9 +518,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:unblockEmail',
     schema: schemas.suggestion.unblockEmail,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       const removed = await service.removeFromBlocklist(params.email);
       return { success: true, data: removed };
     },

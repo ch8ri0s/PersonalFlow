@@ -9,6 +9,8 @@
  * @see FR-028: Contact normalization - names
  */
 
+import { stripAccents } from './accents';
+
 /**
  * Configuration options for NameNormalizer
  */
@@ -52,34 +54,34 @@ export class NameNormalizer {
   /** Common titles to strip from names */
   private static readonly TITLES = [
     // Prefix titles
-    'dr\\.?',
-    'mr\\.?',
-    'mrs\\.?',
-    'ms\\.?',
+    String.raw`dr\.?`,
+    String.raw`mr\.?`,
+    String.raw`mrs\.?`,
+    String.raw`ms\.?`,
     'miss',
-    'prof\\.?',
+    String.raw`prof\.?`,
     'professor',
-    'rev\\.?',
+    String.raw`rev\.?`,
     'reverend',
     'sir',
     'dame',
     'lord',
     'lady',
     // Swiss/German titles
-    'ing\\.?',
-    'lic\\.?',
-    'mag\\.?',
-    'dipl\\.-ing\\.?',
-    'dipl\\.ing\\.?',
+    String.raw`ing\.?`,
+    String.raw`lic\.?`,
+    String.raw`mag\.?`,
+    String.raw`dipl\.-ing\.?`,
+    String.raw`dipl\.ing\.?`,
     // Suffix titles
-    'jr\\.?',
-    'sr\\.?',
+    String.raw`jr\.?`,
+    String.raw`sr\.?`,
     'ii',
     'iii',
     'iv',
     'phd',
     'md',
-    'esq\\.?',
+    String.raw`esq\.?`,
   ];
 
   /** Numeric suffixes to strip (1st, 2nd, 3rd, etc.) */
@@ -175,7 +177,7 @@ export class NameNormalizer {
     }
 
     // Normalize whitespace
-    normalized = normalized.replace(/\s+/g, ' ').trim();
+    normalized = normalized.replaceAll(/\s+/g, ' ').trim();
 
     return normalized;
   }
@@ -283,7 +285,7 @@ export class NameNormalizer {
     normalized = this.stripAccents(normalized);
 
     // Remove non-alphabetic characters
-    normalized = normalized.replace(/[^a-z]/g, '');
+    normalized = normalized.replaceAll(/[^a-z]/g, '');
 
     if (!normalized) {
       return '';
@@ -304,7 +306,7 @@ export class NameNormalizer {
     }
 
     // Handle 'ph' → 'f'
-    normalized = normalized.replace(/ph/g, 'f');
+    normalized = normalized.replaceAll('ph', 'f');
 
     // Handle 'x' at start → 's'
     if (normalized.startsWith('x')) {
@@ -312,22 +314,22 @@ export class NameNormalizer {
     }
 
     // Handle 'tion' → 'xn'
-    normalized = normalized.replace(/tion/g, 'xn');
+    normalized = normalized.replaceAll('tion', 'xn');
 
     // Handle 'sion' → 'xn'
-    normalized = normalized.replace(/sion/g, 'xn');
+    normalized = normalized.replaceAll('sion', 'xn');
 
     // Handle 'ck' → 'k'
-    normalized = normalized.replace(/ck/g, 'k');
+    normalized = normalized.replaceAll('ck', 'k');
 
     // Handle 'sc' before e/i → 's'
-    normalized = normalized.replace(/sc([ei])/g, 's$1');
+    normalized = normalized.replaceAll(/sc([ei])/g, 's$1');
 
     // Handle 'gh' → silent or 'f'
-    normalized = normalized.replace(/gh/g, '');
+    normalized = normalized.replaceAll('gh', '');
 
     // Handle double letters
-    normalized = normalized.replace(/(.)\1+/g, '$1');
+    normalized = normalized.replaceAll(/(.)\1+/g, '$1');
 
     // Build metaphone code
     let prevCode = '';
@@ -357,24 +359,7 @@ export class NameNormalizer {
    * Strips accents from a string using NFD decomposition
    */
   private stripAccents(text: string): string {
-    // NFD decomposition separates base characters from combining marks
-    // Then we remove the combining marks (diacritical marks)
-    return text
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/ø/g, 'o')
-      .replace(/Ø/g, 'O')
-      .replace(/æ/g, 'ae')
-      .replace(/Æ/g, 'AE')
-      .replace(/œ/g, 'oe')
-      .replace(/Œ/g, 'OE')
-      .replace(/ß/g, 'ss')
-      .replace(/ð/g, 'd')
-      .replace(/Ð/g, 'D')
-      .replace(/đ/g, 'd')
-      .replace(/Đ/g, 'D')
-      .replace(/ł/g, 'l')
-      .replace(/Ł/g, 'L');
+    return stripAccents(text);
   }
 
   /**
@@ -387,30 +372,36 @@ export class NameNormalizer {
     const prefixTitles = NameNormalizer.TITLES.filter(
       (t) =>
         ![
-          'jr\\.?',
-          'sr\\.?',
+          String.raw`jr\.?`,
+          String.raw`sr\.?`,
           'ii',
           'iii',
           'iv',
           'phd',
           'md',
-          'esq\\.?',
+          String.raw`esq\.?`,
         ].includes(t)
     );
-    const prefixRegex = new RegExp(`^(${prefixTitles.join('|')})\\s+`, 'gi');
+    const prefixRegex = new RegExp(
+      String.raw`^(${prefixTitles.join('|')})\s+`,
+      'gi'
+    );
 
     // Build regex for suffix titles (at the end)
     const suffixTitles = [
-      'jr\\.?',
-      'sr\\.?',
+      String.raw`jr\.?`,
+      String.raw`sr\.?`,
       'ii',
       'iii',
       'iv',
       'phd',
       'md',
-      'esq\\.?',
+      String.raw`esq\.?`,
     ];
-    const suffixRegex = new RegExp(`\\s+(${suffixTitles.join('|')})$`, 'gi');
+    const suffixRegex = new RegExp(
+      String.raw`\s+(${suffixTitles.join('|')})$`,
+      'gi'
+    );
 
     // Apply multiple times to handle "Prof. Dr. John Smith"
     let prev = '';
@@ -423,7 +414,7 @@ export class NameNormalizer {
     prev = '';
     while (result !== prev) {
       prev = result;
-      result = result.replace(suffixRegex, '');
+      result = result.replaceAll(suffixRegex, '');
     }
 
     return result.trim();

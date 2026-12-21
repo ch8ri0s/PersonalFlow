@@ -4,10 +4,11 @@
  * (Story 61.4).
  *
  * Pure by design: no Sigma, graphology or React import. The single visibility
- * source is the post-`nodeReducer` `getNodeDisplayData(id)?.hidden !== true`
+ * source is the post-`nodeReducer` `getNodeDisplayData(id)` visibility
  * rule owned by `sigmaFocusControls.isNodeVisible`; it arrives here as an
- * injected probe so both search shells (the classic Network page and graph
- * mode's overlay) share one annotation path and one set of unit tests.
+ * injected probe so its callers (the classic Network page's search and graph
+ * mode's node detail member list) share one annotation path and one set of
+ * unit tests.
  *
  * Never re-derive visibility from entity type + mode — that would be a second
  * predicate to keep in sync with the reducer's filter, past-employment and
@@ -20,7 +21,7 @@ export type AnnotatedSearchResult<T> = T & { notInThisView: boolean };
 /** Probe answering "is this entity currently visible on the canvas?". */
 export type VisibilityProbe = (entityId: string) => boolean;
 
-/** Minimal shape `annotateSearchResults` needs — both shells' rows satisfy it. */
+/** Minimal shape `annotateSearchResults` needs — every caller's rows satisfy it. */
 interface Identifiable {
   id: string;
 }

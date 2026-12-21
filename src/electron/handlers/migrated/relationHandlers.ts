@@ -12,74 +12,25 @@ export function registerRelationHandlers(
   factory: IPCHandlerFactory,
   services: RelationHandlerServices
 ): void {
+  const requiresRelationshipService = {
+    service: () => services.kgRelationshipService,
+    error: 'Relationship service not available',
+  };
+
   // Relation Create
   factory.register({
     channel: 'kg:relation:create',
     schema: schemas.relation.create,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Creating relation', params);
-      const result = await services.kgRelationshipService?.createRelation({
+      return await kgRelationshipService.createRelation({
         from: params.from_entity_id,
         to: params.to_entity_id,
         type: params.relation_type as any,
         properties: params.properties,
       });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
-    },
-  });
-
-  // Relation Get
-  factory.register({
-    channel: 'kg:relation:get',
-    schema: schemas.relation.get,
-    rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
-      logger.debug('Getting relations', params);
-      // Facade exposes queryRelations (options object) — the legacy
-      // getRelations(from, to, type) positional call did not exist on the
-      // service and always fell through to SERVICE_UNAVAILABLE at runtime.
-      const result = await services.kgRelationshipService?.queryRelations({
-        from_entity_id: params.from_entity_id,
-        to_entity_id: params.to_entity_id,
-        relation_type: params.relation_type,
-      });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
-    },
-  });
-
-  // Relation Delete
-  factory.register({
-    channel: 'kg:relation:delete',
-    schema: schemas.relation.delete,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      logger.debug('Deleting relation', { id: params.id });
-      const result = await services.kgRelationshipService?.deleteRelation(
-        params.id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -88,22 +39,15 @@ export function registerRelationHandlers(
     channel: 'kg:relation:traverse',
     schema: schemas.relation.traverse,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Traversing relations', params);
-      const result = await services.kgRelationshipService?.traverseRelations(
+      return await kgRelationshipService.traverseRelations(
         params.entity_id,
         params.depth,
         params.relation_type as any,
         params.direction
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -112,24 +56,17 @@ export function registerRelationHandlers(
     channel: 'kg:relation:network',
     schema: schemas.relation.traverse, // Reuse traverse schema
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Analyzing network', params);
       const options = params.relation_types?.length
         ? { relationTypes: params.relation_types as string[] }
         : undefined;
-      const result = await services.kgRelationshipService?.getEntityNetwork(
+      return await kgRelationshipService.getEntityNetwork(
         params.entity_id,
         params.depth,
         options
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -138,24 +75,16 @@ export function registerRelationHandlers(
     channel: 'kg:relation:getBatch',
     schema: schemas.relation.batchGet,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting batch relationships', {
         entityCount: params.entity_ids.length,
         relationTypes: params.relation_types,
       });
-      const result =
-        await services.kgRelationshipService?.getBatchRelationships(
-          params.entity_ids,
-          params.relation_types
-        );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgRelationshipService.getBatchRelationships(
+        params.entity_ids,
+        params.relation_types
+      );
     },
   });
 
@@ -164,16 +93,9 @@ export function registerRelationHandlers(
     channel: 'kg:relation:query',
     schema: schemas.relation.query,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Querying relations', params);
-
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
 
       // The relation:query schema permits `from_entity_id` / `to_entity_id`
       // as `string | string[]` for forward-compatibility, but the underlying
@@ -193,7 +115,7 @@ export function registerRelationHandlers(
         };
       }
 
-      return await services.kgRelationshipService.queryRelations({
+      return await kgRelationshipService.queryRelations({
         from_entity_id: params.from_entity_id as string | undefined,
         to_entity_id: params.to_entity_id as string | undefined,
         relation_type: params.relation_type,
@@ -211,21 +133,14 @@ export function registerRelationHandlers(
     channel: 'kg:relation:getGraphEdges',
     schema: schemas.relation.graphEdges,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting graph edges', {
         entityCount: params.entity_ids.length,
         limit: params.limit,
       });
 
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgRelationshipService.getGraphEdges(
+      return await kgRelationshipService.getGraphEdges(
         params.entity_ids,
         params.limit
       );
@@ -238,15 +153,9 @@ export function registerRelationHandlers(
     channel: 'kg:relation:employerAsOf',
     schema: schemas.relation.employerAsOf,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-      return await services.kgRelationshipService.employerAsOf(
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.employerAsOf(
         params.contact_id,
         params.date
       );
@@ -259,19 +168,26 @@ export function registerRelationHandlers(
     channel: 'kg:relation:contactsAtCompany',
     schema: schemas.relation.contactsAtCompany,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-      return await services.kgRelationshipService.contactsAtCompany(
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.contactsAtCompany(
         params.company_id,
         params.date,
         params.period_end
       );
+    },
+  });
+
+  // Onboarding graph pane (Story 93.2) — true totals plus capped contact,
+  // organisation and current works_at rows. The pane refetches on every
+  // kg:change (at most ~3 fetches a second), hence the 300/min budget.
+  factory.register({
+    channel: 'kg:relation:getOnboardingGraph',
+    schema: schemas.relation.onboardingGraph,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.getOnboardingGraph(params.limit);
     },
   });
 

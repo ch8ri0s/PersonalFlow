@@ -6,6 +6,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from '../../../hooks';
+import { useModalPresence } from '../../../hooks/ui/useModalPresence';
 
 interface FieldConflict {
   fieldName: string;
@@ -41,6 +42,8 @@ export const ConflictResolutionDialog: React.FC<
   onCancel,
 }) => {
   const { t } = useTranslation();
+  // Shown whenever mounted, so it counts as an open modal while mounted
+  useModalPresence(true);
   const [resolutions, setResolutions] = useState<
     Record<string, FieldResolution>
   >(() => {

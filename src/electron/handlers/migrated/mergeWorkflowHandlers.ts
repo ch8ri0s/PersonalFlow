@@ -1,88 +1,36 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Merge and Deduplication Workflow IPC Handlers using Factory Pattern
- * Handles entity merging, duplicate detection, and deduplication configuration
+ * Handles entity merging and the legacy contact duplicate check
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { MergeWorkflowHandlerServices } from './merge-workflow-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import { DeduplicationConfigLoader } from '../../../config/deduplication.config';
-import { z } from 'zod';
+import { toDuplicateSearchProperties } from './contactDuplicateCheckInput';
 
 export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
   services: MergeWorkflowHandlerServices
 ): void {
+  const requiresDuplicatesFacade = {
+    service: () => services.duplicatesFacade,
+    error: 'Entity merge service not available',
+  };
+
   // ===== MERGE ENTITIES WORKFLOW =====
   factory.register({
     channel: 'kg:workflow:mergeEntities',
     schema: schemas.workflow.mergeEntities,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (params) => {
+    requires: requiresDuplicatesFacade,
+    handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Merging entities', {
         primary_entity_id: params.primary_entity_id,
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.mergeEntities(params);
-    },
-  });
-
-  // ===== PREVIEW MERGE WORKFLOW =====
-  factory.register({
-    channel: 'kg:workflow:previewMerge',
-    schema: schemas.workflow.previewMerge,
-    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (previews are cheap)
-    handler: async (params) => {
-      logger.debug('Workflow: Previewing merge', {
-        primary_entity_id: params.primary_entity_id,
-        duplicateCount: params.duplicate_entity_ids.length,
-      });
-
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.previewMerge(params);
-    },
-  });
-
-  // ===== FIND MERGE CANDIDATES WORKFLOW =====
-  factory.register({
-    channel: 'kg:workflow:findMergeCandidates',
-    schema: schemas.workflow.findMergeCandidates,
-    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async (params) => {
-      logger.debug('Workflow: Finding merge candidates', {
-        entity_id: params.entity_id,
-        threshold: params.threshold,
-      });
-
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.findMergeCandidates(
-        params.entity_id,
-        params.threshold || 0.8
-      );
+      return await duplicatesFacade?.merge.mergeEntities(params);
     },
   });
 
@@ -91,7 +39,11 @@ export function registerMergeWorkflowHandlers(
     channel: 'contact:checkDuplicates',
     schema: schemas.workflow.checkDuplicates,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Legacy: Checking contact duplicates', {
         first_name: params.first_name,
         last_name: params.last_name,
@@ -99,32 +51,10 @@ export function registerMergeWorkflowHandlers(
         hasPhones: !!params.phones?.length,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      // Transform input to SearchService format
-      const properties: Record<string, any> = {
-        first_name: params.first_name,
-        last_name: params.last_name,
-      };
-
-      // Add optional fields
-      if (params.emails && params.emails.length > 0) {
-        properties.emails = params.emails;
-      }
-      if (params.phones && params.phones.length > 0) {
-        properties.phones = params.phones;
-      }
-      if (params.job_title) properties.job_title = params.job_title;
-      if (params.company) properties.company = params.company;
+      const properties = toDuplicateSearchProperties(params);
 
       // Call SearchService to find duplicates
-      const searchResult = await services.kgSearchService.findDuplicates({
+      const searchResult = await kgSearchService.findDuplicates({
         entity_type: 'Contact',
         properties,
         similarity_threshold: 0.7,
@@ -184,52 +114,6 @@ export function registerMergeWorkflowHandlers(
           hasDuplicates,
           confidence,
           possibleDuplicates,
-        },
-      };
-    },
-  });
-
-  // ===== GET DEDUPLICATION CONFIG =====
-  factory.register({
-    channel: 'contact:getDeduplicationConfig',
-    schema: z.object({}).optional(),
-    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async () => {
-      logger.debug('Getting deduplication configuration');
-
-      const config = DeduplicationConfigLoader.getConfig();
-
-      return {
-        success: true,
-        data: {
-          prompt: '', // Default prompt - can be customized in future
-          config: config,
-        },
-      };
-    },
-  });
-
-  // ===== UPDATE DEDUPLICATION PROMPT =====
-  factory.register({
-    channel: 'contact:updateDeduplicationPrompt',
-    schema: z.string(),
-    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (prompt: string) => {
-      logger.debug('Updating deduplication prompt', {
-        promptLength: prompt.length,
-      });
-
-      // For now, we log the custom prompt but don't persist it
-      // In the future, this could be stored in settings
-      logger.info('Custom deduplication prompt requested', {
-        prompt: prompt.substring(0, 100), // Log first 100 chars
-      });
-
-      return {
-        success: true,
-        data: {
-          message: 'Deduplication prompt updated successfully',
-          prompt,
         },
       };
     },

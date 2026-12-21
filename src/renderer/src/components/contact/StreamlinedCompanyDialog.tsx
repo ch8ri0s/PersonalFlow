@@ -106,7 +106,7 @@ export const StreamlinedCompanyDialog: React.FC<
 
           {/* Action Selection */}
           <div className="space-y-3">
-            <h5 className="font-medium text-gray-900 dark:text-gray-100">
+            <h5 className="font-medium text-gray-900">
               What would you like to do?
             </h5>
 

@@ -134,8 +134,8 @@ test.describe('AI Chat Panel — Story 38.5 mount @regression @ai-chat', () => {
         }
       ).__PF_TEST_HOOK__;
       // Fall back: try to call the IPC-less store directly. The
-      // AppLayout's toggleAiAssistant is the UI-Store hook; we dispatch
-      // a DOM keydown that the useAiChatShortcut hook listens for.
+      // AppShell's toggleAiAssistant is the UI-Store hook; we dispatch
+      // a DOM keydown that the useShellShortcuts hook listens for.
       if (store?.openChat) {
         store.openChat();
         return;

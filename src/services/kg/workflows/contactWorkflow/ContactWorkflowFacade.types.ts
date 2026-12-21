@@ -10,6 +10,7 @@
 import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
+import type { FieldUpdateSource } from '../../../../types/kg/fieldUpdate.types';
 import type { Relation } from '../../RelationshipService.types';
 import type { TransactionManager } from '../../TransactionManager';
 import type { ValidationService } from '../../ValidationService';
@@ -20,6 +21,7 @@ import type { RelationshipServiceFacade } from '../../RelationshipServiceFacade'
 import type { SearchServiceFacade } from '../../SearchServiceFacade';
 import type { ContactRelationService } from '../ContactRelationService';
 import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupMatcher';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 
 /**
  * Narrow dependency slices for the contact-workflow modules — Phase 3.1
@@ -81,13 +83,20 @@ export interface ContactWorkflowFacadeServices {
    * fallback behavior.
    */
   unifiedMatcher?: UnifiedDedupMatcher;
+  /**
+   * DW-303 (AD-28): announces review groups the background duplicate check
+   * after a create queues. Omitted → nothing is announced.
+   */
+  graphChangePort?: GraphChangePort;
 }
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {
   contact_data: {
-    first_name: string;
-    last_name: string;
+    // Both names are required unless `allow_partial_name` is set (then at
+    // least one); the validator enforces it at runtime.
+    first_name?: string;
+    last_name?: string;
     // Email fields - accept both formats
     email?: string;
     emails?: Array<{
@@ -137,6 +146,19 @@ export interface ContactCreationWorkflowOptions {
   /** When true, only run the duplicate check — do NOT create any entities */
   check_only?: boolean;
   user_id?: string;
+  /**
+   * Accept a contact that carries only ONE of `first_name` / `last_name`
+   * (default false: both are required). At least one name is still required
+   * and each stays capped at 100 characters. Story 54.2 contact sync opts in
+   * for single-name address-book entries ("Mom", "Dentist").
+   */
+  allow_partial_name?: boolean;
+  /**
+   * Queue the per-contact background duplicate scan after creation (default
+   * true). Story 54.2 contact sync opts out — its post-first-sync historical
+   * sweep covers dedup instead of N per-contact scans.
+   */
+  background_duplicate_check?: boolean;
 }
 
 export interface ContactCreationResult {
@@ -214,6 +236,8 @@ export interface ContactUpdateOptions {
   }>;
 
   user_id?: string;
+  /** Recorded on `field_update` observations (Story 40.2; default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export interface ContactUpdateResult {

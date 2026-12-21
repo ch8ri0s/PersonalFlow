@@ -139,6 +139,50 @@ describe('BlockingService - TDD', () => {
   });
 
   describe('Candidate pair generation', () => {
+    it('emits selective-block candidates before pairs from broad blocks', () => {
+      const a: NormalizedEntity = {
+        id: 'contact-a',
+        type: 'Contact',
+        normalizedFields: {},
+        blockingKeys: ['lastname_initial:l', 'email_domain:rare.example'],
+        originalEntity: {} as any,
+      };
+      const b: NormalizedEntity = {
+        id: 'contact-b',
+        type: 'Contact',
+        normalizedFields: {},
+        blockingKeys: ['lastname_initial:l', 'email_domain:rare.example'],
+        originalEntity: {} as any,
+      };
+      const c: NormalizedEntity = {
+        id: 'contact-c',
+        type: 'Contact',
+        normalizedFields: {},
+        blockingKeys: ['lastname_initial:l'],
+        originalEntity: {} as any,
+      };
+      const d: NormalizedEntity = {
+        id: 'contact-d',
+        type: 'Contact',
+        normalizedFields: {},
+        blockingKeys: ['lastname_initial:l'],
+        originalEntity: {} as any,
+      };
+      const blocks = new Map<string, NormalizedEntity[]>([
+        ['lastname_initial:l', [a, b, c, d]],
+        ['email_domain:rare.example', [a, b]],
+      ]);
+
+      const result = blockingService.getCandidatePairs(blocks);
+
+      expect(result.success).toBe(true);
+      expect(result.data![0].map((entity) => entity.id)).toEqual([
+        'contact-a',
+        'contact-b',
+      ]);
+      expect(result.data).toHaveLength(6);
+    });
+
     it('should generate pairs from blocks', () => {
       const blocks = new Map<string, NormalizedEntity[]>();
       blocks.set('email_domain:example.com', [

@@ -53,6 +53,7 @@ describe('DeduplicationService scenarios (ADR-009 facade test surface)', () => {
       'threshold-inclusive',
       'name-typo-tolerance',
       'phonetic-match',
+      'phonetic-code-tier-bands',
     ];
     for (const invariant of expectedInvariants) {
       expect(

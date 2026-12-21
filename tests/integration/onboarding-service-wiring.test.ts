@@ -12,10 +12,12 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { UserService } from '../../src/services/kg/UserService';
+import { readOnboardingStatus } from '../../src/services/kg/helpers/onboardingStatus';
 import { SettingsService } from '../../src/services/kg/SettingsService';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 import {
   EntityCRUDFacade,
   EntityCreateService,
@@ -117,7 +119,8 @@ async function createTestServices(): Promise<TestServices> {
     entityQuery,
     entityCache,
     contactList,
-    entityValidation
+    entityValidation,
+    { entityRepository: new EntityRepository(dbService) }
   );
   const relationshipService = new RelationshipService(dbService);
   const searchService = new SearchService(dbService);
@@ -218,52 +221,150 @@ describe('Onboarding Service Integration', () => {
 
   // ── B. UserService: Onboarding status ───────────────────────────────────
 
+  describe('Settings → Profile save (kg:user:update)', () => {
+    test('a saved display name and avatar come back on the next getCurrentUser', async () => {
+      const before = await services.userService.getCurrentUser();
+      const userId = before.data!.id;
+
+      // The payload userUpdateSchema accepts (what useUserProfile now sends).
+      const saved = await services.userService.updateProfile(userId, {
+        name: 'Jane Doe',
+        avatar_url: 'https://example.com/jane.png',
+      });
+      expect(saved.success).toBe(true);
+
+      const reloaded = await services.userService.getCurrentUser();
+      expect(reloaded.data?.name).toBe('Jane Doe');
+      expect(reloaded.data?.properties.full_name).toBe('Jane Doe');
+      expect(reloaded.data?.properties.avatar_url).toBe(
+        'https://example.com/jane.png'
+      );
+      // The lookup key is untouched: the same user still resolves.
+      expect(reloaded.data?.id).toBe(userId);
+      expect(reloaded.data?.properties.username).toBe('admin');
+    });
+  });
+
   describe('Onboarding status get/update', () => {
-    test('new user has onboarding not completed, step 0', async () => {
+    test('new user has onboarding not started, step 1', async () => {
       const result = await services.userService.getOnboardingStatus();
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual({ completed: false, step: 0 });
+      expect(result.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
     });
 
     test('updateOnboardingStatus persists step number', async () => {
       const updateResult = await services.userService.updateOnboardingStatus(
-        1,
+        2,
         false
       );
       expect(updateResult.success).toBe(true);
-      expect(updateResult.data).toEqual({ completed: false, step: 1 });
+      expect(updateResult.data).toEqual({
+        state: 'in_progress',
+        step: 2,
+        completed: false,
+      });
 
       // Verify it was persisted by reading back
       const getResult = await services.userService.getOnboardingStatus();
-      expect(getResult.data).toEqual({ completed: false, step: 1 });
+      expect(getResult.data).toEqual({
+        state: 'in_progress',
+        step: 2,
+        completed: false,
+      });
     });
 
-    test('updateOnboardingStatus marks completed', async () => {
+    test('a legacy step 1 uncompleted reads as in progress at step 1', async () => {
+      await services.userService.updateOnboardingStatus(1, false);
+
+      const result = await services.userService.getOnboardingStatus();
+      expect(result.data).toEqual({
+        state: 'in_progress',
+        step: 1,
+        completed: false,
+      });
+    });
+
+    test('updateOnboardingStatus marks completed (e2e bypass (2, true))', async () => {
       await services.userService.updateOnboardingStatus(2, true);
 
       const result = await services.userService.getOnboardingStatus();
-      expect(result.data).toEqual({ completed: true, step: 2 });
+      expect(result.data).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
     });
 
     test('completeOnboarding sets step to ONBOARDING_FINAL_STEP and completed=true', async () => {
+      expect(UserService.ONBOARDING_FINAL_STEP).toBe(3);
       await services.userService.completeOnboarding();
 
       const result = await services.userService.getOnboardingStatus();
       expect(result.data).toEqual({
-        completed: true,
+        state: 'completed',
         step: UserService.ONBOARDING_FINAL_STEP,
+        completed: true,
+      });
+    });
+
+    test('a reset (0, false) reads as not started again', async () => {
+      await services.userService.updateOnboardingStatus(3, true);
+      await services.userService.updateOnboardingStatus(0, false);
+
+      const result = await services.userService.getOnboardingStatus();
+      expect(result.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
       });
     });
 
     test('onboarding status survives multiple updates', async () => {
-      // Simulate: enter gmail path (step 1) → then complete
       await services.userService.updateOnboardingStatus(1, false);
       await services.userService.updateOnboardingStatus(2, false);
-      await services.userService.updateOnboardingStatus(2, true);
+      await services.userService.updateOnboardingStatus(3, false);
 
+      const inProgress = await services.userService.getOnboardingStatus();
+      expect(inProgress.data).toEqual({
+        state: 'in_progress',
+        step: 3,
+        completed: false,
+      });
+
+      await services.userService.updateOnboardingStatus(3, true);
       const result = await services.userService.getOnboardingStatus();
-      expect(result.data).toEqual({ completed: true, step: 2 });
+      expect(result.data).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
+    });
+
+    test('the early-handler reader reads the row the service writes (AD-32)', async () => {
+      // The pre-init early IPC handler calls readOnboardingStatus directly.
+      expect(await readOnboardingStatus(services.dbService)).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
+
+      await services.userService.updateOnboardingStatus(2, false);
+      const service = await services.userService.getOnboardingStatus();
+      expect(await readOnboardingStatus(services.dbService)).toEqual(
+        service.data
+      );
+
+      await services.userService.completeOnboarding();
+      expect(await readOnboardingStatus(services.dbService)).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
     });
 
     test('onboarding update does not corrupt other user properties', async () => {
@@ -404,9 +505,9 @@ describe('Onboarding Service Integration', () => {
   describe('Preload→handler data mapping', () => {
     test('CRITICAL: preload unwraps data envelope, handler expects contact_data wrapper', () => {
       // This test documents the data shape mismatch between
-      // ManualOnboarding → preload → handler.
+      // the onboarding contact form → preload → handler.
       //
-      // ManualOnboarding calls:
+      // The historical (pre-typed-client) form called:
       //   window.kg.workflow.createContact({ data: { first_name: 'John', ... } })
       //
       // Preload (preload.ts:276-277) does:
@@ -444,7 +545,8 @@ describe('Onboarding Service Integration', () => {
 
       // This proves the data shape mismatch
       // Fix: preload should send { contact_data: params.data }
-      // OR: ManualOnboarding should call with { contact_data: {...} } directly
+      // OR: the caller sends { contact_data: {...} } directly (step 1's form
+      // does, through workflowContactClient — Story 93.6)
     });
 
     test('Zod schema defaults contact_data to {} when not provided', async () => {
@@ -488,7 +590,11 @@ describe('Onboarding Service Integration', () => {
     test('complete manual onboarding sequence: step tracking → contact creation → completion', async () => {
       // 1. Verify fresh onboarding state
       const initial = await services.userService.getOnboardingStatus();
-      expect(initial.data).toEqual({ completed: false, step: 0 });
+      expect(initial.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
 
       // 2. Enter manual path (step 1)
       await services.userService.updateOnboardingStatus(1, false);
@@ -547,6 +653,44 @@ describe('Onboarding Service Integration', () => {
         )
         .all();
       expect(contacts.length).toBe(0);
+    });
+  });
+
+  // ── E2. Step 1's stored contact count (Story 93.3) ──────────────────────
+  // The renderer reads `kg:entity:getByType({type:'Contact', lightweight,
+  // limit: 1})` → `data.total`; the handler forwards to `queryEntities`.
+
+  describe("Step 1's stored contact count", () => {
+    const countContacts = () =>
+      services.entityService.queryEntities(
+        { type: 'Contact' },
+        { limit: 1, offset: 0 }
+      );
+
+    test('a fresh database counts 0 contacts, even after admin provisioning', async () => {
+      // The first onboarding read provisions the admin user (a `User`
+      // entity), which must not count as a contact.
+      await services.userService.getOnboardingStatus();
+      const result = await countContacts();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.total).toBe(0);
+    });
+
+    test('total counts every stored contact, not the one-row page', async () => {
+      for (const first_name of ['Ada', 'Grace']) {
+        await services.contactWorkflowService.createContact({
+          contact_data: { first_name, last_name: 'Test' },
+          skip_deduplication: true,
+          create_relations: true,
+        });
+      }
+
+      const result = await countContacts();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.entities).toHaveLength(1);
+      expect(result.data!.total).toBe(2);
     });
   });
 

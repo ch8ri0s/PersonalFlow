@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Edit,
-  Trash2,
-  FileText,
-  Tag as TagIcon,
-  Briefcase,
-} from 'lucide-react';
-import { Avatar, AvatarFallback, Button } from '../../ui';
+import { Briefcase } from 'lucide-react';
+import { Avatar, AvatarFallback } from '../../ui';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
-import { AddTagDialog } from '../ContactDetail/components/AddTagDialog';
+import { buildCompanyDetailHeaderActions } from './companyDetailHeaderActions';
 import type { Company } from '../../types/domain/company';
 
 interface CompanyDetailViewHeaderProps {
@@ -20,7 +14,7 @@ interface CompanyDetailViewHeaderProps {
   setIsAddTagDialogOpen: (open: boolean) => void;
   onBack: () => void;
   onAddNote: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onRequestDelete: () => void;
   onAddTag: () => void;
   navigateToPrevious: () => void;
@@ -69,56 +63,17 @@ export const CompanyDetailViewHeader: React.FC<
 
   const companyTags = [company.type, company.size].filter(Boolean) as string[];
 
-  const actions = [
-    {
-      label: t('companies.addNote'),
-      icon: <FileText className="mr-2 h-4 w-4" />,
-      onClick: onAddNote,
-      'data-testid': 'company-add-note-button',
-    },
-    {
-      label: t('contacts.addTag'),
-      icon: <TagIcon className="mr-2 h-4 w-4" />,
-      onClick: onAddTag,
-      'data-testid': 'company-add-tag-button',
-      render: () => (
-        <AddTagDialog
-          open={isAddTagDialogOpen}
-          onOpenChange={setIsAddTagDialogOpen}
-          entityId={company.id}
-          currentTags={company.tags || []}
-          onTagsUpdated={(newTags) => {
-            setCompany((prev) => (prev ? { ...prev, tags: newTags } : prev));
-          }}
-          t={t}
-          trigger={
-            <Button
-              variant="outline"
-              size="sm"
-              data-testid="company-add-tag-button"
-            >
-              <TagIcon className="mr-2 h-4 w-4" />
-              {t('contacts.addTag')}
-            </Button>
-          }
-        />
-      ),
-    },
-    {
-      label: t('common.delete'),
-      icon: <Trash2 className="mr-2 h-4 w-4" />,
-      onClick: onRequestDelete,
-      variant: 'outline' as const,
-      className: 'text-destructive hover:text-destructive',
-      'data-testid': 'company-delete-button',
-    },
-    {
-      label: t('companies.editCompany'),
-      icon: <Edit className="mr-2 h-4 w-4" />,
-      onClick: onEdit,
-      'data-testid': 'company-edit-button',
-    },
-  ];
+  const actions = buildCompanyDetailHeaderActions({
+    t,
+    company,
+    setCompany,
+    isAddTagDialogOpen,
+    setIsAddTagDialogOpen,
+    onAddNote,
+    onEdit,
+    onRequestDelete,
+    onAddTag,
+  });
 
   return (
     <DetailPageHeader

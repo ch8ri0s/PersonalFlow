@@ -90,4 +90,8 @@ export interface LinkedInOperations {
   profileSelected: (
     profile: Record<string, unknown>
   ) => Promise<ServiceResult<void>>;
+  getApiPort: () => Promise<ServiceResult<{ port?: number }>>;
+  healthCheck: () => Promise<ServiceResult<{ status?: string }>>;
+  clearCredentials: () => Promise<ServiceResult<void>>;
+  'manual-login': () => Promise<ServiceResult<unknown>>;
 }

@@ -14,8 +14,8 @@
  * Two properties are load-bearing, not polish:
  *
  * 1. **Exhaustive `Record`, never `Partial`.** `undefined`/`[]` means "no
- *    filter" at every consumer (`graphFilters.ts`, `SigmaGraphCanvas`,
- *    `useExpandCollapseGraph.helpers`), so a missing key fails *open* and
+ *    filter" at every consumer (`SigmaGraphCanvas`,
+ *    `useGraphModel.helpers`), so a missing key fails *open* and
  *    invisibly — which is exactly the retired third-mode bug
  *    `useGraphNodeModePersistence` documents. Keying on the 2-value
  *    `GraphNodeMode` with a total `Record` makes that state unrepresentable and
@@ -27,7 +27,7 @@
  *    hosts skip `useMemo` entirely.
  *
  * Not to be confused with `MODE_RELATION_ALLOWLIST`
- * (`useExpandCollapseGraph.seedEdges.ts`): that is a graph-*construction*
+ * (`useGraphModel.seedEdges.ts`): that is a graph-*construction*
  * allowlist where absent means "no restriction". This is a render-layer edge
  * filter where absent means "show everything". Merging them would change
  * seeding.
@@ -37,7 +37,7 @@
  * both hosts import this path directly.
  */
 
-import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from './graphNodeMode';
 
 /** Company mode: contacts + companies joined by employment (Story 61.2). */
 const WORK_RELATION_TYPES: string[] = ['works_at'];

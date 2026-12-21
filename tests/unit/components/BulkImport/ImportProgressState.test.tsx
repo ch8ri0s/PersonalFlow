@@ -43,17 +43,31 @@ describe('ImportProgressState', () => {
     expect(screen.getByText('50 of 100 rows processed')).toBeInTheDocument();
   });
 
-  it('renders starting import text when progress is null', () => {
+  it('renders starting import text when progress and percent are unknown', () => {
     render(
       <ImportProgressState
         progress={null}
-        percentage={0}
+        percentage={null}
         estimatedTimeRemaining="--"
         importOptions={defaultOptions}
       />
     );
 
     expect(screen.getByText('Starting import...')).toBeInTheDocument();
+  });
+
+  it('shows a host percent as text when there are no row counts (Story 93.5)', () => {
+    render(
+      <ImportProgressState
+        progress={null}
+        percentage={40}
+        estimatedTimeRemaining="--"
+        importOptions={defaultOptions}
+      />
+    );
+
+    expect(screen.getByText('40% of the rows imported')).toBeInTheDocument();
+    expect(screen.queryByText('Starting import...')).not.toBeInTheDocument();
   });
 
   it('renders progress bar', () => {

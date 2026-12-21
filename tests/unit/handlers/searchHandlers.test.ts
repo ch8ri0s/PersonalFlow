@@ -8,6 +8,10 @@ import { registerSearchHandlers } from '../../../src/electron/handlers/migrated/
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
+  CONTACT_SEARCH_QUERY_MAX,
+  searchContactsSchema,
+} from '../../../src/electron/validation/searchSchemas';
+import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
@@ -29,6 +33,7 @@ describe('Search IPC Handlers', () => {
         findByPhone: vi.fn(),
         semanticSearch: vi.fn(),
         fullTextSearch: vi.fn(),
+        searchContacts: vi.fn(),
         findDuplicates: vi.fn(),
         getCompanyDashboard: vi.fn(),
         findPath: vi.fn(),
@@ -46,217 +51,15 @@ describe('Search IPC Handlers', () => {
     it('registers its channels', () => {
       // kg:search:quick was removed — the facade has no quickSearch method.
       expectRegisteredChannels(factory, [
-        'kg:search:byName',
-        'kg:search:byEmail',
-        'kg:search:byPhone',
         'kg:search:semantic',
         'kg:search:fullText',
+        'kg:search:contacts',
         'kg:search:hybrid',
-        'kg:search:duplicates',
-        'kg:search:companyDashboard',
         'kg:search:findPath',
         'kg:search:findAllPaths',
         'kg:search:getConnectionDegrees',
         'kg:search:getConnectionsByDegree',
       ]);
-    });
-  });
-
-  describe('kg:search:byName Handler', () => {
-    it('should search by name', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          { id: 'entity-1', type: 'Contact', name: 'John Doe' },
-          { id: 'entity-2', type: 'Contact', name: 'John Smith' },
-        ],
-      };
-
-      mockServices.kgSearchService!.searchByName = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byName');
-      const result = await handler.handler({
-        name: 'John',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
-        'John',
-        undefined
-      );
-    });
-
-    it('should search by name with entity type filter', async () => {
-      const mockResult = {
-        success: true,
-        data: [{ id: 'entity-1', type: 'Contact', name: 'John Doe' }],
-      };
-
-      mockServices.kgSearchService!.searchByName = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byName');
-      const result = await handler.handler({
-        name: 'John',
-        entity_type: 'Contact',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
-        'John',
-        'Contact'
-      );
-    });
-
-    it('should accept limit param (schema-validated, ignored at facade)', async () => {
-      // The schema accepts `limit` for forward compatibility but the facade's
-      // `searchByName(name, entityType?)` does not take a limit — the
-      // underlying EntitySearchService applies its own cap.
-      const mockResult = {
-        success: true,
-        data: [{ id: 'entity-1', type: 'Contact', name: 'John Doe' }],
-      };
-
-      mockServices.kgSearchService!.searchByName = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byName');
-      const result = await handler.handler({
-        name: 'John',
-        limit: 10,
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
-        'John',
-        undefined
-      );
-    });
-
-    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
-      const servicesWithoutSearch = {} as Services;
-      registerSearchHandlers(factory, servicesWithoutSearch);
-
-      const handler = registeredHandlers.get('kg:search:byName');
-
-      const result = await handler.handler({ name: 'John' });
-      expect(result).toMatchObject({
-        success: false,
-        error: 'Search service not available',
-        code: 'SERVICE_UNAVAILABLE',
-      });
-    });
-  });
-
-  describe('kg:search:byEmail Handler', () => {
-    it('should search by email', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          contact: { id: 'contact-1', type: 'Contact', name: 'John Doe' },
-          email: { id: 'email-1', type: 'Email', address: 'john@example.com' },
-        },
-      };
-
-      mockServices.kgSearchService!.findByEmail = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byEmail');
-      const result = await handler.handler({
-        email: 'john@example.com',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledWith(
-        'john@example.com'
-      );
-    });
-
-    it('should accept include_related (schema-validated, ignored at facade)', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          contact: { id: 'contact-1', type: 'Contact', name: 'John Doe' },
-          email: { id: 'email-1', type: 'Email', address: 'john@example.com' },
-          related: [{ id: 'company-1', type: 'Company', name: 'Acme Corp' }],
-        },
-      };
-
-      mockServices.kgSearchService!.findByEmail = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byEmail');
-      const result = await handler.handler({
-        email: 'john@example.com',
-        include_related: true,
-      });
-
-      expect(result).toEqual(mockResult);
-      // include_related is dropped — facade's findByEmail returns related
-      // entities by default; the second arg is RequestContext, not boolean.
-      expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledWith(
-        'john@example.com'
-      );
-    });
-  });
-
-  describe('kg:search:byPhone Handler', () => {
-    it('should search by phone', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          contact: { id: 'contact-1', type: 'Contact', name: 'John Doe' },
-          phone: { id: 'phone-1', type: 'Phone', number: '+1234567890' },
-        },
-      };
-
-      mockServices.kgSearchService!.findByPhone = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byPhone');
-      const result = await handler.handler({
-        phone: '+1234567890',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledWith(
-        '+1234567890'
-      );
-    });
-
-    it('should accept include_related (schema-validated, ignored at facade)', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          contact: { id: 'contact-1', type: 'Contact', name: 'John Doe' },
-          phone: { id: 'phone-1', type: 'Phone', number: '+1234567890' },
-          related: [],
-        },
-      };
-
-      mockServices.kgSearchService!.findByPhone = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:byPhone');
-      const result = await handler.handler({
-        phone: '+1234567890',
-        include_related: true,
-      });
-
-      expect(result).toEqual(mockResult);
-      // include_related is dropped — facade's findByPhone returns related
-      // entities by default; the second arg is RequestContext, not boolean.
-      expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledWith(
-        '+1234567890'
-      );
     });
   });
 
@@ -296,6 +99,7 @@ describe('Search IPC Handlers', () => {
           entity_types: undefined,
           limit: undefined,
           similarity_threshold: undefined,
+          use_embeddings: true,
         }
       );
     });
@@ -330,6 +134,7 @@ describe('Search IPC Handlers', () => {
           entity_types: ['Contact'],
           limit: undefined,
           similarity_threshold: undefined,
+          use_embeddings: true,
         }
       );
     });
@@ -365,6 +170,7 @@ describe('Search IPC Handlers', () => {
           entity_types: undefined,
           limit: 5,
           similarity_threshold: 0.8,
+          use_embeddings: true,
         }
       );
     });
@@ -420,108 +226,42 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:duplicates Handler', () => {
-    it('should find duplicates', async () => {
+  describe('kg:search:contacts Handler (Story 90.4)', () => {
+    it('delegates to searchContacts with the entity types and limit', async () => {
       const mockResult = {
         success: true,
-        data: [
-          {
-            group: [
-              { id: 'entity-1', type: 'Contact', name: 'John Doe' },
-              { id: 'entity-2', type: 'Contact', name: 'John Doe' },
-            ],
-            confidence: 0.95,
-          },
-        ],
+        data: [{ entity: { id: 'c-1', type: 'Contact', name: 'Alice' } }],
       };
-
-      mockServices.kgSearchService!.findDuplicates = vi
+      mockServices.kgSearchService!.searchContacts = vi
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:duplicates');
+      const handler = registeredHandlers.get('kg:search:contacts');
       const result = await handler.handler({
-        entity_type: 'Contact',
+        query: 'Al 079 123 45 67',
+        entity_types: ['Contact', 'Company'],
+        limit: 50,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        {
-          entity_type: 'Contact',
-          properties: undefined,
-          similarity_threshold: undefined,
-        }
+      expect(mockServices.kgSearchService!.searchContacts).toHaveBeenCalledWith(
+        'Al 079 123 45 67',
+        { entity_types: ['Contact', 'Company'], limit: 50 }
       );
     });
 
-    it('should find duplicates with properties filter', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            group: [
-              {
-                id: 'entity-1',
-                type: 'Contact',
-                name: 'John Doe',
-                email: 'john@example.com',
-              },
-              {
-                id: 'entity-2',
-                type: 'Contact',
-                name: 'J. Doe',
-                email: 'john@example.com',
-              },
-            ],
-            confidence: 0.98,
-          },
-        ],
-      };
-
-      mockServices.kgSearchService!.findDuplicates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:duplicates');
-      const result = await handler.handler({
-        entity_type: 'Contact',
-        properties: { email: 'john@example.com' },
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        {
-          entity_type: 'Contact',
-          properties: { email: 'john@example.com' },
-          similarity_threshold: undefined,
-        }
-      );
-    });
-
-    it('should find duplicates with custom threshold', async () => {
-      const mockResult = {
-        success: true,
-        data: [],
-      };
-
-      mockServices.kgSearchService!.findDuplicates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:duplicates');
-      const result = await handler.handler({
-        entity_type: 'Contact',
-        threshold: 0.9,
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        {
-          entity_type: 'Contact',
-          properties: undefined,
-          similarity_threshold: 0.9,
-        }
-      );
+    it('caps the query at 256 characters and defaults the limit to 50', () => {
+      expect(CONTACT_SEARCH_QUERY_MAX).toBe(256);
+      const atCap = searchContactsSchema.safeParse({ query: '9'.repeat(256) });
+      expect(atCap.success).toBe(true);
+      expect(atCap.data?.limit).toBe(50);
+      expect(
+        searchContactsSchema.safeParse({ query: '9'.repeat(257) }).success
+      ).toBe(false);
+      expect(searchContactsSchema.safeParse({ query: '' }).success).toBe(false);
+      expect(
+        searchContactsSchema.safeParse({ query: 'Al', limit: 101 }).success
+      ).toBe(false);
     });
   });
 
@@ -955,30 +695,6 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle service errors in search by name', async () => {
-      mockServices.kgSearchService!.searchByName = vi
-        .fn()
-        .mockRejectedValue(new Error('Database error'));
-
-      const handler = registeredHandlers.get('kg:search:byName');
-
-      await expect(handler.handler({ name: 'John' })).rejects.toThrow(
-        'Database error'
-      );
-    });
-
-    it('should handle service errors in search by email', async () => {
-      mockServices.kgSearchService!.findByEmail = vi
-        .fn()
-        .mockRejectedValue(new Error('Query failed'));
-
-      const handler = registeredHandlers.get('kg:search:byEmail');
-
-      await expect(
-        handler.handler({ email: 'john@example.com' })
-      ).rejects.toThrow('Query failed');
-    });
-
     it('should handle service errors in semantic search', async () => {
       mockServices.kgSearchService!.semanticSearch = vi
         .fn()
@@ -988,18 +704,6 @@ describe('Search IPC Handlers', () => {
 
       await expect(handler.handler({ query: 'test' })).rejects.toThrow(
         'Embedding service unavailable'
-      );
-    });
-
-    it('should handle service errors in find duplicates', async () => {
-      mockServices.kgSearchService!.findDuplicates = vi
-        .fn()
-        .mockRejectedValue(new Error('Deduplication failed'));
-
-      const handler = registeredHandlers.get('kg:search:duplicates');
-
-      await expect(handler.handler({ entity_type: 'Contact' })).rejects.toThrow(
-        'Deduplication failed'
       );
     });
   });

@@ -5403,7 +5403,8 @@ location: src/services/kg/workflows/BulkImportService.ts:64 (`new BulkImportDupl
 source_spec: n/a
 severity: medium
 reason: `BulkImportDuplication` prefers `DeduplicationService.findDuplicatesFlat` "when available", but the only construction site never passes one, so every CSV and vCard import decides "duplicate or not" with the legacy `SearchService.findDuplicates` on first/last name and email at 0.7 (vCard passes its own `duplicate_threshold`). The canonical thresholds (`config/defaults.ts`: auto-merge 0.93 / review 0.65), blocking keys, phonetic matching and keep-separate rules are not consulted on import, so import can skip or overwrite a contact the review queue would treat as a different person, and miss one it would match. Not changed in the DW-1132 branch (dedup logic out of scope); the new import preview runs the same helper, so preview and commit agree with each other, not with the dedup engine. Fix direction: inject the composed `DeduplicationService` into `BulkImportService` (composition root) and decide which threshold import should use (auto-merge band for skip/update?), then re-run the CSV and vCard integration suites.
-status: open
+status: done 2026-12-13
+resolution: RESOLVED by PR #1242. Import now decides like the creation-time check: a row is an existing contact when the `UnifiedDedupMatcher` band is `auto` (`scoreBestMatchCandidate`, thresholds from `DEFAULT_DEDUP_CONFIG`), which carries the identity-key evidence gate and the same-source / keep-separate downgrades; review-band rows are created. New `helpers/ImportContactMatcher.ts`: one matcher per run (`BulkImportDuplication.startRun`), shared by the CSV preview (`previewDuplicates`, which now also names in-file repeats as `same_as_index`), the CSV commit and the vCard import. It reads the Contact pool once and indexes it in memory by the sweep's blocking keys (`BlockingKeyService.computeKeys`); contacts the run writes go into the index, rolled-back batches come back out. Wired in `initializeCSVImportServices`; CSV's 0.7 and vCard's per-run `duplicate_threshold` are no longer read (legacy SearchService fallback only when unwired). Do not retry `DeduplicationService.findDuplicates` / `findDuplicatesFlat` for per-row import: it is a batch clustering pipeline that compares only the candidate list it is given (none = nothing found, which is why the old "canonical branch" could never match), blocks on coarse keys (email domain, phone area, last-name initial) so one row against the pool is quadratic and truncated at `maxCandidates` pairs, and decides on `score >= threshold`, skipping the band rules. Parity: `tests/integration/import-dedup-parity.integration.test.ts` (shared fixtures vs `scoreBestMatchCandidate` over every contact, preview vs commit, in-file repeats, 2,000 rows vs 10,000 contacts within a time bound). Follow-ups: DW-1298 to DW-1301 and DW-1303 to DW-1305. A contact pool that cannot be read fails the run (preview and commit), see DW-1300.
 
 ### DW-1295: CSV import row numbers count mapped rows, not file rows
 
@@ -5430,7 +5431,8 @@ location: src/electron/handlers/migrated/bulkImport/sessionHandlers.ts (`earlier
 source_spec: n/a
 severity: low
 reason: The preview treats a row as "same person as row N" only when an earlier row has the same normalized email. Execute's matcher (`BulkImportDuplication.findDuplicate`, legacy name/email/phone search at 0.7, see DW-1294) also finds the contact an earlier row of the same file just created by name, phone or similar name, so a name-only repeat (`Ada,Lovelace,` twice) is forecast as two creates while execute creates one and skips (or updates) the other; the counts line is then off by those rows. Pinned by the "known gap (DW-1297)" test in `tests/integration/csv-import-preview.integration.test.ts`, and the preview says so in a note (en + fr). A rollback dry run of the real engine was rejected (an open transaction on the shared connection would swallow concurrent sync writes), and a second in-memory matcher would diverge. Fix direction: superseded by the DW-1294 fix (one shared per-run matcher whose in-memory index includes earlier file rows, used by preview and execute); when it lands, flip the pinned test to preview == execute, drop `earlierRowWithSameEmail` and the note.
-status: open
+status: done 2026-12-13
+resolution: RESOLVED with DW-1294 by PR #1242. `previewDuplicates` runs the commit's per-run matcher and remembers each row it would create, so a repeat is named (`same_as_index` → `same_as_row`) by the matcher, not by email; `earlierRowWithSameEmail`, the `inFileNearDuplicatesNote` note and its en/fr strings are removed. The pinned test now asserts preview == execute: a name-only repeat (`Ada,Lovelace,` twice) is the review band of the canonical matcher, so both rows are created on both paths.
 
 ### DW-1302: A kept early Stop can cancel a retry when execute is rejected before its handler runs
 
@@ -5450,4 +5452,69 @@ location: src/electron/main/appLifecycle/openAtLogin.ts (`isOpenAtLoginSupported
 source_spec: n/a
 severity: low
 reason: Electron's `app.setLoginItemSettings` does nothing on Linux, so the Settings → General row is hidden there, and a Linux user's assistants still get `LEDGER_NOT_RUNNING` after a restart until the app is opened by hand. macOS and Windows have the option. Fix direction: write an XDG autostart entry (`~/.config/autostart/personalflow.desktop` with `Exec=<binary> --background`), read it back the same way, and keep the OS file as the only store. Trap: under AppImage `process.execPath` is a temporary mount path that changes on every launch; the stable path is `process.env.APPIMAGE` (deb and rpm installs can use `execPath`).
+status: open
+
+## Deferred from: import canonical dedup (DW-1294, 2026-12-13)
+
+### DW-1298: `DeduplicationService.findDuplicatesFlat` reports a failed pipeline as "no duplicates"
+
+origin: DW-1294 build, 2026-12-13
+location: src/services/kg/workflows/deduplication/DeduplicationService.ts (`findDuplicatesFlat`: `if (!result.success || !result.data?.hasDuplicates) return { success: true, data: [] }`), consumer src/services/kg/workflows/merge/findMergeCandidates.ts
+source_spec: n/a
+severity: medium
+reason: A pipeline failure (validation, cancel, a thrown stage) comes back as `success: true` with an empty list, so `findMergeCandidates` (and any future caller) reads "this contact has no duplicates" when the check never ran; its own `!flatResult.success` branch is unreachable. Fix direction: return the failure (`success: false`, the pipeline error and code) and keep `[]` for the real no-duplicate case; check the merge-candidates UI handles the error.
+status: open
+
+### DW-1299: Creation-time and import dedup score candidates on properties only, not their stored emails and phones
+
+origin: DW-1294 build, 2026-12-13
+location: src/services/kg/workflows/contactWorkflow/creation/creationTimeDedupRouting.ts (`scoreBestMatchCandidate`: candidate fields from `extractScoringFields(candidate.properties)`), src/services/kg/workflows/helpers/ImportContactMatcher.ts (pool keys and scoring from properties), vs src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (`loadStoredFields`: Email/Phone relations and live source records)
+source_spec: n/a
+severity: low
+reason: The sweep blocks and scores a contact on its stored state (Email/Phone entities, properties, live source records, DW-282/DW-300); the creation-time check and import see only `properties`. A contact whose email or phone lives only in a relation or a source record (Apple engine contacts) is not found by import or creation-time by that email/phone, though the sweep later queues or merges the pair. Import mirrors creation-time on purpose (DW-1294 parity). Fix direction: give both paths the stored fields of the candidate (`BlockingKeyService.loadStoredFieldsBatch` for the import pool, once per run) and score with `buildFsPair` on those, keeping the two paths on one function.
+status: open
+
+### DW-1300: A failed import duplicate lookup of one row creates the row instead of failing it
+
+origin: DW-1294 build, 2026-12-13
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`tryMergeDuplicate`: `if (!duplicateResult.success || !duplicateResult.data) return null` then create), src/services/kg/workflows/BulkImportService.ts (`previewDuplicates`: a failed lookup reads as "no match"), src/services/kg/workflows/helpers/BulkImportDuplication.ts (`findWithMatcher`, legacy `findDuplicate`)
+source_spec: n/a
+severity: low
+reason: Partly fixed in PR #1242 (PR review). The whole-run case is fixed: when the contact pool cannot be read (a throwing read, or one contact row with corrupt `properties` JSON), `ImportContactMatcher` keeps the `ImportContactPoolError` for the run, reads the pool once, and every lookup throws it; the commit fails (`bulkImport` returns `success: false`, nothing created, also with `fail_on_error: false`) and the preview returns `success: false`, so the wizard shows its "could not check" state. Pinned by `tests/integration/import-dedup-parity.integration.test.ts` ("DW-1300 review") and the unit suites. Remaining, pre-existing: a failure of ONE row's lookup (the matcher throwing while scoring that row, or a legacy SearchService / Company / Email search failing) still reads as "no match", so commit creates that row and the preview shows it as new. Fix direction: record that row as an error ("could not check for duplicates") in commit and mark it in the preview, instead of creating it.
+status: open
+
+### DW-1301: Bulk-imported contacts get no blocking keys, so review-band import rows wait for the next full sweep or scan
+
+origin: DW-1294 build, 2026-12-13
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (creates through `entityService.createEntity`; no `BlockingKeyService.recomputeForEntity`), vs src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts (`recordBlockingKeys` on create/update) and src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (`backfillBlockingKeys` before a full sweep)
+source_spec: n/a
+severity: low
+reason: A contact created by CSV or vCard import has no `contact_blocking_keys` row until the next full sweep backfills it, and nothing runs a targeted check on it. Since DW-1294, import creates every review-band row (same name only, conflicting identity key, same-source) as a new contact, expecting the review queue to pair it; that happens only at the next full sweep (after a contact sync, or run by hand) or duplicate scan, not right after the import. Before DW-1294 the 0.7 search skipped or overwrote many of those rows instead. Fix direction: after a committed batch, recompute the blocking keys of the contacts it created (as `ContactWorkflowFacade` does) and run the targeted sweep (`HistoricalDedupSweep` targeted mode, DW-282) on them, in the background.
+status: open
+
+### DW-1303: Import preview and commit disagree on an in-file repeat when the earlier row's create fails at commit
+
+origin: PR #1242 review, 2026-12-13
+location: src/services/kg/workflows/BulkImportService.ts (`previewDuplicates`: remembers every row that passes `isImportableItem`), src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`processItem`: remembers a row only after `createEntity` succeeds)
+source_spec: n/a
+severity: low
+reason: The preview pretends every importable row is created, so a later repeat of it is forecast as "same as row N". At commit, `createEntity` can still refuse the earlier row (its own validation, a database error); nothing is remembered, and the repeat is then created as a new contact. The preview cannot foresee those failures. Fix direction: run the checks `createEntity` applies (or a shared validator) in `isImportableItem`, so the preview refuses the same rows; or, at commit, when a row's create fails, treat its later repeats as failed with it.
+status: open
+
+### DW-1304: Import candidate cap keeps identity-key matches in index order
+
+origin: PR #1242 review, 2026-12-13
+location: src/services/kg/workflows/helpers/ImportContactMatcher.ts (`candidatesFor`, `MAX_CANDIDATES_PER_ROW = 50`)
+source_spec: n/a
+severity: low
+reason: A row is scored against at most 50 contacts: every identity-key match first (email, phone, LinkedIn) in the order the index holds them, then name/company matches ranked by how many keys they share (ties in index order). A shared address (`info@`, a switchboard phone) held by more than 50 contacts can push the true match past the cap, so the row is created instead of matched; namesakes beyond the cap tie arbitrarily. Rare. Fix direction: rank identity matches too (number of shared keys, identity and weak together) before the cap, or score every identity match and cap only the weak ones.
+status: open
+
+### DW-1305: Update-mode import does not re-index the contacts it updates
+
+origin: PR #1242 review, 2026-12-13
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`tryMergeDuplicate`: the updated contact is not put back into the run index), src/services/kg/workflows/BulkImportService.ts (`previewDuplicates`: no `duplicate_handling`), src/renderer/src/components/BulkImport/hooks/useCsvValidationStep.ts (the check runs at the validation step, before the handling is chosen)
+source_spec: n/a
+severity: low
+reason: In update mode a later row of the file is matched against the contact as it was before the run, not as an earlier row updated it. Example: row 1 adds a phone to an existing contact, row 2 has only that phone; row 2 is created as a new contact. Kept on purpose so the preview, which does not know the handling, agrees with commit. Re-indexing on both paths needs the preview to know the handling (re-run the check when the user changes it), and it changes update-mode results, which wait on the owner's decision about update mode and the evidence gate (same email with a changed phone creates a second contact). Fix direction: after that decision, pass `duplicate_handling` to `previewDuplicates`, re-run the check when it changes, and remember `{ ...match.properties, ...row }` on both paths after an update.
 status: open

@@ -117,7 +117,9 @@ jobs:
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
           # scripts/ and eslint.config.js hold CI gates (check:startup-bundle,
           # the ESLint import bans) whose own tests and Build-job step must run.
-          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite|^scripts/|eslint\.config' || true)" >> $GITHUB_OUTPUT
+          # package-lock.json too: a lockfile-only dependency bump changes what
+          # ships and what the tests run against, and previously ran NO tests.
+          echo "config=$(echo "$CHANGED" | grep -cE 'package(-lock)?\.json|tsconfig|vite\.config|electron\.vite|^scripts/|eslint\.config' || true)" >> $GITHUB_OUTPUT
           # Extension + e2e-suite changes don't match ^src/ but must run e2e —
           # an extensions/-only PR previously ran NO tests at all.
           echo "extension=$(echo "$CHANGED" | grep -cE '^extensions/' || true)" >> $GITHUB_OUTPUT

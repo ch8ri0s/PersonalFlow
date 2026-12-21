@@ -7,25 +7,91 @@
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
-import type { DeduplicationService } from '../deduplication/DeduplicationService';
+import {
+  ImportContactMatcher,
+  ImportContactPoolError,
+  type ImportContactMatcherDeps,
+} from './ImportContactMatcher';
+import { logger } from '../../../../utils/logger';
 
-/** The threshold CSV import has always used (kept when none is passed). */
+/**
+ * Legacy similarity floor of the SearchService fallback, used only when the
+ * canonical matcher is not wired (unit tests that build the service bare).
+ */
 const DEFAULT_CONTACT_DUPLICATE_THRESHOLD = 0.7;
 
-export class BulkImportDuplication {
-  private readonly deduplicationService?: DeduplicationService;
+/**
+ * The duplicate check of ONE import run (DW-1294). The CSV preview and the
+ * commit each start one, so both go through the same matcher; the commit
+ * reports the contacts it writes so later rows of the file match them.
+ */
+export interface ImportDuplicateRun {
+  findDuplicate(
+    item: BulkImportItem,
+    threshold?: number
+  ): Promise<ServiceResult<Entity | null>>;
+  /** A contact this run created (see `importRowContact`). */
+  remember(entity: Entity): void;
+  /** A contact of a rolled-back batch. */
+  forget(id: string): void;
+}
 
-  constructor(
-    private readonly searchService: any,
-    deduplicationService?: DeduplicationService
-  ) {
-    this.deduplicationService = deduplicationService;
+export class BulkImportDuplication {
+  private contactMatching: ImportContactMatcherDeps | null = null;
+
+  constructor(private readonly searchService: any) {}
+
+  /**
+   * Wire the canonical contact matcher (production composition root).
+   * Without it, contacts fall back to the legacy SearchService search.
+   */
+  setContactMatching(deps: ImportContactMatcherDeps): void {
+    this.contactMatching = deps;
   }
 
   /**
-   * Find duplicate entity for deduplication.
+   * Start one run: its contact index lives as long as the run. Its
+   * `findDuplicate` throws `ImportContactPoolError` when the contact pool
+   * cannot be read; the caller fails the run.
+   */
+  startRun(): ImportDuplicateRun {
+    const matcher = this.contactMatching
+      ? new ImportContactMatcher(this.contactMatching)
+      : null;
+    if (!matcher) {
+      logger.warn(
+        'BulkImportDuplication: canonical contact matcher not wired; using the legacy search'
+      );
+    }
+    return {
+      findDuplicate: (item, threshold) =>
+        item.entity_type === 'Contact' && matcher
+          ? this.findWithMatcher(matcher, item)
+          : this.findDuplicate(item, threshold),
+      remember: (entity) => matcher?.remember(entity),
+      forget: (id) => matcher?.forget(id),
+    };
+  }
+
+  private async findWithMatcher(
+    matcher: ImportContactMatcher,
+    item: BulkImportItem
+  ): Promise<ServiceResult<Entity | null>> {
+    try {
+      const data = await matcher.findDuplicate(item.data, item.source);
+      return { success: true, data };
+    } catch (error) {
+      // No pool, no check for any row: the run fails (DW-1300 review). A
+      // failure of one row's lookup stays a per-row result.
+      if (error instanceof ImportContactPoolError) throw error;
+      return { success: false, error: (error as Error).message, data: null };
+    }
+  }
+
+  /**
+   * Legacy single-item check (no run): SearchService for contacts.
    *
-   * @param threshold - contact similarity floor; defaults to 0.7 (CSV).
+   * @param threshold - contact similarity floor; defaults to 0.7.
    */
   async findDuplicate(
     item: BulkImportItem,
@@ -51,42 +117,11 @@ export class BulkImportDuplication {
     }
   }
 
-  /**
-   * Find duplicate contact
-   */
+  /** Legacy contact search (SearchService similarity). */
   private async findDuplicateContact(
     data: Record<string, any>,
     threshold: number
   ): Promise<ServiceResult<Entity | null>> {
-    // Prefer DeduplicationService canonical pipeline when available
-    if (this.deduplicationService) {
-      const entity: Entity = {
-        id: '',
-        type: 'Contact',
-        name: `${data.first_name || ''} ${data.last_name || ''}`.trim(),
-        properties: {
-          first_name: data.first_name,
-          last_name: data.last_name,
-          email: data.email,
-        },
-        confidence: 1,
-        is_current: 1,
-        deleted_at: null,
-      };
-
-      const flatResult = await this.deduplicationService.findDuplicatesFlat(
-        entity,
-        { threshold, entityType: 'Contact', maxCandidates: 1 }
-      );
-
-      if (flatResult.success && flatResult.data && flatResult.data.length > 0) {
-        return { success: true, data: flatResult.data[0] };
-      }
-
-      return { success: true, data: null };
-    }
-
-    // Fallback: legacy SearchService path
     const duplicateResult = await this.searchService.findDuplicates({
       entity_type: 'Contact',
       properties: {

@@ -13,10 +13,7 @@ import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
 import { performance } from 'node:perf_hooks';
-import {
-  shouldMigrateToEncrypted,
-  performEncryptionMigration,
-} from './helpers/encryption-helpers';
+import { ensureDatabaseEncrypted } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
 import { ensureVecEntitiesTable } from './helpers/vec-entities-table';
 import {
@@ -171,14 +168,7 @@ export class MainDatabaseService implements IDatabaseAccess {
     // read-only MCP's.
     if (this.readOnly) return;
 
-    // Check if we need to migrate an existing unencrypted database
-    const needsMigration = await shouldMigrateToEncrypted(
-      this.encryptionService,
-      this.dbPath
-    );
-    if (needsMigration) {
-      await performEncryptionMigration(this.encryptionService, this.dbPath);
-    }
+    await ensureDatabaseEncrypted(this.encryptionService, this.dbPath);
   }
 
   /**

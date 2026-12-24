@@ -5,6 +5,25 @@ All notable changes to PersonalFLOW are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-12-21
+
+Security hotfix.
+
+### 🔒 Security
+
+- **A plaintext copy of the database stayed on disk after encryption.** When an
+  existing unencrypted database is encrypted at startup, a full plaintext copy
+  is taken first so a failed encryption can be rolled back. That copy,
+  `<database>.unencrypted.backup` in the app data folder, was never deleted:
+  the startup cleanup only removes `<database>.backup-<timestamp>` files. Every
+  install that was migrated from an unencrypted database therefore kept all its
+  contacts readable without the key. The copy is now deleted as soon as
+  encryption succeeds, and after a successful rollback. It is kept only if the
+  rollback itself fails, because then it is the only intact copy. A startup
+  sweep also removes a copy left by an earlier build, once the live database
+  is confirmed encrypted. Copies already captured by Time Machine or APFS
+  snapshots are outside the app's reach.
+
 ## [2.1.0] - 2026-12-15
 
 Minor release: 144 features, 306 fixes, 11 performance changes since 2.0.4. No breaking changes.

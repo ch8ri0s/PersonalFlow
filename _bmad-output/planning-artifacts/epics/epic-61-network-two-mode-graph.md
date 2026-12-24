@@ -12,9 +12,10 @@ stepsCompleted:
 # Execution note: Story 61.6 was split (2026-07-30) into 61.6a–e, and 61.6a further into
 # 61.6a-i/ii/iii — 12 leaf stories total, all done. Per-story provenance: sprint-status.yaml.
 # Known post-ship drift vs this file's FR text (deliberately NOT amended here — the FRs below
-# read as authored): FR-NG11 tag threshold relaxed 2→1 (PR #713, single-contact tags now render);
-# NFR-NG2 shipped under the graphMode.* i18n namespace, not network.*; FR-NG3 secondary edges
-# (reports_to/manages/colleagues) unimplemented; click-to-isolate shipped unplanned (PRs #716–#718).
+# read as authored, except FR-NG3, which is struck through and marked retired): FR-NG11 tag
+# threshold relaxed 2→1 (PR #713, single-contact tags now render); NFR-NG2 shipped under the graphMode.* i18n namespace, not network.*; click-to-isolate shipped
+# unplanned (PRs #716–#718). FR-NG3 secondary edges (reports_to/manages/colleagues) were never
+# built and FR-NG3 is RETIRED (decision 2026-10-06, DW-185; amended 2026-12-21) — see its FR line.
 dependencies: []
 relatedEpics:
   - 11 # Network visualization (FR54) — original graph view this epic supersedes
@@ -51,7 +52,7 @@ replaced.
 
 - FR-NG1: The Network page offers exactly two view modes — Company and Tags — via a segmented toggle; the filter-everything graph and its `allRelationships` seed mode are removed. The last-used mode persists across sessions (stored via the existing settings service).
 - FR-NG2: Company mode renders all contacts + companies with `works_at` edges — solid for current employment, dashed/faded for past; companies sized by headcount. When both current and past `works_at` edges exist to the same company, only the current edge renders.
-- FR-NG3: Company mode renders `reports_to` / `manages` / `colleagues` as thin secondary edges between contacts.
+- ~~FR-NG3: Company mode renders `reports_to` / `manages` / `colleagues` as thin secondary edges between contacts.~~ **RETIRED 2026-12-21** (decision 2026-10-06, DW-185; Epic 61 retro action item 12). Rationale: Company mode shipped as an employment view of contacts and companies; it fetches `works_at` only (`src/renderer/src/hooks/domain/graphModeRelations.ts`) and no story built contact↔contact edges, so the FR described a surface the product does not have. Bringing secondary edges back needs a new story with its own acceptance criteria. Stopping the unrendered fetch of those relations is tracked separately (DW-120).
 - FR-NG4: Company mode has a "show past employment" toggle, default on.
 - FR-NG5: Tag mode renders contacts + tag hub nodes sized by √(contact count), with `tagged_with` edges only.
 
@@ -126,9 +127,10 @@ So that I see who works where at a glance, without expanding nodes one by one.
 **When** the graph renders
 **Then** only the solid current edge appears between that pair (FR-NG2)
 
-**Given** `reports_to` / `manages` / `colleagues` relations exist between contacts
+~~**Given** `reports_to` / `manages` / `colleagues` relations exist between contacts
 **When** the graph renders
-**Then** they appear as thin secondary edges, visually subordinate to employment edges (FR-NG3)
+**Then** they appear as thin secondary edges, visually subordinate to employment edges (FR-NG3)~~
+_Retired with FR-NG3 (2026-12-21, DW-185): no longer an acceptance criterion of this story._
 
 **Given** the "show past employment" toggle, default on
 **When** I switch it off

@@ -18,9 +18,9 @@ import { bufferToFloat32 } from './deduplication/scoring/bufferToFloat32';
  * data-quality outliers.
  *
  * Canonical implementation lives at `src/shared/matching/normalize/Email.ts`
- * as `normalizeForMatch`. This export is kept as the stable name for the
- * three existing consumers (`DuplicateDetectionService`, `ValidationService`,
- * and the local `checkEmailExactMatch`).
+ * as `normalizeForMatch`. This export is kept as the stable name for its
+ * consumers (`DuplicateDetectionService`, `ValidationService` and the
+ * bulk-import session handlers).
  */
 export const normalizeEmailForMatch = normalizeForMatch;
 
@@ -30,29 +30,6 @@ export const normalizeEmailForMatch = normalizeForMatch;
  * substrate-spec default; user-tunable threshold UI is deferred.
  */
 export const EMBEDDING_SIMILAR_COSINE_THRESHOLD = 0.85;
-
-export function checkEmailExactMatch(
-  contact1: Entity,
-  contact2: Entity,
-  reasons: MatchReason[]
-): void {
-  const email1 = contact1.properties?.email;
-  const email2 = contact2.properties?.email;
-
-  if (email1 && email2) {
-    const normalized1 = normalizeEmailForMatch(email1);
-    const normalized2 = normalizeEmailForMatch(email2);
-
-    if (normalized1 === normalized2) {
-      reasons.push({
-        type: 'email_exact',
-        field: 'email',
-        similarity: 1.0,
-        details: `Emails match: ${normalized1}`,
-      });
-    }
-  }
-}
 
 export function checkNameFuzzyMatch(
   contact1: Entity,
@@ -91,29 +68,6 @@ export function checkNameFuzzyMatch(
   }
 }
 
-export function checkPhoneMatch(
-  contact1: Entity,
-  contact2: Entity,
-  reasons: MatchReason[]
-): void {
-  const phone1 = contact1.properties?.phone;
-  const phone2 = contact2.properties?.phone;
-
-  if (phone1 && phone2) {
-    const normalized1 = phone1.replaceAll(/\D/g, '');
-    const normalized2 = phone2.replaceAll(/\D/g, '');
-
-    if (normalized1 === normalized2 && normalized1.length >= 10) {
-      reasons.push({
-        type: 'phone_match',
-        field: 'phone',
-        similarity: 1.0,
-        details: `Phones match: ${normalized1}`,
-      });
-    }
-  }
-}
-
 /**
  * Story 45.4 / Story 4.1a — populate the `embedding_similar` match reason
  * when both contacts have a stored embedding BLOB and their cosine
@@ -146,31 +100,6 @@ export function checkEmbeddingSimilar(
       details: `Semantic similarity: ${Math.round(sim * 100)}%`,
     });
   }
-}
-
-export function calculateMultiStrategyConfidence(
-  reasons: MatchReason[]
-): number {
-  if (reasons.length === 0) return 0;
-
-  const weights: Record<MatchReasonType, number> = {
-    email_exact: 1.0,
-    phone_match: 0.9,
-    name_fuzzy: 0.7,
-    embedding_similar: 0.8,
-    linkedin_url_match: 0.95,
-    company_match: 0.5,
-  };
-
-  let totalWeight = 0,
-    weightedSum = 0;
-  for (const reason of reasons) {
-    const weight = weights[reason.type] || 0.5;
-    weightedSum += (reason.similarity || 0.5) * weight;
-    totalWeight += weight;
-  }
-
-  return totalWeight > 0 ? weightedSum / totalWeight : 0;
 }
 
 /**

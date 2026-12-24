@@ -3,7 +3,7 @@
  *
  * Verifies the on-demand scan path (`runFullScan`) routes every pair
  * comparison through `UnifiedDedupMatcher` instead of the old per-strategy
- * `findMatchReasons` switch + `calculateMultiStrategyConfidence`:
+ * `findMatchReasons` switch and its weighted-average confidence:
  *  - a `keepSeparate`-flagged pair (aggregation "never merge" rule) is never
  *    surfaced, even though its raw fields would otherwise score very high.
  *  - an otherwise-identical pair WITHOUT that rule IS surfaced.

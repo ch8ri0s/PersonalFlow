@@ -1116,6 +1116,9 @@ i18n.use(initReactI18next).init({
             clickInstruction:
               'Click any contact to focus on them and highlight their connections',
           },
+          isolate: {
+            hint: "Showing one node's connections — click the background to show all",
+          },
           controls: {
             resetToSeed: 'Reset to seed view',
             hidePastEmployment: 'Hide past employment',
@@ -1437,15 +1440,17 @@ i18n.use(initReactI18next).init({
           loadError: 'The graph could not be loaded.',
           backToClassic: 'Back to Classic',
         },
-      },
-      provenance: {
-        badge: {
-          ariaLabel: 'Source: {{source}}, set on {{date}}',
-          tooltip: 'Set on {{date}}',
-        },
-        preAuditMarker: {
-          label: 'Imported before provenance log',
-          ariaLabel: 'No source recorded — entity predates provenance log',
+        // DW-45: the source badge and pre-audit marker — inside `translation`,
+        // where i18next looks (it sat beside it and rendered raw keys).
+        provenance: {
+          badge: {
+            ariaLabel: 'Source: {{source}}, set on {{date}}',
+            tooltip: 'Set on {{date}}',
+          },
+          preAuditMarker: {
+            label: 'Imported before provenance log',
+            ariaLabel: 'No source recorded — entity predates provenance log',
+          },
         },
       },
     },

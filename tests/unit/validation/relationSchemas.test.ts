@@ -3,7 +3,13 @@ import { describe, it, expect } from 'vitest';
 import {
   employerAsOfSchema,
   contactsAtCompanySchema,
+  relationCreateSchema,
+  relationTypeSchema,
 } from '../../../src/electron/validation/relationSchemas';
+import {
+  PERSON_RELATION_TYPES,
+  isPersonRelationType,
+} from '../../../src/shared/relations/personRelationTypes';
 
 /**
  * Story 56.2 review fix: the point-in-time employment query date must be a full
@@ -137,6 +143,39 @@ describe('relationSchemas: inverted range on contactsAtCompany (Epic 56 hardenin
     const result = contactsAtCompanySchema.safeParse({
       company_id: VALID_UUID,
       date: '2024-06-01',
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+/**
+ * Story 95.1 drift guard: the IPC enum takes its person-to-person types from
+ * the shared module, and no other person-like type survives beside them.
+ */
+describe('relationTypeSchema: person-to-person vocabulary (Story 95.1)', () => {
+  const PERSON_LIKE =
+    /^(knows|colleague|classmate|neighbo|family|reports|reported|manage|mentor|referr|introduc)/;
+
+  it.each(PERSON_RELATION_TYPES)('accepts the person type %s', (type) => {
+    expect(relationTypeSchema.safeParse(type).success).toBe(true);
+  });
+
+  it('rejects the legacy `colleagues` type', () => {
+    expect(relationTypeSchema.safeParse('colleagues').success).toBe(false);
+  });
+
+  it('lists no person-like type outside the shared module', () => {
+    const outside = relationTypeSchema.options.filter(
+      (type) => !isPersonRelationType(type)
+    );
+    expect(outside.filter((type) => PERSON_LIKE.test(type))).toEqual([]);
+  });
+
+  it('accepts a person type in kg:relation:create', () => {
+    const result = relationCreateSchema.safeParse({
+      from_entity_id: VALID_UUID,
+      to_entity_id: '22222222-2222-4222-8222-222222222222',
+      relation_type: 'mentored_by',
     });
     expect(result.success).toBe(true);
   });

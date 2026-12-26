@@ -151,3 +151,177 @@ describe('RelationshipValidator — task_for (M9, AD-15)', () => {
     expect((await check('contact-1', 'company-1')).valid).toBe(false);
   });
 });
+
+/**
+ * Story 95.1 — person-to-person relations: Contact↔Contact only, and one row
+ * per fact (no reverse / inverse duplicate of a current relation).
+ */
+describe('RelationshipValidator — person relations (Story 95.1)', () => {
+  type StoredRelation = {
+    from_entity_id: string;
+    to_entity_id: string;
+    relation_type: string;
+    is_current: number;
+    deleted_at: string | null;
+  };
+
+  const PEOPLE: Record<string, Record<string, unknown>> = {
+    ana: { id: 'ana', type: 'Contact', name: 'Ana Ruiz', properties: '{}' },
+    ben: { id: 'ben', type: 'Contact', name: 'Ben Ortiz', properties: '{}' },
+    noname: {
+      id: 'noname',
+      type: 'Contact',
+      name: null,
+      properties: JSON.stringify({ first_name: 'Cleo', last_name: 'Diaz' }),
+    },
+    acme: { id: 'acme', type: 'Company', name: 'Acme', properties: '{}' },
+  };
+
+  let stored: StoredRelation[];
+  let validator: RelationshipValidator;
+
+  /**
+   * Mock `all` that evaluates the duplicate query's shape: positional
+   * params `[from, to, type, to, from, reverseType]`; undeleted rows, and
+   * current ones only on the reverse leg.
+   */
+  function makePeopleDb(): IDatabaseAccess {
+    return {
+      all: vi.fn(async (sql: string, params: unknown[] = []) => {
+        if (sql.includes('FROM entities')) {
+          const row = PEOPLE[String(params[0])];
+          return row ? [row] : [];
+        }
+        if (sql.includes('FROM relations') && params.length === 6) {
+          const [from, to, type, rFrom, rTo, rType] = params;
+          return stored
+            .filter((r) => r.deleted_at === null)
+            .filter(
+              (r) =>
+                (r.from_entity_id === from &&
+                  r.to_entity_id === to &&
+                  r.relation_type === type) ||
+                (rType !== null &&
+                  r.is_current === 1 &&
+                  r.from_entity_id === rFrom &&
+                  r.to_entity_id === rTo &&
+                  r.relation_type === rType)
+            )
+            .slice(0, 1);
+        }
+        return [];
+      }),
+      run: vi.fn(),
+      exec: vi.fn(),
+      prepare: vi.fn(),
+    } as unknown as IDatabaseAccess;
+  }
+
+  beforeEach(async () => {
+    stored = [];
+    validator = new RelationshipValidator(makePeopleDb());
+    (validator as unknown as { initialized: boolean }).initialized = true;
+    await (
+      validator as unknown as { initializeService(): Promise<void> }
+    ).initializeService();
+  });
+
+  function store(from: string, to: string, type: string, is_current = 1): void {
+    stored.push({
+      from_entity_id: from,
+      to_entity_id: to,
+      relation_type: type,
+      is_current,
+      deleted_at: null,
+    });
+  }
+
+  async function check(from: string, to: string, type: string) {
+    const result = await validator.validateRelationship({
+      from_entity_id: from,
+      to_entity_id: to,
+      relation_type: type,
+    });
+    expect(result.success).toBe(true);
+    return result.data!;
+  }
+
+  it('saves a new relation when nothing is stored', async () => {
+    const data = await check('ana', 'ben', 'knows');
+    expect(data.valid).toBe(true);
+    expect(data.errors).toEqual([]);
+  });
+
+  it('refuses the symmetric reverse and names the stored relation', async () => {
+    store('ben', 'ana', 'knows');
+    const data = await check('ana', 'ben', 'knows');
+    expect(data.valid).toBe(false);
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz',
+    ]);
+  });
+
+  it('refuses the same fact in the same direction', async () => {
+    store('ana', 'ben', 'colleague_of');
+    const data = await check('ana', 'ben', 'colleague_of');
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ana Ruiz is a colleague of Ben Ortiz',
+    ]);
+  });
+
+  it('refuses reports_to when the inverse manages is current', async () => {
+    store('ben', 'ana', 'manages');
+    const data = await check('ana', 'ben', 'reports_to');
+    expect(data.valid).toBe(false);
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz manages Ana Ruiz',
+    ]);
+  });
+
+  it('refuses manages when the inverse reports_to is current', async () => {
+    store('ben', 'ana', 'reports_to');
+    const data = await check('ana', 'ben', 'manages');
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz reports to Ana Ruiz',
+    ]);
+  });
+
+  it('saves when the reverse relation has ended (is_current = 0)', async () => {
+    store('ben', 'ana', 'knows', 0);
+    expect((await check('ana', 'ben', 'knows')).valid).toBe(true);
+  });
+
+  it('refuses an ended same-direction relation by name (unique index ignores is_current)', async () => {
+    store('ana', 'ben', 'knows', 0);
+    const data = await check('ana', 'ben', 'knows');
+    expect(data.valid).toBe(false);
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ana Ruiz knows Ben Ortiz',
+    ]);
+  });
+
+  it('saves the reverse of a directed, non-inverse type (different fact)', async () => {
+    store('ben', 'ana', 'mentored_by');
+    expect((await check('ana', 'ben', 'mentored_by')).valid).toBe(true);
+  });
+
+  it('names a contact without a stored name from its first/last name', async () => {
+    store('noname', 'ana', 'knows');
+    const data = await check('ana', 'noname', 'knows');
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Cleo Diaz are already recorded: Cleo Diaz knows Ana Ruiz',
+    ]);
+  });
+
+  it.each([
+    ['ana', 'acme'],
+    ['acme', 'ana'],
+  ])(
+    'refuses knows between %s and %s with one person message',
+    async (from, to) => {
+      const data = await check(from, to, 'knows');
+      expect(data.valid).toBe(false);
+      expect(data.errors).toEqual(['knows links two people']);
+    }
+  );
+});

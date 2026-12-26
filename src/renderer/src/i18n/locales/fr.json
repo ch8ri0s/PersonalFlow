@@ -3726,9 +3726,6 @@
       "worksAtFormer": "Travaille à (ancien)",
       "taggedWith": "Tagué avec",
       "social": "Connaît / Social",
-      "reportsTo": "Rapporte à",
-      "manages": "Gère",
-      "colleagues": "Collègues",
       "bridge": "Contact pont",
       "community": "Halo communautaire"
     },
@@ -4996,6 +4993,48 @@
       "action": "Révoquer {{host}}",
       "done": "{{host}} est révoqué dès son prochain appel.",
       "failed": "Impossible de révoquer {{host}}. Il est toujours activé."
+    }
+  },
+  "relationTypes": {
+    "knows": {
+      "from": "connaît",
+      "to": "connaît"
+    },
+    "colleague_of": {
+      "from": "collègue de",
+      "to": "collègue de"
+    },
+    "classmate_of": {
+      "from": "camarade de classe de",
+      "to": "camarade de classe de"
+    },
+    "neighbor_of": {
+      "from": "voisin de",
+      "to": "voisin de"
+    },
+    "family_of": {
+      "from": "de la famille de",
+      "to": "de la famille de"
+    },
+    "reports_to": {
+      "from": "rend compte à",
+      "to": "encadre"
+    },
+    "manages": {
+      "from": "encadre",
+      "to": "rend compte à"
+    },
+    "mentored_by": {
+      "from": "mentoré par",
+      "to": "mentore"
+    },
+    "referred_by": {
+      "from": "recommandé par",
+      "to": "a recommandé"
+    },
+    "introduced_by": {
+      "from": "présenté par",
+      "to": "a présenté"
     }
   }
 }

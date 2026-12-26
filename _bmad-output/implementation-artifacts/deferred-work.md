@@ -5451,3 +5451,69 @@ source_spec: n/a
 severity: low
 reason: Electron's `app.setLoginItemSettings` does nothing on Linux, so the Settings → General row is hidden there, and a Linux user's assistants still get `LEDGER_NOT_RUNNING` after a restart until the app is opened by hand. macOS and Windows have the option. Fix direction: write an XDG autostart entry (`~/.config/autostart/personalflow.desktop` with `Exec=<binary> --background`), read it back the same way, and keep the OS file as the only store. Trap: under AppImage `process.execPath` is a temporary mount path that changes on every launch; the stable path is `process.env.APPIMAGE` (deb and rpm installs can use `execPath`).
 status: open
+
+## Deferred from: Story 95.1 one person-to-person vocabulary (feature/epic-95-intro-paths), 2026-12-26
+
+### DW-1307: Re-creating an ended same-direction person relation fails on the unique index, not the validator
+
+origin: Story 95.1 build, 2026-12-26
+location: src/services/kg/validation/personRelationRules.ts (`findDuplicatePersonFact`: current rows only, per spec Design Notes), src/database/migrations/20251108000000-optimize-relationship-indexes.ts (`idx_relations_unique_active` on `(from, to, type) WHERE deleted_at IS NULL`, ignores `is_current`)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: medium
+reason: An ended relation (`is_current = 0`, `deleted_at IS NULL`, as 95.2's "end" will write) still occupies the unique index. Creating the same `(from, to, type)` again passes the validator (it checks current rows only) and then fails the INSERT with a raw `UNIQUE constraint failed`, which reaches IPC and MCP `link-contacts` unworded. Fix direction (95.2, where "end" lands): either restore the ended row instead of inserting, or have the duplicate check also match a same-direction row with `deleted_at IS NULL` and word it as "ended: restore it instead".
+status: done 2026-12-26
+resolution: Fixed in the same change (Story 95.1 review): the same-direction leg of `findDuplicatePersonFact` now matches any `deleted_at IS NULL` row (ended or not, like the unique index); the reverse/inverse leg keeps `is_current = 1`. Pinned by the "refuses an ended same-direction relation by name" case in tests/unit/services/kg/validation/RelationshipValidator.test.ts.
+
+### DW-1308: `relationshipTransformers.ts` is dead in production
+
+origin: Story 95.1 build, 2026-12-26 (spec Code Map asked for this entry)
+location: src/renderer/src/utils/relationshipTransformers.ts (only its test and one mock import it)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: low
+reason: It carries its own backend/frontend relation-type unions (`reports_to`/`manages`, no other person types) that drift from `src/shared/relations/personRelationTypes.ts`. Labels now come from the `relationTypes.<type>.<side>` i18n keys. Fix direction: delete the module, its test and the mock import after a reachability check from `main.tsx`.
+status: open
+
+### DW-1309: The NL-query eval results were recorded with `reported_to` in the prompt
+
+origin: Story 95.1 build, 2026-12-26
+location: src/services/kg/intelligence/nl-query-types.ts (`ALLOWED_RELATION_TYPES`, fixed `reported_to` → `reports_to`), eval/nl-query/cases.json (`reported-to-person` expectation updated), eval/nl-query/results.json (not rerun)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: low
+reason: `reported_to` was not a type anywhere, so the planner's `relation_type` never matched a stored row. The prompt now lists `reports_to`; the committed pass@1 numbers predate that change. Fix direction: rerun `npm run eval:nl-query -- --k 20 --record` with Ollama and commit the new results.json.
+status: open
+
+### DW-1310: 95.3 must widen the `knows` endpoint rule for the User entity
+
+origin: Story 95.1 build, 2026-12-26
+location: src/services/kg/validation/personRelationRules.ts (`registerPersonRelationRules`: person types are Contact → Contact only)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: medium
+reason: Epic 95 stores "I know them" as a `knows` relation from the single `User` entity to the contact. 95.1's rule (spec: Contact↔Contact only) refuses it with "knows links two people". Fix direction: in 95.3, allow `User` as the `from` endpoint of `knows` only, and keep that edge out of the person-relation list.
+status: open
+
+### DW-1311: `createSymmetricRelation` cannot be used with symmetric person types
+
+origin: Story 95.1 build, 2026-12-26
+location: src/services/kg/relationship/RelationshipHelperService.ts (`createSymmetricRelation`, no production caller)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: low
+reason: It writes A→B and B→A. For a symmetric person type the validator now refuses the second row, so the call fails and rolls the first back (docstring updated, integration test pins it). Fix direction: remove the helper (no production caller) or make it write one row for symmetric person types.
+status: open
+
+### DW-1312: The NL-query relation allowlist is not on the person vocabulary
+
+origin: Story 95.1 review, 2026-12-26
+location: src/services/kg/intelligence/nl-query-types.ts (`ALLOWED_RELATION_TYPES`, hand-written; only `knows` and `reports_to` from the person list)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: medium
+reason: Questions like "who are Ana's colleagues" or "who mentored Ben" cannot filter on `colleague_of`, `mentored_by` or `manages`. A `reports_to` filter also misses the same fact stored as `manages` the other way round. No drift test covers this list. Widening it changes the planner prompt, so it needs an eval rerun (see DW-1309). Fix direction: derive the person part from `PERSON_RELATION_TYPES`, match symmetric and inverse rows in the graph query, then rerun the NL-query eval.
+status: open
+
+### DW-1313: One-row-per-fact is checked only on create, not on restore, update or merge undo
+
+origin: Story 95.1 review, 2026-12-26 (unverified)
+location: RelationshipCRUDService (restore of a soft-deleted relation, `updateRelation` changing type or endpoints), src/services/kg/workflows/merge/MergeSnapshotService.ts:426-441 (undo re-creates relations; failures are logged as warnings)
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
+severity: medium (unverified)
+reason: `no_duplicate_person_fact` runs only inside `createRelation`. A restore or a type or endpoint update could still store a reverse or inverse duplicate. A merge undo whose re-created person relation is now refused is skipped with only a log line. What would settle it: a real-SQLite test per path (restore, update, merge then undo with a person relation whose reverse is current).
+status: open

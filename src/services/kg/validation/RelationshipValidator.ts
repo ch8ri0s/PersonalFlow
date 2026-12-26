@@ -18,41 +18,25 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { RelationType } from '../RelationshipService.types';
+import type {
+  CardinalityRule,
+  TypeCompatibilityRule,
+  ValidationContext,
+  ValidationResult,
+  ValidationRule,
+} from './RelationshipValidator.types';
+import {
+  personEndpointResult,
+  registerPersonRelationRules,
+} from './personRelationRules';
 
-export interface ValidationRule {
-  name: string;
-  validate: (context: ValidationContext) => Promise<ValidationResult>;
-  severity: 'error' | 'warning';
-}
-
-export interface ValidationContext {
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: RelationType | string;
-  properties?: Record<string, any>;
-  from_entity?: any;
-  to_entity?: any;
-  existing_relations?: any[];
-}
-
-export interface ValidationResult {
-  valid: boolean;
-  errors: string[];
-  warnings?: string[];
-}
-
-export interface CardinalityRule {
-  max?: number; // Maximum number of relations of this type
-  min?: number; // Minimum number of relations of this type
-  require_unique?: boolean; // Must have unique to_entity_id
-  require_primary?: boolean; // Must have exactly one with is_primary=true
-}
-
-export interface TypeCompatibilityRule {
-  from_types: string[]; // Allowed from_entity types
-  to_types: string[]; // Allowed to_entity types
-}
+export type {
+  CardinalityRule,
+  TypeCompatibilityRule,
+  ValidationContext,
+  ValidationResult,
+  ValidationRule,
+} from './RelationshipValidator.types';
 
 /**
  * Comprehensive relationship validator with support for:
@@ -155,6 +139,10 @@ export class RelationshipValidator extends BaseService {
 
     const fromType = context.from_entity?.type;
     const toType = context.to_entity?.type;
+
+    // Story 95.1: one plain message for a person type on a non-person end.
+    const personResult = personEndpointResult(context);
+    if (personResult) return personResult;
 
     if (!rule.from_types.includes(fromType)) {
       errors.push(
@@ -614,6 +602,12 @@ export class RelationshipValidator extends BaseService {
         },
       },
     ]);
+
+    // Story 95.1: person types — Contact <-> Contact, one row per fact.
+    registerPersonRelationRules(this.db as IDatabaseAccess, {
+      typeCompatibilityRules: this.typeCompatibilityRules,
+      customValidators: this.customValidators,
+    });
   }
 
   /**

@@ -148,7 +148,7 @@ function startModeHydration(deps: ModeHydrationDeps): () => void {
    * Collapse whatever the store is on at mount onto the mode we actually
    * render. Historically (pre-61.6e) the store shipped the legacy
    * `'allRelationships'` default, which `GraphModeCanvas` mapped to NO
-   * relation filter at all — the shell rendered `knows`/`colleagues`/
+   * relation filter at all — the shell rendered `knows`/`colleague_of`/
    * `tagged_with` edges in a graph the toggle labels "Companies". The store
    * default is the rendered default now, but a failed or slow read must still
    * land on Company mode, not on whatever the store happened to hold.

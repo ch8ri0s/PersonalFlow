@@ -160,4 +160,36 @@ describe('link-contacts tool', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Entity not found');
   });
+  // Story 95.1: the tool vocabulary is the shared person list (+ met_at,
+  // works_at, formerly_at), so `manages` is accepted and `colleagues` is not.
+  it('accepts manages in the tool input schema and rejects colleagues', () => {
+    const config = mock_server.registerTool.mock.calls[0][1];
+    const schema = config.inputSchema;
+    const base = { from_id: 'c-1', to_id: 'c-2' };
+    expect(schema.safeParse({ ...base, type: 'manages' }).success).toBe(true);
+    expect(schema.safeParse({ ...base, type: 'colleagues' }).success).toBe(
+      false
+    );
+  });
+
+  it('passes the validator naming error through to the assistant', async () => {
+    (mock_services.relationshipService as any).createRelation.mockResolvedValue(
+      {
+        success: false,
+        error:
+          'Relationship validation failed:\nAlice Smith and Bob Jones are already recorded: Bob Jones knows Alice Smith',
+      }
+    );
+
+    const result = await tool_handler({
+      from_id: 'c-1',
+      to_id: 'c-2',
+      type: 'knows',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(
+      'Alice Smith and Bob Jones are already recorded: Bob Jones knows Alice Smith'
+    );
+  });
 });

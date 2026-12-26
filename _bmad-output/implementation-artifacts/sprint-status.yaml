@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 12-09-2026 14:30
+last_updated: 12-26-2026 10:00
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -899,8 +899,8 @@ development_status:
   94-5-one-dialog-says-what-changed: backlog
   94-6-upgraded-install-walkthrough: backlog
   epic-94-retrospective: optional
-  epic-95: backlog # Who knows whom, and who can introduce me (7 stories). Added 2026-12-15 by planning-artifacts/sprint-change-proposal-2026-12-15.md (FR-L34..FR-L39 / FR-CF34..39); runs in parallel with Epic 94
-  95-1-one-person-to-person-vocabulary: backlog
+  epic-95: in-progress # Who knows whom, and who can introduce me (7 stories). Added 2026-12-15 by planning-artifacts/sprint-change-proposal-2026-12-15.md (FR-L34..FR-L39 / FR-CF34..39); runs in parallel with Epic 94
+  95-1-one-person-to-person-vocabulary: done # Story 95.1 build (bmad-build 2026-12-26): spec done; shared person vocabulary, Contact↔Contact + one-row-per-fact validator, colleagues→colleague_of migration; review 1 pass: 3 patched (incl. merge reverse-fact rollback), 11 rejected, 2 deferred; DW-1307 resolved, DW-1308..1313
   95-2-relations-on-the-contact-profile: backlog
   95-3-i-know-them: backlog
   95-4-how-can-i-reach-this-person: backlog

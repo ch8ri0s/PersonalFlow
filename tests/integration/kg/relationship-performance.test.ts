@@ -209,18 +209,20 @@ describe('Relationship Performance Integration', () => {
       data: { first_name: 'Bob' },
     });
 
-    // Create bidirectional "knows" relationships
+    // Create one directed relation each way. Story 95.1: a symmetric person
+    // type (`knows`) is stored once and its reverse is refused, so this uses
+    // the generic `related_to`.
     const aliceKnowsBob = await relationshipService.createRelation({
       from: alice.data!.id,
       to: bob.data!.id,
-      type: 'knows',
+      type: 'related_to',
       properties: { since: '2020-01-01' },
     });
 
     const bobKnowsAlice = await relationshipService.createRelation({
       from: bob.data!.id,
       to: alice.data!.id,
-      type: 'knows',
+      type: 'related_to',
       properties: { since: '2020-01-01' },
     });
 

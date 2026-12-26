@@ -66,7 +66,7 @@
         "query_types": ["graph"],
         "entity_types_include": ["Contact"],
         "terms_any": ["dubois"],
-        "relation_types": ["reported_to"]
+        "relation_types": ["reports_to"]
       }
     },
     {

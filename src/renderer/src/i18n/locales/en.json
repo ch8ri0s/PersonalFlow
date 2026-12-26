@@ -3726,9 +3726,6 @@
       "worksAtFormer": "Works at (former)",
       "taggedWith": "Tagged with",
       "social": "Knows / Social",
-      "reportsTo": "Reports to",
-      "manages": "Manages",
-      "colleagues": "Colleagues",
       "bridge": "Bridge contact",
       "community": "Community halo"
     },
@@ -4996,6 +4993,48 @@
       "action": "Revoke {{host}}",
       "done": "{{host}} is revoked from its next call.",
       "failed": "Could not revoke {{host}}. It is still enabled."
+    }
+  },
+  "relationTypes": {
+    "knows": {
+      "from": "knows",
+      "to": "knows"
+    },
+    "colleague_of": {
+      "from": "colleague of",
+      "to": "colleague of"
+    },
+    "classmate_of": {
+      "from": "classmate of",
+      "to": "classmate of"
+    },
+    "neighbor_of": {
+      "from": "neighbor of",
+      "to": "neighbor of"
+    },
+    "family_of": {
+      "from": "family of",
+      "to": "family of"
+    },
+    "reports_to": {
+      "from": "reports to",
+      "to": "manages"
+    },
+    "manages": {
+      "from": "manages",
+      "to": "reports to"
+    },
+    "mentored_by": {
+      "from": "mentored by",
+      "to": "mentors"
+    },
+    "referred_by": {
+      "from": "referred by",
+      "to": "referred"
+    },
+    "introduced_by": {
+      "from": "introduced by",
+      "to": "introduced"
     }
   }
 }

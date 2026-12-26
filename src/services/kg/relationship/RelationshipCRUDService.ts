@@ -155,9 +155,15 @@ export class RelationshipCRUDService extends BaseService {
     const reqContext =
       context || this.createDefaultContext('createRelation', options.userId);
 
+    // Returned, not thrown: handleError would log the refusal, which can
+    // name both contacts (PII). See findValidationRefusal.
+    const refusal = await this.validationHelper.findValidationRefusal(options);
+    if (refusal) {
+      return { success: false, error: refusal };
+    }
+
     return this.withRetryAndContext(
       async () => {
-        await this.validationHelper.validateRelationshipIfEnabled(options);
         this.validationHelper.verifyEntitiesExist(
           this.entityRepo,
           options.from,

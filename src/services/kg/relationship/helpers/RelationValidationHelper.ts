@@ -15,13 +15,19 @@ export class RelationValidationHelper {
   ) {}
 
   /**
-   * Validate relationship if validation is enabled
+   * The message refusing this create, or null when it may proceed (or
+   * validation is off). The caller returns the message to IPC/MCP as is.
+   *
+   * A refusal is returned, not thrown: a thrown error reaches
+   * `BaseService.handleError`, which logs `error.message`, and person-relation
+   * refusals name both contacts (Story 95.1). Logs here carry only the
+   * relation type and the entity ids — no names (PII).
    */
-  async validateRelationshipIfEnabled(
+  async findValidationRefusal(
     options: CreateRelationOptions
-  ): Promise<void> {
+  ): Promise<string | null> {
     if (!this.validationEnabled) {
-      return;
+      return null;
     }
 
     const validationResult = await this.validator.validateRelationship({
@@ -30,19 +36,28 @@ export class RelationValidationHelper {
       relation_type: options.type,
       properties: options.properties,
     });
+    const logContext = {
+      relation_type: options.type,
+      from_entity_id: options.from,
+      to_entity_id: options.to,
+    };
 
     if (!validationResult.success || !validationResult.data) {
-      throw new Error(
-        `Relationship validation failed: ${validationResult.error || 'Unknown error'}`
-      );
+      logger.error('Relationship validation could not run', {
+        ...logContext,
+        error: validationResult.error,
+      });
+      return `Relationship validation failed: ${validationResult.error || 'Unknown error'}`;
     }
 
     const validation = validationResult.data;
 
     if (!validation.valid) {
-      throw new Error(
-        `Relationship validation failed:\n${validation.errors.join('\n')}`
-      );
+      logger.warn('Relationship create refused by validation', {
+        ...logContext,
+        error_count: validation.errors.length,
+      });
+      return `Relationship validation failed:\n${validation.errors.join('\n')}`;
     }
 
     if (validation.warnings && validation.warnings.length > 0) {
@@ -50,6 +65,7 @@ export class RelationValidationHelper {
         `Relationship validation warnings for ${options.type}: ${validation.warnings.join('\n')}`
       );
     }
+    return null;
   }
 
   /**

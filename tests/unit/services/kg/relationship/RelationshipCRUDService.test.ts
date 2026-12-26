@@ -28,6 +28,7 @@ import Database from 'better-sqlite3';
 import { RelationshipCRUDService } from '../../../../../src/services/kg/relationship/RelationshipCRUDService';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import type { RelationshipEventPayload } from '../../../../../src/services/kg/events/RelationshipEventEmitter';
+import { logger } from '../../../../../src/utils/logger';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -61,7 +62,8 @@ function createSchema(db: Database.Database): void {
       properties TEXT,
       is_current INTEGER NOT NULL DEFAULT 1,
       created_at TEXT,
-      updated_at TEXT
+      updated_at TEXT,
+      deleted_at TEXT
     );
     CREATE TABLE relations (
       id TEXT PRIMARY KEY,
@@ -443,6 +445,49 @@ describe('RelationshipCRUDService', () => {
         '2026-06-30T00:00:00.000Z'
       );
       expect(ended.success).toBe(true);
+    });
+  });
+
+  // Story 95.1: a person-relation refusal names both contacts. It goes back
+  // to the caller, but must never reach a log line (PII) — so it is returned
+  // before the generic handleError path, which logs error.message.
+  describe('createRelation validation refusal', () => {
+    it('returns the naming message without logging any name', async () => {
+      db.prepare(
+        "INSERT INTO entities (id, type, name, is_current) VALUES ('ana', 'Contact', 'Ana Ruiz', 1), ('ben', 'Contact', 'Ben Ortiz', 1)"
+      ).run();
+      db.prepare(
+        "INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, is_current) VALUES ('r1', 'ben', 'ana', 'knows', 1)"
+      ).run();
+      service.setValidationEnabled(true);
+      await service.initialize(); // registers the validator's default rules
+      vi.mocked(logger.error).mockClear();
+      vi.mocked(logger.warn).mockClear();
+      vi.mocked(logger.info).mockClear();
+      vi.mocked(logger.debug).mockClear();
+
+      const result = await service.createRelation({
+        from: 'ana',
+        to: 'ben',
+        type: 'knows',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(
+        'Relationship validation failed:\nAna Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz'
+      );
+      const logged = (['error', 'warn', 'info', 'debug'] as const).flatMap(
+        (level) =>
+          vi
+            .mocked(logger[level])
+            .mock.calls.map((call) => JSON.stringify(call))
+      );
+      expect(logged).toContainEqual(
+        expect.stringContaining('Relationship create refused by validation')
+      );
+      for (const line of logged) {
+        expect(line).not.toMatch(/Ana|Ruiz|Ben|Ortiz/);
+      }
     });
   });
 });

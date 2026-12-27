@@ -3,9 +3,10 @@ status: final
 program: contact-focused-release
 stepsCompleted: [1, 2, 3, 4]
 shardedAt: '2026-12-07'
-shardedInto: 'epic-89 to epic-94 files in this folder; the stories live only there'
-epicNumberCeiling: 88 # verified 2026-12-07: epics/index.md and sprint-status.yaml stop at epic-88 (App Shell 86–88); git log --all --grep=epic- reaches 87. This program starts at Epic 89.
-requirementPrefix: 'The PRD numbers its requirements FR-L1–FR-L33. Epic 24 (licensing) already uses FR-L1–FR-L6 and NFR-L1–NFR-L2, so outside this file cite them as FR-CF1–FR-CF33 (same number). Inside this file, FR-Ln always means the Contact-Focused Release PRD.'
+shardedInto: 'epic-89 to epic-95 files in this folder; the stories live only there'
+epicNumberCeiling: 95 # verified 2026-12-07: epics/index.md and sprint-status.yaml stop at epic-88 (App Shell 86–88); git log --all --grep=epic- reaches 87. This program starts at Epic 89.
+# Epic 95 added 2026-12-15 by sprint-change-proposal-2026-12-15.md; the next new epic starts at 96.
+requirementPrefix: 'The PRD numbers its requirements FR-L1–FR-L39 (FR-L34–FR-L39 added 2026-12-15). Epic 24 (licensing) already uses FR-L1–FR-L6 and NFR-L1–NFR-L2, so outside this file cite them as FR-CF1–FR-CF39 (same number). Inside this file, FR-Ln always means the Contact-Focused Release PRD.'
 inputDocuments:
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md
@@ -135,6 +136,20 @@ All inputs were read from `origin/dev` on 2026-12-07. Two owner decisions taken 
   - Nothing is exposed to the network.
   - If tool calls fail, the release lists ChatGPT as not supported.
 - FR-L30: When the app cannot serve (agent access off, the assistant not granted, or the app not running), the assistant gets a message it can relay that says what the user must do. When the app is not running, the assistant can start it in the background at the user's request. No contact data is served while the app is closed.
+
+**Relationships and intro paths (PRD §4.7, added 2026-12-15 by `../sprint-change-proposal-2026-12-15.md`)**
+
+- FR-L34: The user records how two contacts are related, from one fixed list shared by the app, the import paths and the MCP server: knows, colleague of, classmate of, neighbour of, family of (symmetric); reports to, manages, mentored by, referred by, introduced by (directed, shown with inverse wording from the other side).
+- FR-L35: A contact's profile lists their direct relations to other people from that contact's point of view. The user adds a relation (contact + type), ends one (kept in history) or deletes one entered by mistake. A relation appears on both profiles at once.
+- FR-L36: The user marks and unmarks a contact as someone they know personally. Marked contacts are where intro paths start. Nothing is marked automatically.
+- FR-L37: From a contact's profile the user sees up to five intro paths, each starting from a marked contact, at most four introductions long, with the first person named "ask first".
+  - Only relations the user or an accepted proposal recorded.
+  - Ranked by length, then relation type, then the first person's last interaction recorded by the user or an assistant (FR-L11).
+  - No hidden-source signal and no inferred connection affects which paths appear or their order.
+  - No path: the app says so and suggests marking people the user knows.
+  - Within one second on 10,000 contacts.
+- FR-L38: From an organisation's page, the same paths ending at the organisation's current employees.
+- FR-L39: `find-path` gives an assistant the same paths and "ask first" as the app, for a person or organisation target, within AFE scope and redaction. `link-contacts` is served as a proposal the user accepts in the Suggestions view; assistants cannot end or delete relations.
 
 ### NonFunctional Requirements
 
@@ -625,7 +640,6 @@ Sources: `DESIGN.md` (D) and `EXPERIENCE.md` (E) of `ux-PersonalFlow-2026-11-26`
 
 **Open UX items that affect stories** (to resolve in epic design or carry as story notes)
 
-
 - OQ3: where the skills link opens. OQ5: closing the import dialog mid-import. OQ6 and visual item 3: helper and "You" nodes outside onboarding. OQ9: where the upgrade content stays readable. OQ10: Settings entry points for the guides. OQ11: language control placement. OQ16: install row as a browser link. OQ1 and Q8: exact privacy sentences. OQ17: mock-tagged rules and strings await confirmation.
 - Visual items open in DESIGN: 1 (dark ring), 2 (density at about 500 contacts), 4 (dark contact node `#6BA3D6` vs `--chart-3` `#60A5FA` on dev), 5 (screens not drawn) and 6 (other palettes).
 - The 11 DESIGN/EXPERIENCE inconsistencies, the model name, offline and the memory floor were resolved by the `bmad-ux` update of 2026-12-07 (PR #1138); the UX-DRs above already reflect it.
@@ -668,10 +682,16 @@ Outside this file, cite FR-Ln as FR-CFn. A suffix marks an FR split across two e
 - FR-L31: Epic 93 - step 2 "Ask your contacts"
 - FR-L32: Epic 93 - live graph pane with helper nodes
 - FR-L33: Epic 92 - one-confirmation registration, skills, per-assistant revoke
+- FR-L34: Epic 95 - one person-to-person vocabulary
+- FR-L35: Epic 95 - relations on the contact profile
+- FR-L36: Epic 95 - "I know them"
+- FR-L37: Epic 95 - intro path to a person
+- FR-L38: Epic 95 - intro path to someone at an organisation
+- FR-L39: Epic 95 - assistants find the same paths and propose relations
 
 ## Epic List
 
-Dependencies: Epics 89, 90 and 91 can start in parallel; stories that cross them: Story 91.5 needs Story 90.4 (the shared deterministic matcher), and Stories 91.9 and 92.4 need Story 90.7 (shared setup building blocks). Epic 92 needs 89 (hidden-source list filters the skills). Epic 93 needs 90, 91 and 92. Epic 94 needs 89, 91 and 93 (onboarding status reader). No epic needs a later one.
+Dependencies: Epics 89, 90 and 91 can start in parallel; stories that cross them: Story 91.5 needs Story 90.4 (the shared deterministic matcher), and Stories 91.9 and 92.4 need Story 90.7 (shared setup building blocks). Epic 92 needs 89 (hidden-source list filters the skills). Epic 93 needs 90, 91 and 92. Epic 94 needs 89, 91 and 93 (onboarding status reader). Epic 95 (added 2026-12-15) needs only shipped work and runs in parallel with Epic 94. No epic needs a later one.
 
 AFE backlog dispositions (approved with the epic list, 2026-12-07): 69.10 and 69.11 are withdrawn and absorbed into Epic 92, numbers retired; 82.1 and 82.3 are superseded by Epics 92 and 93; 85.1 and 85.2 are superseded by Epic 89; 84.3's method is reused in Epic 91; 70.9 stays in its AFE epic as an external dependency for any Windows assistant claim. 82.2 (test connection) is retired, covered by Stories 92.5 (results) and 92.10 (relayable messages); 82.4 (first prompt, watch a proposal land) stays in the AFE backlog for after this release (owner, 2026-12-07). The shared ChatGPT/Codex host id is `codex-cli` (owner, 2026-12-07; Story 92.1).
 
@@ -716,6 +736,13 @@ File: [epic-94-upgrade-without-surprises.md](./epic-94-upgrade-without-surprises
 
 Existing users open the upgraded app and are told once what changed: hidden sources stopped, revoked and their credentials deleted with data kept; AI moved to Ollama and the bundled model deleted; assistants already connected keep working.
 **FRs covered:** FR-L21 (deletion on upgrade), FR-L28
+
+### Epic 95: Who knows whom, and who can introduce me
+
+File: [epic-95-who-knows-whom-and-intro-paths.md](./epic-95-who-knows-whom-and-intro-paths.md) (7 stories). Added 2026-12-15 by `../sprint-change-proposal-2026-12-15.md`.
+
+Users record how their contacts are related from one shared list of types, see each relation on both profiles, mark the people they know personally, and ask how to reach a person or someone at an organisation, getting ranked paths that name whom to ask first. Assistants get the same paths and may propose relations for the user to accept.
+**FRs covered:** FR-L34, FR-L35, FR-L36, FR-L37, FR-L38, FR-L39
 
 ## Epics and Stories
 

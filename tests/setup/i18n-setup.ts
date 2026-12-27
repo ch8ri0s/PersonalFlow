@@ -36,6 +36,8 @@ i18n.use(initReactI18next).init({
         dataTable: enLocale.dataTable,
         // Story 90.2: the import page's export steps — the real catalog
         import: enLocale.import,
+        // Story 95.1: person-to-person relation wording — the real catalog
+        relationTypes: enLocale.relationTypes,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -1368,20 +1370,6 @@ i18n.use(initReactI18next).init({
             confirmSuccess: 'Contact updated successfully!',
             confirmError: 'Failed to update contact. Please try again.',
             noChanges: 'I could not extract any updates from your message.',
-          },
-          query: {
-            title: 'Query Results',
-            resultCount: '{{count}} result found',
-            resultCount_other: '{{count}} results found',
-            noResults: 'No contacts found matching your query.',
-            noProvider:
-              'Answering questions needs local AI, which is not ready yet.',
-            entityType: {
-              Contact: 'Contact',
-              Company: 'Company',
-              Note: 'Note',
-              Tag: 'Tag',
-            },
           },
         },
         syncConflicts: {

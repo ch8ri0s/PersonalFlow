@@ -5,10 +5,15 @@
  */
 
 import type { MultiGraph } from 'graphology';
+import i18next from 'i18next';
 import { logger } from '../../utils/logger';
 import { relationDirectClient } from '../../ipc/clients';
 import { relationEdgeIsCurrent } from './useGraphModel.helpers';
 import type { GraphNodeMode } from './graphNodeMode';
+import {
+  isPersonRelationType,
+  personRelationLabelKey,
+} from '../../../../shared/relations/personRelationTypes';
 
 /** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
 export const UUID_RE =
@@ -52,7 +57,7 @@ function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
 /**
  * Cap passed to `getGraphEdges` for seed-to-seed edge population. Higher than
  * the server's own default (5000) because full-load Company mode (Story 61.1)
- * can have more relations than nodes once reports_to/manages/colleagues are
+ * can have more relations than nodes once reports_to/manages/colleague_of are
  * populated — the server truncates silently past this count, so a returned
  * edge count at (or above) the cap logs a warning rather than corrupting the
  * graph invisibly.
@@ -198,7 +203,7 @@ export function dedupeCurrentOverPastEmployment(
  * `getGraphEdges` returns EVERY edge incident to a seed id with no type
  * filter, and `mergeSeedEdges` only drops edges whose other endpoint is not a
  * seed. Dropping Companies from the Tag-mode seed therefore kills `works_at`
- * for free — but `knows` / `colleagues` / `reports_to` are contact↔contact,
+ * for free — but `knows` / `colleague_of` / `reports_to` are contact↔contact,
  * i.e. seed-to-seed, and would otherwise survive into Tag mode.
  *
  * Relation type alone would NOT keep entity types out either:
@@ -223,6 +228,20 @@ export function filterRelationsForMode(
   const allowed = mode ? MODE_RELATION_ALLOWLIST[mode] : undefined;
   if (!allowed) return relations;
   return relations.filter((rel) => allowed.includes(rel.relation_type));
+}
+
+/**
+ * Edge `label` for a relation type: the translated wording for a person type
+ * (Story 95.1, `relationTypes.<type>.from` — an edge reads from its `from`
+ * endpoint), else the type with underscores as spaces. Edge labels are not
+ * rendered today (`renderEdgeLabels: false`); this keeps the attribute right.
+ */
+export function relationEdgeLabel(relationType: string): string {
+  if (isPersonRelationType(relationType)) {
+    const key = personRelationLabelKey(relationType, 'from');
+    if (i18next.exists(key)) return i18next.t(key);
+  }
+  return relationType.replaceAll('_', ' ');
 }
 
 /** Merge seed-to-seed edges from a batch result map into the graph. */
@@ -259,7 +278,7 @@ export function mergeSeedEdges(
     try {
       graph.mergeEdge(from, to, {
         relationType: rel.relation_type,
-        label: rel.relation_type.replaceAll('_', ' '),
+        label: relationEdgeLabel(rel.relation_type),
         hidden: false,
         isCurrent: relationEdgeIsCurrent(rel),
       });

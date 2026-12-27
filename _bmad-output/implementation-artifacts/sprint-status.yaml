@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 12-09-2026 14:30
+last_updated: 12-26-2026 10:00
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -831,7 +831,7 @@ development_status:
   88-3-the-activity-popover: backlog
   epic-88-retrospective: optional
 
-  # ── Contact-Focused Release (Epics 89–94) ─────────────────────────────────
+  # ── Contact-Focused Release (Epics 89–95) ─────────────────────────────────
   # Added 2026-12-07 with planning-artifacts/epics/program-contact-focused-release.md
   # (sharded into epic-89..94 files). Inputs: prds/prd-PersonalFlow-2026-11-25,
   # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
@@ -899,6 +899,15 @@ development_status:
   94-5-one-dialog-says-what-changed: backlog
   94-6-upgraded-install-walkthrough: backlog
   epic-94-retrospective: optional
+  epic-95: in-progress # Who knows whom, and who can introduce me (7 stories). Added 2026-12-15 by planning-artifacts/sprint-change-proposal-2026-12-15.md (FR-L34..FR-L39 / FR-CF34..39); runs in parallel with Epic 94
+  95-1-one-person-to-person-vocabulary: done # Story 95.1 build (bmad-build 2026-12-26): spec done; shared person vocabulary, Contact↔Contact + one-row-per-fact validator, colleagues→colleague_of migration; review 1 pass: 3 patched (incl. merge reverse-fact rollback), 11 rejected, 2 deferred; DW-1307 resolved, DW-1308..1313
+  95-2-relations-on-the-contact-profile: backlog
+  95-3-i-know-them: backlog
+  95-4-how-can-i-reach-this-person: backlog
+  95-5-how-can-i-reach-someone-at-this-organisation: backlog
+  95-6-assistants-find-the-same-intro-paths: backlog
+  95-7-assistants-propose-relations: backlog
+  epic-95-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:

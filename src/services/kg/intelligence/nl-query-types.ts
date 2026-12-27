@@ -24,7 +24,7 @@ export const ALLOWED_RELATION_TYPES = [
   'works_at',
   'formerly_at',
   'knows',
-  'reported_to',
+  'reports_to',
   'member_of',
   'tagged_with',
 ] as const;

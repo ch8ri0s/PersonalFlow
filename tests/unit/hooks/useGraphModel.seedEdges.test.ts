@@ -3,12 +3,15 @@
  * Unit tests for seed-edge dedup and merge (Story 61.1, AC4).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { MultiGraph } from 'graphology';
+import i18next from 'i18next';
+import fr from '../../../src/renderer/src/i18n/locales/fr.json';
 import {
   dedupeCurrentOverPastEmployment,
   filterRelationsForMode,
   mergeSeedEdges,
+  relationEdgeLabel,
   type RelationRow,
 } from '../../../src/renderer/src/hooks/domain/useGraphModel.seedEdges';
 
@@ -266,5 +269,51 @@ describe('mergeSeedEdges — mode allowlist', () => {
     );
 
     expect(g.size).toBe(1);
+  });
+});
+
+describe('mergeSeedEdges — person relation labels (Story 95.1)', () => {
+  beforeAll(async () => {
+    // French, whose wording differs from the underscore fallback, so the
+    // assertions prove the translation is read.
+    await i18next.init({
+      lng: 'fr',
+      resources: { fr: { translation: { relationTypes: fr.relationTypes } } },
+    });
+  });
+
+  it('labels a person edge with its translated wording from the from side', () => {
+    const g = new MultiGraph();
+    g.addNode('contact-1', { isSeed: true, x: 0, y: 0 });
+    g.addNode('contact-2', { isSeed: true, x: 0, y: 0 });
+
+    mergeSeedEdges(
+      g,
+      {
+        'contact-1': [
+          {
+            id: 'r1',
+            from_entity_id: 'contact-1',
+            to_entity_id: 'contact-2',
+            relation_type: 'mentored_by',
+          },
+        ],
+      },
+      new Set(['contact-1', 'contact-2'])
+    );
+
+    const [edge] = g.edges('contact-1', 'contact-2');
+    expect(g.getEdgeAttribute(edge, 'label')).toBe('mentoré par');
+    expect(g.getEdgeAttribute(edge, 'relationType')).toBe('mentored_by');
+  });
+
+  it('uses the translation, not the underscore fallback, for person types', () => {
+    expect(relationEdgeLabel('colleague_of')).toBe('collègue de');
+    expect(relationEdgeLabel('reports_to')).toBe('rend compte à');
+  });
+
+  it('falls back to the underscore-replaced type for other relations', () => {
+    expect(relationEdgeLabel('works_at')).toBe('works at');
+    expect(relationEdgeLabel('tagged_with')).toBe('tagged with');
   });
 });

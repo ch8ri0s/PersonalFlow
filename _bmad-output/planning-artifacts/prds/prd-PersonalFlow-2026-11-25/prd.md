@@ -2,7 +2,7 @@
 title: PersonalFLOW Contact-Focused Release
 status: final
 created: 2026-11-25
-updated: 2026-12-07
+updated: 2026-12-15
 parent_prd: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
 amends:
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
@@ -15,7 +15,7 @@ amends:
 
 This PRD narrows the scope of the next release. It layers on the Product PRD (2026-01-28, `FR1`–`FR80`) and the Assistant Front-End PRD (2026-09-08, `FR-1`–`FR-36`). Where it conflicts with either, this document wins for this release. Section 8 lists the overrides by group.
 
-Requirements here are numbered `FR-L1`–`FR-L33`. IDs are stable and were assigned in the order decisions were taken, so they do not always follow section order. Gaps in the question and assumption numbers are items closed during drafting; `.memlog.md` records each.
+Requirements here are numbered `FR-L1`–`FR-L39` (`FR-L34`–`FR-L39` added 2026-12-15). IDs are stable and were assigned in the order decisions were taken, so they do not always follow section order. Gaps in the question and assumption numbers are items closed during drafting; `.memlog.md` records each.
 
 The release hides features; it does not remove them. Anything hidden can return later without being rebuilt.
 
@@ -28,7 +28,7 @@ PersonalFLOW is a private contact graph that lives on your machine. You fill it 
 This release puts its effort into four things:
 
 1. **Contacts**: get them in, keep them clean, find any of them instantly.
-2. **Graph view**: see how people and organisations connect.
+2. **Graph view**: see how people and organisations connect, record who knows whom, and find who can introduce you.
 3. **MCP server**: an assistant already on the machine queries and updates the graph, with PersonalFLOW as the source of truth.
 4. **Local AI queries**: ask in plain language, answered on the machine.
 
@@ -45,6 +45,7 @@ No account sign-in is needed to get value. Email is not part of the product stor
 - When I think about my network, I want to see who connects to whom.
 - When I am already working in an AI assistant, I want it to answer from my real contacts, not from what I paste in.
 - When I ask a question about my contacts, I want the answer computed on my machine.
+- When I want to meet someone, I want to see who in my network can introduce me, and whom to ask first.
 
 ### 2.2 Non-Users (this release)
 
@@ -315,6 +316,34 @@ Q3 verified this on macOS on 2026-12-07: a tool call and self-registration both 
 
 When an assistant asks for contact data and PersonalFLOW cannot serve it (agent access off, the assistant not granted, or the app not running), the assistant receives a message it can relay that says what the user needs to do. When the app is not running, the assistant can start it in the background at the user's request. Assistants do not get contact data while the app is closed (`addendum.md` §D).
 
+### 4.7 Relationships and Intro Paths
+
+Added 2026-12-15 by `../../sprint-change-proposal-2026-12-15.md` (Epic 95).
+
+#### FR-L34: Typed relations between people
+
+The user can record how two contacts are related, choosing one type from a fixed list: knows, colleague of, classmate of, neighbour of, family of, referred by, mentored by, reports to, manages, introduced by. Symmetric types (knows, colleague of, classmate of, neighbour of, family of) read the same from both sides. Directed types show their inverse wording from the other side (for example "reports to Ana" on one profile and "manages Ben" on the other). The app, the import paths and the MCP server accept the same list.
+
+#### FR-L35: Relations on the contact profile
+
+A contact's profile lists their direct relations to other people, with the type, from that contact's point of view. From there the user can add a relation (pick a contact and a type), end a relation that no longer holds (it stays in history), or delete one entered by mistake. A relation appears on both contacts' profiles at once.
+
+#### FR-L36: "I know them"
+
+The user can mark a contact as someone they know personally, and unmark them. Marked contacts are where intro paths start. No contact is marked automatically.
+
+#### FR-L37: Intro path to a person
+
+From a contact's profile the user asks how to reach them. The app shows up to five paths, each starting from a contact the user knows (FR-L36), at most four introductions long, with the first person named as "ask first". Paths use only relations the user or an accepted proposal recorded. Ranking is by length, then by relation type, then by when the user or an assistant last recorded an interaction with the first person (FR-L11). Nothing from a hidden source and no inferred connection affects which paths appear or their order. When no path exists, the app says so and suggests marking people the user knows. The answer comes within one second on a graph of 10,000 contacts.
+
+#### FR-L38: Intro path to someone at an organisation
+
+From an organisation's page the user asks how to reach someone there. The paths end at the organisation's current employees and follow FR-L37's rules.
+
+#### FR-L39: Assistants see the same paths and may propose relations
+
+`find-path` gives an assistant the same paths and the same "ask first" person as the app, for a person or an organisation target, subject to the Assistant Front-End PRD's scope and redaction rules. An assistant may propose a relation between two contacts with `link-contacts`. The proposal appears in the Suggestions view, and nothing changes in the graph until the user accepts it. Assistants cannot end or delete relations.
+
 ## 5. Non-Goals (Explicit)
 
 - No Gmail, LinkedIn, calendar or Outlook integration is visible in this release.
@@ -336,20 +365,22 @@ When an assistant asks for contact data and PersonalFLOW cannot serve it (agent 
 - Ollama as default, guided setup, bundled generation model dropped (FR-L17 to FR-L21, FR-L27).
 - Assistant connection aligned with the scope, with guided registration and ChatGPT desktop (FR-L22 to FR-L25, FR-L30, FR-L33).
 - User-facing copy: no offer to connect a mailbox or calendar anywhere in the app, apart from the FR-L28 upgrade notice and the FR-L5 export hints.
+- Typed person-to-person relations, "I know them", and intro paths in the app and for assistants (FR-L34 to FR-L39).
 
 ### 6.2 Out of Scope for This Release
 
-| Item                                                             | Earlier commitment                           | Treatment                                                                                                                                                   |
-| ---------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gmail integration                                                | Product PRD MVP; Epics 5, 34                 | Hidden, code kept                                                                                                                                           |
-| Gmail code removal and scan-state export                         | FR-23, Epic 85                               | Deferred; no export is needed while data and code are kept                                                                                                  |
-| Remaining agent write tools and the Review Console               | FR-4 to FR-7, FR-28, FR-30; Epics 77, 78, 83 | No longer a precondition for hiding Gmail; stay on the Assistant Front-End roadmap. `propose-contact` and `record-interaction` are already shipped and stay |
-| LinkedIn extension and profile tab                               | `FR59`, `FR80`; Epics 35, 44, 50, 57, 59     | Hidden                                                                                                                                                      |
-| Calendar integration                                             | `FR51`, FR-24                                | Hidden                                                                                                                                                      |
-| Outlook / Microsoft 365 sync                                     | `FR79`, Epic 54                              | Hidden; 54-4 write-back paused                                                                                                                              |
-| Email tag linking, email content extraction                      | Epics 46, 18                                 | Paused                                                                                                                                                      |
-| Zero-Cloud Profile (external local agent)                        | FR-31 to FR-33, Epic 84                      | Deferred; in-app local AI covers the fully local case. Its evaluation approach (Story 84.3) is reused for SM-L4                                             |
-| Evidence Ledger, introductions, licensing, macOS Share Extension | Epics 74–76, 19–22, 24, 66–67                | Unbuilt and not planned for this release `[ASSUMPTION: A-9]`                                                                                                |
+| Item                                                                               | Earlier commitment                           | Treatment                                                                                                                                                   |
+| ---------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gmail integration                                                                  | Product PRD MVP; Epics 5, 34                 | Hidden, code kept                                                                                                                                           |
+| Gmail code removal and scan-state export                                           | FR-23, Epic 85                               | Deferred; no export is needed while data and code are kept                                                                                                  |
+| Remaining agent write tools and the Review Console                                 | FR-4 to FR-7, FR-28, FR-30; Epics 77, 78, 83 | No longer a precondition for hiding Gmail; stay on the Assistant Front-End roadmap. `propose-contact` and `record-interaction` are already shipped and stay |
+| LinkedIn extension and profile tab                                                 | `FR59`, `FR80`; Epics 35, 44, 50, 57, 59     | Hidden                                                                                                                                                      |
+| Calendar integration                                                               | `FR51`, FR-24                                | Hidden                                                                                                                                                      |
+| Outlook / Microsoft 365 sync                                                       | `FR79`, Epic 54                              | Hidden; 54-4 write-back paused                                                                                                                              |
+| Email tag linking, email content extraction                                        | Epics 46, 18                                 | Paused                                                                                                                                                      |
+| Zero-Cloud Profile (external local agent)                                          | FR-31 to FR-33, Epic 84                      | Deferred; in-app local AI covers the fully local case. Its evaluation approach (Story 84.3) is reused for SM-L4                                             |
+| Evidence Ledger, licensing, macOS Share Extension                                  | Epics 74–76, 24, 66–67                       | Unbuilt and not planned for this release `[ASSUMPTION: A-9]`                                                                                                |
+| Network introductions between PersonalFLOW users (cloud N+2 requests, intro inbox) | Epics 19–22                                  | Unbuilt and not planned. Local intro paths over the user's own graph are in scope (FR-L37, FR-L38; added 2026-12-15)                                        |
 
 ## 7. Success Metrics
 
@@ -360,7 +391,7 @@ When an assistant asks for contact data and PersonalFLOW cannot serve it (agent 
 - **SM-L1 Time to first graph.** From first launch to a graph of the user's own contacts, without signing in to any account, on a 500-contact address book. With FR-L32 this is reached on onboarding step 1, in the graph pane. Bound: to set.
 - **SM-L3 Lookup without AI.** On an install with no model, name, phone and email lookups pass the FR-L12 to FR-L14 checks. Pass or fail.
 - **SM-L4 Local query success.** Pass rate of plain-language queries on the recommended model against a fixed evaluation set built the way Epic 84 Story 84.3 planned. The default model is `qwen3.5:4b-q4_K_M` (FR-L18). The evaluation sets the threshold and set size, in English, French and German, and confirms the default model and the minimum Ollama version.
-- **SM-L6 Nothing hidden leaks.** The FR-L9 walkthrough passes on a fresh and an upgraded install. Pass or fail.
+- **SM-L6 Nothing hidden leaks.** The FR-L9 walkthrough passes on a fresh and an upgraded install. Pass or fail. The walkthrough includes the relation card, the intro panels and relation proposals (Epic 95).
 
 ### 7.2 After release (baseline only, no target yet)
 
@@ -397,6 +428,7 @@ One row per group. "AFE" is the Assistant Front-End PRD.
 | AFE PRD         | FR-17 Skill Pack                                                                                           | Skills that rely on a PersonalFLOW hidden source are adjusted or withheld (FR-L23), including the skills added at registration (FR-L33); skills that use the assistant's own mail access are unaffected                                                                                                                                                                  |
 | AFE PRD         | FR-19 and §6.2: assistants served by a copyable setup ("copyable snippet" there); ChatGPT desktop untested | Guided registration for every named assistant, with automatic skill install for ChatGPT desktop and a guided skill upload for Claude Desktop (FR-L33); ChatGPT desktop supported on macOS (FR-L25, Q3); the copyable setup stays for "Other assistant" and as the fallback (FR-L24). ChatGPT web stays unsupported; the architecture override of 2026-10-03 is unchanged |
 | AFE PRD         | FR-11, FR-12 consent per assistant                                                                         | Unchanged in substance. The FR-L33 confirmation grants one named assistant the default rights (read and propose, with default redaction); an "Other assistant" is granted only when the user approves it after its first connection (FR-L24)                                                                                                                             |
+| AFE PRD         | Agent write tools beyond `add-contact` unserved until the Review Console (FR-4 to FR-7)                    | `link-contacts` is served as a proposal (FR-L39, 2026-12-15); `remove-relation` and the other write tools stay as they are                                                                                                                                                                                                                                               |
 | AFE PRD         | §8.1 Zero-Cloud Profile is a release requirement (FR-31 to FR-33); Epic 84                                 | Deferred                                                                                                                                                                                                                                                                                                                                                                 |
 | AFE PRD         | SM-5 graph growth without Gmail, baselined on the deprecation export                                       | Not measurable as written; see CM-L2                                                                                                                                                                                                                                                                                                                                     |
 | AFE PRD         | Non-goal "No telemetry"                                                                                    | Unresolved against the shipped opt-in telemetry (Epic 28); see Q8                                                                                                                                                                                                                                                                                                        |

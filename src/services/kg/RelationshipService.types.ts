@@ -8,15 +8,18 @@
  * @module RelationshipService.types
  */
 
+import type { PersonRelationType } from '../../shared/relations/personRelationTypes';
+
 // Common relationship types in the Knowledge Graph
 export type RelationType =
+  // Person-to-person relationships (Story 95.1): the one shared list —
+  // knows, colleague_of, reports_to/manages, mentored_by, …
+  | PersonRelationType
   // Contact relationships
   | 'has_email'
   | 'has_phone'
   | 'has_social_profile'
   | 'works_at'
-  | 'reports_to'
-  | 'manages'
   // Company relationships
   | 'subsidiary_of'
   | 'partner_with'
@@ -39,6 +42,27 @@ export type RelationType =
   | 'related_to'
   | 'associated_with'
   | 'derived_from';
+
+/**
+ * Story 95.1 drift guard (checked by `npm run typecheck`): no person-like
+ * literal may sit in `RelationType` beside the shared `PersonRelationType`.
+ * Fails to compile when one is added by hand (e.g. `'colleagues'`).
+ */
+type AssertNever<T extends never> = T;
+type PersonLikeLiteral = `${
+  | 'knows'
+  | 'colleague'
+  | 'classmate'
+  | 'neighbo'
+  | 'family'
+  | 'report'
+  | 'manage'
+  | 'mentor'
+  | 'referr'
+  | 'introduc'}${string}`;
+export type NoStrayPersonRelationType = AssertNever<
+  Extract<Exclude<RelationType, PersonRelationType>, PersonLikeLiteral>
+>;
 
 export interface Relation {
   id: string;

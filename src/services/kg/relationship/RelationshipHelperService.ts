@@ -41,12 +41,16 @@ export class RelationshipHelperService extends BaseService {
    * Create a symmetric (bidirectional) relationship
    * Creates both A -> B and B -> A relationships
    *
+   * Not for person-to-person types (Story 95.1): a symmetric person type such
+   * as `colleague_of` is stored as ONE row and read in both directions, so
+   * the validator refuses the reverse row and this call fails (the forward
+   * row is rolled back). Create those with a single `createRelation`.
+   *
    * @example
-   * // Create mutual "colleague_of" relationship
    * await relationshipService.createSymmetricRelation({
-   *   entity1: contactA_id,
-   *   entity2: contactB_id,
-   *   type: 'colleague_of',
+   *   entity1: entityA_id,
+   *   entity2: entityB_id,
+   *   type: 'related_to',
    *   properties: { since: '2024-01-01' }
    * });
    */

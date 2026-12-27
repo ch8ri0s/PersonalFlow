@@ -874,10 +874,11 @@ describe('RelationshipServiceFacade Integration Tests', () => {
           EntityFactory.createBatch('Contact', 2)
         );
 
+        // A generic type: symmetric person types are stored once (95.1).
         const result = await facade.createSymmetricRelation({
           entity1: entities[0].id,
           entity2: entities[1].id,
-          type: 'knows',
+          type: 'related_to',
           properties: { strength: 0.8 },
         });
 
@@ -887,6 +888,30 @@ describe('RelationshipServiceFacade Integration Tests', () => {
         expect(result.data!.forward.to_entity_id).toBe(entities[1].id);
         expect(result.data!.reverse.from_entity_id).toBe(entities[1].id);
         expect(result.data!.reverse.to_entity_id).toBe(entities[0].id);
+      });
+
+      it('refuses a symmetric person type and rolls the forward row back (Story 95.1)', async () => {
+        const entities = await seedEntities(
+          db,
+          EntityFactory.createBatch('Contact', 2)
+        );
+
+        const result = await facade.createSymmetricRelation({
+          entity1: entities[0].id,
+          entity2: entities[1].id,
+          type: 'knows',
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('are already recorded');
+        const current = db.instance
+          .prepare(
+            `SELECT COUNT(*) AS n FROM relations
+             WHERE relation_type = 'knows' AND is_current = 1
+               AND deleted_at IS NULL`
+          )
+          .get() as { n: number };
+        expect(current.n).toBe(0);
       });
     });
 

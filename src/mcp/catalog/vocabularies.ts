@@ -5,6 +5,7 @@
  */
 
 import { isHiddenSource } from '../../shared/hiddenSources';
+import { PERSON_RELATION_TYPES } from '../../shared/relations/personRelationTypes';
 
 export const INTERACTION_TYPES = [
   'email',
@@ -44,19 +45,15 @@ export function hiddenSourceAsAgent(value: unknown): unknown {
   return legacy ? 'agent' : value;
 }
 
+/**
+ * `link-contacts` types: the shared person-to-person list (Story 95.1) plus
+ * the contact-to-organisation/meeting links the tool also writes.
+ */
 export const LINK_RELATION_TYPES = [
-  'knows',
-  'colleague_of',
-  'classmate_of',
-  'neighbor_of',
-  'family_of',
-  'referred_by',
+  ...PERSON_RELATION_TYPES,
   'met_at',
   'works_at',
   'formerly_at',
-  'mentored_by',
-  'reports_to',
-  'introduced_by',
 ] as const;
 
 export const FIND_PATH_MAX_DEPTH = 4;

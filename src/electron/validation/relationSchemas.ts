@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { uuidSchema } from './commonSchemas';
+import { PERSON_RELATION_TYPES } from '../../shared/relations/personRelationTypes';
 
 export const relationTypeSchema = z.enum([
   'has_email',
@@ -19,9 +20,8 @@ export const relationTypeSchema = z.enum([
   'has_preference',
   'has_consent',
   'has_integration',
-  'reports_to',
-  'manages',
-  'colleagues',
+  // Story 95.1: the person-to-person types come from the one shared list.
+  ...PERSON_RELATION_TYPES,
 ]);
 
 export const relationCreateSchema = z.object({

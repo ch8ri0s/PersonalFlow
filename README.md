@@ -1,5 +1,7 @@
 # PersonalFLOW
 
+[![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue.svg)](LICENSE)
+
 A privacy-focused contact management system for freelancers, consultants, and small teams.
 
 ## Overview

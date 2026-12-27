@@ -65,7 +65,7 @@ loop_budget:
 
 ## Squad
 
-- **Slice owner:** Olivier (`oschaer@gmail.com`)
+- **Slice owner:** Olivier
 - **Contract pair (beat 2):** workflow subagent + `softcom-check` audit
 - **Reviewer:** Olivier (PR review; a human merges)
 - **Date framed:** 2026-10-18

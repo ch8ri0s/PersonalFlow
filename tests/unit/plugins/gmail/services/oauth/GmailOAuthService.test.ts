@@ -991,7 +991,10 @@ describe('GmailOAuthService', () => {
       const { service } = buildHarness();
       vi.spyOn(service, 'handleCallback').mockResolvedValue({
         success: true,
-        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+        data: {
+          email: 'alex.sample@gmail.com',
+          integration_id: INTEGRATION_ID,
+        },
       });
       const listener = vi.fn();
       service.onOAuthCompleted(listener);
@@ -1001,7 +1004,7 @@ describe('GmailOAuthService', () => {
       expect(listener).toHaveBeenCalledTimes(1);
       expect(listener).toHaveBeenCalledWith({
         integration_id: INTEGRATION_ID,
-        email: 'oschaer@gmail.com',
+        email: 'alex.sample@gmail.com',
         oauth_state: expect.any(String),
       });
     });
@@ -1124,7 +1127,10 @@ describe('GmailOAuthService', () => {
       const { service } = buildHarness();
       vi.spyOn(service, 'handleCallback').mockResolvedValue({
         success: true,
-        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+        data: {
+          email: 'alex.sample@gmail.com',
+          integration_id: INTEGRATION_ID,
+        },
       });
       const listener = vi.fn();
       service.onOAuthCompleted(listener)();
@@ -1177,7 +1183,10 @@ describe('GmailOAuthService', () => {
 
       settle({
         success: true,
-        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+        data: {
+          email: 'alex.sample@gmail.com',
+          integration_id: INTEGRATION_ID,
+        },
       });
       await expect(pending).resolves.toBeUndefined();
     });

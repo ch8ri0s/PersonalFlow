@@ -50,7 +50,7 @@ Questions to resolve in beat 2 (Contract). Parked here, not now.
 
 ## Squad
 
-- **Slice owner:** Olivier (`oschaer@gmail.com`)
+- **Slice owner:** Olivier
 - **Contract pair (beat 2):** Olivier + `personalflow-backend` agent (already reviewed the source spec on 2026-05-19 and caught five BLOCKER-class gaps — high-precedent reviewer for this subsystem)
 - **Reviewer:** `personalflow-backend` agent (async)
 - **Date framed:** 2026-05-27

@@ -14,9 +14,9 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@remotion/bundler": "^4.0.443",
-    "@remotion/cli": "^4.0.443",
-    "@remotion/renderer": "^4.0.443",
+    "@remotion/bundler": "^4.0.551",
+    "@remotion/cli": "^4.0.551",
+    "@remotion/renderer": "^4.0.551",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "remotion": "^4.0.443"

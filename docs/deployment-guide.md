@@ -328,6 +328,8 @@ PersonalFLOW uses GitHub Actions with multiple workflow files for different purp
 
 ### 5.1 Quality Gate (`quality-gate.yml`)
 
+> **Note:** there is no `quality-gate.yml` any more. These checks now run as the `Quality` job of `optimized-unified-ci-cd.yml` (section 5.2). The stage list below is the historical shape of the gate, not a file to look for.
+
 **Triggers**: Push to `main`, `dev`, `GPT5`; pull requests to `main`, `dev`
 
 **Runner**: `ubuntu-latest` with Node.js 22.x
@@ -382,32 +384,33 @@ preflight (Smart Change Detection)
 - `integration`: Config files changed -- run integration tests
 - `skip`: No relevant changes
 
-### 5.3 Draft Release (`release.yml`)
+### 5.3 Packaging dry run (`optimized-unified-ci-cd.yml`, manual dispatch)
 
-**Trigger**: Manual dispatch only (`workflow_dispatch`)
+There is no separate `release.yml`. A dry run is a `workflow_dispatch` of `optimized-unified-ci-cd.yml`.
 
 **Inputs**:
-- `version`: Version string (e.g., `v1.0.5`) -- required
-- `prerelease`: Boolean flag for pre-release marking
+- `platform_build`: set to `true` to run the platform packaging jobs
+- `platform`: `Windows`, `macOS` or `both`
+- `skip_tests`, `force_build`: optional
 
-**Pipeline**:
-1. **Pre-release validation**: Semantic version format check, package.json consistency
-2. **Multi-platform build**: macOS (DMG) and Windows (EXE) in parallel
-3. **Code signing**: Certificate import and signing on macOS
-4. **Artifact upload**: 30-day retention for testing
-5. **Release summary**: Build status report
+```bash
+gh workflow run optimized-unified-ci-cd.yml --ref main \
+  -f platform_build=true -f platform=both
+```
 
-### 5.4 Production Release (`release-production.yml`)
+**What it does**: runs Preflight, Quality, Tests, Build and E2E, then packages and signs the chosen platforms. Installers are uploaded as run artifacts (`installers-macOS`, `installers-Windows`). **Nothing is published**: the release, notes and promote jobs only run on a published release (section 5.4). Use it before a release to prove both platforms build, without minting a version.
 
-**Triggers**: Push of version tags (`v*.*.*`, `v*.*.*-beta.*`, `v*.*.*-alpha.*`), manual dispatch
+### 5.4 Production release (`optimized-unified-ci-cd.yml`, `release: published`)
 
-**Pipeline**:
-1. **Pre-release validation**: Version extraction, package.json version match, TypeScript check, lint, tests
-2. **Multi-platform build**: macOS (universal DMG + ZIP) and Windows (x64 NSIS)
-3. **Code signing**: macOS certificates + notarization, Windows Authenticode
-4. **Checksum generation**: SHA-256 checksums for all artifacts
-5. **GitHub Release creation**: Auto-generated release notes, artifact attachment, channel detection (stable/beta/alpha)
-6. **Auto-update support**: `latest*.yml` files published for electron-updater
+**Trigger**: a GitHub release **published** in `ch8ri0s/PersonalFlow`. **Pushing a tag does not start anything.** The tag is only the ref the release points at.
+
+**Pipeline** (all in `optimized-unified-ci-cd.yml`):
+1. **Gates**: Preflight, Tests, Build, E2E must pass (Tests may be skipped when no source changed).
+2. **Release macOS / Release Windows** (matrix): builds, signs, notarizes (macOS) and uploads. Both platforms upload to the **artifacts repo `ch8ri0s/personalflow-releases`**, not to this repo, using the `RELEASES_REPO_TOKEN` secret. A draft release for the tag is created there first.
+3. **Release Notes** and **Release Extension ZIP**: notes and the browser-extension package.
+4. **Promote release**: checks that the draft holds `latest-mac.yml`, `latest.yml`, a `.dmg` and a `.exe`, then publishes it (`--draft=false`). If anything is missing it refuses, and the draft stays invisible.
+
+A published release becomes `latest` immediately, and the update feed serves it. A draft is never `latest`, so a failed release leaves existing installs untouched. If a job fails, fix the cause and run `gh run rerun <run-id> --failed` on the release run. You do not need to recreate the release.
 
 ---
 
@@ -415,54 +418,52 @@ preflight (Smart Change Detection)
 
 ### Version Management
 
-The application version is managed in `package.json` and must match the Git tag for production releases.
+The application version is managed in `package.json` and must match the Git tag. Three places carry it, and they must agree:
 
-```json
-{
-  "version": "1.0.5"
-}
-```
+- `package.json` (`version`)
+- `package-lock.json` (line 3 and the `packages[""]` entry only; any other `"version"` belongs to a dependency)
+- `extensions/linkedin/manifest.json`
+
+The MCP skill files embed the version too. After a bump run `npm run mcp:skill:gen` and commit `src/mcp/skill/SKILL.md` and `skillContent.ts`, or the `skillSync` test fails.
+
+The version line never goes back below 2.x: `electron-updater` compares semver, so a lower number is never offered as an update.
 
 ### Release Channels
 
-| Channel  | Tag Pattern             | Example          | Auto-update feed |
-|----------|-------------------------|------------------|------------------|
-| Stable   | `v1.0.0`                | `v1.0.5`         | Default          |
-| Beta     | `v1.0.0-beta.N`        | `v1.1.0-beta.1`  | Beta channel     |
-| Alpha    | `v1.0.0-alpha.N`       | `v2.0.0-alpha.3` | Alpha channel    |
+Only the **stable** channel is in use: every published release is a normal release and becomes the feed's `latest`. Tags such as `v1.0.0-beta.N` are accepted by the version format, but **no beta or alpha feed is wired up**: nothing in the pipeline or the app selects a channel. GitHub does not count a pre-release as `latest`, so marking a release as pre-release keeps it out of the feed. That is how v2.0.2 was pulled from the macOS feed after it landed incomplete. It is a way to withdraw a release, not a tested beta channel.
+
+To test before shipping, use the packaging dry run (section 5.3).
 
 ### Step-by-Step Release Workflow
 
-1. **Update version** in `package.json`:
-   ```bash
-   npm version patch   # or minor, major
-   ```
+Git Flow applies: `release/<version>` is cut from `dev`, `hotfix/<name>` from `main`. Both are merged into `main` by a person, then back-merged into `dev`.
+
+1. **Bump the version** in the three places above, update `CHANGELOG.md`, and regenerate the MCP skill (`npm run mcp:skill:gen`).
 
 2. **Run the quality gate locally**:
    ```bash
-   npm run quality:check
+   npm run typecheck && npm run lint
    npm test
    npm run build:electron
    ```
 
-3. **Create and push a version tag**:
+3. **Open the PR into `main`** and get CI green. The required checks are Preflight, Quality, Tests, New-code coverage gate, Mutation gate, Integration (related), Build, E2E, E2E Extension and Sprint-status consistency. Merge with a **merge commit**, not squash.
+
+4. **Tag the merge commit on `main`** and push the tag:
    ```bash
-   git tag v1.0.6
+   git tag -a v1.0.6 <merge-commit-sha> -m "Release 1.0.6"
    git push origin v1.0.6
    ```
 
-4. **The `release-production.yml` workflow runs automatically**, producing:
-   - Signed macOS DMG and ZIP
-   - Windows NSIS installer
-   - SHA-256 checksums
-   - GitHub Release with auto-generated release notes
-   - Auto-update metadata (`latest-mac.yml`, `latest.yml`)
+5. **Optional: packaging dry run** (section 5.3) on `main`, to confirm both platforms build before anything is published.
 
-5. **Alternatively, create a draft release** for testing:
+6. **Publish the release** (this is what starts the build and the publication):
    ```bash
-   # Via GitHub Actions UI: trigger release.yml with version input
-   npm run build:draft   # or trigger manually in GitHub Actions
+   gh release create v1.0.6 --verify-tag --title "PersonalFLOW 1.0.6" --notes-file notes.md
    ```
+   Section 5.4 describes what runs. Check that `ch8ri0s/personalflow-releases` ends with a non-draft `v1.0.6` marked `Latest` and holding `latest-mac.yml`, `latest.yml`, the `.dmg`, `.zip` and `.exe`.
+
+7. **Back-merge `main` into `dev`** through a PR, again with a merge commit.
 
 ### Release smoke test: assistants (manual, macOS)
 
@@ -489,15 +490,16 @@ Windows stays unverified until the same checklist runs there (NFR-CF11).
 
 ### Build Artifacts
 
-| Platform | Artifact                                           | Purpose          |
-|----------|----------------------------------------------------|------------------|
-| macOS    | `PersonalFlow-CRM-{version}-mac-{arch}.dmg`       | Manual install   |
-| macOS    | `PersonalFlow-CRM-{version}-mac.zip`               | Auto-update      |
-| macOS    | `latest-mac.yml`                                    | Update metadata  |
-| Windows  | `PersonalFlow-CRM-Setup-{version}.exe`             | NSIS installer   |
-| Windows  | `latest.yml`                                        | Update metadata  |
-| All      | `checksums-{platform}.txt`                          | Integrity check  |
-| All      | `*.blockmap`                                        | Delta updates    |
+Names follow `${productName}-${version}-${os}-${arch}.${ext}` (`electron-builder.config.cjs`). They are published in `ch8ri0s/personalflow-releases`.
+
+| Platform | Artifact                                  | Purpose          |
+|----------|-------------------------------------------|------------------|
+| macOS    | `PersonalFLOW-{version}-mac-arm64.dmg`    | Manual install   |
+| macOS    | `PersonalFLOW-{version}-mac-arm64.zip`    | Auto-update      |
+| macOS    | `latest-mac.yml`                          | Update metadata  |
+| Windows  | `PersonalFLOW-{version}-win-x64.exe`      | NSIS installer   |
+| Windows  | `latest.yml`                              | Update metadata  |
+| All      | `*.blockmap`                              | Delta updates    |
 
 ---
 
@@ -510,14 +512,14 @@ PersonalFLOW implements a **privacy-first auto-update** system using `electron-u
 - **No automatic downloads**: `autoDownload` is set to `false`. The user must explicitly initiate downloads.
 - **No automatic installs**: `autoInstallOnAppQuit` is set to `false`. The user controls when updates are applied.
 - **SHA-512 verification**: Downloaded files are verified against checksums from the release metadata.
-- **GitHub-based feed**: Updates are served from GitHub Releases (`ch8ri0s/PersonalFlow`).
+- **Generic feed**: the app reads `https://www.personalflow.ai/update`, which serves the `latest*.yml` files and artifacts of the latest release in `ch8ri0s/personalflow-releases`. An incomplete published release would therefore break update checks for every install, which is why releases are promoted from a draft only once complete.
 
 ### Update Flow
 
 ```
 1. App checks for updates via SimpleVersionCheckService
        |
-2. electron-updater queries GitHub Releases API
+2. electron-updater reads `latest*.yml` from the update feed
        |
 3. Version comparison (semantic versioning)
        |
@@ -548,10 +550,8 @@ PersonalFLOW implements a **privacy-first auto-update** system using `electron-u
 
 ```typescript
 autoUpdater.setFeedURL({
-  provider: 'github',
-  owner: 'ch8ri0s',
-  repo: 'PersonalFlow',
-  private: false,
+  provider: 'generic',
+  url: 'https://www.personalflow.ai/update',
 });
 ```
 

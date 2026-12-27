@@ -11,11 +11,12 @@ on:
     types: [submitted]
 
 jobs:
-  # Decides whether the run touches fork code. An issue_comment on a PR carries
-  # no pull_request payload, so `github.event.pull_request.head.repo.fork` is
-  # empty there and the PR has to be looked up. Reads the API only — no
-  # checkout — so it is safe on the self-hosted runner. A PR whose head repo
-  # is gone (deleted fork) counts as a fork.
+  # Decides whether the run is about a pull request. PR runs go to a hosted
+  # runner (ci/runners/README.md): a PR can carry unreviewed code. An
+  # issue_comment on a PR has no pull_request payload, so the issue's
+  # pull_request link decides. Reads the event payload only (no checkout, no
+  # API call), so it is safe on the self-hosted runner. Only a plain issue
+  # (no PR) keeps the self-hosted runner.
   pr-origin:
     if: |
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
@@ -24,32 +25,25 @@ jobs:
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 2
-    permissions:
-      pull-requests: read
+    permissions: {}
     outputs:
-      fork: ${{ steps.resolve.outputs.fork }}
+      pr: ${{ steps.resolve.outputs.pr }}
     steps:
-      - name: Resolve PR head repository
+      - name: Is this run about a pull request?
         id: resolve
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          EVENT_IS_PR: ${{ github.event.pull_request != null }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request != null }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          fork=false
-          if [ -n "$EVENT_FORK" ]; then
-            fork="$EVENT_FORK"
-          elif [ "$ISSUE_IS_PR" = "true" ]; then
-            fork=$(gh api "repos/$REPO/pulls/$ISSUE_NUMBER" \
-              --jq 'if .head.repo == null then true else .head.repo.fork end') || fork=true
+          pr=false
+          if [ "$EVENT_IS_PR" = "true" ] || [ "$ISSUE_IS_PR" = "true" ]; then
+            pr=true
           fi
-          echo "fork=$fork" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
 
   claude:
     needs: pr-origin
-    runs-on: ${{ needs.pr-origin.outputs.fork != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ needs.pr-origin.outputs.pr != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     permissions:
       contents: read
       pull-requests: read

@@ -2,8 +2,8 @@
 # repository settings (Settings > Code security) and are not limited by these
 # groups, the schedule or the cooldown.
 #
-# Dependabot PRs run CI on GitHub-hosted runners only: every PR job's runs-on
-# routes them there, like fork PRs (fork guard, ci/runners/README.md). The
+# Dependabot PRs run CI on GitHub-hosted runners only, like every PR (PR guard,
+# ci/runners/README.md). The
 # cooldown waits a week after a release before proposing it, so a hijacked
 # package version is usually caught and pulled before it reaches a PR.
 version: 2

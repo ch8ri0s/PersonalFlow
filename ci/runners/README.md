@@ -76,68 +76,72 @@ only, for example Linux back to hosted while macOS stays on the Mac.
   `ci/runners/linux/.env`, which is gitignored. Workflow secrets stay in GitHub
   Secrets, as before.
 - **Self-hosted runners execute whatever the branch under test contains**, with
-  that workflow's secrets. This is acceptable only because:
-  - the repo is private, so only collaborators can push branches or open PRs;
-  - fork PR workflows are off (step 1 above);
-  - every job a pull_request-family event (`pull_request`,
-    `pull_request_target`, `pull_request_review`,
-    `pull_request_review_comment`) can start routes fork PRs to a hosted
-    runner in its `runs-on` (the **fork guard**, below);
-  - no workflow uses `pull_request_target`. Never add one that checks out PR
-    code on these runners.
+  that workflow's secrets. The repository is **public**, and GitHub advises
+  against self-hosted runners on public repositories: approving a fork PR's run
+  too fast, a Dependabot bump that runs new install scripts, or any PR branch
+  could run unreviewed code on the Mac. So:
+  - **no pull request ever runs on these runners**, whoever opened it. Every
+    job a pull_request-family event (`pull_request`, `pull_request_target`,
+    `pull_request_review`, `pull_request_review_comment`, and `issue_comment`
+    on a PR) can start routes PRs to a GitHub-hosted runner in its `runs-on`
+    (the **PR guard**, below). Hosted runners are free on a public repository;
+  - the self-hosted runners only take trusted events: a push to `dev` (code a
+    maintainer merged), a release, a manual `workflow_dispatch`, the scheduled
+    workflows, and an `@claude` request on a plain issue (trusted commenters
+    only);
+  - no workflow uses `pull_request_target`. Never add one: its runs skip the
+    fork approval step and get the repository's secrets.
 
-### Fork guard
+### PR guard
 
-PR-reachable jobs put a fork-or-Dependabot check in front of the variable
-lookup:
+PR-reachable jobs put a PR check in front of the variable lookup:
 
 ```yaml
-runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+runs-on: ${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+runs-on: ${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
 ```
 
-On a fork PR or a Dependabot PR the expression yields the hosted label.
-Dependabot PRs come from a branch of this repository (the fork flag is false),
-but they run the install scripts of package versions nobody has reviewed yet. On every other event
+On any PR event the payload has a `pull_request` object and the expression
+yields the hosted label. On every other event (push, release, dispatch)
 `github.event.pull_request` is empty, so the expression falls through to the
 usual lookup. This matters because the Linux containers are not clean between
 jobs: the writable layer, including the work dir, survives each restart (see
-[`linux/docker-compose.yml`](linux/docker-compose.yml)). Fork code that ran
+[`linux/docker-compose.yml`](linux/docker-compose.yml)). PR code that ran
 there could leave files behind for the next trusted job.
 
 `tests/unit/architecture/fork-pr-runner-ci-gate.test.ts` parses every workflow
 and fails when a PR-reachable job targets a self-hosted label without the
-guard. Jobs that only a release can start (`release`, `release-extension`,
-`release-notes`, `release-promote`) are exempt, and the test checks that their
-`if:` still requires `github.event_name == 'release'`.
+guard; an older fork-only guard (`head.repo.fork && …`) is rejected too. Jobs
+that only a release can start (`release`, `release-extension`, `release-notes`,
+`release-promote`) are exempt, and the test checks that their `if:` still
+requires `github.event_name == 'release'`.
 
-**`issue_comment` needs a lookup.** An `@claude` comment on a PR arrives as
+**`issue_comment` needs a resolver.** An `@claude` comment on a PR arrives as
 `issue_comment`, whose payload has no `pull_request` object, so the guard above
-would evaluate to self-hosted even on a fork PR. `claude.yml` therefore runs a
-`pr-origin` job first. It reads the PR's head repository through the API, with
-no checkout, and the `claude` job routes on its output:
+would evaluate to self-hosted. `claude.yml` therefore runs a `pr-origin` job
+first. It reads the event payload only (the issue's `pull_request` link), with
+no checkout and no API call, and the `claude` job routes on its output:
 
 ```yaml
-runs-on: ${{ needs.pr-origin.outputs.fork != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+runs-on: ${{ needs.pr-origin.outputs.pr != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 ```
 
-The `!= 'false'` check fails closed. An empty output, a failed lookup or a
-deleted fork all route to the hosted runner. The test rejects the event-payload
-guard in any workflow triggered by `issue_comment`, and it accepts the
-`needs.<job>.outputs.fork` guard only when that resolver job runs no actions.
+The `!= 'false'` check fails closed: an empty output routes to the hosted
+runner. The test rejects the event-payload guard in any workflow triggered by
+`issue_comment`, and it accepts the `needs.<job>.outputs.pr` guard only when
+that resolver job runs no actions.
 
 **The guard is defence in depth, not the boundary.** For `pull_request` events
 GitHub reads the workflow file from the PR's merge commit, so a fork PR can
 edit `runs-on` in its own copy of the workflow. What actually keeps fork code
 off the Mac is that fork workflows don't run without your approval:
 
-- keep **Run workflows from fork pull requests** off (step 1 above); and
-- if you ever turn it on, or make the repo public, also turn on approval for
-  outside contributors. On a public repo that is Settings → Actions → General →
+- the repository is public, so set Settings → Actions → General →
   "Approval for running fork pull request workflows from contributors" →
-  **Require approval for all outside collaborators**. On a private repo it is
-  the **Require approval for fork pull request workflows** checkbox. Then read
-  a fork PR's workflow changes before you approve its run.
+  **Require approval for all external contributors**; and
+- read a fork PR's workflow changes before you approve its run. A fork PR that
+  edits `runs-on` back to a self-hosted label would reach the Mac once
+  approved.
 
 You change these settings yourself; nothing in the repo changes them.
 

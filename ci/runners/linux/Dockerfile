@@ -8,8 +8,8 @@
 # package that has no prebuild for this host), plus ripgrep for Preflight's legacy-markers scan
 # (scripts/check-legacy-markers.cjs shells out to `rg`).
 #
-# E2E (Electron + Chrome-extension Playwright suites) also runs here when the
-# PF_E2E_RUNS_ON repo variable routes it to pf-linux. Jobs cannot apt-install
+# E2E (Electron + Chrome-extension Playwright suites) can also run here for
+# non-PR jobs (pull requests always use GitHub-hosted runners). Jobs cannot apt-install
 # anything at run time (no-new-privileges disables sudo), so Chromium's shared
 # libraries, its fonts and xvfb are baked in below from Playwright's own
 # `install-deps chromium` list, plus the extra libraries Electron loads.

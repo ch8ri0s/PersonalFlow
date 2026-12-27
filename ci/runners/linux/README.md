@@ -40,7 +40,9 @@ native package has no prebuild for the host), and `ripgrep` for Preflight's
 legacy-markers scan. Node is installed per job by
 `actions/setup-node`, as on hosted runners.
 
-E2E can run here too (repo variable `PF_E2E_RUNS_ON` = `["self-hosted","pf-linux"]`).
+E2E can run here too for non-PR jobs (pull requests always use GitHub-hosted
+runners, see [`../README.md`](../README.md); the old `PF_E2E_RUNS_ON` variable is
+no longer read).
 Jobs cannot apt-install at run time (`no-new-privileges` disables sudo), so the
 image bakes in Playwright's `install-deps chromium` list (Chromium libraries,
 fonts, xvfb) plus the extra libraries Electron loads (GTK, libsecret, …), and

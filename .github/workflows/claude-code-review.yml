@@ -26,9 +26,9 @@ jobs:
 
     # Same routing as the CI jobs (ci/runners/README.md): the self-hosted
     # Linux pool by default, a hosted runner when PF_LINUX_RUNS_ON says so,
-    # and always a hosted runner for a fork PR (fork guard). The review needs
+    # and always a hosted runner for a fork or Dependabot PR (fork guard). The review needs
     # no repo toolchain, only git, jq and gh, which the runner image ships.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     # Successful runs took 1.4-17.9 min (median ~7.5) over the last 100
     # runs, before posting was enabled; 45 leaves room for the posting step
     # and large PRs while still killing a hung session.

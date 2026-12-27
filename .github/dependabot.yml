@@ -1,6 +1,11 @@
 # Dependabot version updates. Security updates are enabled separately in the
 # repository settings (Settings > Code security) and are not limited by these
-# groups or the weekly schedule.
+# groups, the schedule or the cooldown.
+#
+# Dependabot PRs run CI on GitHub-hosted runners only: every PR job's runs-on
+# routes them there, like fork PRs (fork guard, ci/runners/README.md). The
+# cooldown waits a week after a release before proposing it, so a hijacked
+# package version is usually caught and pulled before it reaches a PR.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,6 +15,8 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     labels: [dependencies, javascript]
     commit-message:
       prefix: chore(deps)
@@ -33,6 +40,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     labels: [dependencies]
     commit-message:
       prefix: ci(deps)

@@ -36,7 +36,16 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+          for sha in $(git rev-list "$BASE_SHA..$HEAD_SHA"); do
+            # A merge commit that only joins its parents (no conflict
+            # resolution, no extra change) adds no content of its own and is
+            # skipped. Any merge whose --remerge-diff is non-empty is checked
+            # like a normal commit.
+            if [ "$(git rev-list --parents -n 1 "$sha" | wc -w)" -gt 2 ] &&
+                [ -z "$(git show --remerge-diff --format= "$sha")" ]; then
+              echo "merge   $(git log -1 --format='%h %s' "$sha") (clean, skipped)"
+              continue
+            fi
             author="$(git log -1 --format='%an <%ae>' "$sha")"
             signoffs="$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | sed 's/[[:space:]]*$//')"
             if grep -qxF "$author" <<<"$signoffs"; then

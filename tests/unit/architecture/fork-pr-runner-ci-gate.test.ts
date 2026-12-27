@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Fork PRs must never reach a self-hosted runner.
+ * Fork PRs and Dependabot PRs must never reach a self-hosted runner.
  *
  * The pf-linux / pf-macos runners live on the owner's Mac and keep state
  * between jobs (the container's writable layer survives a restart). Any job a
  * pull_request-family event can start that targets a self-hosted label must
- * route fork PRs to a GitHub-hosted runner in its `runs-on`:
+ * route fork PRs and Dependabot PRs to a GitHub-hosted runner in its
+ * `runs-on`. Dependabot PRs come from a branch of this repository, so the fork
+ * flag is false, yet they run the install scripts of package versions nobody
+ * has reviewed:
  *
- *   ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(...) }}
+ *   ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(...) }}
  *
  * Jobs in a PR-triggered workflow whose `if:` makes them unreachable from a PR
  * are listed in RELEASE_ONLY_JOBS; the test re-checks each `if:` so removing
@@ -34,9 +37,12 @@ const PR_EVENTS = new Set([
 ]);
 
 const SELF_HOSTED = /self-hosted|pf-linux|pf-macos/;
-/** Reads the fork flag from the event payload — empty on issue_comment. */
+/**
+ * Reads the fork flag and the PR author from the event payload — both empty on
+ * issue_comment. The Dependabot clause is required, not optional.
+ */
 const EVENT_FORK_GUARD =
-  /^\$\{\{\s*github\.event\.pull_request\.head\.repo\.fork\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
+  /^\$\{\{\s*\(\s*github\.event\.pull_request\.head\.repo\.fork\s*\|\|\s*github\.event\.pull_request\.user\.login\s*==\s*'dependabot\[bot\]'\s*\)\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
 /** Reads the fork flag from a resolver job that looked the PR up; fails closed. */
 const RESOLVED_FORK_GUARD =
   /^\$\{\{\s*needs\.([\w-]+)\.outputs\.fork\s*!=\s*'false'\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
@@ -133,7 +139,7 @@ describe('fork PR runner CI gate', () => {
     );
     expect(
       offenders,
-      "add `github.event.pull_request.head.repo.fork && 'ubuntu-latest' ||` (or a resolver-job guard for issue_comment) to these runs-on"
+      "add `(github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' ||` (or a resolver-job guard for issue_comment) to these runs-on"
     ).toEqual([]);
   });
 
@@ -157,17 +163,22 @@ on:
   pull_request_review:
 jobs:
   guarded:
-    runs-on: \${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: \${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
   hosted:
     runs-on: ubuntu-latest
   unguarded:
     runs-on: \${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
   literal:
     runs-on: [self-hosted, pf-macos]
+  forkOnly:
+    runs-on: \${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 `;
+    // forkOnly: a Dependabot PR is not a fork, so a fork-only guard would send
+    // it to the self-hosted runner.
     expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([
       'fixture.yml:unguarded',
       'fixture.yml:literal',
+      'fixture.yml:forkOnly',
     ]);
   });
 
@@ -177,7 +188,7 @@ on:
   issue_comment:
 jobs:
   claude:
-    runs-on: \${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: \${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 `;
     expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([
       'fixture.yml:claude',

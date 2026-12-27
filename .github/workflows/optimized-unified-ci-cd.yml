@@ -56,10 +56,15 @@ env:
   npm_config_fund: 'false'
 
 jobs:
+  # Runner routing (ci/runners/README.md): PR jobs go to a GitHub-hosted runner
+  # when the PR comes from a fork or from Dependabot. Both run code nobody has
+  # reviewed (Dependabot PRs run the install scripts of new package versions),
+  # and the self-hosted runners persist state between jobs.
+  #
   # --- Change detection ---
   preflight:
     name: Preflight
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
@@ -190,7 +195,7 @@ jobs:
   # --- Typecheck + lint + security (Linux, cheap) ---
   quality:
     name: Quality
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: preflight
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
@@ -235,7 +240,7 @@ jobs:
   # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
   sprint-status:
     name: Sprint-status consistency
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
@@ -248,7 +253,7 @@ jobs:
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     # The full unit suite takes ~11 min on a 2-core hosted ubuntu runner
@@ -291,7 +296,7 @@ jobs:
   # outcome. SonarCloud stays on Automatic Analysis.
   coverage-gate:
     name: New-code coverage gate
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     # The fast path takes ~2 min. The full-suite fallback runs the ~11 min
@@ -379,7 +384,7 @@ jobs:
   # were wrong?". Failures BLOCK the PR when MUTATION_ENFORCE=1.
   mutation-gate:
     name: Mutation gate
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
@@ -412,7 +417,7 @@ jobs:
   # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
     name: Integration (related)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -475,7 +480,7 @@ jobs:
   # Electron bundle the E2E shards download instead of each rebuilding it.
   build:
     name: Build
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && (needs.preflight.outputs.should_build == 'true' || needs.preflight.outputs.should_run_e2e == 'true') && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -535,7 +540,7 @@ jobs:
   # ubuntu-latest under xvfb. The steps branch on runner.os so either works.
   e2e-shards:
     name: E2E Shard
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality, build]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped') && needs.build.result == 'success'
     timeout-minutes: 25
@@ -635,7 +640,7 @@ jobs:
   # stays off the electron shards' critical path.
   e2e-extension:
     name: E2E Extension
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -694,7 +699,7 @@ jobs:
   # depending on one check name.
   e2e:
     name: E2E
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, build, e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2

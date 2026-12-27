@@ -88,14 +88,17 @@ only, for example Linux back to hosted while macOS stays on the Mac.
 
 ### Fork guard
 
-PR-reachable jobs put a fork check in front of the variable lookup:
+PR-reachable jobs put a fork-or-Dependabot check in front of the variable
+lookup:
 
 ```yaml
-runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+runs-on: ${{ (github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]') && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
 ```
 
-On a fork PR the expression yields the hosted label. On every other event
+On a fork PR or a Dependabot PR the expression yields the hosted label.
+Dependabot PRs come from a branch of this repository (the fork flag is false),
+but they run the install scripts of package versions nobody has reviewed yet. On every other event
 `github.event.pull_request` is empty, so the expression falls through to the
 usual lookup. This matters because the Linux containers are not clean between
 jobs: the writable layer, including the work dir, survives each restart (see

@@ -40,8 +40,8 @@
     "category": "personal"
   },
   {
-    "email": "oschaer@gmail.com",
-    "displayName": "Olivier Schaer",
+    "email": "alex.sample@gmail.com",
+    "displayName": "Alex Sample",
     "expected": "personal_contact",
     "shouldFilter": false,
     "source": "real-world",

@@ -171,12 +171,12 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       capturedListener!({
         integration_id: 'int-1',
-        email: 'oschaer@gmail.com',
+        email: 'alex.sample@gmail.com',
       });
 
       expect(send).toHaveBeenCalledWith('gmail:oauth:completed', {
         integration_id: 'int-1',
-        email: 'oschaer@gmail.com',
+        email: 'alex.sample@gmail.com',
       });
     });
 

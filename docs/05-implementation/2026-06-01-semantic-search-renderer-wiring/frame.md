@@ -51,7 +51,7 @@ Questions to resolve in beat 2 (Contract). Parked here, not now.
 
 ## Squad
 
-- **Slice owner:** Olivier (`oschaer@gmail.com`)
+- **Slice owner:** Olivier
 - **Contract pair (beat 2):** Olivier + `personalflow-frontend` agent (camelCase IPC boundaries are this agent's wheelhouse; balances the May 27 slice which paired with `personalflow-backend`)
 - **Reviewer:** `personalflow-frontend` agent (async)
 - **Date framed:** 2026-06-01

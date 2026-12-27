@@ -93,7 +93,7 @@ export function buildLlmFallback(
 
 /**
  * Redact an email for log lines so the local-part never reaches disk.
- * `oschaer@gmail.com` → `o***@gmail.com`. Empty / malformed inputs become
+ * `jane.doe@gmail.com` → `j***@gmail.com`. Empty / malformed inputs become
  * `(unknown)`.
  */
 export function redactEmail(email: string | undefined | null): string {

@@ -49,7 +49,7 @@ Questions to resolve in beat 2 (Contract). Parked here, not now.
 
 ## Squad
 
-- **Slice owner:** Olivier (`oschaer@gmail.com`)
+- **Slice owner:** Olivier
 - **Contract pair (beat 2):** Olivier + `personalflow-backend` agent (primary) + `architect-review` agent (focused 30-min pass on the type-shape change for the backward-compat no-go)
 - **Reviewer:** `personalflow-backend` agent (async)
 - **Date framed:** 2026-05-27

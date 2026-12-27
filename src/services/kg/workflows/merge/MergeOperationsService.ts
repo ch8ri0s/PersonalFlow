@@ -11,6 +11,7 @@ import {
   isPersonRelationType,
   reversePersonRelationType,
 } from '../../../../shared/relations/personRelationTypes';
+import { holdsEndedPersonFact } from './mergeEndedPersonFact';
 
 /**
  * Represents a relation to be processed during merge
@@ -302,7 +303,17 @@ export class MergeOperationsService {
         relation.relation_type
       );
 
-      if (!existing) {
+      // An ended row holding the fact stays as is; the source edge is dropped.
+      const endedHeld =
+        !existing &&
+        (await holdsEndedPersonFact(
+          this.relationshipService,
+          newFromId,
+          newToId,
+          relation.relation_type
+        ));
+
+      if (!existing && !endedHeld) {
         await this.createTransferredRelation({
           fromId: newFromId,
           toId: newToId,
@@ -310,7 +321,7 @@ export class MergeOperationsService {
           userId,
         });
         transferCount++;
-      } else {
+      } else if (existing) {
         await this.fillExistingRelationProperties({
           fromId: existing.fromId,
           toId: existing.toId,

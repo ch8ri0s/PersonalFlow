@@ -5,6 +5,10 @@
  */
 
 import { IRepository } from './IRepository';
+import type {
+  PersonRelationSide,
+  PersonRelationType,
+} from '../../shared/relations/personRelationTypes';
 
 export interface RelationData {
   id?: string;
@@ -242,4 +246,21 @@ export interface IRelationRepository extends IRepository<
    * excluding the source entity itself.
    */
   getSecondDegreeConnectionCount(entityId: string): number;
+}
+
+/**
+ * Story 95.2 — one person relation as the contact profile lists it: the row
+ * seen from one contact (`side` is that contact's endpoint), with the other
+ * contact's id and display name. Ended rows (`is_current: false`) carry their
+ * end date in `valid_to`; soft-deleted rows are never returned.
+ */
+export interface ContactPersonRelation {
+  relation_id: string;
+  relation_type: PersonRelationType;
+  side: PersonRelationSide;
+  other_contact_id: string;
+  other_contact_name: string | null;
+  is_current: boolean;
+  created_at: string;
+  valid_to: string | null;
 }

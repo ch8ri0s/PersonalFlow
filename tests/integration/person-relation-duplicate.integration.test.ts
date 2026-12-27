@@ -104,9 +104,124 @@ describe('person relations: duplicate facts (real services, Story 95.1)', () => 
       type: 'colleague_of',
     });
     expect(dup.success).toBe(false);
-    expect(dup.error).toContain(
+    // Exact: MCP assistants receive this string; the add dialog (Story 95.2)
+    // words its own refusal from `details`.
+    expect(dup.error).toBe(
       'Ana Ruiz and Ben Ortiz are already recorded: Ana Ruiz is a colleague of Ben Ortiz'
     );
+  });
+
+  it('re-adding an ended relation is refused, naming it, with the ended flag (95.2)', async () => {
+    const first = await relationshipService.createRelation({
+      from: ana,
+      to: ben,
+      type: 'colleague_of',
+    });
+    expect(first.success).toBe(true);
+    const ended = await relationshipService.endRelation(
+      first.data!.id,
+      '2026-12-27'
+    );
+    expect(ended.success).toBe(true);
+    const again = await relationshipService.createRelation({
+      from: ana,
+      to: ben,
+      type: 'colleague_of',
+    });
+    expect(again.success).toBe(false);
+    // English for MCP: names the relation, no Past guidance (the app words
+    // its own refusal from `details`).
+    expect(again.error).toBe(
+      'Ana Ruiz and Ben Ortiz are already recorded: Ana Ruiz is a colleague of Ben Ortiz'
+    );
+    expect(again.code).toBe('DUPLICATE_RELATION');
+    expect(again.details).toMatchObject({
+      from_entity_id: ana,
+      to_entity_id: ben,
+      relation_type: 'colleague_of',
+      is_ended: true,
+    });
+  });
+
+  /** Create `from -[type]-> to`, then end it. */
+  async function createEnded(from: string, to: string, type: string) {
+    const created = await relationshipService.createRelation({
+      from,
+      to,
+      type,
+    });
+    expect(created.success).toBe(true);
+    const ended = await relationshipService.endRelation(
+      created.data!.id,
+      '2026-12-27'
+    );
+    expect(ended.success).toBe(true);
+  }
+
+  it('an ended symmetric reverse refuses the re-add (95.2)', async () => {
+    await createEnded(ben, ana, 'knows');
+
+    const again = await relationshipService.createRelation({
+      from: ana,
+      to: ben,
+      type: 'knows',
+    });
+
+    expect(again.success).toBe(false);
+    expect(again.code).toBe('DUPLICATE_RELATION');
+    expect(again.details).toMatchObject({
+      from_entity_id: ben,
+      to_entity_id: ana,
+      relation_type: 'knows',
+      is_ended: true,
+    });
+  });
+
+  it('an ended inverse (manages) refuses reports_to (95.2)', async () => {
+    await createEnded(ben, ana, 'manages');
+
+    const again = await relationshipService.createRelation({
+      from: ana,
+      to: ben,
+      type: 'reports_to',
+    });
+
+    expect(again.success).toBe(false);
+    expect(again.code).toBe('DUPLICATE_RELATION');
+    expect(again.details).toMatchObject({
+      from_entity_id: ben,
+      to_entity_id: ana,
+      relation_type: 'manages',
+      is_ended: true,
+    });
+  });
+
+  it('reports the current blocking row over an ended one (95.2)', async () => {
+    await createEnded(ana, ben, 'knows');
+    // The current reverse cannot be added while the ended row blocks it, so
+    // it is written with validation off (legacy data can hold both).
+    relationshipService.setValidationEnabled(false);
+    const current = await relationshipService.createRelation({
+      from: ben,
+      to: ana,
+      type: 'knows',
+    });
+    expect(current.success).toBe(true);
+    relationshipService.setValidationEnabled(true);
+
+    const again = await relationshipService.createRelation({
+      from: ana,
+      to: ben,
+      type: 'knows',
+    });
+
+    expect(again.success).toBe(false);
+    expect(again.details).toMatchObject({
+      from_entity_id: ben,
+      to_entity_id: ana,
+      relation_type: 'knows',
+      is_ended: false,
+    });
   });
 
   it('the reverse of a directed, non-inverse type is a different fact', async () => {

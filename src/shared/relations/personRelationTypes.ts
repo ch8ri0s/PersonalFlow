@@ -107,3 +107,10 @@ export function personRelationLabelKey(
 ): `relationTypes.${PersonRelationType}.${PersonRelationSide}` {
   return `relationTypes.${type}.${side}`;
 }
+
+/**
+ * Story 95.2 — `code` of a create refused because the person fact is already
+ * stored. `details` then carries the stored relation (from/to ids and names,
+ * type, whether it has ended) so the app words the refusal itself.
+ */
+export const DUPLICATE_RELATION_CODE = 'DUPLICATE_RELATION';

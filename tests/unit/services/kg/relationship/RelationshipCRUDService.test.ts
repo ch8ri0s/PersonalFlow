@@ -341,6 +341,22 @@ describe('RelationshipCRUDService', () => {
       expect(row.deleted_at).toBeNull();
     });
 
+    it('keeps the stored created_by when no user is given (Story 95.2)', async () => {
+      const created = await service.createRelation({
+        from: 'contact-1',
+        to: 'company-1',
+        type: 'works_at',
+        userId: 'creator-1',
+      });
+      const id = created.data!.id;
+      expect(rawRelationRow(db, id).created_by).toBe('creator-1');
+
+      const ended = await service.endRelation(id, '2026-12-27');
+
+      expect(ended.success).toBe(true);
+      expect(rawRelationRow(db, id).created_by).toBe('creator-1');
+    });
+
     it('fails for an unknown relation id', async () => {
       const result = await service.endRelation(
         'nope',
@@ -474,8 +490,18 @@ describe('RelationshipCRUDService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe(
-        'Relationship validation failed:\nAna Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz'
+        'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz'
       );
+      // Story 95.2: the stored relation, for the app to word the refusal.
+      expect(result.code).toBe('DUPLICATE_RELATION');
+      expect(result.details).toEqual({
+        from_entity_id: 'ben',
+        from_name: 'Ben Ortiz',
+        to_entity_id: 'ana',
+        to_name: 'Ana Ruiz',
+        relation_type: 'knows',
+        is_ended: false,
+      });
       const logged = (['error', 'warn', 'info', 'debug'] as const).flatMap(
         (level) =>
           vi

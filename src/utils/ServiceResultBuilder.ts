@@ -9,6 +9,12 @@ export interface ServiceResult<T> {
   error?: string;
   code?: number | string;
   metadata?: Record<string, any>;
+  /**
+   * Structured failure detail for the caller — shape depends on `code` (e.g.
+   * the stored relation for `DUPLICATE_RELATION`, a `string[]` for the IPC
+   * factory's `VALIDATION_ERROR`). Narrow before use.
+   */
+  details?: unknown;
 }
 
 /**

@@ -177,7 +177,7 @@ describe('link-contacts tool', () => {
       {
         success: false,
         error:
-          'Relationship validation failed:\nAlice Smith and Bob Jones are already recorded: Bob Jones knows Alice Smith',
+          'Alice Smith and Bob Jones are already recorded: Bob Jones knows Alice Smith',
       }
     );
 

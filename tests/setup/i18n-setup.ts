@@ -75,6 +75,8 @@ i18n.use(initReactI18next).init({
         },
         contacts: {
           title: 'Contacts',
+          // Story 95.2: the profile's Relationships card — the real catalog
+          relationships: enLocale.contacts.relationships,
           activity: {
             tabLabel: 'Activity',
             filterLabel: 'Activity types',

@@ -289,6 +289,51 @@ describe('createIPCClient', () => {
       expect(result.data).toEqual({ firstName: 'Ada', lastName: 'Lovelace' });
     });
 
+    it('keeps a failure code and camelCases its details (Story 95.2)', async () => {
+      mockKg.invoke.mockResolvedValue({
+        success: false,
+        error: 'already recorded',
+        code: 'DUPLICATE_RELATION',
+        details: {
+          from_entity_id: 'a',
+          relation_type: 'knows',
+          is_ended: true,
+        },
+      });
+
+      const client = createIPCClient<{ create: () => Promise<ServiceResult> }>(
+        'kg:relation',
+        { transformToCamelCase: true }
+      );
+      const result = await (client as any).create();
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'already recorded',
+        code: 'DUPLICATE_RELATION',
+        details: { fromEntityId: 'a', relationType: 'knows', isEnded: true },
+      });
+    });
+
+    it('leaves string-array details (VALIDATION_ERROR) intact', async () => {
+      const details = ['from_entity_id: Invalid uuid', 'id: Required'];
+      mockKg.invoke.mockResolvedValue({
+        success: false,
+        error: 'Invalid request parameters',
+        code: 'VALIDATION_ERROR',
+        details,
+      });
+
+      const client = createIPCClient<{ end: () => Promise<ServiceResult> }>(
+        'kg:relation',
+        { transformToCamelCase: true }
+      );
+      const result = await (client as any).end();
+
+      expect(result.code).toBe('VALIDATION_ERROR');
+      expect(result.details).toEqual(details);
+    });
+
     it('converts raw snake_case response to camelCase when enabled', async () => {
       mockKg.invoke.mockResolvedValue({ first_name: 'Ada' });
 

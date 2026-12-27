@@ -5720,4 +5720,21 @@ location: src/renderer/src/pages/onboarding/step1/useAppleContactsRow.ts (`CONTA
 source_spec: n/a
 severity: low
 reason: Both Apple Contacts flows send `x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts` through `systemClient.openExternal`. The schema accepts only `https`, `http`, `mailto` and `tel`, so the call always fails with VALIDATION_ERROR and System Settings never opens: onboarding logs a warning and the Settings panel ignores the result. Unit tests mock the client, so nothing catches it. Kept out of DW-1282, because the owner decision there keeps every other scheme blocked. Fix direction (owner call): allow this one exact URL (scheme plus pane) in the schema or in a dedicated `system:openPrivacySettings` channel, or drop the button and show the path to the setting as text.
+
+### DW-1314: `kg:relation:end`'s local end date is only tested through its helper
+
+origin: Story 95.2 review, 2026-12-27
+location: src/electron/handlers/migrated/relationHandlers.ts (`kg:relation:end` → `todayLocalIsoDate()`), tests/unit/handlers/relationHandlers.test.ts
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: medium
+reason: The handler test computes the expected date with the same clock, and no test pins a non-UTC time zone. Swapping the helper for `toISOString().slice(0, 10)` would pass under UTC CI while ending relations on the wrong day near midnight. Settle with one handler test under a pinned `TZ` and `vi.setSystemTime` near midnight.
+status: open
+
+### DW-1315: Merging contacts drops the duplicate's ended person relations
+
+origin: Story 95.2 review, 2026-12-27
+location: src/services/kg/workflows/merge/MergeOperationsService.ts (`transferEntityRelations` reads the duplicate's relations through `getEntityRelations`, current rows only)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: medium
+reason: Relations the user ended on the duplicate ("Past") are not re-pointed to the survivor. After the merge they sit on the deleted contact, so the other contacts' Past groups lose them. This was already true before 95.2; the Past group now makes it visible. A fix transfers ended person rows too (deduped with `holdsEndedPersonFact`) and needs a merge-undo check.
 status: open

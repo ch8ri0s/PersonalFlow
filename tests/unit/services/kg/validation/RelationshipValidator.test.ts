@@ -175,6 +175,7 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
       properties: JSON.stringify({ first_name: 'Cleo', last_name: 'Diaz' }),
     },
     acme: { id: 'acme', type: 'Company', name: 'Acme', properties: '{}' },
+    anon: { id: 'anon', type: 'Contact', name: null, properties: '{}' },
   };
 
   let stored: StoredRelation[];
@@ -182,8 +183,8 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
 
   /**
    * Mock `all` that evaluates the duplicate query's shape: positional
-   * params `[from, to, type, to, from, reverseType]`; undeleted rows, and
-   * current ones only on the reverse leg.
+   * params `[from, to, type, to, from, reverseType]`; undeleted rows in
+   * either leg, current rows first (`ORDER BY is_current DESC`).
    */
   function makePeopleDb(): IDatabaseAccess {
     return {
@@ -202,11 +203,11 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
                   r.to_entity_id === to &&
                   r.relation_type === type) ||
                 (rType !== null &&
-                  r.is_current === 1 &&
                   r.from_entity_id === rFrom &&
                   r.to_entity_id === rTo &&
                   r.relation_type === rType)
             )
+            .sort((a, b) => b.is_current - a.is_current)
             .slice(0, 1);
         }
         return [];
@@ -286,18 +287,67 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
     ]);
   });
 
-  it('saves when the reverse relation has ended (is_current = 0)', async () => {
+  it('refuses an ended symmetric reverse by name, flagged ended (Story 95.2)', async () => {
     store('ben', 'ana', 'knows', 0);
-    expect((await check('ana', 'ben', 'knows')).valid).toBe(true);
+    const data = await check('ana', 'ben', 'knows');
+    expect(data.valid).toBe(false);
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz',
+    ]);
+    expect(data.duplicate).toEqual({
+      from_entity_id: 'ben',
+      from_name: 'Ben Ortiz',
+      to_entity_id: 'ana',
+      to_name: 'Ana Ruiz',
+      relation_type: 'knows',
+      is_ended: true,
+    });
   });
 
-  it('refuses an ended same-direction relation by name (unique index ignores is_current)', async () => {
+  it('refuses reports_to when the inverse manages has ended (Story 95.2)', async () => {
+    store('ben', 'ana', 'manages', 0);
+    const data = await check('ana', 'ben', 'reports_to');
+    expect(data.errors).toEqual([
+      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz manages Ana Ruiz',
+    ]);
+    expect(data.duplicate).toMatchObject({
+      relation_type: 'manages',
+      is_ended: true,
+    });
+  });
+
+  it('refuses an ended same-direction relation by name, no Past guidance in the English text', async () => {
     store('ana', 'ben', 'knows', 0);
     const data = await check('ana', 'ben', 'knows');
     expect(data.valid).toBe(false);
     expect(data.errors).toEqual([
       'Ana Ruiz and Ben Ortiz are already recorded: Ana Ruiz knows Ben Ortiz',
     ]);
+    expect(data.duplicate).toMatchObject({
+      from_entity_id: 'ana',
+      to_entity_id: 'ben',
+      is_ended: true,
+    });
+  });
+
+  it('sends a null name for a contact that only has its id (Story 95.2)', async () => {
+    store('anon', 'ana', 'knows');
+    const data = await check('ana', 'anon', 'knows');
+    // The English text keeps the id fallback; the app words null as unnamed.
+    expect(data.errors).toEqual([
+      'Ana Ruiz and anon are already recorded: anon knows Ana Ruiz',
+    ]);
+    expect(data.duplicate).toMatchObject({
+      from_entity_id: 'anon',
+      from_name: null,
+      to_name: 'Ana Ruiz',
+    });
+  });
+
+  it('flags a current blocking row as not ended', async () => {
+    store('ana', 'ben', 'knows');
+    const data = await check('ana', 'ben', 'knows');
+    expect(data.duplicate).toMatchObject({ is_ended: false });
   });
 
   it('saves the reverse of a directed, non-inverse type (different fact)', async () => {

@@ -30,6 +30,7 @@ import type {
   RelationType,
   RelationshipService,
   GraphEdgeRelation,
+  ContactPersonRelation,
   EmploymentAsOf,
   ContactAtCompany,
   OnboardingGraphSnapshot,
@@ -234,10 +235,11 @@ export class RelationshipServiceFacade
     userId?: string,
     context?: RequestContext
   ): Promise<ServiceResult<void>> {
-    // Endpoints are read before the soft-delete hides the row.
-    const before = await this.crudService.getRelation(id, context);
+    // Endpoints are read before the soft-delete hides the row. The read
+    // includes ended rows: an ended relation can be deleted too (Story 95.2).
+    const before = this.crudService.getUndeletedRelationEndpoints(id);
     const result = await this.crudService.deleteRelation(id, userId, context);
-    if (result.success) this.announceEndpoints(before.data);
+    if (result.success) this.announceEndpoints(before);
     return result;
   }
 
@@ -269,6 +271,16 @@ export class RelationshipServiceFacade
     const result = await this.crudService.endRelation(id, asOfDate, userId);
     if (result.success) this.announceEndpoints(result.data);
     return result;
+  }
+
+  /**
+   * Story 95.2 — person relations of one contact, both directions, current
+   * and ended, for the profile's Relationships card.
+   */
+  async listPersonRelationsForContact(
+    contactId: string
+  ): Promise<ServiceResult<ContactPersonRelation[]>> {
+    return this.queryService.listPersonRelationsForContact(contactId);
   }
 
   async queryRelations(

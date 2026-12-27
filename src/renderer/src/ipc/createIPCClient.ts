@@ -36,6 +36,12 @@ export interface ServiceResult<T = unknown> {
   data?: T;
   error?: string;
   code?: string;
+  /**
+   * Structured failure detail, keys camelCased; shape depends on `code` (a
+   * duplicate refusal object, a `string[]` of validation messages, …).
+   * Narrow before use.
+   */
+  details?: unknown;
 }
 
 /**
@@ -121,10 +127,13 @@ const transformIPCResponse = (
   // If response is already a ServiceResult, use it
   if ('success' in response) {
     const result = response as ServiceResult<unknown>;
-    if (transformToCamelCase && result.data) {
+    if (transformToCamelCase && (result.data || result.details)) {
       return {
         ...result,
-        data: deepTransformKeysToCamel(result.data),
+        ...(result.data ? { data: deepTransformKeysToCamel(result.data) } : {}),
+        ...(result.details
+          ? { details: deepTransformKeysToCamel(result.details) }
+          : {}),
       };
     }
     return result;

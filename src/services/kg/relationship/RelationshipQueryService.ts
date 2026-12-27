@@ -16,6 +16,7 @@ import { readOnboardingGraph } from './helpers/readOnboardingGraph';
 import type {
   RelationType,
   GraphEdgeRelation,
+  ContactPersonRelation,
   EmploymentAsOf,
   ContactAtCompany,
   OnboardingGraphSnapshot,
@@ -340,6 +341,22 @@ export class RelationshipQueryService extends BaseService {
       {
         service: this.serviceName,
         operation: 'getGraphEdges',
+      }
+    );
+  }
+
+  /**
+   * Story 95.2 — the contact profile's person relations, both directions,
+   * current and ended. See `RelationQueryRepository.listPersonRelationsForContact`.
+   */
+  async listPersonRelationsForContact(
+    contactId: string
+  ): Promise<ServiceResult<ContactPersonRelation[]>> {
+    return safeExecute(
+      async () => this.relationRepo.listPersonRelationsForContact(contactId),
+      {
+        service: this.serviceName,
+        operation: 'listPersonRelationsForContact',
       }
     );
   }

@@ -16,6 +16,8 @@ import { id, isoDate, text } from '../sentinels';
 const D = 'src/renderer/src/hooks/domain';
 const NAV = `${D}/useNavigationHistory.ts`;
 const BM = `${D}/useSavedPaths.ts`;
+const REL =
+  'src/renderer/src/components/ContactDetail/relationships/useContactRelationships.ts';
 
 export function graphCases(): ContractCase[] {
   const rel = (channel: string, method: string, source: string) => ({
@@ -123,6 +125,21 @@ export function graphCases(): ContractCase[] {
         relation_types: ['has_email', 'has_phone', 'works_at'],
       }
     ),
+    // Story 95.2 — the contact profile's Relationships card.
+    viaClient(
+      kgRel('listForContact', `${REL}:94`),
+      kgRelationClient.listForContact,
+      { contactId: id() }
+    ),
+    viaClient(kgRel('create', `${REL}:139`), kgRelationClient.create, {
+      fromEntityId: id(),
+      toEntityId: id(),
+      relationType: 'reports_to',
+    }),
+    viaClient(kgRel('end', `${REL}:156`), kgRelationClient.end, { id: id() }),
+    viaClient(kgRel('delete', `${REL}:163`), kgRelationClient.delete, {
+      id: id(),
+    }),
     viaClient(nav('getRecent', 65), navigationDirectClient.getRecent, {
       limit: 10,
       entityType: 'Contact',

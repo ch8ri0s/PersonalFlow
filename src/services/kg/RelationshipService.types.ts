@@ -8,7 +8,10 @@
  * @module RelationshipService.types
  */
 
-import type { PersonRelationType } from '../../shared/relations/personRelationTypes';
+import type {
+  PersonRelationSide,
+  PersonRelationType,
+} from '../../shared/relations/personRelationTypes';
 
 // Common relationship types in the Knowledge Graph
 export type RelationType =
@@ -178,6 +181,25 @@ export interface GraphEdgeRelation {
   properties: Record<string, any>;
 }
 
+/**
+ * Story 95.2 — one person relation seen from one contact (the profile's
+ * Relationships card). Mirrors `ContactPersonRelation` from
+ * `repositories/interfaces/IRelationRepository` structurally — a separate
+ * declaration keeps this module a dependency leaf.
+ */
+export interface ContactPersonRelation {
+  relation_id: string;
+  relation_type: PersonRelationType;
+  /** The endpoint the listed contact is on. */
+  side: PersonRelationSide;
+  other_contact_id: string;
+  other_contact_name: string | null;
+  is_current: boolean;
+  created_at: string;
+  /** End date of an ended relation; null while current. */
+  valid_to: string | null;
+}
+
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
@@ -276,6 +298,10 @@ export interface RelationshipService {
     asOfDate: string,
     userId?: string
   ): Promise<ServiceResult<Relation>>;
+  // Story 95.2 — the contact profile's person relations (both directions)
+  listPersonRelationsForContact(
+    contactId: string
+  ): Promise<ServiceResult<ContactPersonRelation[]>>;
   queryRelations(
     options: QueryRelationOptions
   ): Promise<ServiceResult<Relation[]>>;

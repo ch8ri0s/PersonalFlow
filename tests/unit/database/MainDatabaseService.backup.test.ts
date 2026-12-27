@@ -101,8 +101,7 @@ vi.mock(
 );
 
 vi.mock('../../../src/main/db/helpers/encryption-helpers', () => ({
-  shouldMigrateToEncrypted: vi.fn().mockResolvedValue(false),
-  performEncryptionMigration: vi.fn(),
+  ensureDatabaseEncrypted: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../../src/main/db/helpers/vector-extension-loader', () => ({

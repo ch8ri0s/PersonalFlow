@@ -90,8 +90,8 @@ export class DuplicateScanService extends DatabaseServiceBase {
   /**
    * Story 52.4 Phase 3: the single scoring engine every pair comparison in
    * this service now routes through — replaces the old per-strategy
-   * `findMatchReasons` switch + `calculateMultiStrategyConfidence` weighted
-   * average. Optional constructor injection lets the composition root wire
+   * `findMatchReasons` switch and its weighted-average confidence (the
+   * legacy strategy helpers were deleted in DW-13). Optional constructor injection lets the composition root wire
    * one built with real `ContactSourceRecordRepository`/
    * `AggregationRuleService` deps (so `sameSource`/`keepSeparate` resolve);
    * when omitted (e.g. existing unit tests that construct this service
@@ -265,8 +265,8 @@ export class DuplicateScanService extends DatabaseServiceBase {
   /**
    * Story 52.4 Phase 3: scores a contact pair through the single
    * `UnifiedDedupMatcher` (Fellegi-Sunter) engine — replaces the old
-   * per-strategy `findMatchReasons` switch + `calculateMultiStrategyConfidence`
-   * weighted average. Both contacts here always have real entity ids, so
+   * per-strategy `findMatchReasons` switch and its weighted-average
+   * confidence (helpers deleted in DW-13). Both contacts here always have real entity ids, so
    * `sameSource`/`keepSeparate` resolve fully (unlike the creation-time
    * caller, which scores an unpersisted contact).
    *

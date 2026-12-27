@@ -67,19 +67,66 @@ function checkpointWal(dbPath: string): void {
   }
 }
 
+/** Path of the plaintext copy taken before an encryption migration. */
+function unencryptedBackupPath(dbPath: string): string {
+  return `${dbPath}.unencrypted.backup`;
+}
+
+/**
+ * Delete the plaintext backup. Non-fatal: a failure is logged, and the
+ * startup sweep ({@link removeStaleUnencryptedBackup}) retries next launch.
+ */
+function deleteUnencryptedBackup(backupPath: string): void {
+  try {
+    if (fs.existsSync(backupPath)) {
+      fs.unlinkSync(backupPath);
+      logger.info('Deleted unencrypted database backup');
+    }
+  } catch (error) {
+    logger.warn('Could not delete unencrypted database backup', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Remove a plaintext backup left behind by an earlier migration.
+ *
+ * Builds before this fix kept `<db>.unencrypted.backup` forever, a full
+ * plaintext copy of an otherwise encrypted database. Deleted only when the
+ * live database is encrypted: if it is not, the backup may be the copy a
+ * failed rollback left behind, and it is no more exposed than the database.
+ */
+export async function removeStaleUnencryptedBackup(
+  encryptionService: DatabaseEncryptionService,
+  dbPath: string
+): Promise<void> {
+  const backupPath = unencryptedBackupPath(dbPath);
+  if (!fs.existsSync(backupPath)) return;
+
+  const isEncrypted = await encryptionService.isDatabaseEncrypted(dbPath);
+  if (!isEncrypted) return;
+
+  deleteUnencryptedBackup(backupPath);
+}
+
 /**
  * Perform migration from unencrypted to encrypted database.
  *
  * Uses PRAGMA rekey to encrypt the database in-place — no temp files,
  * no schema copying, no data round-tripping through JavaScript.
- * A backup of the unencrypted database is created first in case
- * the encryption fails and needs to be rolled back.
+ * A plaintext backup is created first so a failed encryption can be rolled
+ * back. It is deleted as soon as it is no longer needed: after encryption
+ * succeeds (encryptInPlace has passed integrity_check), or after a successful
+ * rollback (the database is plaintext again, so the copy is redundant). It is
+ * kept only when the rollback itself failed, because then it is the sole
+ * intact copy of the user's data.
  */
 export async function performEncryptionMigration(
   encryptionService: DatabaseEncryptionService,
   dbPath: string
 ): Promise<void> {
-  const backupPath = `${dbPath}.unencrypted.backup`;
+  const backupPath = unencryptedBackupPath(dbPath);
 
   try {
     logger.info('Starting database encryption migration');
@@ -98,7 +145,7 @@ export async function performEncryptionMigration(
     });
 
     logger.info('Database encryption migration completed successfully');
-    logger.info(`Unencrypted backup kept at: ${backupPath}`);
+    deleteUnencryptedBackup(backupPath);
   } catch (error) {
     logger.error(
       'Failed to migrate database to encrypted format',
@@ -110,6 +157,7 @@ export async function performEncryptionMigration(
       try {
         fs.copyFileSync(backupPath, dbPath);
         logger.info('Restored unencrypted database from backup');
+        deleteUnencryptedBackup(backupPath);
       } catch (restoreError) {
         logger.error('Failed to restore backup', restoreError as Error);
       }
@@ -119,4 +167,18 @@ export async function performEncryptionMigration(
       `Database encryption migration failed: ${error instanceof Error ? error.message : String(error)}`
     );
   }
+}
+
+/**
+ * Encrypt an existing plaintext database if needed, then remove any plaintext
+ * backup an earlier build left next to the encrypted file.
+ */
+export async function ensureDatabaseEncrypted(
+  encryptionService: DatabaseEncryptionService,
+  dbPath: string
+): Promise<void> {
+  if (await shouldMigrateToEncrypted(encryptionService, dbPath)) {
+    await performEncryptionMigration(encryptionService, dbPath);
+  }
+  await removeStaleUnencryptedBackup(encryptionService, dbPath);
 }

@@ -995,7 +995,7 @@ action_items:
       'Decide FR-NG3: implement reports_to/manages/colleagues secondary edges
       or amend Epic 61 to retire the FR with rationale'
     owner: 'Olivier'
-    status: open
+    status: done # 2026-12-21: FR-NG3 retired with rationale in epic-61-network-two-mode-graph.md (decision 2026-10-06, DW-185); closes with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
   - id: 'epic-61-retro-item-13-make-nfr-ng6-honest-add-one-measured-lay'
     epic: 61

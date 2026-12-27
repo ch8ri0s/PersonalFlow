@@ -1,5 +1,7 @@
 # Performance Optimization Implementation Plan
 
+> HISTORICAL (2025-11) — do not cite as current. This is the fix plan for the 4-minute startup delay described in `PERFORMANCE_ANALYSIS.md` (also historical); its code excerpts and file references predate the current tree.
+
 ## Problem Summary
 
 The PersonalFlow Electron app experiences a **4-minute delay** during renderer startup, blocking the Dashboard from displaying data. The root cause is a synchronous blocking pattern in the `useServiceReadiness` hook combined with multiple `useUnifiedData` hooks waiting for services.
@@ -25,6 +27,7 @@ cp src/renderer/src/hooks/app/useServiceReadiness.optimized.ts \
 ```
 
 **Key Changes**:
+
 - Start with `ready: true` (optimistic)
 - Non-blocking initial check
 - Exponential backoff for polling
@@ -45,6 +48,7 @@ cp src/renderer/src/hooks/useUnifiedData.optimized.ts \
 ```
 
 **Key Changes**:
+
 - Use `requestIdleCallback` for deferred fetching
 - Implement retry logic with exponential backoff
 - Add performance monitoring
@@ -87,7 +91,6 @@ app.whenReady().then(async () => {
         mainWindow.webContents.send('services-ready');
       });
     }
-
   } catch (error) {
     logger.error('Startup failed:', error);
     app.quit();
@@ -245,13 +248,13 @@ Update `package.json`:
 
 #### 5.1 Test Matrix
 
-| Test Case | Current | Target | Actual |
-|-----------|---------|--------|--------|
-| App Ready | ? | < 500ms | TBD |
-| Window Created | ? | < 1s | TBD |
-| First Paint | ? | < 1.5s | TBD |
-| Dashboard Data | 4min | < 2s | TBD |
-| Full Interactive | 4min+ | < 3s | TBD |
+| Test Case        | Current | Target  | Actual |
+| ---------------- | ------- | ------- | ------ |
+| App Ready        | ?       | < 500ms | TBD    |
+| Window Created   | ?       | < 1s    | TBD    |
+| First Paint      | ?       | < 1.5s  | TBD    |
+| Dashboard Data   | 4min    | < 2s    | TBD    |
+| Full Interactive | 4min+   | < 3s    | TBD    |
 
 #### 5.2 Test Commands
 
@@ -272,26 +275,31 @@ npm run test:perf:compare baseline.json optimized.json
 ## Rollout Plan
 
 ### Day 1 (Immediate)
+
 - [ ] Apply Phase 1 quick fix
 - [ ] Test in development
 - [ ] Monitor performance metrics
 
 ### Day 2
+
 - [ ] Implement Phase 2 main process optimization
 - [ ] Add performance monitoring
 - [ ] Test with production data
 
 ### Day 3
+
 - [ ] Implement progressive loading
 - [ ] Add loading skeletons
 - [ ] Full regression testing
 
 ### Day 4
+
 - [ ] Performance testing suite
 - [ ] Documentation update
 - [ ] Deploy to staging
 
 ### Day 5
+
 - [ ] Final validation
 - [ ] Production deployment
 - [ ] Monitor metrics

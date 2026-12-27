@@ -1,0 +1,52 @@
+# Developer Certificate of Origin check (see CONTRIBUTING.md).
+#
+# Every commit in a pull request from an outside contributor must carry a
+# "Signed-off-by:" trailer that matches the commit author. Pull requests from
+# the owner, members and collaborators skip the job; a skipped job counts as
+# passing if this check is made required.
+#
+# Runs on `pull_request` (no secrets, read-only token) on a GitHub-hosted
+# runner, never on the self-hosted ones.
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: DCO
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Signed-off-by trailers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            author="$(git log -1 --format='%an <%ae>' "$sha")"
+            signoffs="$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | sed 's/[[:space:]]*$//')"
+            if grep -qxF "$author" <<<"$signoffs"; then
+              echo "ok      $(git log -1 --format='%h %s' "$sha")"
+            else
+              echo "::error::Commit $(git log -1 --format='%h' "$sha") has no 'Signed-off-by: $author' line."
+              missing=$((missing + 1))
+            fi
+          done
+          if [ "$missing" -gt 0 ]; then
+            echo "::error::$missing commit(s) are not signed off. Run 'git rebase --signoff $GITHUB_BASE_REF' and force-push. See CONTRIBUTING.md."
+            exit 1
+          fi

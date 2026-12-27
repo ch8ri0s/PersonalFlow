@@ -57,12 +57,11 @@ class KeychainService implements Keychain {
     const userDataPath = app.getPath('userData');
     this.storePath = path.join(userDataPath, 'credentials.enc');
 
-    // Log safeStorage availability on initialization
-    logger.info('KeychainService initialized with safeStorage', {
-      storePath: this.storePath,
-      encryptionAvailable: safeStorage.isEncryptionAvailable(),
-      backend: safeStorage.getSelectedStorageBackend?.() || 'unknown',
-    });
+    // Don't log safeStorage availability here: the singleton below is built at
+    // module import, before app.whenReady(), when isEncryptionAvailable() is
+    // always false on macOS. Availability is checked after ready by
+    // InitializationManager.verifyKeychainAccess() and on every store access.
+    logger.info('KeychainService initialized', { storePath: this.storePath });
   }
   /**
    * Load and decrypt the credential store from disk.

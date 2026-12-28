@@ -91,35 +91,45 @@ export interface UseConnectionDegreesReturn {
 }
 
 /**
- * Transform backend entity to the display-ready ConnectionEntity shape.
- * The typed IPC client already deep-camelCases response keys, so this
- * function receives camelCase input and only augments with displayName.
+ * Entity as the backend sends it. The backend Entity carries `type` and
+ * `name` (the typed IPC client deep-camelCases keys, so `type` stays `type`);
+ * `entityType` is accepted for older payloads.
  */
-function transformEntity(entity: {
+export interface BackendConnectionEntity {
   id: string;
-  entityType: string;
-  properties: Record<string, unknown>;
-}): ConnectionEntity {
-  const properties = entity.properties;
-  let displayName = '';
+  type?: string;
+  entityType?: string;
+  name?: string | null;
+  properties?: Record<string, unknown> | null;
+}
 
-  // Generate display name based on entity type
-  if (entity.entityType === 'Contact') {
-    const firstName = (properties.first_name as string) || '';
-    const lastName = (properties.last_name as string) || '';
-    displayName = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
-  } else if (entity.entityType === 'Company') {
-    displayName = (properties.name as string) || 'Unknown Company';
+function stringProp(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Transform backend entity to the display-ready ConnectionEntity shape.
+ * Output keeps `entityType` so components stay unchanged.
+ */
+export function transformEntity(
+  entity: BackendConnectionEntity
+): ConnectionEntity {
+  const properties = entity.properties ?? {};
+  const entityType = entity.type ?? entity.entityType ?? '';
+  const name = stringProp(entity.name);
+  let displayName: string;
+
+  if (entityType === 'Contact') {
+    const fullName =
+      `${stringProp(properties.first_name)} ${stringProp(properties.last_name)}`.trim();
+    displayName = fullName || name || 'Unknown Contact';
+  } else if (entityType === 'Company') {
+    displayName = stringProp(properties.name) || name || 'Unknown Company';
   } else {
-    displayName = (properties.name as string) || entity.entityType;
+    displayName = stringProp(properties.name) || name || entityType;
   }
 
-  return {
-    id: entity.id,
-    entityType: entity.entityType,
-    properties,
-    displayName,
-  };
+  return { id: entity.id, entityType, properties, displayName };
 }
 
 /**
@@ -252,17 +262,9 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
           // Transform backend format to frontend format
           const transformedConnections: DegreeConnection[] = newConnections.map(
             (conn: {
-              entity: {
-                id: string;
-                entityType: string;
-                properties: Record<string, unknown>;
-              };
+              entity: BackendConnectionEntity;
               degree: 1 | 2 | 3;
-              viaEntities: Array<{
-                id: string;
-                entityType: string;
-                properties: Record<string, unknown>;
-              }>;
+              viaEntities: BackendConnectionEntity[];
               viaRelations: string[];
             }) => ({
               entity: transformEntity(conn.entity),

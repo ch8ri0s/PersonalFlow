@@ -159,6 +159,12 @@ export interface EntityQueryFilter {
    */
   company_id?: string;
   /**
+   * Story 95.3 — contacts-page "People I know" filter (`?known=1`): keep
+   * entities with a current, undeleted `knows` relation from the `User`
+   * entity ("I know them"). Ended markers do not match.
+   */
+  known_personally?: boolean;
+  /**
    * DW-180 / #788: fail-closed mode for {@link properties}. By default a
    * `properties` key outside the builder's `ALLOWED_JSON_PATHS` is dropped
    * with a warning, which WIDENS the result set. When true, such a key makes

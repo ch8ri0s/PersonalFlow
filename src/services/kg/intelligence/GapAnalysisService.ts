@@ -35,6 +35,10 @@ import {
   MS_PER_DAY,
 } from '../integrations/recencyConstants';
 import { ValidationError } from '../../../utils/errors';
+import {
+  KNOWN_PERSONALLY_RELATION_TYPE,
+  USER_ENTITY_TYPE,
+} from '../validation/personRelationRules';
 import { GAP_ORDER, toMs } from './gapPrimitives';
 import {
   applyGapSuppression,
@@ -471,7 +475,38 @@ export class GapAnalysisService {
     if (!result.success) {
       throw new Error(result.error ?? 'getEntityRelations failed');
     }
-    return (result.data ?? []).filter((r) => r.is_current !== false);
+    const current = (result.data ?? []).filter((r) => r.is_current !== false);
+    return agent_scope
+      ? current
+      : this.withoutKnownPersonallyMarker(entityId, current);
+  }
+
+  /**
+   * Story 95.3: the User → contact `knows` marker ("I know them") is a flag,
+   * not a relationship, so it never clears `orphan`. The scoped read already
+   * hides it (the User is outside every agent scope); this keeps the app's
+   * answer equal to the agent's. Reads only incoming `knows` sources.
+   */
+  private async withoutKnownPersonallyMarker(
+    entityId: string,
+    relations: Relation[]
+  ): Promise<Relation[]> {
+    const markers = new Set<Relation>();
+    for (const r of relations) {
+      if (
+        r.relation_type !== KNOWN_PERSONALLY_RELATION_TYPE ||
+        r.to_entity_id !== entityId
+      ) {
+        continue;
+      }
+      const source = await this.entityService.getEntity(r.from_entity_id);
+      if (source.success && source.data?.type === USER_ENTITY_TYPE) {
+        markers.add(r);
+      }
+    }
+    return markers.size === 0
+      ? relations
+      : relations.filter((r) => !markers.has(r));
   }
 
   /** Creation time of each note the contact owns (`has_note` → Note). */

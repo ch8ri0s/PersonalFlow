@@ -51,6 +51,7 @@ describe('RelationQueryRepository.getGraphEdgesForEntities', () => {
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
     db.exec(`
+      CREATE TABLE entities (id TEXT PRIMARY KEY, type TEXT NOT NULL);
       CREATE TABLE relations (
         id TEXT PRIMARY KEY,
         from_entity_id TEXT NOT NULL,

@@ -82,6 +82,64 @@ describe('get-contact tool', () => {
     expect(data.stats.total_notes).toBe(0);
   });
 
+  describe('known_personally (Story 95.3)', () => {
+    function stubContact(relations: any[] = []) {
+      (mock_services.entityService as any).getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'c-1', properties: { first_name: 'Marie' } },
+      });
+      (
+        mock_services.relationshipService as any
+      ).getEntityRelations.mockResolvedValue({
+        success: true,
+        data: relations,
+      });
+    }
+
+    it('is true for a marked contact, and no User shows in relationships', async () => {
+      stubContact();
+      (mock_services.relationshipService as any).getKnownPersonally = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact_id: 'c-1', known_personally: true },
+        });
+
+      const result = await tool_handler({ id: 'c-1' });
+      const data = JSON.parse(result.content[0].text);
+
+      expect(data.known_personally).toBe(true);
+      expect(data.relationships).toEqual([]);
+      expect(
+        (mock_services.relationshipService as any).getKnownPersonally
+      ).toHaveBeenCalledWith('c-1');
+    });
+
+    it('is false for an unmarked or ended marker', async () => {
+      stubContact();
+      (mock_services.relationshipService as any).getKnownPersonally = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { contact_id: 'c-1', known_personally: false },
+        });
+
+      const result = await tool_handler({ id: 'c-1' });
+      expect(JSON.parse(result.content[0].text).known_personally).toBe(false);
+    });
+
+    it('is false when the read fails', async () => {
+      stubContact();
+      (mock_services.relationshipService as any).getKnownPersonally = vi
+        .fn()
+        .mockRejectedValue(new Error('db down'));
+
+      const result = await tool_handler({ id: 'c-1' });
+      expect(result.isError).toBeFalsy();
+      expect(JSON.parse(result.content[0].text).known_personally).toBe(false);
+    });
+  });
+
   it('returns error when contact not found', async () => {
     (mock_services.entityService as any).getEntity.mockResolvedValue({
       success: false,

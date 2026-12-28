@@ -5,6 +5,10 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import {
+  KNOWN_PERSONALLY_RELATION_TYPE,
+  USER_ENTITY_TYPE,
+} from '../validation/personRelationRules';
 import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 
 // Import types from RelationshipService.types
@@ -113,9 +117,11 @@ export class RelationshipNetworkService extends BaseService {
           return [];
         }
 
-        const filteredRelations = this.filterRelationsByType(
-          withoutHiddenRelations(relationsResult.data),
-          relationType
+        const filteredRelations = await this.withoutKnownPersonallyMarkers(
+          this.filterRelationsByType(
+            withoutHiddenRelations(relationsResult.data),
+            relationType
+          )
         );
         const relatedEntityIds = this.extractRelatedEntityIds(
           filteredRelations,
@@ -133,6 +139,36 @@ export class RelationshipNetworkService extends BaseService {
         service: this.serviceName,
         operation: 'traverseRelations',
       }
+    );
+  }
+
+  /**
+   * Story 95.3: drop the User → contact `knows` marker ("I know them") so a
+   * traversal never walks through the user. Reads the `knows` sources' types
+   * only when such a row is present.
+   */
+  private async withoutKnownPersonallyMarkers(
+    relations: Relation[]
+  ): Promise<Relation[]> {
+    const knowsSources = new Set(
+      relations
+        .filter((r) => r.relation_type === KNOWN_PERSONALLY_RELATION_TYPE)
+        .map((r) => r.from_entity_id)
+    );
+    if (knowsSources.size === 0) {
+      return relations;
+    }
+    const sources: Array<{ id: string; type?: string }> =
+      await batchGetEntities(this.db!, Array.from(knowsSources), rowToEntity);
+    const userIds = new Set(
+      sources.filter((e) => e.type === USER_ENTITY_TYPE).map((e) => e.id)
+    );
+    return relations.filter(
+      (r) =>
+        !(
+          r.relation_type === KNOWN_PERSONALLY_RELATION_TYPE &&
+          userIds.has(r.from_entity_id)
+        )
     );
   }
 

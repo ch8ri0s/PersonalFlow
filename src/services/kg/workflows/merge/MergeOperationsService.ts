@@ -7,11 +7,11 @@
 import type { Entity } from '../../EntityService.types';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { RelationMergeResult } from '../../../../types/merge';
+import { findExistingFact, holdsEndedPersonFact } from './mergeEndedPersonFact';
 import {
-  isPersonRelationType,
-  reversePersonRelationType,
-} from '../../../../shared/relations/personRelationTypes';
-import { holdsEndedPersonFact } from './mergeEndedPersonFact';
+  isKnownPersonally,
+  keepKnownPersonallyOnSurvivor,
+} from './mergeKnownPersonally';
 
 /**
  * Represents a relation to be processed during merge
@@ -285,6 +285,11 @@ export class MergeOperationsService {
     }
 
     const relations = relationsResult.data ?? [];
+    // Story 95.3: read before the transfer deletes the source's marker.
+    const sourceKnown = await isKnownPersonally(
+      this.relationshipService,
+      sourceEntityId
+    );
 
     // Transfer relations
     for (const relation of relations) {
@@ -297,7 +302,8 @@ export class MergeOperationsService {
       // Check if relation already exists — for a person type also as its
       // current reverse / inverse (Story 95.1: one row per fact; the
       // validator would refuse the re-created edge and roll the merge back).
-      const existing = await this.findExistingFact(
+      const existing = await findExistingFact(
+        this.relationshipService,
         newFromId,
         newToId,
         relation.relation_type
@@ -340,38 +346,13 @@ export class MergeOperationsService {
       }
     }
 
+    await keepKnownPersonallyOnSurvivor(
+      this.relationshipService,
+      targetEntityId,
+      sourceKnown
+    );
+
     return transferCount;
-  }
-
-  /**
-   * The current edge that already holds this fact on the merge target: the
-   * same direction, else (person types only) the reverse direction under
-   * the symmetric type or the inverse (`reports_to`↔`manages`).
-   */
-  private async findExistingFact(
-    fromId: string,
-    toId: string,
-    type: string
-  ): Promise<{ fromId: string; toId: string; type: string } | null> {
-    const same = await this.relationshipService.relationExists(
-      fromId,
-      toId,
-      type
-    );
-    if (same.data) return { fromId, toId, type };
-
-    const reverseType = isPersonRelationType(type)
-      ? reversePersonRelationType(type)
-      : null;
-    if (!reverseType) return null;
-    const reverse = await this.relationshipService.relationExists(
-      toId,
-      fromId,
-      reverseType
-    );
-    return reverse.data
-      ? { fromId: toId, toId: fromId, type: reverseType }
-      : null;
   }
 
   private async createTransferredRelation(options: {

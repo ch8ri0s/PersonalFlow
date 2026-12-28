@@ -787,6 +787,13 @@
       "confirmDeletePastMessage": "« {{relation}} {{name}} » sera retirée des deux profils, historique sous Passées compris.",
       "duplicate": "Déjà enregistrée : {{from}} {{relation}} {{to}}.",
       "duplicateEnded": "Elle est terminée et figure sous Passées ; supprimez-la là pour pouvoir l’ajouter à nouveau."
+    },
+    "knowPersonally": {
+      "label": "Je connais cette personne",
+      "saveError": "Impossible de mettre à jour « Je connais cette personne »"
+    },
+    "filters": {
+      "knownPersonally": "Personnes que je connais"
     }
   },
   "settings": {

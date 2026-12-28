@@ -5,7 +5,10 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  notKnownPersonallyMarkerSql,
+  visibleRelationTypeSql,
+} from '../../types/kg/hiddenKinds';
 import {
   agentScopedRelationSql,
   type AgentReadScope,
@@ -284,6 +287,53 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
   }
 
   /**
+   * Story 95.3 — the id of the single `User` entity (the origin of the "I
+   * know them" marker), or null before one exists. PersonalFLOW holds one
+   * User by construction; the oldest wins should a second ever appear.
+   */
+  findUserEntityId(): string | null {
+    const row = this.executeQueryOne<{ id: string }>(
+      `SELECT id FROM entities
+       WHERE type = 'User' AND is_current = 1 AND deleted_at IS NULL
+       ORDER BY created_at, id
+       LIMIT 1`,
+      []
+    );
+    return row?.id ?? null;
+  }
+
+  /**
+   * Story 95.3 — the undeleted `knows` row from a `User` entity to this
+   * contact ("I know them"), current or ended, or null. The unique active
+   * index allows at most one undeleted row per user; a current row wins.
+   */
+  findKnownPersonallyMarker(
+    contactId: string
+  ): { id: string; from_entity_id: string; is_current: boolean } | null {
+    const row = this.executeQueryOne<{
+      id: string;
+      from_entity_id: string;
+      is_current: number;
+    }>(
+      `SELECT r.id, r.from_entity_id, r.is_current FROM relations r
+       JOIN entities u ON u.id = r.from_entity_id AND u.type = 'User'
+         AND u.is_current = 1 AND u.deleted_at IS NULL
+       WHERE r.to_entity_id = ? AND r.relation_type = 'knows'
+         AND r.deleted_at IS NULL
+       ORDER BY r.is_current DESC, r.created_at
+       LIMIT 1`,
+      [contactId]
+    );
+    return row
+      ? {
+          id: row.id,
+          from_entity_id: row.from_entity_id,
+          is_current: Number(row.is_current) === 1,
+        }
+      : null;
+  }
+
+  /**
    * Story 95.2 — the person relations of one contact, both directions,
    * current and ended, newest first. Only Contact↔Contact rows of the shared
    * person types are returned: the User→contact `knows` row ("I know them")
@@ -390,6 +440,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
           AND is_current = 1
           AND ${visibleRelationTypeSql()}
+          AND ${notKnownPersonallyMarkerSql()}
         ORDER BY created_at DESC
       `;
 

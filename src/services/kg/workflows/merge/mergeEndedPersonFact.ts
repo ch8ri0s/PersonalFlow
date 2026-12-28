@@ -15,6 +15,42 @@ interface EndedFactReader {
   ): Promise<ServiceResult<Relation[]>>;
 }
 
+interface CurrentFactReader {
+  relationExists(
+    from: string,
+    to: string,
+    type: string
+  ): Promise<ServiceResult<boolean>>;
+}
+
+/**
+ * The current edge that already holds this fact on the merge target: the
+ * same direction, else (person types only) the reverse direction under the
+ * symmetric type or the inverse (`reports_to`↔`manages`).
+ */
+export async function findExistingFact(
+  relationshipService: CurrentFactReader,
+  fromId: string,
+  toId: string,
+  type: string
+): Promise<{ fromId: string; toId: string; type: string } | null> {
+  const same = await relationshipService.relationExists(fromId, toId, type);
+  if (same.data) return { fromId, toId, type };
+
+  const reverseType = isPersonRelationType(type)
+    ? reversePersonRelationType(type)
+    : null;
+  if (!reverseType) return null;
+  const reverse = await relationshipService.relationExists(
+    toId,
+    fromId,
+    reverseType
+  );
+  return reverse.data
+    ? { fromId: toId, toId: fromId, type: reverseType }
+    : null;
+}
+
 /**
  * True when the merge target holds this person fact as an ENDED row (same
  * direction, or the reverse/inverse). The duplicate rule refuses re-creating

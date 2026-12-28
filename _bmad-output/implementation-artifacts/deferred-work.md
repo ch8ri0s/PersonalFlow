@@ -5581,7 +5581,7 @@ location: src/services/kg/validation/personRelationRules.ts (`registerPersonRela
 source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
 severity: medium
 reason: Epic 95 stores "I know them" as a `knows` relation from the single `User` entity to the contact. 95.1's rule (spec: Contact↔Contact only) refuses it with "knows links two people". Fix direction: in 95.3, allow `User` as the `from` endpoint of `knows` only, and keep that edge out of the person-relation list.
-status: open
+status: resolved (Story 95.3: `knows` User → Contact allowed; the card never lists it)
 
 ### DW-1311: `createSymmetricRelation` cannot be used with symmetric person types
 
@@ -5737,4 +5737,31 @@ location: src/services/kg/workflows/merge/MergeOperationsService.ts (`transferEn
 source_spec: `spec-95-2-relations-on-the-contact-profile.md`
 severity: medium
 reason: Relations the user ended on the duplicate ("Past") are not re-pointed to the survivor. After the merge they sit on the deleted contact, so the other contacts' Past groups lose them. This was already true before 95.2; the Past group now makes it visible. A fix transfers ended person rows too (deduped with `holdsEndedPersonFact`) and needs a merge-undo check.
+status: open
+
+### DW-1316: The app's path BFS routes through the User entity once contacts are marked
+
+origin: Story 95.3 build, 2026-12-28
+location: src/services/kg/search/NetworkSearchService.ts (`findPath` / `findAllPaths` / network expansion read `getEntityRelationsByDirection(id, 'both')` over every visible relation type)
+source_spec: `spec-95-3-i-know-them.md`
+severity: medium
+reason: The "I know them" marker is a `knows` row from the User to each marked contact. The app-side BFS walks every relation both ways, so any two marked contacts get a 2-hop path through the User node (`kg:search:findPath` / `findAllPaths`, not mounted in the UI today). 95.3 may not touch path finding; 95.4 retires this BFS for `IntroPathService`, whose traversal must skip User-origin rows (they are origins, not hops). If the BFS survives 95.4, filter out relations whose endpoint is the User.
+status: open
+
+### DW-1317: Contacts-list filters are ignored while a text search or records filter is active
+
+origin: Story 95.3 review, 2026-12-28
+location: src/renderer/src/pages/contacts/index.tsx (`displayContacts`: records and search results are returned unfiltered), resolveExportContactIds / filteredScopeHint
+source_spec: `spec-95-3-i-know-them.md`
+severity: medium
+reason: With "People I know" (95.3) or "unverified" (55.3) pressed, typing a search shows contacts the filter excludes, and the "filtered" export scope exports them. The search and typed-records paths never receive the list filters. Pre-existing for the unverified filter.
+status: open
+
+### DW-1318: 2nd/3rd-degree Connections list any entity type, not only people and companies
+
+origin: Story 95.3 review, 2026-12-28
+location: src/repositories/GraphConnectionRepository.ts (degree CTEs, counts and rows), src/renderer/src/hooks/domain/useConnectionDegrees.ts
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: The degree traversals filter only by relation type, so Email, Phone, Tag and Note entities count and show as 2nd/3rd-degree "connections" (two contacts sharing an email entity reach each other through it). Before 95.3 the row queries threw on a real database (nonexistent `entities.entity_type`), so only the inflated counts were visible; 95.3 fixed the rows, so the junk rows now show too. Decide whether degrees walk only Contact and Company nodes, then apply the same rule to counts and rows.
 status: open

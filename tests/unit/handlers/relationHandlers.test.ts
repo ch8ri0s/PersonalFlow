@@ -33,6 +33,8 @@ describe('Relation IPC Handlers', () => {
         deleteRelation: vi.fn(),
         endRelation: vi.fn(),
         listPersonRelationsForContact: vi.fn(),
+        getKnownPersonally: vi.fn(),
+        setKnownPersonally: vi.fn(),
         traverseRelations: vi.fn(),
         getEntityNetwork: vi.fn(),
         getBatchRelationships: vi.fn(),
@@ -53,6 +55,8 @@ describe('Relation IPC Handlers', () => {
         'kg:relation:end',
         'kg:relation:delete',
         'kg:relation:listForContact',
+        'kg:relation:getKnownPersonally',
+        'kg:relation:setKnownPersonally',
         'kg:relation:traverse',
         'kg:relation:network',
         'kg:relation:getBatch',
@@ -691,5 +695,69 @@ describe('Relation IPC Handlers', () => {
       expect(result).toBe(listed);
       expect(svc.listPersonRelationsForContact).toHaveBeenCalledWith(ID);
     });
+  });
+
+  describe('Story 95.3 "I know them" channels', () => {
+    const ID = '6f1c2b8e-4a3d-4e5f-9a7b-1c2d3e4f5a6b';
+
+    it('binds get / set to their own schemas', () => {
+      expect(
+        registeredHandlers.get('kg:relation:getKnownPersonally')!.schema
+      ).toBe(schemas.relation.getKnownPersonally);
+      expect(
+        registeredHandlers.get('kg:relation:setKnownPersonally')!.schema
+      ).toBe(schemas.relation.setKnownPersonally);
+    });
+
+    it.each([
+      [schemas.relation.getKnownPersonally, { contact_id: 'not-a-uuid' }],
+      [
+        schemas.relation.setKnownPersonally,
+        { contact_id: 'not-a-uuid', known: true },
+      ],
+      [schemas.relation.setKnownPersonally, { contact_id: ID, known: 'yes' }],
+      [schemas.relation.setKnownPersonally, { contact_id: ID }],
+    ])('rejects an invalid payload', (schema, payload) => {
+      expect(schema.safeParse(payload).success).toBe(false);
+    });
+
+    it('reads the state through the facade', async () => {
+      const svc = mockServices.kgRelationshipService!;
+      const state = {
+        success: true,
+        data: { contact_id: ID, known_personally: true },
+      };
+      vi.mocked(svc.getKnownPersonally).mockResolvedValue(state as any);
+
+      const result = await registeredHandlers
+        .get('kg:relation:getKnownPersonally')
+        .handler({ contact_id: ID });
+
+      expect(result).toBe(state);
+      expect(svc.getKnownPersonally).toHaveBeenCalledWith(ID);
+    });
+
+    it.each([true, false])(
+      'sets known=%s with today in local time',
+      async (known) => {
+        const svc = mockServices.kgRelationshipService!;
+        const state = {
+          success: true,
+          data: { contact_id: ID, known_personally: known },
+        };
+        vi.mocked(svc.setKnownPersonally).mockResolvedValue(state as any);
+
+        const result = await registeredHandlers
+          .get('kg:relation:setKnownPersonally')
+          .handler({ contact_id: ID, known });
+
+        expect(result).toBe(state);
+        expect(svc.setKnownPersonally).toHaveBeenCalledWith(
+          ID,
+          known,
+          todayLocalIsoDate()
+        );
+      }
+    );
   });
 });

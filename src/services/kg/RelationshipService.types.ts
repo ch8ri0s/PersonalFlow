@@ -200,6 +200,15 @@ export interface ContactPersonRelation {
   valid_to: string | null;
 }
 
+/**
+ * Story 95.3 — whether the user knows a contact personally ("I know them"):
+ * a current `knows` relation from the single `User` entity to the contact.
+ */
+export interface KnownPersonallyState {
+  contact_id: string;
+  known_personally: boolean;
+}
+
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
@@ -302,6 +311,15 @@ export interface RelationshipService {
   listPersonRelationsForContact(
     contactId: string
   ): Promise<ServiceResult<ContactPersonRelation[]>>;
+  // Story 95.3 — "I know them" (User → contact `knows`)
+  getKnownPersonally(
+    contactId: string
+  ): Promise<ServiceResult<KnownPersonallyState>>;
+  setKnownPersonally(
+    contactId: string,
+    known: boolean,
+    asOfDate: string
+  ): Promise<ServiceResult<KnownPersonallyState>>;
   queryRelations(
     options: QueryRelationOptions
   ): Promise<ServiceResult<Relation[]>>;

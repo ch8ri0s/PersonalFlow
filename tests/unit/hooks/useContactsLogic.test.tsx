@@ -323,11 +323,7 @@ describe('useContactsLogic', () => {
     });
 
     it('combines the staleness filter with the company filter', () => {
-      const wrapperWithBoth = ({
-        children,
-      }: {
-        children: React.ReactNode;
-      }) => (
+      const wrapperWithBoth = ({ children }: { children: React.ReactNode }) => (
         <MemoryRouter initialEntries={['/?company=company-1&stale=1']}>
           {children}
         </MemoryRouter>
@@ -342,6 +338,45 @@ describe('useContactsLogic', () => {
       );
     });
 
+    it('builds known_personally filters from ?known=1 in the URL (Story 95.3)', () => {
+      const wrapperWithKnown = ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => (
+        <MemoryRouter initialEntries={['/?known=1&stale=1']}>
+          {children}
+        </MemoryRouter>
+      );
+
+      const { result } = renderHook(() => useContactsLogic(), {
+        wrapper: wrapperWithKnown,
+      });
+
+      expect(result.current.knownPersonally).toBe(true);
+      expect(useContacts).toHaveBeenCalledWith(
+        { verification_stale: true, known_personally: true },
+        undefined,
+        expect.anything()
+      );
+    });
+
+    it('toggles ?known=1 on and off (Story 95.3)', () => {
+      const { result } = renderHook(() => useContactsLogic(), { wrapper });
+      expect(result.current.knownPersonally).toBe(false);
+
+      act(() => result.current.toggleKnownPersonally());
+      expect(result.current.knownPersonally).toBe(true);
+      expect(useContacts).toHaveBeenLastCalledWith(
+        { known_personally: true },
+        undefined,
+        expect.anything()
+      );
+
+      act(() => result.current.toggleKnownPersonally());
+      expect(result.current.knownPersonally).toBe(false);
+    });
+
     it('passes NO filters (undefined) when neither stale nor company is in the URL', () => {
       const { result } = renderHook(() => useContactsLogic(), { wrapper });
 
@@ -352,6 +387,5 @@ describe('useContactsLogic', () => {
         expect.anything()
       );
     });
-
   });
 });

@@ -253,6 +253,12 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.relationships[0].context).toBe('Met at the conference');
   });
 
+  it('get-contact: known_personally survives the defaults and Summaries Only (Story 95.3)', () => {
+    for (const settings of [DEFAULTS, { ...DEFAULTS, summaries_only: true }]) {
+      expect(run('get-contact', settings).body.known_personally).toBe(true);
+    }
+  });
+
   it('get-contact, phone kind only: notes and emails stay', () => {
     const { body } = run('get-contact', {
       redacted_fields: ['phone'],

@@ -466,6 +466,49 @@ export class RelationshipCRUDService extends BaseService {
   }
 
   /**
+   * Story 95.3 — reopen an ended, undeleted relation (`is_current = 1`,
+   * `valid_to = NULL`). Used only for the "I know them" marker; emits
+   * `afterUpdate` like {@link endRelation}.
+   */
+  async reopenRelation(id: string): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        if (!this.dbHelper.reopenRelation(this.prepare.bind(this), id)) {
+          throw new Error(`Relation ${id} could not be reopened`);
+        }
+        const row: unknown = this.prepare(
+          'SELECT * FROM relations WHERE id = ?'
+        ).get(id);
+        const reopened = this.dbHelper.rowToRelation(row);
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterUpdate', {
+            relation: reopened,
+            timestamp: new Date(),
+          });
+        }
+        return reopened;
+      },
+      { service: this.serviceName, operation: 'reopenRelation' }
+    );
+  }
+
+  /**
+   * Story 95.3 — the single `User` entity's id, or null before one exists.
+   */
+  findUserEntityId(): string | null {
+    return this.relationRepo.findUserEntityId();
+  }
+
+  /**
+   * Story 95.3 — the undeleted User → contact `knows` marker, or null.
+   */
+  findKnownPersonallyMarker(
+    contactId: string
+  ): { id: string; from_entity_id: string; is_current: boolean } | null {
+    return this.relationRepo.findKnownPersonallyMarker(contactId);
+  }
+
+  /**
    * Query relationships with filters
    */
   async queryRelations(

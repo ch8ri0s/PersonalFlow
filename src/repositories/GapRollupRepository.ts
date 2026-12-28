@@ -41,6 +41,7 @@ import {
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
 import type { Relation } from '../services/kg/RelationshipService.types';
+import { notKnownPersonallyMarkerSql } from '../types/kg/hiddenKinds';
 import {
   agentCompanyBlindPropertiesSql,
   agentConnectedIdsSql,
@@ -99,8 +100,10 @@ const CONTACT_POPULATION_SQL = `
  */
 const CONNECTED_IDS_SQL = `
   SELECT from_entity_id FROM relations WHERE is_current = 1
+    AND ${notKnownPersonallyMarkerSql()}
   UNION
-  SELECT to_entity_id FROM relations WHERE is_current = 1`;
+  SELECT to_entity_id FROM relations WHERE is_current = 1
+    AND ${notKnownPersonallyMarkerSql()}`;
 
 /** ` AND <e in scope>` with an agent scope (Story 72.5), `''` without one. */
 function scopedContactClause(agent_scope?: AgentReadScope): string {

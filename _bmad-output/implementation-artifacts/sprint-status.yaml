@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 12-27-2026 10:00
+last_updated: 12-28-2026 09:00
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -902,7 +902,7 @@ development_status:
   epic-95: in-progress # Who knows whom, and who can introduce me (7 stories). Added 2026-12-15 by planning-artifacts/sprint-change-proposal-2026-12-15.md (FR-L34..FR-L39 / FR-CF34..39); runs in parallel with Epic 94
   95-1-one-person-to-person-vocabulary: done # Story 95.1 build (bmad-build 2026-12-26): spec done; shared person vocabulary, Contact↔Contact + one-row-per-fact validator, colleagues→colleague_of migration; review 1 pass: 3 patched (incl. merge reverse-fact rollback), 11 rejected, 2 deferred; DW-1307 resolved, DW-1308..1313
   95-2-relations-on-the-contact-profile: done # Story 95.2 build (bmad-build 2026-12-27): spec done; Relationships card (list both sides, Past, add/end/delete), kg:relation:end|delete|listForContact, refusal worded in-app (en/fr), ended rows deletable, merge keeps ended facts; 2 review passes; DW-1314, DW-1315
-  95-3-i-know-them: backlog
+  95-3-i-know-them: done # Story 95.3 build (bmad-build 2026-12-28): spec done; "I know them" header switch (User→contact knows marker, on/off/reopen idempotent), kg:relation:getKnownPersonally|setKnownPersonally, "People I know" list filter, MCP known_personally, marker excluded from degree/network/stats/NL/orphan reads, merge keeps the marker; fixed 2nd/3rd-degree rows (nonexistent entity_type column); 2 review passes; DW-1316, DW-1317, DW-1318
   95-4-how-can-i-reach-this-person: backlog
   95-5-how-can-i-reach-someone-at-this-organisation: backlog
   95-6-assistants-find-the-same-intro-paths: backlog

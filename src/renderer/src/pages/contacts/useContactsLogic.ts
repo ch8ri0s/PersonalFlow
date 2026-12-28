@@ -38,6 +38,10 @@ export interface UseContactsLogicReturn {
   verificationStale: boolean;
   toggleVerificationStale: () => void;
 
+  // Story 95.3: "People I know" filter (contacts marked "I know them")
+  knownPersonally: boolean;
+  toggleKnownPersonally: () => void;
+
   // Text search (Story 3.1)
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -94,6 +98,8 @@ export function useContactsLogic(): UseContactsLogicReturn {
   // dashboard tile can deep-link to the pre-filtered list and the toggle stays
   // shareable/bookmarkable.
   const verificationStale = searchParams.get('stale') === '1';
+  // Story 95.3: "People I know" filter, URL-driven like `stale` (`?known=1`).
+  const knownPersonally = searchParams.get('known') === '1';
 
   // Build backend filters (company filter + verification staleness). The
   // getByType handler explicitly reads `verification_stale` from filters.
@@ -101,8 +107,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
     const built: Record<string, unknown> = {};
     if (companyFilter) built.company_id = companyFilter;
     if (verificationStale) built.verification_stale = true;
+    if (knownPersonally) built.known_personally = true;
     return Object.keys(built).length > 0 ? built : undefined;
-  }, [companyFilter, verificationStale]);
+  }, [companyFilter, verificationStale, knownPersonally]);
 
   // Stable sort array — avoids recreating array on every render which would
   // trigger useUnifiedData to refetch even when sort hasn't changed
@@ -192,6 +199,24 @@ export function useContactsLogic(): UseContactsLogicReturn {
     trackFeatureUsage('contacts_filtered_by_staleness');
   }, [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]);
 
+  // Story 95.3: toggle "People I know" via the `known` URL param; resets
+  // pagination to page 1 like the other filters.
+  const toggleKnownPersonally = useCallback(() => {
+    setPaginationFor('contacts', { ...paginationState, pageIndex: 0 });
+    setSearchParams(
+      (prev) => {
+        if (prev.get('known') === '1') {
+          prev.delete('known');
+        } else {
+          prev.set('known', '1');
+        }
+        return prev;
+      },
+      { replace: true }
+    );
+    trackFeatureUsage('contacts_filtered_by_known_personally');
+  }, [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]);
+
   // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -262,6 +287,8 @@ export function useContactsLogic(): UseContactsLogicReturn {
     handleCompanyFilterChange,
     verificationStale,
     toggleVerificationStale,
+    knownPersonally,
+    toggleKnownPersonally,
     // Text search (Story 3.1)
     searchQuery,
     setSearchQuery,

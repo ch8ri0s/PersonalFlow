@@ -73,6 +73,32 @@ export function registerRelationHandlers(
     },
   });
 
+  // "I know them" (Story 95.3): a knows relation from the User to the contact.
+  factory.register({
+    channel: 'kg:relation:getKnownPersonally',
+    schema: schemas.relation.getKnownPersonally,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.getKnownPersonally(params.contact_id);
+    },
+  });
+
+  // On creates or reopens the marker; off ends it as of today's local date.
+  factory.register({
+    channel: 'kg:relation:setKnownPersonally',
+    schema: schemas.relation.setKnownPersonally,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.setKnownPersonally(
+        params.contact_id,
+        params.known,
+        todayLocalIsoDate()
+      );
+    },
+  });
+
   // Relation Traverse
   factory.register({
     channel: 'kg:relation:traverse',

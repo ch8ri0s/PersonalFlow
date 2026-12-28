@@ -56,6 +56,7 @@ import {
   type AgentReadScope,
 } from '../../../types/kg/agentReadScope';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
+import { RelationRepository } from '../../../repositories/RelationRepository';
 import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
 import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
 import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
@@ -131,10 +132,12 @@ function isCompanyReason(reason: { type?: string; field?: string }): boolean {
 
 export class AgentReadService {
   private readonly entityQueryRepo: EntityQueryRepository;
+  private readonly relationRepo: RelationRepository;
   private readonly scopeRepo: AgentScopeRepository;
 
   constructor(private readonly deps: AgentReadServiceDeps) {
     this.entityQueryRepo = new EntityQueryRepository(deps.db);
+    this.relationRepo = new RelationRepository(deps.db);
     this.scopeRepo = deps.scopeRepository;
   }
 
@@ -292,6 +295,23 @@ export class AgentReadService {
       id,
       direction,
       scope
+    );
+  }
+
+  /**
+   * Story 95.3 — `get-contact`'s `known_personally`: whether the user marked
+   * this contact "I know them" (a current `knows` row from the User). Only
+   * the boolean leaves: the User entity stays hidden to agents, and a contact
+   * outside the scope reads as false.
+   */
+  async isKnownPersonally(
+    scope: AgentReadScope,
+    contactId: string
+  ): Promise<boolean> {
+    if (!(await this.getEntity(scope, contactId))) return false;
+    return (
+      this.relationRepo.findKnownPersonallyMarker(contactId)?.is_current ===
+      true
     );
   }
 

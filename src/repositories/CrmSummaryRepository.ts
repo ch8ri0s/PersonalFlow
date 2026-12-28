@@ -17,6 +17,7 @@
 import { BaseRepository } from './BaseRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
+import { notKnownPersonallyMarkerSql } from '../types/kg/hiddenKinds';
 import {
   agentConnectedIdsSql,
   agentScopedEntitySql,
@@ -93,8 +94,10 @@ export class CrmSummaryRepository extends BaseRepository<Entity> {
        WHERE e.type = 'Contact' AND e.is_current = 1 AND e.deleted_at IS NULL
        AND e.id NOT IN (
          SELECT from_entity_id FROM relations WHERE is_current = 1
+           AND ${notKnownPersonallyMarkerSql()}
          UNION
          SELECT to_entity_id FROM relations WHERE is_current = 1
+           AND ${notKnownPersonallyMarkerSql()}
        )`
     );
     return row?.count || 0;

@@ -37,6 +37,7 @@ const FORWARDED_GETBYTYPE_FILTER_KEYS = new Set([
   'verification_stale',
   'verification_stale_before',
   'company_id',
+  'known_personally',
 ]);
 
 /**
@@ -61,6 +62,10 @@ function buildGetByTypeFilter(params: any): Record<string, unknown> {
   const companyId = params.filters?.company_id;
   if (typeof companyId === 'string' && companyId.length > 0) {
     filter.company_id = companyId;
+  }
+  // Story 95.3: "People I know" — contacts the user marked "I know them".
+  if (params.filters?.known_personally === true) {
+    filter.known_personally = true;
   }
   for (const key of Object.keys(params.filters ?? {})) {
     if (!FORWARDED_GETBYTYPE_FILTER_KEYS.has(key)) {

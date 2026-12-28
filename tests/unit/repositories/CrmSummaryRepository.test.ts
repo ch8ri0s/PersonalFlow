@@ -65,6 +65,14 @@ describe('CrmSummaryRepository', () => {
     expect(repo.getOrphanCount()).toBe(population - connected);
   });
 
+  it('does not let the "I know them" marker connect a contact (Story 95.3)', () => {
+    seed.entity('me', 'User');
+    seed.relation('m-1', 'me', 'c-orphan', 'knows');
+    expect(repo.getOrphanCount()).toBe(1);
+    const rollup = new GapRollupRepository(gapRollupDbAccess(rawDb));
+    expect(rollup.getConnectedContactIds()).not.toContain('c-orphan');
+  });
+
   it('counts contacts with neither emails nor phones', () => {
     expect(repo.getMissingInfoCount()).toBe(1);
   });

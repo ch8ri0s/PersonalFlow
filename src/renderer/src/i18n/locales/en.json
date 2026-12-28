@@ -787,6 +787,13 @@
       "confirmDeletePastMessage": "\"{{relation}} {{name}}\" will be removed from both profiles, including its history under Past.",
       "duplicate": "Already recorded: {{from}} {{relation}} {{to}}.",
       "duplicateEnded": "It has ended and is listed under Past; delete it there to add it again."
+    },
+    "knowPersonally": {
+      "label": "I know them",
+      "saveError": "Could not update \"I know them\""
+    },
+    "filters": {
+      "knownPersonally": "People I know"
     }
   },
   "companies": {

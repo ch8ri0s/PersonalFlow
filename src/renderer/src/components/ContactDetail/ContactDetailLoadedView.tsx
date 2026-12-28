@@ -31,6 +31,7 @@ import { getContactInitials } from './contactDisplayName';
 import { buildContactDetailHeaderActions } from './contactDetailHeaderActions';
 import { buildContactModalInitialData } from './buildContactModalInitialData';
 import { RelationshipStrengthChip } from '../RelationshipStrength';
+import { KnowPersonallySwitch } from './knowPersonally/KnowPersonallySwitch';
 import { LinkedInColumn } from './linkedin/LinkedInColumn';
 import {
   useLinkedInColumn,
@@ -187,8 +188,9 @@ const ContactDetailHeaderSection: React.FC<
       lastInteraction={m.lastInteraction}
       data-testid="contact-entity-card"
     />
-    <div className="mt-3">
+    <div className="mt-3 flex flex-wrap items-center gap-4">
       <RelationshipStrengthChip contactId={m.contactId} />
+      <KnowPersonallySwitch contactId={m.contactId} />
     </div>
   </DetailPageHeader>
 );

@@ -18,6 +18,8 @@ const NAV = `${D}/useNavigationHistory.ts`;
 const BM = `${D}/useSavedPaths.ts`;
 const REL =
   'src/renderer/src/components/ContactDetail/relationships/useContactRelationships.ts';
+const KNOWN =
+  'src/renderer/src/components/ContactDetail/knowPersonally/useKnownPersonally.ts';
 
 export function graphCases(): ContractCase[] {
   const rel = (channel: string, method: string, source: string) => ({
@@ -140,6 +142,17 @@ export function graphCases(): ContractCase[] {
     viaClient(kgRel('delete', `${REL}:163`), kgRelationClient.delete, {
       id: id(),
     }),
+    // Story 95.3 — the contact header's "I know them" switch.
+    viaClient(
+      kgRel('getKnownPersonally', `${KNOWN}:51`),
+      kgRelationClient.getKnownPersonally,
+      { contactId: id() }
+    ),
+    viaClient(
+      kgRel('setKnownPersonally', `${KNOWN}:86`),
+      kgRelationClient.setKnownPersonally,
+      { contactId: id(), known: true }
+    ),
     viaClient(nav('getRecent', 65), navigationDirectClient.getRecent, {
       limit: 10,
       entityType: 'Contact',

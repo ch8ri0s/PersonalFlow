@@ -292,6 +292,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
     this.appendStalenessCondition(filters, conditions, params);
     this.appendCompanyCondition(filters, conditions, params);
+    this.appendKnownPersonallyCondition(filters, conditions);
     // Story 72.5: an agent read sees only in-scope entities.
     if (agent_scope) {
       conditions.push(agentScopedEntityIdSql('entities.id', 'aqe'));
@@ -420,6 +421,28 @@ export class EntityQueryBuilder extends BaseServiceDB {
           AND r.to_entity_id = ?)`
     );
     params.push(filters.company_id);
+  }
+
+  /**
+   * Story 95.3 — "People I know": keep entities that hold a current,
+   * undeleted `knows` relation whose origin is the `User` entity. No user id
+   * parameter is needed. Applied by both buildEntityQuery and countEntities,
+   * so pagination `total` reflects the filtered count.
+   */
+  private appendKnownPersonallyCondition(
+    filters: EntityQueryFilter,
+    conditions: string[]
+  ): void {
+    if (filters.known_personally !== true) return;
+    conditions.push(
+      `EXISTS (SELECT 1 FROM relations kp
+        JOIN entities kpu ON kpu.id = kp.from_entity_id AND kpu.type = 'User'
+          AND kpu.is_current = 1 AND kpu.deleted_at IS NULL
+        WHERE kp.to_entity_id = entities.id
+          AND kp.relation_type = 'knows'
+          AND kp.is_current = 1
+          AND kp.deleted_at IS NULL)`
+    );
   }
 
   private buildOrderClause(options?: EntityQueryOptions): string {

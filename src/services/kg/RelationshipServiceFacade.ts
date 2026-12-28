@@ -18,6 +18,7 @@ import { RelationshipCRUDService } from './relationship/RelationshipCRUDService'
 import { RelationshipHelperService } from './relationship/RelationshipHelperService';
 import { RelationshipNetworkService } from './relationship/RelationshipNetworkService';
 import { RelationshipQueryService } from './relationship/RelationshipQueryService';
+import { KnownPersonallyService } from './relationship/KnownPersonallyService';
 
 // Import types from RelationshipService.types
 import type {
@@ -31,6 +32,7 @@ import type {
   RelationshipService,
   GraphEdgeRelation,
   ContactPersonRelation,
+  KnownPersonallyState,
   EmploymentAsOf,
   ContactAtCompany,
   OnboardingGraphSnapshot,
@@ -60,6 +62,7 @@ export class RelationshipServiceFacade
   private readonly helperService: RelationshipHelperService;
   private readonly networkService: RelationshipNetworkService;
   private readonly queryService: RelationshipQueryService;
+  private readonly knownPersonally: KnownPersonallyService;
   private readonly graphChangePort: GraphChangePort;
 
   constructor(
@@ -74,6 +77,7 @@ export class RelationshipServiceFacade
     this.helperService = new RelationshipHelperService(db);
     this.networkService = new RelationshipNetworkService(db);
     this.queryService = new RelationshipQueryService(db);
+    this.knownPersonally = new KnownPersonallyService(this.crudService);
   }
 
   protected async initializeService(): Promise<void> {
@@ -281,6 +285,29 @@ export class RelationshipServiceFacade
     contactId: string
   ): Promise<ServiceResult<ContactPersonRelation[]>> {
     return this.queryService.listPersonRelationsForContact(contactId);
+  }
+
+  /** Story 95.3 — whether the user knows this contact ("I know them"). */
+  async getKnownPersonally(
+    contactId: string
+  ): Promise<ServiceResult<KnownPersonallyState>> {
+    return this.knownPersonally.get(contactId);
+  }
+
+  /**
+   * Story 95.3 — switch "I know them" on (create or reopen the User →
+   * contact `knows` row) or off (end it as of `asOfDate`). A no-op writes and
+   * announces nothing; a write announces both endpoints.
+   */
+  async setKnownPersonally(
+    contactId: string,
+    known: boolean,
+    asOfDate: string
+  ): Promise<ServiceResult<KnownPersonallyState>> {
+    const result = await this.knownPersonally.set(contactId, known, asOfDate);
+    if (!result.success || !result.data) return { ...result, data: undefined };
+    this.announceEndpoints(result.data.written);
+    return { success: true, data: result.data.state };
   }
 
   async queryRelations(

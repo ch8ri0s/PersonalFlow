@@ -137,6 +137,27 @@ export class RelationDatabaseHelper {
   }
 
   /**
+   * Reopen an ended, undeleted relation: `is_current = 1`, `valid_to = NULL`,
+   * stamp `updated_at`. Only the "I know them" marker is reopened (Story
+   * 95.3); relations between two contacts are never reopened (Story 95.2).
+   *
+   * @returns true if a row was reopened, false if none matched
+   */
+  reopenRelation(
+    prepare: (sql: string) => {
+      run(...params: unknown[]): { changes: number };
+    },
+    id: string
+  ): boolean {
+    const result = prepare(`
+      UPDATE relations
+      SET is_current = 1, valid_to = NULL, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL
+    `).run(new Date().toISOString(), id);
+    return result.changes > 0;
+  }
+
+  /**
    * Convert database row to Relation object
    */
   rowToRelation(row: any): Relation {

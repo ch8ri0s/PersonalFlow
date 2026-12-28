@@ -94,6 +94,7 @@ export const TOOL_FIXTURES: {
       linkedin: true,
       created_at: true,
     }),
+    known_personally: true,
     relationships: [
       {
         type: 'knows',

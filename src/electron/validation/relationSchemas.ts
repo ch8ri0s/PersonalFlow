@@ -80,6 +80,17 @@ export const relationListForContactSchema = z.object({
   contact_id: uuidSchema,
 });
 
+/** Story 95.3 — whether the user knows a contact personally. */
+export const relationGetKnownPersonallySchema = z.object({
+  contact_id: uuidSchema,
+});
+
+/** Story 95.3 — switch "I know them" on or off for a contact. */
+export const relationSetKnownPersonallySchema = z.object({
+  contact_id: uuidSchema,
+  known: z.boolean(),
+});
+
 // ── Point-in-time employment queries (Story 56.2) ──────────────────────────
 
 /**
@@ -198,6 +209,8 @@ export const relationSchemas = {
   end: relationEndSchema,
   delete: relationDeleteSchema,
   listForContact: relationListForContactSchema,
+  getKnownPersonally: relationGetKnownPersonallySchema,
+  setKnownPersonally: relationSetKnownPersonallySchema,
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,

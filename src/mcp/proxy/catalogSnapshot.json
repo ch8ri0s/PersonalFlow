@@ -35,7 +35,7 @@
       {
         "name": "get-contact",
         "title": "Get Contact",
-        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.",
+        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. `known_personally` is true when the user marked the contact as someone they know personally (\"I know them\").",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",

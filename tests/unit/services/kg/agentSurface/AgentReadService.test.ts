@@ -105,6 +105,48 @@ describe('AgentReadService (Story 72.5)', () => {
 
   afterEach(() => raw.close());
 
+  describe('isKnownPersonally (Story 95.3)', () => {
+    function insertMarker(id: string, to: string, is_current: number): void {
+      raw.exec(
+        `INSERT OR IGNORE INTO entities (id, type, name, properties, is_current)
+         VALUES ('me', 'User', 'Me', '{}', 1)`
+      );
+      raw
+        .prepare(
+          `INSERT INTO relations (id, from_entity_id, to_entity_id,
+             relation_type, properties, is_current)
+           VALUES (?, 'me', ?, 'knows', '{}', ?)`
+        )
+        .run(id, to, is_current);
+    }
+
+    it('is true for a marked visible contact', async () => {
+      insertMarker('k-ada', 'ada', 1);
+      expect(await service.isKnownPersonally(scope, 'ada')).toBe(true);
+    });
+
+    it('is false for an unmarked contact or an ended marker', async () => {
+      insertMarker('k-bob', 'bob', 0);
+      expect(await service.isKnownPersonally(scope, 'bob')).toBe(false);
+      expect(await service.isKnownPersonally(scope, 'dora')).toBe(false);
+    });
+
+    it('is false for a marked contact outside the scope', async () => {
+      insertMarker('k-carl', 'carl', 1);
+      expect(await service.isKnownPersonally(scope, 'carl')).toBe(false);
+    });
+
+    it('never lists the User among the relations it reads', async () => {
+      insertMarker('k-ada', 'ada', 1);
+      const result = await service.getEntityRelations(scope, 'ada', 'both');
+      const ends = (result.data ?? []).flatMap((r) => [
+        r.from_entity_id,
+        r.to_entity_id,
+      ]);
+      expect(ends).not.toContain('me');
+    });
+  });
+
   describe('scope', () => {
     it('carries the hidden Company keys and the D7 legacy-text contacts', () => {
       expect([...scope.hidden_company_keys].sort()).toEqual([

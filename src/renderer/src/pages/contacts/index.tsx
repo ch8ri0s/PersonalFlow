@@ -6,7 +6,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import type { ExportScope } from '../../components/export/ExportDialog';
-import { Plus, ShieldAlert } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
@@ -35,6 +35,7 @@ import { useRecordColumns } from '../../components/records/useRecordColumns';
 import { SearchMoreResultsHint } from '../../components/shared/SearchMoreResultsHint';
 import { NoContactsChoices } from './NoContactsChoices';
 import { isNoContactsState } from './noContactsState';
+import { ContactListFilterButtons } from './ContactListFilterButtons';
 
 /**
  * Map one text-search result to the table's `Contact` shape. `searchClient`
@@ -83,6 +84,8 @@ export const ContactsPage: React.FC = () => {
     handleCompanyFilterChange,
     verificationStale,
     toggleVerificationStale,
+    knownPersonally,
+    toggleKnownPersonally,
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
@@ -230,6 +233,7 @@ export const ContactsPage: React.FC = () => {
     searchQuery: searchQuery ?? '',
     companyFilter,
     verificationStale,
+    knownPersonally,
     recordsFilterActive: records.filterActive,
     contactCount: contacts?.length ?? 0,
     totalContacts: contactsLogic.totalContacts,
@@ -271,17 +275,12 @@ export const ContactsPage: React.FC = () => {
               }
               data-testid="contacts-company-filter"
             />
-            <Button
-              type="button"
-              variant={verificationStale ? 'default' : 'outline'}
-              onClick={toggleVerificationStale}
-              aria-pressed={verificationStale}
-              className="h-9 px-3"
-              data-testid="contacts-staleness-filter"
-            >
-              <ShieldAlert className="h-4 w-4 mr-2" aria-hidden="true" />
-              {tContacts('filterUnverified')}
-            </Button>
+            <ContactListFilterButtons
+              verificationStale={verificationStale}
+              onToggleVerificationStale={toggleVerificationStale}
+              knownPersonally={knownPersonally}
+              onToggleKnownPersonally={toggleKnownPersonally}
+            />
             <Button
               onClick={handleAddContact}
               className="h-9 px-4 btn-action"

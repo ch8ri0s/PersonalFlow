@@ -4,7 +4,10 @@
  * split out to keep the validator under the max-lines limit.
  *
  * - Endpoints: a person type links two `Contact` entities ("knows links two
- *   people").
+ *   people"). One exception (Story 95.3): `knows` from the single `User`
+ *   entity to a `Contact` is the "I know them" marker. `Contact → User`,
+ *   `User → non-Contact` and every other person type from `User` stay
+ *   refused.
  * - One row per fact: a create is refused when an undeleted relation holds
  *   the same fact in the same direction (ended or not: the unique index
  *   ignores `is_current`), or in the reverse direction for a symmetric type /
@@ -32,6 +35,12 @@ import type {
 /** Entity type of a person: person relations link two of these. */
 export const PERSON_ENTITY_TYPE = 'Contact';
 
+/** Entity type of the app's single user (the "I know them" origin). */
+export const USER_ENTITY_TYPE = 'User';
+
+/** The relation type of the "I know them" marker (Story 95.3). */
+export const KNOWN_PERSONALLY_RELATION_TYPE = 'knows';
+
 interface StoredPersonFact {
   from_entity_id: string;
   to_entity_id: string;
@@ -47,7 +56,7 @@ export function personEndpointResult(
   context: ValidationContext
 ): ValidationResult | null {
   if (!isPersonRelationType(context.relation_type)) return null;
-  return endpointsArePeople(context)
+  return endpointsAllowed(context)
     ? { valid: true, errors: [] }
     : { valid: false, errors: [`${context.relation_type} links two people`] };
 }
@@ -57,6 +66,20 @@ function endpointsArePeople(context: ValidationContext): boolean {
     context.from_entity?.type === PERSON_ENTITY_TYPE &&
     context.to_entity?.type === PERSON_ENTITY_TYPE
   );
+}
+
+/** `knows` from the `User` entity to a `Contact`: the "I know them" marker. */
+function isKnownPersonallyMarker(context: ValidationContext): boolean {
+  return (
+    context.relation_type === KNOWN_PERSONALLY_RELATION_TYPE &&
+    context.from_entity?.type === USER_ENTITY_TYPE &&
+    context.to_entity?.type === PERSON_ENTITY_TYPE
+  );
+}
+
+/** Two people, or the User → Contact `knows` marker. */
+function endpointsAllowed(context: ValidationContext): boolean {
+  return endpointsArePeople(context) || isKnownPersonallyMarker(context);
 }
 
 /**
@@ -89,7 +112,9 @@ export function createPersonDuplicateRule(
     name: 'no_duplicate_person_fact',
     severity: 'error',
     validate: async (context: ValidationContext) => {
-      if (!endpointsArePeople(context)) {
+      // The marker is checked too: a second User → Contact `knows` row is
+      // refused here (switching on again reopens the row instead).
+      if (!endpointsAllowed(context)) {
         return { valid: true, errors: [] }; // the endpoint check reports it
       }
       const stored = await findDuplicatePersonFact(

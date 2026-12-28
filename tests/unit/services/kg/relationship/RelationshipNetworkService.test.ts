@@ -359,6 +359,20 @@ describe('RelationshipNetworkService', () => {
       expect(result.data).toEqual([]);
     });
 
+    it('never walks the User → contact "I know them" marker (95.3)', async () => {
+      const ME = '66666666-6666-4666-8666-666666666666';
+      seedEntity(db, ME, 'User', 'Me');
+      seedRelation(db, ME, ALICE, 'knows');
+      seedRelation(db, ME, BOB, 'knows');
+      seedRelation(db, BOB, ALICE, 'knows');
+
+      const fromAlice = await service.traverseRelations(ALICE, 1, 'knows');
+      expect(fromAlice.data!.map((e: any) => e.id)).toEqual([BOB]);
+
+      const fromMe = await service.traverseRelations(ME, 1, undefined, 'both');
+      expect(fromMe.data).toEqual([]);
+    });
+
     it('filters by relation type', async () => {
       const tagsOnly = await service.traverseRelations(
         ALICE,

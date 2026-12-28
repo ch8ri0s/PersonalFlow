@@ -395,6 +395,26 @@ describe('gapRollup parity with gapAnalysis on a migrated database (Story 49.2)'
     );
   });
 
+  it('treats a contact whose only relation is "I know them" as an orphan everywhere (Story 95.3)', async () => {
+    seedEveryBranch();
+    insertEntity('me', 'User');
+    relate('me', contact('o-known-only'), 'knows');
+    relate('me', 'w-current', 'knows');
+
+    const types = (await insights.gapAnalysis('o-known-only')).data!.map(
+      (g) => g.gap_type
+    );
+    expect(types).toContain('orphan');
+
+    const unscoped = (await insights.gapRollup()).data!.counts.orphan.total;
+    expect(unscoped).toBe((await perContactCounts()).orphan);
+    expect(unscoped).toBe(new CrmSummaryRepository(dbWrapper).getOrphanCount());
+    const scope = createAgentReadScope();
+    expect((await insights.gapRollup(scope)).data!.counts.orphan.total).toBe(
+      await crmSummaryOrphans(scope)
+    );
+  });
+
   it('agrees with crm-summary under the agent scope when a contact is Sensitive (Story 72.5)', async () => {
     seedEveryBranch();
     insertEntity('t-secret', 'Contact');

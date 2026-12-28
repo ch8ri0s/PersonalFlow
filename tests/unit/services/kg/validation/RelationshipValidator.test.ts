@@ -176,6 +176,7 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
     },
     acme: { id: 'acme', type: 'Company', name: 'Acme', properties: '{}' },
     anon: { id: 'anon', type: 'Contact', name: null, properties: '{}' },
+    me: { id: 'me', type: 'User', name: 'Me', properties: '{}' },
   };
 
   let stored: StoredRelation[];
@@ -374,4 +375,35 @@ describe('RelationshipValidator — person relations (Story 95.1)', () => {
       expect(data.errors).toEqual(['knows links two people']);
     }
   );
+
+  // Story 95.3 — the "I know them" marker: `knows` from the User to a Contact.
+  describe('the User → Contact knows marker (Story 95.3)', () => {
+    it('accepts knows from the User to a contact', async () => {
+      const data = await check('me', 'ana', 'knows');
+      expect(data).toMatchObject({ valid: true, errors: [] });
+    });
+
+    it.each([
+      ['ana', 'me', 'knows'],
+      ['me', 'acme', 'knows'],
+      ['me', 'ana', 'colleague_of'],
+      ['me', 'ana', 'reports_to'],
+    ])(
+      'refuses %s → %s %s with the endpoint message',
+      async (from, to, type) => {
+        const data = await check(from, to, type);
+        expect(data.valid).toBe(false);
+        expect(data.errors).toEqual([`${type} links two people`]);
+      }
+    );
+
+    it('refuses a second marker row, current or ended', async () => {
+      store('me', 'ana', 'knows', 0);
+      const data = await check('me', 'ana', 'knows');
+      expect(data.valid).toBe(false);
+      expect(data.errors).toEqual([
+        'Me and Ana Ruiz are already recorded: Me knows Ana Ruiz',
+      ]);
+    });
+  });
 });

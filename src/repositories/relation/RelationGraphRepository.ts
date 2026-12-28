@@ -7,7 +7,10 @@
  * `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  notKnownPersonallyMarkerSql,
+  visibleRelationTypeSql,
+} from '../../types/kg/hiddenKinds';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -228,6 +231,7 @@ export class RelationGraphRepository extends BaseRelationSliceRepository {
         JOIN relations r ON r.from_entity_id = p.entity_id
         WHERE r.is_current = 1
           AND ${visibleRelationTypeSql('r.relation_type')}
+          AND ${notKnownPersonallyMarkerSql('r')}
           AND p.depth < ?
           AND NOT EXISTS (
             SELECT 1 FROM json_each(p.path)

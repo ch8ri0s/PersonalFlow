@@ -79,6 +79,12 @@ export interface DuplicateRelationRefusal {
   isEnded: boolean;
 }
 
+/** Story 95.3 — whether the user knows a contact personally (camelCase). */
+export interface KnownPersonallyState {
+  contactId: string;
+  knownPersonally: boolean;
+}
+
 /** The relation row a `create` returns (camelCase). */
 export interface CreatedRelation {
   id: string;
@@ -124,6 +130,24 @@ export interface RelationOperations {
   listForContact: (params: {
     contactId: string;
   }) => Promise<ServiceResult<ContactPersonRelation[]>>;
+
+  /**
+   * Story 95.3 — whether the contact is marked "I know them".
+   * Channel: kg:relation:getKnownPersonally
+   */
+  getKnownPersonally: (params: {
+    contactId: string;
+  }) => Promise<ServiceResult<KnownPersonallyState>>;
+
+  /**
+   * Story 95.3 — switch "I know them" on or off. On while on / off while off
+   * succeeds without a write. Off ends the marker as of today (local date).
+   * Channel: kg:relation:setKnownPersonally
+   */
+  setKnownPersonally: (params: {
+    contactId: string;
+    known: boolean;
+  }) => Promise<ServiceResult<KnownPersonallyState>>;
 
   /**
    * Traverse relations from a given entity

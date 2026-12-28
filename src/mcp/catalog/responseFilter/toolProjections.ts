@@ -48,6 +48,7 @@ export const TOOL_PROJECTIONS: {
   'find-contacts': obj({ contacts: arr(contact), total: v }),
   'get-contact': obj({
     contact,
+    known_personally: v,
     relationships: arr(
       obj({
         type: v,

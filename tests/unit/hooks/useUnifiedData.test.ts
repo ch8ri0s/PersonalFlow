@@ -51,7 +51,10 @@ vi.mock('../../../src/renderer/src/services/UnifiedDataService', () => ({
   },
 }));
 
-import { useUnifiedData } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
+import {
+  useContacts,
+  useUnifiedData,
+} from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 
 describe('useUnifiedData', () => {
   beforeEach(() => {
@@ -446,6 +449,31 @@ describe('useUnifiedData', () => {
       ]);
       await vi.advanceTimersByTimeAsync(100);
       expect(mockQuery.mock.calls).toHaveLength(callsAfter);
+    });
+
+    it('refetches the "People I know" list on a contact kg:change, filter kept (Story 95.3)', async () => {
+      mockServiceReadiness.ready = true;
+      mockServiceReadiness.loading = false;
+      mockQuery.mockResolvedValue({ success: true, data: [] });
+
+      renderHook(() => useContacts({ known_personally: true }));
+      await vi.advanceTimersByTimeAsync(100);
+      const handler = (mockSubscribe.mock.calls.at(-1) as unknown[])[1] as (
+        changes: unknown[]
+      ) => void;
+      const callsBefore = mockQuery.mock.calls.length;
+
+      // Switching "I know them" announces the contact endpoint.
+      handler([
+        { entityType: 'contact', operation: 'updated', entityId: 'c-9' },
+      ]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(mockQuery.mock.calls.length).toBeGreaterThan(callsBefore);
+      expect(mockQuery.mock.calls.at(-1)?.[0]).toMatchObject({
+        entityType: 'contact',
+        filters: { known_personally: true },
+      });
     });
 
     it('should not subscribe when realtime is false', async () => {

@@ -80,7 +80,7 @@ export const GET_CONTACT = defineAgentTool({
   name: 'get-contact',
   title: 'Get Contact',
   description:
-    'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.',
+    'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. `known_personally` is true when the user marked the contact as someone they know personally ("I know them").',
   input: z.object({
     id: z.string().describe('Contact entity ID'),
   }),

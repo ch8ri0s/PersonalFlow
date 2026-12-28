@@ -2,7 +2,7 @@
  * Auto-Update E2E Tests
  *
  * Battle-tests the real electron-updater pipeline against the live
- * ch8ri0s/personalflow-releases GitHub release feed.
+ * ch8ri0s/PersonalFlow GitHub release feed.
  *
  * Tags: @regression @update @slow
  *

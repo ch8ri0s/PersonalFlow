@@ -405,12 +405,12 @@ gh workflow run optimized-unified-ci-cd.yml --ref main \
 **Trigger**: a GitHub release **published** in `ch8ri0s/PersonalFlow`. **Pushing a tag does not start anything.** The tag is only the ref the release points at.
 
 **Pipeline** (all in `optimized-unified-ci-cd.yml`):
-1. **Gates**: Preflight, Tests, Build, E2E must pass (Tests may be skipped when no source changed).
-2. **Release macOS / Release Windows** (matrix): builds, signs, notarizes (macOS) and uploads. Both platforms upload to the **artifacts repo `ch8ri0s/personalflow-releases`**, not to this repo, using the `RELEASES_REPO_TOKEN` secret. A draft release for the tag is created there first.
+1. **Hold release** marks the release as a prerelease, so it is not `latest` while it has no installers. **Gates**: Preflight, Tests, Build, E2E must pass (Tests may be skipped when no source changed).
+2. **Release macOS / Release Windows** (matrix): builds, signs, notarizes (macOS) and uploads. Both platforms upload to **the release that triggered the run**, with the workflow's own `GITHUB_TOKEN`.
 3. **Release Notes** and **Release Extension ZIP**: notes and the browser-extension package.
-4. **Promote release**: checks that the draft holds `latest-mac.yml`, `latest.yml`, a `.dmg` and a `.exe`, then publishes it (`--draft=false`). If anything is missing it refuses, and the draft stays invisible.
+4. **Promote release**: checks that the release holds `latest-mac.yml`, `latest.yml`, a `.dmg` and a `.exe`, then lifts the prerelease mark and makes it `latest`. If anything is missing it refuses, and the release stays a prerelease.
 
-A published release becomes `latest` immediately, and the update feed serves it. A draft is never `latest`, so a failed release leaves existing installs untouched. If a job fails, fix the cause and run `gh run rerun <run-id> --failed` on the release run. You do not need to recreate the release.
+The update feed serves whatever release is `latest`. A prerelease never is, so a failed release leaves existing installs untouched. If a job fails, fix the cause and run `gh run rerun <run-id> --failed` on the release run. You do not need to recreate the release.
 
 ---
 
@@ -459,9 +459,11 @@ Git Flow applies: `release/<version>` is cut from `dev`, `hotfix/<name>` from `m
 
 6. **Publish the release** (this is what starts the build and the publication):
    ```bash
-   gh release create v1.0.6 --verify-tag --title "PersonalFLOW 1.0.6" --notes-file notes.md
+   gh release create v1.0.6 --verify-tag --prerelease --title "PersonalFLOW 1.0.6" --notes-file notes.md
    ```
-   Section 5.4 describes what runs. Check that `ch8ri0s/personalflow-releases` ends with a non-draft `v1.0.6` marked `Latest` and holding `latest-mac.yml`, `latest.yml`, the `.dmg`, `.zip` and `.exe`.
+   Keep `--prerelease`: the pipeline removes it once the installers are uploaded. Without it, the release is `latest` with no installers until the pipeline's first job marks it, and update checks fail in between.
+
+   Section 5.4 describes what runs. Check that `v1.0.6` ends up marked `Latest` and holding `latest-mac.yml`, `latest.yml`, the `.dmg`, `.zip` and `.exe`.
 
 7. **Back-merge `main` into `dev`** through a PR, again with a merge commit.
 
@@ -490,7 +492,7 @@ Windows stays unverified until the same checklist runs there (NFR-CF11).
 
 ### Build Artifacts
 
-Names follow `${productName}-${version}-${os}-${arch}.${ext}` (`electron-builder.config.cjs`). They are published in `ch8ri0s/personalflow-releases`.
+Names follow `${productName}-${version}-${os}-${arch}.${ext}` (`electron-builder.config.cjs`). They are attached to the [GitHub releases of this repository](https://github.com/ch8ri0s/PersonalFlow/releases). Releases before 2.1.1 keep their installers in the former artifacts repo, `ch8ri0s/personalflow-releases`.
 
 | Platform | Artifact                                  | Purpose          |
 |----------|-------------------------------------------|------------------|
@@ -512,7 +514,7 @@ PersonalFLOW implements a **privacy-first auto-update** system using `electron-u
 - **No automatic downloads**: `autoDownload` is set to `false`. The user must explicitly initiate downloads.
 - **No automatic installs**: `autoInstallOnAppQuit` is set to `false`. The user controls when updates are applied.
 - **SHA-512 verification**: Downloaded files are verified against checksums from the release metadata.
-- **Generic feed**: the app reads `https://www.personalflow.ai/update`, which serves the `latest*.yml` files and artifacts of the latest release in `ch8ri0s/personalflow-releases`. An incomplete published release would therefore break update checks for every install, which is why releases are promoted from a draft only once complete.
+- **Generic feed**: the app reads `https://www.personalflow.ai/update`, which serves the `latest*.yml` files and artifacts of the latest release of `ch8ri0s/PersonalFlow` (redirects in `vercel.json` of the website repo). An incomplete `latest` release would therefore break update checks for every install, which is why a release stays a prerelease until it is complete.
 
 ### Update Flow
 

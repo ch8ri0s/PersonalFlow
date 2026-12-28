@@ -79,7 +79,7 @@ jobs:
       # happen by building the matrix rather than filtering it.
       platform_matrix: ${{ steps.decide.outputs.platform_matrix }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -202,8 +202,8 @@ jobs:
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -246,8 +246,8 @@ jobs:
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node scripts/check-sprint-status.cjs
@@ -263,8 +263,8 @@ jobs:
     # for catching a hung run without failing a slow but healthy one.
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -276,7 +276,7 @@ jobs:
       # an x64 tree restored on arm64 has no rollup or esbuild binary to load.
       - name: Cache node_modules (node ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -306,17 +306,17 @@ jobs:
     # the old 25 min allowed.
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Full history so the gate can diff against the PR base commit.
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Cache node_modules (node ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -391,11 +391,11 @@ jobs:
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Full history so the gate can diff against the PR base commit.
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -424,17 +424,17 @@ jobs:
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Full history to diff against the PR base commit.
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Cache node_modules (node ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -487,14 +487,14 @@ jobs:
     if: always() && (needs.preflight.outputs.should_build == 'true' || needs.preflight.outputs.should_run_e2e == 'true') && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Cache node_modules (electron ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-electron-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -516,7 +516,7 @@ jobs:
       # + the renderer in dist/). One day is enough: only this run reads it.
       - name: Upload Electron bundle for E2E
         if: needs.preflight.outputs.should_run_e2e == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: electron-bundle
           path: |
@@ -551,8 +551,8 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -560,7 +560,7 @@ jobs:
       # cached on the lockfile hash — a hit skips the scripted `npm ci`.
       - name: Cache node_modules (electron ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-electron-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -569,7 +569,7 @@ jobs:
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -585,7 +585,7 @@ jobs:
       - name: Download Electron bundle from Build
         id: bundle
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: electron-bundle
       - name: Build Electron bundle (fallback)
@@ -624,7 +624,7 @@ jobs:
           cp -r ~/.config/Electron/logs/. tests/e2e-results/electron-logs/ 2>/dev/null || true
       # Also on success: a shard that went green through retries still left
       # failed-attempt traces, and those are the only evidence of a flake.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-results-shard-${{ matrix.shard }}
@@ -647,8 +647,8 @@ jobs:
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -656,14 +656,14 @@ jobs:
       # Linux this is the same cache entry the `tests` job builds (same recipe).
       - name: Cache node_modules (node ABI)
         id: nm
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -687,7 +687,7 @@ jobs:
         env:
           CI: true
           NODE_ENV: test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-results-extension
@@ -800,12 +800,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # The token can write releases; keep it out of .git/config, where
           # every install script could read it.
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -950,7 +950,7 @@ jobs:
       # inspect. Installers are large; a short retention keeps this cheap.
       - name: Upload packaged installers (dispatch only)
         if: always() && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.platform }}
           path: |
@@ -973,8 +973,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -1004,7 +1004,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

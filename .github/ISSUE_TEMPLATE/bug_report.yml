@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in PersonalFLOW does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Security problems go through
+        the private reporting form instead (see SECURITY.md).
+
+        **Do not paste personal data** (real contact names, emails, phone
+        numbers) from your CRM. Replace them with made-up values.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PersonalFLOW version
+      description: Shown in Settings > General, under "Current Version".
+      placeholder: 2.1.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Remove any personal data first.
+      render: text

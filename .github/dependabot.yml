@@ -1,0 +1,50 @@
+# Dependabot version updates. Security updates are enabled separately in the
+# repository settings (Settings > Code security) and are not limited by these
+# groups, the schedule or the cooldown.
+#
+# Dependabot PRs run CI on GitHub-hosted runners only, like every PR (PR guard,
+# ci/runners/README.md). The
+# cooldown waits a week after a release before proposing it, so a hijacked
+# package version is usually caught and pulled before it reaches a PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    labels: [dependencies, javascript]
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+    groups:
+      # One pull request for all minor and patch bumps, so the weekly run does
+      # not open dozens of them.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Electron and the native SQLite module must move together with an ABI
+      # rebuild; a maintainer upgrades them by hand.
+      - dependency-name: electron
+        update-types: [version-update:semver-major]
+      - dependency-name: better-sqlite3-multiple-ciphers
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ['*']

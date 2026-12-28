@@ -2,20 +2,28 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in PersonalFLOW, please report it responsibly:
+Please report security problems privately. **Do not open a public issue, pull
+request or discussion** for a vulnerability.
 
-1. **Do NOT open a public GitHub issue** for security vulnerabilities
-2. Email security concerns to the maintainer directly
-3. Include a description of the vulnerability, steps to reproduce, and potential impact
-4. You will receive an acknowledgment within 72 hours
+1. Go to the repository's **Security** tab and click **Report a vulnerability**
+   ([direct link](https://github.com/ch8ri0s/PersonalFlow/security/advisories/new)).
+2. Describe the problem, the steps to reproduce it, the affected version and the
+   impact you expect.
+3. You will get an acknowledgement within 72 hours. We will keep you informed
+   while we work on a fix, and credit you in the advisory unless you prefer
+   otherwise.
+
+Please give us a reasonable time to release a fix before you disclose the
+problem publicly.
 
 ## Supported Versions
 
+Security fixes go into the latest release only.
+
 | Version | Supported |
 | ------- | --------- |
-| 0.6.x   | Yes       |
-| 0.5.x   | Yes       |
-| < 0.5   | No        |
+| 2.1.x   | Yes       |
+| < 2.1   | No        |
 
 ## Security Architecture
 
@@ -28,7 +36,7 @@ PersonalFLOW is a **local-first desktop application**. All data stays on the use
 - `sandbox: true` -- Renderer process fully sandboxed
 - `webSecurity: true` in production -- Same-origin policy enforced
 - External navigation blocked -- Only allowed origins can load
-- IPC channel whitelist -- 56 prefix patterns + 9 exact channels validated in preload
+- IPC channel whitelist -- channel names validated in preload against an allowlist
 
 ### Cryptography
 
@@ -37,7 +45,7 @@ PersonalFLOW is a **local-first desktop application**. All data stays on the use
 | Database encryption | AES-256-CBC               | Via SQLite3MultipleCiphers (SQLCipher-compatible)     |
 | E2E encryption      | X25519 ECDH + AES-256-GCM | Key exchange via tweetnacl, encryption via Web Crypto |
 | Key derivation      | PBKDF2-SHA256             | 100,000 iterations, 32-byte output                    |
-| Password hashing    | bcrypt                    | Cost factor 12                                        |
+| Password hashing    | bcrypt (bcryptjs)         | Cost factor 12                                        |
 | Key storage         | OS keychain               | macOS Keychain via Electron safeStorage               |
 
 ### Input Validation
@@ -86,4 +94,5 @@ Security-relevant ESLint plugins are active in CI:
 - `eslint-plugin-no-secrets` -- Prevents hardcoded credentials
 - `eslint-plugin-sonarjs` -- Code quality and complexity analysis
 
-Dependency vulnerabilities are tracked via `npm audit`. As of v0.5.3, there are **zero production dependency CVEs**.
+Dependency vulnerabilities are tracked with `npm audit` and Dependabot, which
+opens pull requests for vulnerable dependencies and GitHub Actions.

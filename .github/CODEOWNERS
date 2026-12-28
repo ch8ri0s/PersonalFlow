@@ -1,0 +1,4 @@
+# Requests a review from the maintainer on every pull request.
+# Code-owner review is not required by branch protection; this only routes the
+# review request. See https://docs.github.com/articles/about-code-owners
+* @ch8ri0s

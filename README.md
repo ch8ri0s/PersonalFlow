@@ -218,13 +218,13 @@ returns JSON on stdout so results pipe cleanly into other tools.
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Make your changes and add tests
-4. Run tests: `npm test`
-5. Commit: `git commit -m 'Add amazing feature'`
-6. Push: `git push origin feature/amazing-feature`
-7. Open a pull request
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the
+development setup, the checks to run and the branch model (pull requests go to
+`dev`). Every commit must be signed off (`git commit -s`) under the
+[Developer Certificate of Origin](https://developercertificate.org/).
+
+This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). Report security
+problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -45,7 +45,7 @@ const config = {
   publish: {
     provider: 'github',
     owner: 'ch8ri0s',
-    repo: 'personalflow-releases',
+    repo: 'PersonalFlow',
     releaseType: 'release'
   },
 

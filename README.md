@@ -70,6 +70,14 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
 - **CSV Import/Export**: Bulk contact import with encoding detection and validation
 - **Performance Monitoring**: Custom performance tracking and health checks
 
+## Download
+
+Get the installer from the [latest release](https://github.com/ch8ri0s/PersonalFlow/releases/latest):
+
+- **macOS** (Apple Silicon): the `.dmg` file
+- **Windows** (x64): the `.exe` installer
+- **LinkedIn Chrome extension**: the `PersonalFLOW-extension-….zip` file
+
 ## Quick Start
 
 ### Prerequisites

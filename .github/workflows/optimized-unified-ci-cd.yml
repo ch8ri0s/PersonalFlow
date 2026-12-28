@@ -721,10 +721,39 @@ jobs:
           done
 
   # --- Release (only on published release) ---
+  #
+  # Installers are uploaded to the release that triggered this run. That
+  # release is public from the first second, and `latest` is what the update
+  # feed serves (`releases/latest/download/latest*.yml`), so a release without
+  # its artifacts breaks update checks for every existing install. v2.0.1
+  # shipped a lone orphan blockmap, and v2.0.2 landed 3 of 6 artifacts and
+  # 404'd the macOS feed until it was manually marked prerelease.
+  #
+  # A prerelease is never `latest`. This job marks the release as one before
+  # anything is built, and `release-promote` lifts the mark once every platform
+  # has uploaded, so a failed release is inert. Publish with `--prerelease`
+  # (docs/deployment-guide.md) to close the short gap before this job runs.
+  #
+  # Neither edit starts another run: the workflow listens to `published` only,
+  # and events caused by GITHUB_TOKEN do not trigger workflows.
+  release-hold:
+    name: Hold release as prerelease
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release'
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Mark the release as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+
   release:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.platform == 'macOS' && fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') || matrix.os }}
-    needs: [preflight, tests, build, e2e]
+    needs: [release-hold, preflight, tests, build, e2e]
     # Runs on a published release (the real thing), or on a manual dispatch
     # with platform_build set — the dispatch path packages WITHOUT publishing
     # so packaging failures are reproducible without minting a version.
@@ -739,7 +768,7 @@ jobs:
       && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
       && needs.build.result == 'success'
       && (
-        github.event_name == 'release'
+        (github.event_name == 'release' && needs.release-hold.result == 'success')
         || (
           github.event_name == 'workflow_dispatch'
           && github.event.inputs.platform_build == 'true'
@@ -749,28 +778,26 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.preflight.outputs.platform_matrix) }}
       fail-fast: false
-      # Serialised deliberately. Both platforms run `electron-builder
-      # --publish=always` against the SAME release in the artifacts repo, and
-      # electron-builder creates that release if it is missing. Run in
-      # parallel, both jobs issue create-a-release within a second of each
-      # other and the loser gets `422 Unprocessable Entity / Validation
-      # Failed`, aborting its upload. With max-parallel: 1 the first job
-      # creates the release and the second finds and reuses it.
-      #
-      # This was latent until v2.0.1: before then Windows always failed during
-      # the native rebuild, so only one job ever reached the publish step and
-      # the race could not occur.
+      # One platform at a time. Both legs upload to the same release, which
+      # exists before either starts, so they no longer race to create it (the
+      # `422 already_exists` failures of v2.0.1 and v2.0.2).
       max-parallel: 1
     # macOS notarization of both DMG + ZIP can exceed 30 min on busy Apple
     # servers. v0.6.4 was cancelled at the 30-min mark immediately after all
     # artifacts had uploaded successfully. 45 min gives headroom without
     # letting a truly stuck job hang for hours.
     timeout-minutes: 45
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The token can write releases; keep it out of .git/config, where
+          # every install script could read it.
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -786,51 +813,6 @@ jobs:
         if: matrix.platform == 'macOS'
         working-directory: native/mac/ContactsHelper
         run: swift build -c release --arch arm64
-      # electron-publish resolves the target release by LISTING releases and
-      # matching on tag, then creates one if it finds no match. GitHub's list
-      # endpoint is eventually consistent, so a release created moments earlier
-      # can be missing from that list and the create call then fails with
-      # `422 already_exists` — which is what aborted the v2.0.2 macOS upload
-      # after only 3 of its 6 artifacts had been sent.
-      #
-      # Creating the release up front removes the create path entirely: every
-      # publisher finds an existing release and only uploads. `|| true` keeps
-      # this idempotent, so the second platform in the serialised matrix is a
-      # no-op rather than a failure.
-      # Created as a DRAFT, and promoted by the `release-promote` job only once
-      # every platform has uploaded. Uploads are incremental, so a job that dies
-      # partway leaves an incomplete release behind — and a published one
-      # immediately becomes `latest`. The update feed proxies to
-      # `releases/latest/download/latest*.yml`, so an incomplete release breaks
-      # update checks for every existing install: v2.0.1 shipped a lone orphan
-      # blockmap, and v2.0.2 landed 3 of 6 artifacts and 404'd the macOS feed
-      # until it was manually marked prerelease.
-      #
-      # A draft is never `latest`, so a failed release is now inert rather than
-      # harmful — and it stays visible for debugging.
-      #
-      # electron-publish accepts an existing draft unconditionally
-      # (gitHubPublisher.js: `if (release.draft) return release`) and never
-      # un-drafts one — there is no PATCH of the draft flag anywhere in that
-      # publisher — so promotion is ours to do and cannot happen early.
-      - name: Ensure draft release exists in the artifacts repo
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          if gh release view "$TAG" --repo ch8ri0s/personalflow-releases >/dev/null 2>&1; then
-            echo "Release $TAG already exists in the artifacts repo"
-          else
-            echo "Creating DRAFT release $TAG in the artifacts repo"
-            gh release create "$TAG" \
-              --repo ch8ri0s/personalflow-releases \
-              --draft \
-              --title "$TAG" \
-              --notes "Artifacts for $TAG. See the source repository for release notes." \
-              || true
-          fi
-
       # electron-builder is configured with `mac.identity: null`, so it never
       # signs and never imports CSC_LINK into a keychain; scripts/
       # sign-macos-app.cjs signs by certificate hash instead. On a runner whose
@@ -884,10 +866,10 @@ jobs:
           echo "Code signing identities now available:"
           security find-identity -v -p codesigning
 
-      # On a published release this uploads to the artifacts repo
+      # On a published release this uploads to that release
       # (`--publish=always`). On a manual dispatch it packages only
       # (`build:signed` -> `--publish=never`), so the packaging path can be
-      # exercised without minting a version or touching the artifacts repo.
+      # exercised without minting a version.
       - name: Build and publish
         run: |
           if [ "${{ github.event_name }}" = "release" ]; then
@@ -899,14 +881,12 @@ jobs:
 
         env:
           CI: true
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           # electron-publish refuses to upload into a release published more
           # than 2 hours ago ("existing release published more than 2 hours
-          # ago" -> returns null, uploads silently skipped). The matrix is
-          # serialised, so macOS notarisation plus the Windows build can
-          # approach that window on a slow run. The release we upload into is
-          # created by the step above, in this same run, so the age check
-          # protects nothing here.
+          # ago" -> returns null, uploads silently skipped). This release was
+          # published before the gates ran, so a slow run or a later
+          # `gh run rerun --failed` passes that limit.
           EP_GH_IGNORE_TIME: 'true'
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -1089,18 +1069,7 @@ jobs:
             echo "PersonalFLOW is a privacy-focused desktop CRM. All your data stays on your device."
           } > /tmp/release-notes.md
 
-      - name: Update artifacts repo release notes
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          sleep 15
-          gh release edit "$TAG" \
-            --repo ch8ri0s/personalflow-releases \
-            --notes-file /tmp/release-notes.md \
-            2>/dev/null || echo "::warning::Artifacts repo release not found — notes skipped"
-
-      - name: Update source repo release notes
+      - name: Fill in release notes when none were written
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
@@ -1110,33 +1079,32 @@ jobs:
             gh release edit "$TAG" --notes-file /tmp/release-notes.md
           fi
 
-  # --- Promote the draft release once every platform has uploaded ---
+  # --- Promote the release once every platform has uploaded ---
   #
-  # The artifacts release is created as a draft and stays one until this job
-  # runs. A draft is never `latest`, so a release that fails partway through
-  # uploading is inert: the update feed keeps resolving to the last COMPLETE
-  # release instead of a half-populated new one.
+  # Lifts the prerelease mark set by `release-hold`. Until then the update feed
+  # keeps resolving to the last COMPLETE release.
   #
   # `needs.release.result == 'success'` covers the whole matrix — a matrix job
   # reports success only if every leg succeeded — so one platform failing
-  # leaves the draft unpromoted. That is the safe outcome: artifacts remain
-  # available for inspection, and no user's updater sees them.
+  # leaves the release a prerelease that no updater sees.
   #
-  # release-notes is a dependency so the notes are written BEFORE the release
-  # becomes visible, not after.
+  # release-notes and release-extension are dependencies so that both are in
+  # place before the release becomes `latest`; neither blocks it by failing.
   release-promote:
     name: Promote release
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-    needs: [release, release-notes]
+    needs: [release, release-extension, release-notes]
     if: always() && github.event_name == 'release' && needs.release.result == 'success'
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - name: Verify the draft carries a complete artifact set
+      - name: Verify the release carries a complete artifact set
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release view "$TAG" --repo ch8ri0s/personalflow-releases \
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json assets --jq '[.assets[].name]' > /tmp/assets.json
           echo "Assets on $TAG:"; jq -r '.[] | "  " + .' /tmp/assets.json
 
@@ -1156,15 +1124,15 @@ jobs:
 
           if [ -n "$MISSING" ]; then
             echo "::error::Refusing to promote $TAG — missing: $MISSING"
-            echo "The draft stays in place for inspection. It is not 'latest', so no updater is affected."
+            echo "It stays a prerelease, so it is not 'latest' and no updater is affected."
             exit 1
           fi
           echo "Artifact set complete."
 
-      - name: Promote draft to published
+      - name: Promote to latest
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release edit "$TAG" --repo ch8ri0s/personalflow-releases --draft=false
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
           echo "Promoted $TAG — it is now the latest release."

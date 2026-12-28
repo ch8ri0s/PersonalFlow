@@ -90,7 +90,7 @@ jobs:
           NODE_ENV: test
 
   # @slow e2e specs — live-network tests (e.g. the auto-update pipeline
-  # against the real ch8ri0s/personalflow-releases feed) excluded from the
+  # against the real ch8ri0s/PersonalFlow release feed) excluded from the
   # PR gate's shards (`--grep-invert "@visual|@slow"`) because external-
   # service flakiness must not block merges. Nightly is their only CI home.
   # Mirrors the PR pipeline's e2e-shards setup (macOS, electron-ABI

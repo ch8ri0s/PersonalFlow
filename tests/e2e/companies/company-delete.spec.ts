@@ -292,7 +292,9 @@ test.describe('Company Delete @regression @company', () => {
     await companiesPage.navigate();
     await companiesPage.assertLoaded();
     const stamp = Date.now().toString().slice(-6);
-    const names = [`BulkDelA${stamp}`, `BulkDelB${stamp}`];
+    // Unlike each other on purpose: similar names trigger the duplicate
+    // warning, which disables the Create button.
+    const names = [`Harbor Bakery ${stamp}`, `Quantum Motors ${stamp}`];
     for (const name of names) {
       await createCompanyViaModal(mainWindow, companiesPage, name);
     }

@@ -6,7 +6,7 @@
  * Extracted from serviceManager.ts to comply with max-lines ESLint rule.
  *
  * This module handles the 8-phase initialization process:
- * 1. Database and supporting services
+ * 1. Database and supporting services (CoreServiceRegistry)
  * 2. Core KG services (Entity, Relationship, Search)
  * 3. Intelligence services (AI, embeddings)
  * 4. Workflow services
@@ -35,7 +35,6 @@ import { BulkImportService } from '../services/kg/workflows/BulkImportService';
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
 import { ValidationService } from '../services/kg/ValidationService';
-import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
 import { RepositoryManager } from '../repositories/RepositoryManager';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
@@ -51,30 +50,6 @@ export { initializeCoreKgServices } from './initialization/core-services';
 export { initializeIntelligenceServices } from './initialization/intelligence-services';
 export { initializeWorkflowServices } from './initialization/workflow-services';
 export { initializeIntegrationServices } from './initialization/integration-services';
-
-/**
- * Initialize database and supporting services
- */
-export async function initializeDatabaseAndSupport(
-  db: MainDatabaseService
-): Promise<{
-  transactionManager: TransactionManager;
-  validationService: ValidationService;
-  structuredOutputValidator: StructuredOutputValidator;
-}> {
-  const transactionManager = new TransactionManager(db as any);
-  const validationService = new ValidationService();
-
-  const structuredOutputValidator = new StructuredOutputValidator();
-  await structuredOutputValidator.initialize();
-  logger.info('StructuredOutputValidator initialized');
-
-  return {
-    transactionManager,
-    validationService,
-    structuredOutputValidator,
-  };
-}
 
 /**
  * Initialize CSV import services

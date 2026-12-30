@@ -487,12 +487,20 @@ export class MergeOperationsService {
     // Failures propagate as throws so the caller's merge transaction rolls
     // back — converting them to a failure result here let the caller (which
     // only reads `.data`) commit a partial merge silently.
-    const existingSets = await this.getExistingRepRelations(representativeId);
     const selectedIds = {
       email: selectedEmailIds,
       phone: selectedPhoneIds,
       meeting: selectedMeetingIds,
     };
+    // DW-1317: the selection covers the representative's own emails, phones
+    // and meeting ids too (the dialog lists and pre-ticks every candidate's),
+    // so an unticked one of the representative is dropped as well. Undo
+    // re-creates it from the representative's snapshot.
+    const existingSets = await this.getExistingRepRelations(
+      representativeId,
+      selectedIds,
+      result
+    );
 
     for (const duplicateId of duplicateIds) {
       await this.processDuplicateRelations({
@@ -516,10 +524,14 @@ export class MergeOperationsService {
   }
 
   /**
-   * Get existing email/phone/meeting-id relations on the representative entity
+   * Get existing email/phone/meeting-id relations on the representative
+   * entity, dropping the ones the user did not select (DW-1317) — only the
+   * kept ones count as existing.
    */
   private async getExistingRepRelations(
-    representativeId: string
+    representativeId: string,
+    selectedIds: Record<SelectiveRelationKind, string[]>,
+    mergeResult: RelationMergeResult
   ): Promise<ExistingRelationSets> {
     const result: ExistingRelationSets = {
       email: new Set<string>(),
@@ -545,8 +557,11 @@ export class MergeOperationsService {
 
     for (const rel of repRelationsResult.data) {
       const kind = SELECTIVE_RELATION_KIND[rel.relation_type];
-      if (kind) {
+      if (!kind) continue;
+      if (selectedIds[kind].includes(rel.to_entity_id)) {
         result[kind].add(rel.to_entity_id);
+      } else {
+        await this.deleteUnselectedRelation(rel, kind, mergeResult);
       }
     }
 

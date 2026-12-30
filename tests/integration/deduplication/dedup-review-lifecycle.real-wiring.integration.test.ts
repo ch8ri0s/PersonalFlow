@@ -21,8 +21,9 @@
  *         cross-source identity match.
  *  - A24  a sweep auto-merge that fails is queued for review, not lost.
  *  - A25  a sweep auto-merge fills only empty survivor fields.
- *  - A31b `duplicate:find-for-entity` returns the groups the contact is in
- *         (known failure, DW-1318).
+ *  - A32  `duplicate:find-for-entity` names the contacts detection pairs
+ *         with the given one (spec 002 response shape) and writes no review
+ *         group (DW-1318).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -348,31 +349,57 @@ describe('Duplicate review lifecycle (production wiring, real migrations)', () =
         duplicatesFacade: { review: review() },
       } as unknown as DuplicateHandlerServices);
 
-    it('answers for a contact with no duplicate: no groups (control)', async () => {
+    type ForEntity = {
+      success: boolean;
+      data?: {
+        has_duplicates: boolean;
+        potential_duplicates: Array<{
+          entity: { id: string };
+          confidence_score: number;
+        }>;
+      };
+    };
+    const findFor = async (entityId: string) =>
+      (await handleFindDuplicatesForEntity(runtime(), {
+        entity_id: entityId,
+      } as never)) as ForEntity;
+
+    it('answers "no duplicates" for a contact nobody matches (control)', async () => {
       const solo = await w.contact({ first_name: 'Una', last_name: 'Solo' });
-      const result = await handleFindDuplicatesForEntity(runtime(), {
-        entity_id: solo.id,
-      } as never);
+      await w.contact({
+        first_name: 'Otto',
+        last_name: 'Other',
+        email: 'otto@other.io',
+      });
+      const result = await findFor(solo.id);
       expect(result.success).toBe(true);
-      expect(
-        (result as { data: { total_groups: number } }).data.total_groups
-      ).toBe(0);
+      expect(result.data).toEqual({
+        has_duplicates: false,
+        potential_duplicates: [],
+      });
     });
 
-    // Known failure (DW-1318): the handler asks detection not to create
-    // groups, which makes the pipeline return none, then filters that empty
-    // list. It answers "no duplicates" for every contact.
-    it.fails(
-      'returns the group a contact with an exact duplicate belongs to',
-      async () => {
-        const [a] = await twins('Vera', 'Wyss', 'vera@wyss.io');
-        const result = await handleFindDuplicatesForEntity(runtime(), {
-          entity_id: a.id,
-        } as never);
-        expect(result.success).toBe(true);
-        const data = (result as { data: { total_groups: number } }).data;
-        expect(data.total_groups).toBe(1);
-      }
-    );
+    // DW-1318: the handler used to ask detection not to create groups, which
+    // made the pipeline return none, then filtered that empty list, so it
+    // answered "no duplicates" for every contact.
+    it('names the exact duplicate of a contact, and writes nothing to the review queue', async () => {
+      const [a, b] = await twins('Vera', 'Wyss', 'vera@wyss.io');
+      await w.contact({ first_name: 'Otto', last_name: 'Other' });
+
+      const result = await findFor(a.id);
+
+      expect(result.success).toBe(true);
+      expect(result.data?.has_duplicates).toBe(true);
+      expect(result.data?.potential_duplicates.map((d) => d.entity.id)).toEqual(
+        [b.id]
+      );
+      const [match] = result.data?.potential_duplicates ?? [];
+      expect(match.confidence_score).toBeGreaterThanOrEqual(0.65);
+      expect(match.confidence_score).toBeLessThanOrEqual(1);
+      const groups = w.raw
+        .prepare('SELECT COUNT(*) AS n FROM duplicate_groups')
+        .get() as { n: number };
+      expect(groups.n).toBe(0);
+    });
   });
 });

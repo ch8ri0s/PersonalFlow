@@ -37,10 +37,7 @@ import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
-import {
-  buildFieldUpdateData,
-  overlayFieldSelections,
-} from './merge/mergeFieldSelectionProperties';
+import { buildSelectionUpdateData } from './merge/mergeFieldSelectionProperties';
 import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
 import { rehomeDuplicates } from './merge/carryOverAttributeValues';
 import { readSensitivity } from './merge/carrySensitivity';
@@ -497,15 +494,18 @@ export class EntityMergeService extends BaseService {
 
           // History stores explicit picks; the entity also gets filled
           // duplicate-only scalars the N-way UI cannot select.
-          const fieldUpdateData = buildFieldUpdateData(field_selections);
-          const updateData = overlayFieldSelections(
-            this.operationsService.mergeProperties(
-              representative,
-              duplicates,
-              'properties'
-            ),
-            fieldUpdateData
-          );
+          const { fieldUpdateData, updateData } =
+            await buildSelectionUpdateData({
+              filled: this.operationsService.mergeProperties(
+                representative,
+                duplicates,
+                'properties'
+              ),
+              selections: field_selections,
+              entityIds: [representative_entity_id, ...duplicate_entity_ids],
+              entityService: this.entityService,
+              relationshipService: this.relationshipService,
+            });
 
           // Create merge history record FIRST so the FK target
           // (merge_history.id) exists before snapshot rows reference it.

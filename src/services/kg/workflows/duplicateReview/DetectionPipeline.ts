@@ -142,22 +142,19 @@ export class DetectionPipeline {
     );
   }
 
-  async executeDetectionWorkflow(options: {
+  /**
+   * Fetch the candidate pool, run the pipeline and drop dismissed clusters.
+   * Writes nothing: `executeDetectionWorkflow` turns the clusters into
+   * review groups, `findDuplicatesForEntity` (DW-1318) answers from them.
+   */
+  async detectClusters(options: {
     entity_type: 'Contact' | 'Company';
     threshold: number;
-    detection_method: 'vector' | 'fuzzy';
-    create_groups: boolean;
-    batch_id: string | undefined;
     signal?: AbortSignal;
-  }): Promise<ServiceResult<DetectDuplicatesResult>> {
-    const {
-      entity_type,
-      threshold,
-      detection_method,
-      create_groups,
-      batch_id,
-      signal,
-    } = options;
+  }): Promise<
+    ServiceResult<{ clusters: EntityCluster[]; executionTime: number }>
+  > {
+    const { entity_type, threshold, signal } = options;
 
     const entitiesResult =
       await this.fetchEntitiesForDeduplication(entity_type);
@@ -186,15 +183,7 @@ export class DetectionPipeline {
         entity_type,
         entity_count: entities.length,
       });
-      return {
-        success: true,
-        data: {
-          duplicate_groups: [],
-          total_groups: 0,
-          total_entities_affected: 0,
-          detection_time_ms: 0,
-        },
-      };
+      return { success: true, data: { clusters: [], executionTime: 0 } };
     }
 
     if (signal?.aborted) {
@@ -231,6 +220,40 @@ export class DetectionPipeline {
       clusters_found: clusters.length,
       execution_time_ms: executionTime,
     });
+    return { success: true, data: { clusters, executionTime } };
+  }
+
+  async executeDetectionWorkflow(options: {
+    entity_type: 'Contact' | 'Company';
+    threshold: number;
+    detection_method: 'vector' | 'fuzzy';
+    create_groups: boolean;
+    batch_id: string | undefined;
+    signal?: AbortSignal;
+  }): Promise<ServiceResult<DetectDuplicatesResult>> {
+    const {
+      entity_type,
+      threshold,
+      detection_method,
+      create_groups,
+      batch_id,
+      signal,
+    } = options;
+
+    const detected = await this.detectClusters({
+      entity_type,
+      threshold,
+      signal,
+    });
+    if (!detected.success || !detected.data) {
+      return {
+        success: false,
+        error: detected.error,
+        code: detected.code,
+        data: undefined,
+      };
+    }
+    const { clusters, executionTime } = detected.data;
     const duplicate_groups = await this.createGroupsIfRequested({
       create_groups,
       clusters,

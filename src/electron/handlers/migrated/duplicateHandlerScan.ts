@@ -106,57 +106,24 @@ export async function handleFindDuplicatesForEntity(
       };
     }
 
-    // Detect duplicates for the entity type. detection_method is
-    // hardcoded — see find-all handler comment above.
-    const detectResult = await reviewAccess.review.detectDuplicates({
+    // DW-1318: answer from the detected clusters (spec 002
+    // FindDuplicatesForEntityResponse). The old code asked detection not to
+    // create groups and then filtered the (therefore empty) group list, so
+    // it answered "no duplicates" for every contact. No literal threshold
+    // default — see find-all handler above (Story 52.4 review).
+    const result = await reviewAccess.review.findDuplicatesForEntity({
+      entity_id: params.entity_id,
       entity_type: entityResult.data.type,
-      // No literal default — see find-all handler above (Story 52.4
-      // review; was a divergent 0.8).
       threshold: params.options?.threshold,
-      detection_method: 'fuzzy',
-      create_groups: false, // Don't create groups, just detect
+      max_results: params.options?.max_results,
     });
-
-    if (!detectResult.success || !detectResult.data) {
-      return detectResult;
-    }
-
-    // Filter results to only include groups containing the target entity
-    // We need to check the duplicate_group_members table since DuplicateGroup doesn't have members
-    const filteredGroups: typeof detectResult.data.duplicate_groups = [];
-    let totalEntities = 0;
-
-    for (const group of detectResult.data.duplicate_groups) {
-      // Access the repository through the service (DuplicateReviewService has access to DuplicateGroupRepository)
-      // Since we don't have direct repository access here, we use getGroupDetails which hydrates members
-      const detailsResult = await reviewAccess.review.getGroupDetails(group.id);
-
-      if (detailsResult?.success && detailsResult.data?.members) {
-        const hasTargetEntity = detailsResult.data.members.some(
-          (m) => m.entity_id === params.entity_id
-        );
-
-        if (hasTargetEntity) {
-          filteredGroups.push(group);
-          totalEntities += detailsResult.data.members.length;
-        }
-      }
-    }
 
     logger.debug('Found duplicates for entity', {
       entity_id: params.entity_id,
-      groups_found: filteredGroups.length,
+      duplicates_found: result.data?.potential_duplicates.length ?? 0,
     });
 
-    return {
-      success: true,
-      data: {
-        duplicate_groups: filteredGroups,
-        total_groups: filteredGroups.length,
-        total_entities_affected: totalEntities,
-        detection_time_ms: detectResult.data.detection_time_ms,
-      },
-    };
+    return result;
   } catch (error) {
     return handlerFailure(error, 'Failed to find duplicates for entity');
   }

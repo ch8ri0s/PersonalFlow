@@ -36,9 +36,12 @@ function writeProvenanceFromGoldenRecordBuilder(
   entityId: string,
   entities: Entity[]
 ): void {
-  const goldenResult = new GoldenRecordBuilder().build(
-    entitiesToMergeCandidates(entities)
-  );
+  // DW-1316: the user confirmed this merge, whatever its size (spec 004
+  // FR-016). The builder's default cluster cap (10) made the provenance
+  // write throw and roll back every merge of more than 10 contacts.
+  const goldenResult = new GoldenRecordBuilder({
+    maxClusterSize: entities.length,
+  }).build(entitiesToMergeCandidates(entities));
   const entityById = new Map(entities.map((e) => [e.id, e]));
   const setAt = Date.now();
   // DW-363: a full recompute over every merged candidate replaces the set.

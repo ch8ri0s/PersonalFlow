@@ -4,7 +4,7 @@
  * Tests for Story 4.4: canUndoMerge, getMergeHistory, getRecentMerges
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MergeHistoryService } from '../../../../../../src/services/kg/workflows/merge/MergeHistoryService';
 
 describe('MergeHistoryService', () => {
@@ -39,6 +39,7 @@ describe('MergeHistoryService', () => {
       findBySourceEntity: vi.fn().mockResolvedValue([]),
       findRecent: vi.fn().mockResolvedValue([]),
       findUndoable: vi.fn().mockResolvedValue([]),
+      findLaterActiveMergesInvolving: vi.fn().mockResolvedValue([]),
       update: vi.fn(),
       markAsUndone: vi.fn(),
       enrichWithEntityNames: vi
@@ -146,6 +147,112 @@ describe('MergeHistoryService', () => {
 
       expect(result.can_undo).toBe(true);
       expect(result.expires_at).toBeUndefined();
+    });
+
+    it('DW-1315: refuses while a later merge involves these contacts, and asks about every one of them', async () => {
+      mockHistoryRepo.findById.mockResolvedValue(baseMergeHistory);
+      mockHistoryRepo.findLaterActiveMergesInvolving.mockResolvedValue([
+        { ...baseMergeHistory, id: 'merge-2' },
+      ]);
+      mockSnapshotRepo.findByMergeHistory.mockResolvedValue([
+        { id: 'snap-1', entity_id: 'contact-a', expires_at: null },
+      ]);
+
+      const result = await historyService.canUndoMerge('merge-1');
+
+      expect(result).toEqual({
+        can_undo: false,
+        reason: 'A later merge involves these contacts; undo that merge first',
+      });
+      expect(
+        mockHistoryRepo.findLaterActiveMergesInvolving
+      ).toHaveBeenCalledWith('merge-1', [
+        'contact-merged',
+        'contact-a',
+        'contact-b',
+      ]);
+    });
+
+    describe('DW-1314: a zone-less SQLite merged_at is UTC in every timezone', () => {
+      const sqliteHistory = {
+        ...baseMergeHistory,
+        merged_at: '2026-02-10 10:00:00',
+      };
+      const snapshot = {
+        id: 'snap-1',
+        entity_id: 'contact-merged',
+        expires_at: null,
+        snapshot_data: { job_title: 'Engineer' },
+      };
+      let savedTz: string | undefined;
+      beforeEach(() => {
+        savedTz = process.env.TZ;
+      });
+      afterEach(() => {
+        if (savedTz === undefined) delete process.env.TZ;
+        else process.env.TZ = savedTz;
+      });
+
+      it.each(['America/Los_Angeles', 'UTC', 'Asia/Tokyo'])(
+        'in %s an edit one minute after the merge is reported, and the merge itself is not',
+        async (tz) => {
+          process.env.TZ = tz;
+          mockHistoryRepo.findById.mockResolvedValue(sqliteHistory);
+          mockSnapshotRepo.findByMergeHistory.mockResolvedValue([snapshot]);
+          mockEntityService.getEntity.mockResolvedValue({
+            success: true,
+            data: {
+              id: 'contact-merged',
+              updated_at: '2026-02-10T10:01:00.000Z',
+              properties: { job_title: 'CTO' },
+            },
+          });
+          const edited = await historyService.canUndoMerge('merge-1');
+          expect(edited.has_modifications).toBe(true);
+          expect(edited.modified_fields).toEqual(['job_title']);
+
+          mockEntityService.getEntity.mockResolvedValue({
+            success: true,
+            data: {
+              id: 'contact-merged',
+              updated_at: '2026-02-10T10:00:00.000Z',
+              properties: { job_title: 'CTO' },
+            },
+          });
+          const untouched = await historyService.canUndoMerge('merge-1');
+          expect(untouched.has_modifications).toBe(false);
+        }
+      );
+
+      it('an unreadable merged_at reports no modification instead of guessing', async () => {
+        mockHistoryRepo.findById.mockResolvedValue({
+          ...baseMergeHistory,
+          merged_at: 'not a date',
+        });
+        mockSnapshotRepo.findByMergeHistory.mockResolvedValue([snapshot]);
+        mockEntityService.getEntity.mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-merged',
+            updated_at: '2026-02-10T10:01:00.000Z',
+            properties: { job_title: 'CTO' },
+          },
+        });
+        const result = await historyService.canUndoMerge('merge-1');
+        expect(result.can_undo).toBe(true);
+        expect(result.has_modifications).toBe(false);
+      });
+
+      it('a contact with no updated_at counts as not modified', async () => {
+        mockHistoryRepo.findById.mockResolvedValue(sqliteHistory);
+        mockSnapshotRepo.findByMergeHistory.mockResolvedValue([snapshot]);
+        mockEntityService.getEntity.mockResolvedValue({
+          success: true,
+          data: { id: 'contact-merged', properties: { job_title: 'CTO' } },
+        });
+        const result = await historyService.canUndoMerge('merge-1');
+        expect(result.has_modifications).toBe(false);
+      });
     });
 
     it('should detect post-merge modifications (AC #4)', async () => {

@@ -12,6 +12,8 @@ import {
   type MergeHistory,
 } from '../../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../../repositories/ContactSnapshotRepository';
+import { storedTimestampToMs } from '../../../../utils/storedTimestamp';
+import { LATER_MERGE_BLOCKS_UNDO } from './MergeValidationService';
 
 /** Entity service interface for fetching target entity during canUndo check */
 interface EntityServiceLike {
@@ -19,11 +21,11 @@ interface EntityServiceLike {
 }
 
 export class MergeHistoryService {
-  private snapshotRepo?: ContactSnapshotRepository;
-  private entityService?: EntityServiceLike;
+  private readonly snapshotRepo?: ContactSnapshotRepository;
+  private readonly entityService?: EntityServiceLike;
 
   constructor(
-    private mergeHistoryRepo: MergeHistoryRepository,
+    private readonly mergeHistoryRepo: MergeHistoryRepository,
     snapshotRepo?: ContactSnapshotRepository,
     entityService?: EntityServiceLike
   ) {
@@ -113,6 +115,15 @@ export class MergeHistoryService {
       return { can_undo: false, reason: 'Merge has already been undone' };
     }
 
+    // DW-1315: same rule as the undo itself (MergeValidationService).
+    const later = await this.mergeHistoryRepo.findLaterActiveMergesInvolving(
+      mergeHistoryId,
+      [mergeHistory.target_entity_id, ...mergeHistory.source_entity_ids]
+    );
+    if (later.length > 0) {
+      return { can_undo: false, reason: LATER_MERGE_BLOCKS_UNDO };
+    }
+
     if (!this.snapshotRepo) {
       return { can_undo: true };
     }
@@ -165,14 +176,21 @@ export class MergeHistoryService {
         return { has_modifications: false };
       }
 
-      const mergedAt = new Date(mergeHistory.merged_at).getTime();
+      // DW-1314: `merged_at` is SQLite UTC text with no zone; `new Date()`
+      // read it as local time, so west of UTC no edit ever looked later
+      // than the merge.
+      const mergedAt = storedTimestampToMs(mergeHistory.merged_at);
       // Fallback to merge time if the entity has no updated_at (synthetic
       // entities or test fixtures); means we treat "no timestamp" as
       // "not modified after merge", which is the safe default here.
-      const updatedAt = new Date(
-        entityResult.data.updated_at ?? mergeHistory.merged_at
-      ).getTime();
-      if (updatedAt <= mergedAt || snapshots.length === 0) {
+      const updatedAt =
+        storedTimestampToMs(entityResult.data.updated_at) ?? mergedAt;
+      if (
+        mergedAt === null ||
+        updatedAt === null ||
+        updatedAt <= mergedAt ||
+        snapshots.length === 0
+      ) {
         return { has_modifications: false };
       }
 

@@ -44,6 +44,10 @@ import { logger } from '../../../utils/logger';
 import { DetectionPipeline } from './duplicateReview/DetectionPipeline';
 import { DuplicateGroupBuilder } from './duplicateReview/DuplicateGroupBuilder';
 import { MemberHydrator } from './duplicateReview/MemberHydrator';
+import {
+  toEntityDuplicateMatches,
+  type EntityDuplicateMatches,
+} from './duplicateReview/entityDuplicateMatches';
 import type {
   DetectDuplicatesOptions,
   DetectDuplicatesResult,
@@ -139,6 +143,41 @@ export class DuplicateReviewService extends BaseService {
         data: undefined,
       };
     }
+  }
+
+  /**
+   * DW-1318: the contacts detection pairs with `entity_id` — the other
+   * members of its cluster — without creating or replacing review groups.
+   */
+  async findDuplicatesForEntity(options: {
+    entity_id: string;
+    entity_type: 'Contact' | 'Company';
+    threshold?: number;
+    max_results?: number;
+  }): Promise<ServiceResult<EntityDuplicateMatches>> {
+    const threshold =
+      options.threshold ?? DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold;
+    const detected = await this.detectionPipeline.detectClusters({
+      entity_type: options.entity_type,
+      threshold,
+    });
+    if (!detected.success || !detected.data) {
+      return {
+        success: false,
+        error: detected.error || 'Failed to detect duplicates',
+        code: detected.code,
+        data: undefined,
+      };
+    }
+    const matches = await toEntityDuplicateMatches({
+      entityId: options.entity_id,
+      clusters: detected.data.clusters,
+      loadEntity: async (id) =>
+        (await this.entityService.getEntity(id)).data ?? null,
+      fallbackConfidence: threshold,
+      maxResults: options.max_results ?? 10,
+    });
+    return { success: true, data: matches };
   }
 
   async createBatchSession(

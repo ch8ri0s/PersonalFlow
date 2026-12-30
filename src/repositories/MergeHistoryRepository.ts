@@ -338,6 +338,39 @@ export class MergeHistoryRepository extends BaseRepository<
   }
 
   /**
+   * DW-1315: not-undone merges recorded AFTER `mergeHistoryId` (insertion
+   * order — `merged_at` has one-second resolution) whose survivor or losers
+   * include any of `entityIds`. Undoing the earlier merge while one exists
+   * would revert the survivor past the later merge.
+   */
+  async findLaterActiveMergesInvolving(
+    mergeHistoryId: string,
+    entityIds: readonly string[]
+  ): Promise<MergeHistory[]> {
+    if (entityIds.length === 0) return [];
+    const placeholders = entityIds.map(() => '?').join(', ');
+    const sql = `
+      SELECT mh.* FROM merge_history mh
+      WHERE mh.is_undone = 0
+        AND mh.rowid > (SELECT rowid FROM merge_history WHERE id = ?)
+        AND (
+          mh.target_entity_id IN (${placeholders})
+          OR EXISTS (
+            SELECT 1 FROM json_each(mh.source_entity_ids) je
+            WHERE je.value IN (${placeholders})
+          )
+        )
+      ORDER BY mh.rowid
+    `;
+    const rows = this.executeQuery<Record<string, unknown>>(sql, [
+      mergeHistoryId,
+      ...entityIds,
+      ...entityIds,
+    ]);
+    return rows.map((row) => this.rowToEntity(row));
+  }
+
+  /**
    * Find recent merge operations (not undone)
    */
   async findRecent(limit: number = 50): Promise<MergeHistory[]> {

@@ -10,18 +10,15 @@
  *   import type { CompanyOperations } from './companyOperations';
  *
  *   const companyClient = createIPCClient<CompanyOperations>('company');
- *   const result = await companyClient.getById('uuid');
+ *   const result = await companyClient.search({ query: 'acme' });
  */
 
 import type { ServiceResult } from '../createIPCClient';
 import type {
   Company,
   Contact,
-  Note,
   CreateCompanyInput,
   UpdateCompanyInput,
-  PaginatedResult,
-  ListQueryParams,
 } from '../../services/domain/types';
 
 /**
@@ -38,41 +35,6 @@ export interface CompanyExtractionSuggestion {
  * Each method corresponds to an IPC channel: company:${methodName}
  */
 export interface CompanyOperations {
-  /**
-   * Get a company by ID
-   * Channel: company:getById
-   */
-  getById: (id: string) => Promise<ServiceResult<Company>>;
-
-  /**
-   * Get all companies with optional pagination and filtering
-   * Channel: company:getAll
-   */
-  getAll: (
-    params?: ListQueryParams
-  ) => Promise<ServiceResult<PaginatedResult<Company>>>;
-
-  /**
-   * Create a new company
-   * Channel: company:create
-   */
-  create: (data: CreateCompanyInput) => Promise<ServiceResult<Company>>;
-
-  /**
-   * Update an existing company
-   * Channel: company:update
-   */
-  update: (params: {
-    id: string;
-    data: UpdateCompanyInput;
-  }) => Promise<ServiceResult<Company>>;
-
-  /**
-   * Delete a company (soft delete)
-   * Channel: company:delete
-   */
-  delete: (id: string) => Promise<ServiceResult<void>>;
-
   /**
    * Search companies by text query
    * Channel: company:search
@@ -99,28 +61,6 @@ export interface CompanyOperations {
       totalFormer: number;
     }>
   >;
-
-  /**
-   * Get notes associated with a company
-   * Channel: company:getNotes
-   */
-  getNotes: (companyId: string) => Promise<ServiceResult<Note[]>>;
-
-  /**
-   * Add a note to a company
-   * Channel: company:addNote
-   */
-  addNote: (params: {
-    companyId: string;
-    content: string;
-    title?: string;
-  }) => Promise<ServiceResult<Note>>;
-
-  /**
-   * Delete a note from a company
-   * Channel: company:deleteNote
-   */
-  deleteNote: (noteId: string) => Promise<ServiceResult<void>>;
 
   /**
    * Process all contacts to extract/update company associations

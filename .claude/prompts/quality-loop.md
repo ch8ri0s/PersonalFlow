@@ -17,7 +17,7 @@ Search renderer source for IPC response consumers still using snake_case:
 ```bash
 grep -rn "\.entity_type\b\|\.from_entity_id\b\|\.to_entity_id\b\|\.relation_type\b\|\.created_at\b\|\.updated_at\b\|\.is_current\b\|\.source_metadata\b" \
   src/renderer/src/ --include="*.ts" --include="*.tsx" \
-  --exclude-path="*/ipc/*" --exclude-path="*/utils/relationshipTransformers*" \
+  --exclude-path="*/ipc/*" \
   -l 2>/dev/null | head -5
 ```
 

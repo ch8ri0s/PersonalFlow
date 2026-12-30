@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
-import { logger } from '../../../utils/logger';
 import type { CompanyInsight } from '../types';
-import { intelligenceDirectClient } from '../../../ipc/clients';
 
 interface UseCompanyInsightsParams {
-  companyName: string;
-  contacts: any[];
-  observations: any[];
-  relationships: any[];
   localInsights: CompanyInsight[];
 }
 
@@ -19,11 +13,12 @@ interface UseCompanyInsightsReturn {
   generateInsights: () => Promise<void>;
 }
 
+/**
+ * Insights shown by the company panel: the locally computed ones. There is no
+ * AI source: the `kg:intelligence:generateText` channel it once asked never
+ * worked (DW-1252) and was retired, so the panel always fell back to these.
+ */
 export const useCompanyInsights = ({
-  companyName,
-  contacts,
-  observations,
-  relationships,
   localInsights,
 }: UseCompanyInsightsParams): UseCompanyInsightsReturn => {
   const [insights, setInsights] = useState<CompanyInsight[]>([]);
@@ -33,39 +28,9 @@ export const useCompanyInsights = ({
   const generateInsights = useCallback(async () => {
     setLoading(true);
     setError(null);
-
-    try {
-      let aiInsights: CompanyInsight[] = [];
-      try {
-        const aiResult = (await intelligenceDirectClient.generateText(
-          `Analyze company insights for ${companyName} based on contacts and relationships`,
-          {
-            context: {
-              companyName,
-              contacts,
-              observations,
-              relationships,
-            },
-            format: 'company_insights',
-          }
-        )) as any;
-
-        if (aiResult?.success && aiResult.data) {
-          aiInsights = aiResult.data.insights || [];
-        }
-      } catch {
-        logger.info('AI insights not available, using local analysis');
-      }
-
-      const allInsights = [...localInsights, ...aiInsights];
-      setInsights(allInsights);
-    } catch (err) {
-      logger.error('Error generating insights:', { error: err });
-      setError('Failed to generate insights');
-    } finally {
-      setLoading(false);
-    }
-  }, [companyName, contacts, observations, relationships, localInsights]);
+    setInsights([...localInsights]);
+    setLoading(false);
+  }, [localInsights]);
 
   return { insights, loading, error, generateInsights };
 };

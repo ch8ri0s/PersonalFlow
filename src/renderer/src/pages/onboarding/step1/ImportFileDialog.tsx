@@ -84,7 +84,6 @@ export const ImportFileDialog: React.FC<ImportFileDialogProps> = ({
         data-testid="import-file-dialog"
         aria-labelledby={titleId}
         showCloseButton={!importing}
-        closeLabel={t(`${KEY}.close`)}
         className="flex max-h-[min(80vh,calc(100vh-48px))] w-[min(880px,calc(100vw-48px))] max-w-none flex-col"
         onEscapeKeyDown={(event) => {
           if (!importing) return;

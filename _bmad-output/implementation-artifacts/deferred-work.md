@@ -4813,7 +4813,8 @@ location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligen
 source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
 severity: low
 reason: The handler calls `kgIntelligenceService.generateText(...)`, but `IntelligenceServiceFacade` has no `generateText` (the service bag types it `any`, so typecheck does not see it). Any call throws a TypeError. It cannot become a second generation path, but it is a dead channel advertising one. Retire it with all its mirrors (preload, allowlists, schemas, operation types, contract snapshot) in one change, or route it through the port's `generateText` behind the status read.
-status: open
+status: done 2026-12-30
+resolution: Retired kg:intelligence:generateText: the handler registration, the intelligenceGenerateTextSchema and its schemas.ts re-export, the preload intelligenceAPI.generateText, IntelligenceOperations.generateText (kg-api-domains.d.ts), IntelligenceDirectOperations.generateText, the contract case, the ipc-contract-integrity snapshot line, and the handler, NL-query-handler and PreloadAPI tests for it. Its one live caller, useCompanyInsights, no longer makes the call and shows the local insights exactly as its catch-fallback did; the hook now takes only localInsights. The port's generateText (llmRegistry / GenerationPort) is untouched. Note: CompanyInsightsPanel itself is never imported anywhere, so the whole panel is unmounted UI (not removed here).
 
 ## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
 
@@ -5304,7 +5305,8 @@ location: src/renderer/src/ui/shadcn/dialog.tsx (`DialogContent`, `closeLabel` d
 source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
 severity: low
 reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
-status: open
+status: done 2026-12-30
+resolution: DialogContent (src/renderer/src/ui/shadcn/dialog.tsx) now names its corner X with t('common.close') when no closeLabel is passed; en.json has common.close "Close" and fr.json "Fermer". ImportFileDialog no longer passes closeLabel, and its now-unused onboarding.contacts.importFile.dialog.close key was removed from both locales. common.close was added to the test i18n catalog (tests/setup/i18n-setup.ts); tests/unit/components/ui/dialogCloseLabel.test.tsx covers the default, a language switch and an explicit label.
 
 ### DW-1240: Step 1's contact form requires a last name (decided without the owner)
 
@@ -5387,7 +5389,8 @@ location: src/renderer/src/ipc/clients.ts (companyClient, contactQuickClient, co
 source_spec: n/a
 severity: low
 reason: The new IPC contract guard "every typed client method names a channel main registers, or has a reason" reads every method declared on a `createIPCClient<Ops>('ns')` client and checks `ns:method` against the main boot. 49 declared methods name an unregistered channel. 22 have a renderer caller on a dead path and are already explained in `SITE_ALLOWLIST` (#738, #743, #747). `contactBatchClient.create` was deleted with this entry. The other 26 are declared only: nothing calls them, and calling one would fail at runtime with no handler. `contactQuickClient` is dead as a whole. Fix direction: delete the 26 method declarations (and `contactQuickClient`), then drop their `DECLARED_CLIENT_ALLOWLIST` entries; the guard's stale check enforces the second step.
-status: open
+status: done 2026-12-30
+resolution: Deleted all 26 declared-only methods from CompanyOperations (getById, getAll, create, update, delete, getNotes, addNote, deleteNote), ContactStreamlinedOperations (checkDuplicates), DuplicateOperations (findAll, findForEntity, getGroups, getGroup, createBatch, getBatchQueue, markReviewed), GmailScanOperations (status), LinkedInOperations (profileSelected, clearCredentials, manual-login) and MergeOperations (canUndo, getHistory, getRecent, getSnapshots, restoreFromSnapshot), plus contactQuickClient and ContactQuickOperations whole. A grep of src/, tests/ and extensions/ for each client.method (dot and bracket access) found no caller for any of them, so none was kept. DECLARED_CLIENT_ALLOWLIST is now empty, and the eight company:* entries left over in ipc-mirror-baseline.json were dropped (the mirror ratchet asked for it). The *DirectOperations twins in the same files are untouched.
 seen-again: 2026-12-13 — the guard went red on dev for `companyClient.batchCreateCompanies` and `companyClient.extractCompaniesForReview`: DW-151 (#1232) deleted their only renderer callers and dropped their `SITE_ALLOWLIST` entries while #1229 landed this guard, so they fell into this declared-only set unexplained. #1236 deleted both declarations; the 26 declared-only methods above are unchanged.
 
 ## Deferred from: PR #1236 CI (Story 6-3 AC4 restore), 2026-12-12
@@ -5545,7 +5548,8 @@ location: src/renderer/src/utils/relationshipTransformers.ts (only its test and 
 source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
 severity: low
 reason: It carries its own backend/frontend relation-type unions (`reports_to`/`manages`, no other person types) that drift from `src/shared/relations/personRelationTypes.ts`. Labels now come from the `relationTypes.<type>.<side>` i18n keys. Fix direction: delete the module, its test and the mock import after a reachability check from `main.tsx`.
-status: open
+status: done 2026-12-30
+resolution: Deleted src/renderer/src/utils/relationshipTransformers.ts, its test and the vi.mock of it in tests/unit/renderer/KnowledgeGraphView.sigma.test.tsx, plus its eslint-suppressions.json entry and the quality-loop prompt's exclude-path for it. Reachability check: no file under src/ or extensions/ imported it (only the test and the mock), so nothing reachable from main.tsx used it; the same-named transformRelations in hooks/domain/useAllPaths.ts is a local function.
 
 ### DW-1309: The NL-query eval results were recorded with `reported_to` in the prompt
 

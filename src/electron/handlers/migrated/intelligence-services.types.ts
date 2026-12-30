@@ -32,7 +32,7 @@ import type { LocalAIStatusReader } from '../../../services/kg/intelligence/NLQu
 export interface IntelligenceHandlerServices {
   /**
    * IntelligenceService facade — backs every `kg:intelligence:*` channel:
-   * `generateText`, `enrichEntity`, `extractEntities`, `generateEmbedding`,
+   * `enrichEntity`, `extractEntities`, `generateEmbedding`,
    * the extraction queue (`status` / `enqueue` / `cancel` / `result`), the
    * embedding queue (`status` / `enqueue` / `cancel` / `result`), AI
    * provider status (`ai:status`), and the embedding coverage / backfill
@@ -43,7 +43,7 @@ export interface IntelligenceHandlerServices {
    * than `IntelligenceServiceFacade` because the formal `IntelligenceService`
    * interface in IntelligenceService.types.ts only declares
    * `generateEmbedding`, `extractEntities`, and `extractEntitiesFromHTML`.
-   * The remaining methods invoked here (`generateText`, `enrichEntity`,
+   * The remaining methods invoked here (`enrichEntity`,
    * `enqueueExtraction`, `getExtractionResult`, `cancelExtraction`,
    * `getExtractionQueueStatus`, `queueEntityEmbedding`,
    * `getEmbeddingQueueStatus`, `getEmbeddingResult`,

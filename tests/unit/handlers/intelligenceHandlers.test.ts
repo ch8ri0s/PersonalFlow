@@ -36,7 +36,6 @@ describe('Intelligence IPC Handlers', () => {
     // Create mock intelligence service with all required methods
     mockServices = {
       kgIntelligenceService: {
-        generateText: vi.fn(),
         enrichEntity: vi.fn(),
         gapAnalysis: vi.fn(),
         recordGapDisposition: vi.fn(),
@@ -76,7 +75,6 @@ describe('Intelligence IPC Handlers', () => {
   describe('Handler Registration', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
-        'kg:intelligence:generateText',
         'kg:intelligence:gapAnalysis',
         'kg:intelligence:gapDisposition',
         'kg:intelligence:gapReview',
@@ -94,141 +92,6 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:nlQuery',
         'kg:intelligence:backfillCareerHistory',
       ]);
-    });
-  });
-
-  describe('kg:intelligence:generateText Handler', () => {
-    it('should generate text successfully with prompt only', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          text: 'Generated text response',
-          confidence: 0.95,
-          model: 'gemma-3-1b-it-ONNX',
-        },
-      };
-
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      const result = await handlerConfig.handler({
-        prompt: 'Generate a summary of this contact',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgIntelligenceService!.generateText
-      ).toHaveBeenCalledWith('Generate a summary of this contact', undefined);
-    });
-
-    it('should generate text with prompt and options', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          text: 'Customized generated text',
-          confidence: 0.92,
-          model: 'gemma-3-1b-it-ONNX',
-        },
-      };
-
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      const result = await handlerConfig.handler({
-        prompt: 'Summarize this profile',
-        options: {
-          max_length: 100,
-          temperature: 0.7,
-        },
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        mockServices.kgIntelligenceService!.generateText
-      ).toHaveBeenCalledWith('Summarize this profile', {
-        max_length: 100,
-        temperature: 0.7,
-      });
-    });
-
-    it('should handle long prompts', async () => {
-      const longPrompt = 'A'.repeat(5000);
-      const mockResult = {
-        success: true,
-        data: {
-          text: 'Response to long prompt',
-          confidence: 0.85,
-          model: 'gemma-3-1b-it-ONNX',
-        },
-      };
-
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      const result = await handlerConfig.handler({
-        prompt: longPrompt,
-      });
-
-      expect(result.success).toBe(true);
-      expect(
-        mockServices.kgIntelligenceService!.generateText
-      ).toHaveBeenCalledWith(longPrompt, undefined);
-    });
-
-    it('should return SERVICE_UNAVAILABLE when service is not available', async () => {
-      mockServices.kgIntelligenceService = undefined;
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-
-      const result = await handlerConfig.handler({ prompt: 'test' });
-      expect(result).toMatchObject({
-        success: false,
-        error: 'Intelligence service not available',
-        code: 'SERVICE_UNAVAILABLE',
-      });
-    });
-
-    it('should handle service errors', async () => {
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'AI model not loaded',
-          code: 'MODEL_UNAVAILABLE',
-        });
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      const result = await handlerConfig.handler({
-        prompt: 'test',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('AI model not loaded');
-      expect(result.code).toBe('MODEL_UNAVAILABLE');
-    });
-
-    it('should respect rate limit of 30 requests per minute', () => {
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      expect(handlerConfig.rateLimit.maxRequests).toBe(30);
-      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
     });
   });
 
@@ -527,92 +390,19 @@ describe('Intelligence IPC Handlers', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle service throwing exceptions in generateText', async () => {
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockRejectedValue(new Error('Model initialization failed'));
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-
-      await expect(handlerConfig.handler({ prompt: 'test' })).rejects.toThrow(
-        'Model initialization failed'
-      );
-    });
-
-    it('should handle service returning error ServiceResult', async () => {
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue({
-          success: false,
-          error: 'Internal service error',
-          code: 'INTERNAL_ERROR',
-        });
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      const result = await handlerConfig.handler({
-        prompt: 'test',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Internal service error');
-      expect(result.code).toBe('INTERNAL_ERROR');
-    });
-
     it('should handle null/undefined service gracefully', async () => {
       mockServices.kgIntelligenceService = null as any;
 
       const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
+        'kg:intelligence:gapAnalysis'
       );
 
-      const result = await handlerConfig.handler({ prompt: 'test' });
+      const result = await handlerConfig.handler({ entity_id: 'contact-1' });
       expect(result).toMatchObject({
         success: false,
         error: 'Intelligence service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should validate prompt is required for generateText', () => {
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-      expect(handlerConfig.schema).toBeDefined();
-
-      // Schema should require prompt
-      expect(() => handlerConfig.schema.parse({})).toThrow();
-      expect(() => handlerConfig.schema.parse({ prompt: '' })).toThrow();
-      expect(() =>
-        handlerConfig.schema.parse({ prompt: 'valid prompt' })
-      ).not.toThrow();
-    });
-  });
-
-  describe('Handler Logging and Debugging', () => {
-    it('should log prompt length for generateText', async () => {
-      const mockResult = {
-        success: true,
-        data: { text: 'result' },
-      };
-
-      mockServices.kgIntelligenceService!.generateText = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:intelligence:generateText'
-      );
-
-      // Should not throw when logging
-      await expect(
-        handlerConfig.handler({ prompt: 'test prompt' })
-      ).resolves.toEqual(mockResult);
     });
   });
 

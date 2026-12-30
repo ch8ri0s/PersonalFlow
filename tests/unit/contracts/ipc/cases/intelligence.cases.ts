@@ -134,24 +134,6 @@ export function intelligenceCases(): ContractCase[] {
       { page: 1, focusEntityIds: [id()] }
     ),
     viaClient(
-      c(
-        'generateText',
-        'generateText',
-        'src/renderer/src/components/CompanyInsightsPanel/hooks/useCompanyInsights.ts:40'
-      ),
-      intelligenceDirectClient.generateText,
-      text('prompt'),
-      {
-        context: {
-          companyName: text('company'),
-          contacts: [{ id: id(), name: text('name') }],
-          observations: [],
-          relationships: [],
-        },
-        format: 'company_insights',
-      }
-    ),
-    viaClient(
       c('ai:status', 'getAIStatus', `${AI}/useAIStatus.ts:69`),
       intelligenceDirectClient.getAIStatus
     ),

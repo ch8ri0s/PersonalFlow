@@ -209,20 +209,22 @@ class ConnectorRegistry {
 
 ```
 src/services/kg/integrations/connectors/
-├── types.ts                    # TypeScript types and interfaces
-├── BaseDataConnector.ts        # Abstract base class
-├── ConnectorRegistry.ts        # Registry singleton
-├── GmailConnector.ts          # Gmail implementation
-├── LinkedInConnector.ts       # LinkedIn implementation
-├── index.ts                    # Exports
-└── README.md                   # This file
+├── types.ts                       # TypeScript types and interfaces
+├── BaseDataConnector.ts           # Abstract base class
+├── ConnectorRegistry.ts           # Registry (plugins register their connectors)
+├── ConnectorAnalyticsService.ts   # Sync analytics (connector_analytics table)
+├── index.ts                       # Exports
+└── README.md                      # This file
 
-src/electron/handlers/
-└── connectorHandlers.ts        # IPC handlers for frontend
+Connector implementations live with their plugin:
+src/plugins/gmail/GmailConnector.ts
+src/plugins/linkedin/LinkedInConnector.ts
+src/plugins/apple-contacts/connector/AppleContactsConnector.ts
 
-tests/unit/connectors/
-├── ConnectorRegistry.test.ts   # Registry tests (15 tests)
-└── BaseDataConnector.test.ts  # Base class tests (12 tests)
+src/electron/handlers/migrated/
+└── connectorHandlers.ts           # IPC handlers (connector:*)
+
+tests/unit/connectors/             # Registry, base class, analytics and connector tests
 ```
 
 ## Type Reference
@@ -323,38 +325,30 @@ interface InteractionData {
 
 Frontend can interact with connectors via IPC. The admin/diagnostic channels (`connector:get-metadata`, `list-by-type`, `validate`, `sync`, `get-rate-limit`, `get-all-analytics`, `get-health`, `get-all-health`, `get-performance-trends`) were removed on 2026-12-11: nothing called them.
 
+The renderer calls them through the typed client `connectorClient` (`src/renderer/src/ipc/clients.ts`, operations in `ipc/operations/miscOperations.ts`); method `m` maps to channel `connector:m`.
+
 ```typescript
+import { connectorClient } from '../ipc/clients';
+
 // List connectors
-const result = await window.electron.invoke('connector:list');
-// => { success: true, data: [ConnectorMetadata[], ...] }
+const result = await connectorClient.list();
 
 // Authenticate
-const result = await window.electron.invoke('connector:authenticate', {
+await connectorClient.authenticate({
   name: 'gmail',
   credentials: { client_id: '...', client_secret: '...' },
 });
 
-// Check authentication
-const result = await window.electron.invoke('connector:is-authenticated', {
-  name: 'gmail',
-  integrationId: 'integration-123',
-});
+// Check authentication / test connection / disconnect
+const params = { name: 'gmail', integrationId: 'integration-123' };
+await connectorClient['is-authenticated'](params);
+await connectorClient['test-connection'](params);
+await connectorClient.disconnect(params);
 
-// Test connection
-const result = await window.electron.invoke('connector:test-connection', {
-  name: 'gmail',
-  integrationId: 'integration-123',
-});
-
-// Disconnect
-const result = await window.electron.invoke('connector:disconnect', {
-  name: 'gmail',
-  integrationId: 'integration-123',
-});
-
-// Get statistics
-const result = await window.electron.invoke('connector:stats');
-// => { total: 2, bySourceType: { email: 1, social: 1 }, ... }
+// Statistics and analytics
+await connectorClient.stats();
+await connectorClient['get-analytics']({ name: 'gmail' });
+await connectorClient['get-recent-syncs']({ name: 'gmail', limit: 10 });
 ```
 
 ## Testing
@@ -362,18 +356,18 @@ const result = await window.electron.invoke('connector:stats');
 ### Unit Tests
 
 ```typescript
-import { ConnectorRegistry } from './ConnectorRegistry';
-import { MockConnector } from './test-utils';
+import { ConnectorRegistry } from '../../src/services/kg/integrations/connectors/ConnectorRegistry';
 
 describe('ConnectorRegistry', () => {
   let registry: ConnectorRegistry;
 
   beforeEach(() => {
-    ConnectorRegistry.reset();
-    registry = ConnectorRegistry.getInstance();
+    registry = new ConnectorRegistry(); // independent instance per test
   });
 
   it('should register connector', () => {
+    // MockConnector: a minimal BaseDataConnector subclass, see
+    // tests/unit/connectors/ConnectorRegistry.test.ts
     const connector = new MockConnector();
     registry.register(connector);
     expect(registry.hasConnector('mock')).toBe(true);
@@ -384,7 +378,7 @@ describe('ConnectorRegistry', () => {
 ### Integration Tests
 
 ```typescript
-import { GmailConnector } from './GmailConnector';
+import { GmailConnector } from '../../src/plugins/gmail/GmailConnector';
 
 describe('GmailConnector Integration', () => {
   it('should authenticate with real credentials', async () => {

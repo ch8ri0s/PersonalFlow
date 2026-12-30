@@ -3,6 +3,16 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import './vitest.setup.base';
 
+// ── Phase 1.5: real fs for renderer tests ────────────────────────────────────
+// vitest.setup.base mocks 'fs' for the node projects. Renderer code never
+// imports fs; the only happy-dom users are tests that read real files
+// (locale JSON, CSS). Under vitest 4 they got the real module because 'fs'
+// and 'node:fs' resolved separately in this project; vitest 5 resolves both
+// to one module, so the base mock would hand them 'mock-file-content'.
+// doUnmock (not hoisted) runs after the base mock is registered.
+vi.doUnmock('fs');
+vi.doUnmock('node:fs');
+
 // ── Phase 2: i18n (529 lines — skipped by node project) ──────────────────────
 import './i18n-setup';
 

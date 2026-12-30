@@ -148,6 +148,10 @@ export default defineConfig({
     projects: [
       // Node.js environment for backend unit tests (parallel — all deps mocked)
       {
+        // Vitest 5 makes inline projects inherit this config file by
+        // default (root include, define, ...). Keep the vitest 4 semantics:
+        // each project owns its include/exclude and environment.
+        extends: false,
         test: {
           name: 'node',
           environment: 'node',
@@ -200,6 +204,7 @@ export default defineConfig({
       },
       // Node.js environment for integration & perf tests (sequential — real SQLite)
       {
+        extends: false,
         test: {
           name: 'node-db',
           environment: 'node',
@@ -247,6 +252,7 @@ export default defineConfig({
       // under isolate:false (shared module registry across files in the
       // worker). Kept isolated so each file gets its own module graph.
       {
+        extends: false,
         test: {
           name: 'node-db-isolated',
           environment: 'node',
@@ -269,6 +275,7 @@ export default defineConfig({
       },
       // Happy DOM environment for React component tests
       {
+        extends: false,
         test: {
           name: 'happy-dom',
           environment: 'happy-dom',

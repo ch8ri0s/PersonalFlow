@@ -7,12 +7,14 @@
  * and the shared external-URL policy (http/https only) stay as strict as
  * they are.
  *
- * `com.apple.preference.security` is the System Preferences pane id. On
- * macOS 13+ System Settings maps it to its Privacy & Security extension
- * (the extension's Info.plist declares it as `legacyBundleIdentifier`), and
- * `Privacy_Contacts` is the anchor the extension registers for the
- * Contacts (kTCCServiceAddressBook) list. Older macOS reads the same
- * address natively, so one form covers every supported version.
+ * `com.apple.preference.security` is the System Preferences pane id and
+ * `Privacy_Contacts` the anchor for the Contacts (kTCCServiceAddressBook)
+ * list. Checked against the macOS 27.3 bundles: System Settings registers
+ * the `x-apple.systempreferences` scheme, its Privacy & Security extension
+ * declares this id as `legacyBundleIdentifier`, and its TCC service list
+ * uses `Privacy_Contacts` as the reveal anchor. Older releases were not
+ * inspected. A resolved `openExternal` means macOS accepted the URL, not
+ * that the Contacts list is on screen.
  */
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { logger } from '../../../utils/logger';

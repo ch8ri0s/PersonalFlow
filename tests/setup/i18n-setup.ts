@@ -743,6 +743,9 @@ i18n.use(initReactI18next).init({
                   phone: 'Phone',
                 },
               },
+              // DW-1326, shipped strings.
+              privacyPane:
+                enLocale.settings.integrations.macContacts.privacyPane,
             },
             // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
             mcp: enLocale.settings.integrations.mcp,

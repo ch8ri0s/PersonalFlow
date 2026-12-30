@@ -9,6 +9,7 @@
  * - Bio (inline editable)
  * - Tags
  * - Relationships with other contacts (Story 95.2)
+ * - "How can I reach {name}?" intro paths (Story 95.4)
  * - Metadata (created/updated dates)
  *
  * Note: Employment history has been moved to the Company tab (007-employment-notes-refactor)
@@ -23,6 +24,7 @@ import { EntityInfoField } from '../../shared/EntityInfoField';
 import { EntityInfoSection } from '../../shared/EntityInfoSection';
 import { EntityMetadataCard } from '../../shared/EntityMetadataCard';
 import { ContactRelationshipsCard } from '../relationships/ContactRelationshipsCard';
+import { IntroPathCard } from '../introPaths/IntroPathCard';
 import { useContactInlineEdit } from '../../../hooks/contacts/useContactInlineEdit';
 import { useToast } from '../../../hooks/app/useToast';
 import { contactEntityClient } from '../../../ipc/clients';
@@ -115,6 +117,11 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
     [updateField, onFieldSaved]
   );
 
+  const name =
+    contact.displayName ||
+    `${contact.firstName ?? ''} ${contact.lastName ?? ''}`.trim() ||
+    t('contacts.relationships.unnamed');
+
   return (
     <div className="space-y-6" data-testid="contact-information-tab">
       {/* Contact Information Card */}
@@ -180,14 +187,10 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
       </EntityInfoSection>
 
       {/* Relationships with other contacts (Story 95.2) */}
-      <ContactRelationshipsCard
-        contactId={contactId}
-        contactName={
-          contact.displayName ||
-          `${contact.firstName ?? ''} ${contact.lastName ?? ''}`.trim() ||
-          t('contacts.relationships.unnamed')
-        }
-      />
+      <ContactRelationshipsCard contactId={contactId} contactName={name} />
+
+      {/* "How can I reach {name}?" (Story 95.4) — keyed: never another contact's paths */}
+      <IntroPathCard key={contactId} contactId={contactId} contactName={name} />
 
       {/* Metadata */}
       <EntityMetadataCard

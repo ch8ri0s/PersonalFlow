@@ -11,9 +11,12 @@
  * - Clickable entities for navigation
  * - "No connection found" message
  * - Bookmark button to save paths (Story 3.9)
+ * - Story 95.4: with `entityHref`, each step is a link; `relationLabel`
+ *   words each relation for the step it labels
  */
 
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
@@ -41,6 +44,8 @@ export interface PathEntity {
   id: string;
   type: string;
   name: string;
+  /** Given name, for "Ask {first} first" (Story 95.4). */
+  firstName?: string;
   properties?: Record<string, unknown>;
 }
 
@@ -73,6 +78,12 @@ export interface ConnectionPathProps {
   error?: string;
   /** Callback when an entity is clicked */
   onEntityClick?: (entity: PathEntity) => void;
+  /** Link target per entity: steps render as links (Story 95.4) */
+  entityHref?: (entity: PathEntity) => string;
+  /** Accessible name of a step, by its position in the path */
+  entityLabel?: (entity: PathEntity, index: number) => string;
+  /** Wording of a relation read from `fromEntityId`, the step's left side */
+  relationLabel?: (relation: PathRelation, fromEntityId: string) => string;
   /** Additional class name */
   className?: string;
   /** Whether the path is already bookmarked (Story 3.9) */
@@ -103,7 +114,9 @@ function getEntityIcon(type: string): React.ReactNode {
  * Format relation type for display (e.g., "works_at" -> "Works At")
  */
 function formatRelationType(type: string): string {
-  return type.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+  return type
+    .replaceAll('_', ' ')
+    .replaceAll(/\b\w/g, (char) => char.toUpperCase());
 }
 
 /**
@@ -114,19 +127,77 @@ interface EntityCardProps {
   isSource?: boolean;
   isTarget?: boolean;
   onClick?: (entity: PathEntity) => void;
+  href?: string;
+  label?: string;
 }
+
+const cardClass = (isSource?: boolean, isTarget?: boolean): string =>
+  cn(
+    'flex flex-col items-center p-3 rounded-lg border bg-card min-w-[120px] max-w-[160px]',
+    isSource && 'border-primary bg-primary/5',
+    isTarget && 'border-success-600 bg-success-600/5'
+  );
+
+const interactiveClass =
+  'cursor-pointer hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring';
+
+/** Avatar and name of one step. */
+const EntityCardBody = ({
+  entity,
+  isSource,
+  isTarget,
+}: Omit<EntityCardProps, 'onClick' | 'href' | 'label'>): React.ReactElement => (
+  <>
+    <div
+      className={cn(
+        'flex items-center justify-center w-12 h-12 rounded-full bg-muted',
+        isSource && 'bg-primary/10 text-primary',
+        isTarget && 'bg-success-600/10 text-success-600'
+      )}
+      aria-hidden="true"
+    >
+      {getEntityIcon(entity.type)}
+    </div>
+    <span
+      className="mt-2 text-sm font-medium text-center truncate w-full"
+      title={entity.name}
+    >
+      {entity.name}
+    </span>
+  </>
+);
 
 const EntityCard = ({
   entity,
   isSource,
   isTarget,
   onClick,
+  href,
+  label: givenLabel,
 }: EntityCardProps): React.ReactElement => {
   const { t } = useTranslation();
+  const label =
+    givenLabel ??
+    t('connectionPath.entityLabel', {
+      name: entity.name,
+      type: entity.type,
+    });
 
-  const handleClick = (): void => {
-    onClick?.(entity);
-  };
+  if (href) {
+    return (
+      <Link
+        to={href}
+        className={cn(cardClass(isSource, isTarget), interactiveClass)}
+        aria-label={label}
+      >
+        <EntityCardBody
+          entity={entity}
+          isSource={isSource}
+          isTarget={isTarget}
+        />
+      </Link>
+    );
+  }
 
   const handleKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -139,35 +210,12 @@ const EntityCard = ({
     <div
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
-      className={cn(
-        'flex flex-col items-center p-3 rounded-lg border bg-card min-w-[120px] max-w-[160px]',
-        onClick &&
-          'cursor-pointer hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring',
-        isSource && 'border-primary bg-primary/5',
-        isTarget && 'border-success-600 bg-success-600/5'
-      )}
-      onClick={handleClick}
+      className={cn(cardClass(isSource, isTarget), onClick && interactiveClass)}
+      onClick={() => onClick?.(entity)}
       onKeyDown={handleKeyDown}
-      aria-label={t('connectionPath.entityLabel', {
-        name: entity.name,
-        type: entity.type,
-      })}
+      aria-label={label}
     >
-      <div
-        className={cn(
-          'flex items-center justify-center w-12 h-12 rounded-full bg-muted',
-          isSource && 'bg-primary/10 text-primary',
-          isTarget && 'bg-success-600/10 text-success-600'
-        )}
-      >
-        {getEntityIcon(entity.type)}
-      </div>
-      <span
-        className="mt-2 text-sm font-medium text-center truncate w-full"
-        title={entity.name}
-      >
-        {entity.name}
-      </span>
+      <EntityCardBody entity={entity} isSource={isSource} isTarget={isTarget} />
       <span className="text-xs text-muted-foreground">{entity.type}</span>
     </div>
   );
@@ -178,18 +226,74 @@ const EntityCard = ({
  */
 interface RelationArrowProps {
   relation: PathRelation;
+  label?: string;
 }
 
 const RelationArrow = ({
   relation,
+  label,
 }: RelationArrowProps): React.ReactElement => {
   return (
     <div className="flex flex-col items-center px-2">
-      <ArrowRight className="h-5 w-5 text-muted-foreground" />
+      <ArrowRight
+        className="h-5 w-5 text-muted-foreground"
+        aria-hidden="true"
+      />
       <span className="text-xs text-muted-foreground whitespace-nowrap">
-        {formatRelationType(relation.relationType)}
+        {label ?? formatRelationType(relation.relationType)}
       </span>
     </div>
+  );
+};
+
+/** Story 3.9 — save the path as a bookmark. */
+const BookmarkButton = ({
+  bookmarked,
+  isSaving,
+  onSave,
+}: {
+  bookmarked: boolean;
+  isSaving: boolean;
+  onSave: () => void | Promise<void>;
+}): React.ReactElement => {
+  const { t } = useTranslation();
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onSave}
+            disabled={bookmarked || isSaving}
+            aria-label={
+              bookmarked
+                ? t('connectionPath.alreadyBookmarked')
+                : t('connectionPath.savePath')
+            }
+            className={cn('gap-2', bookmarked && 'text-primary')}
+          >
+            {isSaving ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : bookmarked ? (
+              <BookmarkCheck className="h-4 w-4" />
+            ) : (
+              <Bookmark className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">
+              {bookmarked
+                ? t('connectionPath.saved')
+                : t('connectionPath.savePath')}
+            </span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          {bookmarked
+            ? t('connectionPath.alreadyBookmarked')
+            : t('connectionPath.savePathTooltip')}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 };
 
@@ -204,12 +308,14 @@ export const ConnectionPath = ({
   isLoading,
   error,
   onEntityClick,
+  entityHref,
+  entityLabel,
+  relationLabel,
   className,
   isBookmarked = false,
   onSavePath,
   isSaving = false,
   hideBookmarkButton = false,
-  // eslint-disable-next-line complexity
 }: ConnectionPathProps): React.ReactElement => {
   const { t } = useTranslation();
   const [localBookmarked, setLocalBookmarked] = useState(isBookmarked);
@@ -233,7 +339,10 @@ export const ConnectionPath = ({
     return (
       <div className={cn('flex items-center justify-center p-6', className)}>
         <div className="animate-pulse flex items-center gap-2 text-muted-foreground">
-          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          <div
+            className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"
+            aria-hidden="true"
+          />
           {t('connectionPath.searching')}
         </div>
       </div>
@@ -297,42 +406,11 @@ export const ConnectionPath = ({
 
         {/* Bookmark button (Story 3.9) */}
         {showBookmarkButton && (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleSavePath}
-                  disabled={localBookmarked || isSaving}
-                  aria-label={
-                    localBookmarked
-                      ? t('connectionPath.alreadyBookmarked')
-                      : t('connectionPath.savePath')
-                  }
-                  className={cn('gap-2', localBookmarked && 'text-primary')}
-                >
-                  {isSaving ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : localBookmarked ? (
-                    <BookmarkCheck className="h-4 w-4" />
-                  ) : (
-                    <Bookmark className="h-4 w-4" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {localBookmarked
-                      ? t('connectionPath.saved')
-                      : t('connectionPath.savePath')}
-                  </span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {localBookmarked
-                  ? t('connectionPath.alreadyBookmarked')
-                  : t('connectionPath.savePathTooltip')}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          <BookmarkButton
+            bookmarked={localBookmarked}
+            isSaving={isSaving}
+            onSave={handleSavePath}
+          />
         )}
       </div>
 
@@ -345,9 +423,14 @@ export const ConnectionPath = ({
               isSource={index === 0}
               isTarget={index === entities.length - 1}
               onClick={onEntityClick}
+              href={entityHref?.(entity)}
+              label={entityLabel?.(entity, index)}
             />
             {index < relations.length && (
-              <RelationArrow relation={relations[index]} />
+              <RelationArrow
+                relation={relations[index]}
+                label={relationLabel?.(relations[index], entity.id)}
+              />
             )}
           </React.Fragment>
         ))}

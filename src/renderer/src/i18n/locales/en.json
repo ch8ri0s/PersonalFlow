@@ -5079,5 +5079,69 @@
       "from": "introduced by",
       "to": "introduced"
     }
+  },
+  "introPaths": {
+    "title": "How can I reach {{name}}?",
+    "find": "Find a way",
+    "retry": "Try again",
+    "askFirst": "Ask {{name}} first",
+    "askFirstDescription": "Ask {{name}} first. {{name}} {{relation}} {{next}}.",
+    "personStep": "Open {{name}}",
+    "companyStep": "Open {{name}}, shared employer",
+    "worksAt": "works at",
+    "employs": "employs",
+    "alreadyKnown": "You already know {{name}}.",
+    "noOrigins": "Mark the people you know to find who could introduce you.",
+    "markPeople": "Mark people you know",
+    "noPath_one": "No path within {{count}} introduction.",
+    "noPath_other": "No path within {{count}} introductions.",
+    "unnamed": "Unnamed",
+    "errors": {
+      "targetRequired": "Choose a contact to reach.",
+      "sameEntity": "The start and the contact to reach must differ.",
+      "searchFailed": "Could not find a way. Try again."
+    },
+    "relationSentence": {
+      "knows": {
+        "from": "knows",
+        "to": "knows"
+      },
+      "colleague_of": {
+        "from": "is a colleague of",
+        "to": "is a colleague of"
+      },
+      "classmate_of": {
+        "from": "is a classmate of",
+        "to": "is a classmate of"
+      },
+      "neighbor_of": {
+        "from": "is a neighbor of",
+        "to": "is a neighbor of"
+      },
+      "family_of": {
+        "from": "is family of",
+        "to": "is family of"
+      },
+      "reports_to": {
+        "from": "reports to",
+        "to": "manages"
+      },
+      "manages": {
+        "from": "manages",
+        "to": "reports to"
+      },
+      "mentored_by": {
+        "from": "is mentored by",
+        "to": "mentors"
+      },
+      "referred_by": {
+        "from": "was referred by",
+        "to": "referred"
+      },
+      "introduced_by": {
+        "from": "was introduced by",
+        "to": "introduced"
+      }
+    }
   }
 }

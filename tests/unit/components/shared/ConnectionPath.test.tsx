@@ -15,6 +15,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import {
   ConnectionPath,
   PathEntity,
@@ -91,6 +92,8 @@ describe('ConnectionPath', () => {
 
       const spinner = document.querySelector('.animate-spin');
       expect(spinner).toBeInTheDocument();
+      // Story 95.4: the spinner is decorative.
+      expect(spinner).toHaveAttribute('aria-hidden', 'true');
     });
   });
 
@@ -513,6 +516,40 @@ describe('ConnectionPath', () => {
       );
 
       expect(container.firstChild).toHaveClass('custom-class');
+    });
+  });
+  describe('Linked steps (Story 95.4)', () => {
+    it('renders each step as a link with the given names and relation wording', () => {
+      render(
+        <MemoryRouter>
+          <ConnectionPath
+            entities={mockEntities}
+            relations={mockRelations}
+            found={true}
+            entityHref={(entity) => `/x/${entity.id}`}
+            entityLabel={(entity, index) => `${index}:${entity.name}`}
+            relationLabel={(relation, fromId) =>
+              `${relation.relationType}@${fromId}`
+            }
+          />
+        </MemoryRouter>
+      );
+
+      const links = screen.getAllByRole('link');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/x/contact-1',
+        '/x/company-1',
+        '/x/contact-2',
+      ]);
+      expect(
+        screen.getByRole('link', { name: '0:John Doe' })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: '1:Acme Corp' })
+      ).toBeInTheDocument();
+      expect(screen.getByText('works_at@contact-1')).toBeInTheDocument();
+      expect(screen.getByText('works_at@company-1')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
   });
 });

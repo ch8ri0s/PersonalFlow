@@ -443,6 +443,31 @@ export interface EntityInvokeOperations {
   }) => Promise<ServiceResult<any>>;
 }
 
+/** One intro path as the client delivers it (camelCase keys). */
+export interface IntroPathResponse {
+  path: string[];
+  relations: Array<{
+    id: string;
+    fromEntityId: string;
+    toEntityId: string;
+    relationType: string;
+    properties?: Record<string, unknown>;
+  }>;
+  /** A shared-employer hop counts as one introduction. */
+  introductions: number;
+  weight: number;
+}
+
+/** `kg:search:findAllPaths` result (Story 95.4). */
+export interface IntroPathsResponse {
+  paths: IntroPathResponse[];
+  found: boolean;
+  totalPathsFound: number;
+  askFirstId: string | null;
+  alreadyKnown: boolean;
+  noOrigins: boolean;
+}
+
 /**
  * One `kg:search:contacts` hit (Story 90.4). The client converts keys to
  * camelCase; `properties` is the entity's property bag.
@@ -500,20 +525,26 @@ export interface SearchOperations {
     similarity_threshold?: number;
   }) => Promise<ServiceResult<any[]>>;
 
-  /** Find shortest path between two entities */
+  /**
+   * Story 95.4 — the best intro path to `to_entity_id`. Without
+   * `from_entity_id` it starts from the contacts marked "I know them".
+   */
   findPath: (params: {
-    from_entity_id: string;
+    from_entity_id?: string;
     to_entity_id: string;
+    /** Introductions, 1–4 (default 4). */
     max_depth?: number;
   }) => Promise<ServiceResult<any>>;
 
-  /** Find all paths between two entities */
+  /** Story 95.4 — up to 5 ranked intro paths to `to_entity_id`. */
   findAllPaths: (params: {
-    from_entity_id: string;
+    from_entity_id?: string;
     to_entity_id: string;
+    /** Introductions, 1–4 (default 4). */
     max_depth?: number;
+    /** 1–5 (default 5). */
     max_paths?: number;
-  }) => Promise<ServiceResult<any>>;
+  }) => Promise<ServiceResult<IntroPathsResponse>>;
 
   /** Get connection degree counts for an entity */
   getConnectionDegrees: (params: {

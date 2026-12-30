@@ -40,19 +40,28 @@ export const searchHybridSchema = z.object({
   similarity_threshold: z.number().min(0).max(1).optional(),
 });
 
-// Story 3-5: Find path between two entities in Knowledge Graph
+// Story 95.4: intro paths to `to_entity_id` (`IntroPathService`). Without
+// `from_entity_id` the origins are the contacts marked "I know them".
+// `max_depth` counts introductions (a shared-employer hop is one).
+const introMaxDepthSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(4)
+  .optional()
+  .default(4);
+
 export const searchFindPathSchema = z.object({
-  from_entity_id: uuidSchema,
+  from_entity_id: uuidSchema.optional(),
   to_entity_id: uuidSchema,
-  max_depth: z.number().int().min(1).max(6).optional().default(3),
+  max_depth: introMaxDepthSchema,
 });
 
-// Story 3-7: Find all paths between two entities (alternate paths)
 export const searchFindAllPathsSchema = z.object({
-  from_entity_id: uuidSchema,
+  from_entity_id: uuidSchema.optional(),
   to_entity_id: uuidSchema,
-  max_depth: z.number().int().min(1).max(6).optional().default(6),
-  max_paths: z.number().int().min(1).max(10).optional().default(5),
+  max_depth: introMaxDepthSchema,
+  max_paths: z.number().int().min(1).max(5).optional().default(5),
 });
 
 // Story 3-6: Explore 2nd and 3rd degree connections

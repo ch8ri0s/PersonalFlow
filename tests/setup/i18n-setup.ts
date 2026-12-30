@@ -38,6 +38,10 @@ i18n.use(initReactI18next).init({
         import: enLocale.import,
         // Story 95.1: person-to-person relation wording — the real catalog
         relationTypes: enLocale.relationTypes,
+        // Story 95.4: "How can I reach {name}?" — the real catalog
+        introPaths: enLocale.introPaths,
+        alternatePaths: enLocale.alternatePaths,
+        connectionPath: enLocale.connectionPath,
         // Import essential translations for tests
         common: {
           save: 'Save',

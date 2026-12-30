@@ -44,6 +44,11 @@ export {
   type GapRollupNoteRow,
 } from './GapRollupRepository';
 export {
+  IntroPathRepository,
+  type IntroPathEdgeRow,
+  type IntroPathRecencyRow,
+} from './relation/IntroPathRepository';
+export {
   CrmSummaryRepository,
   type CrmSummaryTagCount,
 } from './CrmSummaryRepository';

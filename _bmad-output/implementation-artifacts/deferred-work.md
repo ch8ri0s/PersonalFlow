@@ -5739,13 +5739,13 @@ severity: medium
 reason: Relations the user ended on the duplicate ("Past") are not re-pointed to the survivor. After the merge they sit on the deleted contact, so the other contacts' Past groups lose them. This was already true before 95.2; the Past group now makes it visible. A fix transfers ended person rows too (deduped with `holdsEndedPersonFact`) and needs a merge-undo check.
 status: open
 
-### DW-1316: The app's path BFS routes through the User entity once contacts are marked
+### DW-1316: The app's network expansion walks through the User entity once contacts are marked
 
-origin: Story 95.3 build, 2026-12-28
-location: src/services/kg/search/NetworkSearchService.ts (`findPath` / `findAllPaths` / network expansion read `getEntityRelationsByDirection(id, 'both')` over every visible relation type)
+origin: Story 95.3 build, 2026-12-28 (narrowed by Story 95.4, 2026-12-30)
+location: src/services/kg/search/NetworkSearchService.ts (`fetchEntityRelations` behind `getEntityNetwork` / `traverseNetwork`: `getEntityRelationsByDirection(id, 'both')` over every visible relation type)
 source_spec: `spec-95-3-i-know-them.md`
-severity: medium
-reason: The "I know them" marker is a `knows` row from the User to each marked contact. The app-side BFS walks every relation both ways, so any two marked contacts get a 2-hop path through the User node (`kg:search:findPath` / `findAllPaths`, not mounted in the UI today). 95.3 may not touch path finding; 95.4 retires this BFS for `IntroPathService`, whose traversal must skip User-origin rows (they are origins, not hops). If the BFS survives 95.4, filter out relations whose endpoint is the User.
+severity: low
+reason: The "I know them" marker is a `knows` row from the User to each marked contact. Path finding no longer has this problem: 95.4 deleted `findPath` / `findAllPaths` and the path cache, and `kg:search:findPath` / `findAllPaths` now use `IntroPathService`, which never walks the marker. The network expansion in `getEntityNetwork` / `traverseNetwork` still reads every visible relation both ways, so a marked contact's network includes the User and, through it, the other marked contacts. Filter out rows whose endpoint is the User, as `RelationshipNetworkService.traverseRelations` does since 95.3.
 status: open
 
 ### DW-1317: Contacts-list filters are ignored while a text search or records filter is active
@@ -5764,4 +5764,13 @@ location: src/repositories/GraphConnectionRepository.ts (degree CTEs, counts and
 source_spec: `spec-95-3-i-know-them.md`
 severity: low
 reason: The degree traversals filter only by relation type, so Email, Phone, Tag and Note entities count and show as 2nd/3rd-degree "connections" (two contacts sharing an email entity reach each other through it). Before 95.3 the row queries threw on a real database (nonexistent `entities.entity_type`), so only the inflated counts were visible; 95.3 fixed the rows, so the junk rows now show too. Decide whether degrees walk only Contact and Company nodes, then apply the same rule to counts and rows.
+status: open
+
+### DW-1319: Intro-path search reports "no path" when its step guard cuts the search short
+
+origin: Story 95.4 review, 2026-12-30
+location: src/services/kg/search/IntroPathService.ts (`MAX_SEARCH_STEPS`, one counter across all budgets and origins)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: medium (unverified)
+reason: After 200,000 depth-first steps every later walk returns at once, and the result looks complete: `found: false` (the card says "No path within 4 introductions") or a partial list. No test reaches the guard, so it is unknown whether real graphs do. Settle it by timing a dense hub graph; if it trips, add a `truncated` flag to the result and word it in the card.
 status: open

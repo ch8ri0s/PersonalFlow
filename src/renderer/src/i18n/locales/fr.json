@@ -5079,5 +5079,69 @@
       "from": "présenté par",
       "to": "a présenté"
     }
+  },
+  "introPaths": {
+    "title": "Comment joindre {{name}} ?",
+    "find": "Trouver un chemin",
+    "retry": "Réessayer",
+    "askFirst": "Demandez d'abord à {{name}}",
+    "askFirstDescription": "Demandez d'abord à {{name}}. {{name}} {{relation}} {{next}}.",
+    "personStep": "Ouvrir {{name}}",
+    "companyStep": "Ouvrir {{name}}, employeur commun",
+    "worksAt": "travaille chez",
+    "employs": "emploie",
+    "alreadyKnown": "Vous connaissez déjà {{name}}.",
+    "noOrigins": "Indiquez les personnes que vous connaissez pour trouver qui pourrait vous présenter.",
+    "markPeople": "Indiquer les personnes que je connais",
+    "noPath_one": "Aucun chemin en {{count}} présentation au plus.",
+    "noPath_other": "Aucun chemin en {{count}} présentations au plus.",
+    "unnamed": "Sans nom",
+    "errors": {
+      "targetRequired": "Choisissez un contact à joindre.",
+      "sameEntity": "Le point de départ et le contact à joindre doivent être différents.",
+      "searchFailed": "Impossible de trouver un chemin. Réessayez."
+    },
+    "relationSentence": {
+      "knows": {
+        "from": "connaît",
+        "to": "connaît"
+      },
+      "colleague_of": {
+        "from": "est collègue de",
+        "to": "est collègue de"
+      },
+      "classmate_of": {
+        "from": "est camarade de classe de",
+        "to": "est camarade de classe de"
+      },
+      "neighbor_of": {
+        "from": "est voisin·e de",
+        "to": "est voisin·e de"
+      },
+      "family_of": {
+        "from": "est de la famille de",
+        "to": "est de la famille de"
+      },
+      "reports_to": {
+        "from": "rend compte à",
+        "to": "encadre"
+      },
+      "manages": {
+        "from": "encadre",
+        "to": "rend compte à"
+      },
+      "mentored_by": {
+        "from": "a pour mentor",
+        "to": "est le mentor de"
+      },
+      "referred_by": {
+        "from": "a été recommandé·e par",
+        "to": "a recommandé"
+      },
+      "introduced_by": {
+        "from": "a été présenté·e par",
+        "to": "a présenté"
+      }
+    }
   }
 }

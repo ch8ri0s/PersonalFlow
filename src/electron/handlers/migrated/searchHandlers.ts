@@ -108,7 +108,7 @@ function registerNetworkHandlers(
     error: 'Search service not available',
   };
 
-  // Story 3-5: Find path between two entities in Knowledge Graph
+  // Story 95.4: the best intro path to a contact (IntroPathService)
   factory.register({
     channel: 'kg:search:findPath',
     schema: schemas.search.findPath,
@@ -121,11 +121,11 @@ function registerNetworkHandlers(
         max_depth: params.max_depth,
       });
 
-      return await kgSearchService.findPath(
-        params.from_entity_id,
-        params.to_entity_id,
-        params.max_depth
-      );
+      return await kgSearchService.findPath({
+        from_entity_id: params.from_entity_id,
+        to_entity_id: params.to_entity_id,
+        max_depth: params.max_depth,
+      });
     },
   });
 
@@ -166,7 +166,7 @@ function registerNetworkHandlers(
     },
   });
 
-  // Story 3-7: Find all paths between two entities (alternate paths)
+  // Story 95.4: up to 5 ranked intro paths to a contact (IntroPathService)
   factory.register({
     channel: 'kg:search:findAllPaths',
     schema: schemas.search.findAllPaths,
@@ -180,12 +180,12 @@ function registerNetworkHandlers(
         max_paths: params.max_paths,
       });
 
-      return await kgSearchService.findAllPaths(
-        params.from_entity_id,
-        params.to_entity_id,
-        params.max_depth,
-        params.max_paths
-      );
+      return await kgSearchService.findAllPaths({
+        from_entity_id: params.from_entity_id,
+        to_entity_id: params.to_entity_id,
+        max_depth: params.max_depth,
+        max_paths: params.max_paths,
+      });
     },
   });
 }

@@ -229,9 +229,14 @@ export interface FindAllPathsResult {
       relation_type: string;
       properties?: Record<string, any>;
     }>;
+    introductions: number;
+    weight: number;
   }>;
   found: boolean;
   totalPathsFound: number;
+  ask_first_id: string | null;
+  already_known: boolean;
+  no_origins: boolean;
 }
 
 // Story 3-6: Connection degree statistics
@@ -271,16 +276,16 @@ export interface SearchOperations {
     options?: SemanticSearchIPCOptions
   ) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
-  // Story 3-5: Find path between two entities in Knowledge Graph
+  // Story 95.4: intro paths to a contact; without an origin they start
+  // from the contacts marked "I know them".
   findPath: (
-    fromEntityId: string,
     toEntityId: string,
+    fromEntityId?: string,
     maxDepth?: number
   ) => Promise<ServiceResult<PathFindingResult>>;
-  // Story 3-7: Find all paths between two entities (alternate paths)
   findAllPaths: (
-    fromEntityId: string,
     toEntityId: string,
+    fromEntityId?: string,
     maxDepth?: number,
     maxPaths?: number
   ) => Promise<ServiceResult<FindAllPathsResult>>;

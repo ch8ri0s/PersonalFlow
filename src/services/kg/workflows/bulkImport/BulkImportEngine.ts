@@ -71,19 +71,21 @@ interface RunState {
 export class BulkImportEngine {
   /**
    * DW-1294: this run's duplicate check (one contact index for the run).
-   * Contacts the run creates are added so later rows match them; a
-   * rolled-back batch takes them back out.
+   * Contacts the run creates, and in update mode the contacts it updates
+   * (DW-1305), are indexed so later rows match them; a rolled-back batch
+   * takes those changes back out. Started by `run`, which knows the mode.
    */
-  private readonly duplicates: ImportDuplicateRun;
+  private duplicates!: ImportDuplicateRun;
   /** Index changes of the batch in flight, undone if it rolls back. */
   private batchUndo: Array<() => void> = [];
 
-  constructor(private readonly ctx: BulkImportEngineContext) {
-    this.duplicates = ctx.duplicationHelper.startRun();
-  }
+  constructor(private readonly ctx: BulkImportEngineContext) {}
 
   /** Execute the bulk import. Mirrors the monolith's safeExecute body. */
   async run(options: BulkImportOptions): Promise<BulkImportResult> {
+    this.duplicates = this.ctx.duplicationHelper.startRun({
+      update: options.duplicate_handling === 'update',
+    });
     const startTime = Date.now();
     const importData = options.items || options.data;
 
@@ -287,6 +289,14 @@ export class BulkImportEngine {
 
     if (updateResult.data) {
       result.merged.push(updateResult.data);
+      // Later rows match the contact as this row leaves it, built as the
+      // preview builds it (DW-1305).
+      this.batchUndo.push(
+        this.duplicates.rememberUpdated(
+          duplicateResult.data,
+          this.withRunSource(item, options)
+        )
+      );
       return updateResult.data;
     }
     return null;
@@ -304,7 +314,7 @@ export class BulkImportEngine {
   /**
    * Index the contact just created, built from its row exactly as the
    * preview builds it (`importRowContact`), so both key it alike. Updates
-   * are not re-indexed: the preview cannot model them (DW-1294).
+   * are re-indexed in `tryMergeDuplicate` (DW-1305).
    */
   private rememberCreated(
     id: string,

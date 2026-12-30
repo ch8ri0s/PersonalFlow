@@ -106,7 +106,7 @@ The main process runs in Node.js within Electron and handles database operations
 - `@xenova/transformers` -- Transformers.js for local AI
 - `googleapis`, `google-auth-library`, `gcp-metadata` -- Google API clients
 - `keytar` -- OS keychain access (native)
-- `dompurify`, `cheerio`, `bcrypt`, `ollama` -- Various utilities
+- `dompurify`, `bcrypt`, `ollama` -- Various utilities
 
 **CJS Shim Plugin**: A custom Rollup plugin (`fixCjsShimPlugin`) injects CommonJS compatibility shims (`__filename`, `__dirname`, `require`) into the ES module output. This resolves an electron-vite bug where the built-in shim plugin incorrectly identifies property names containing "import" as import statements.
 

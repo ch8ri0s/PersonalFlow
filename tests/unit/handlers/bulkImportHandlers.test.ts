@@ -1802,30 +1802,36 @@ Alice,Williams,alice@example.com,,Widget Co`;
       expect(mockServices.entityService.getEntity).toHaveBeenCalledWith(
         'session-123'
       );
-      expect(
-        mockServices.bulkImportService.previewDuplicates
-      ).toHaveBeenCalledWith(
-        [
-          // The source execute writes the rows with (DW-1294): the matcher
-          // sees the same items on both paths.
-          {
-            entity_type: 'Contact',
-            data: {
-              first_name: 'John',
-              last_name: 'Doe',
-              email: 'john@example.com',
-            },
-            source: 'csv_import_session-123',
+      // The source execute writes the rows with (DW-1294): the matcher
+      // sees the same items on both paths.
+      const items = [
+        {
+          entity_type: 'Contact',
+          data: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
           },
-          {
-            entity_type: 'Contact',
-            data: { email: 'jane@example.com' },
-            source: 'csv_import_session-123',
-          },
-        ],
-        // Execute's item rule (#1239): a refused row is not a contact.
-        { refuse_invalid_email: true }
-      );
+          source: 'csv_import_session-123',
+        },
+        {
+          entity_type: 'Contact',
+          data: { email: 'jane@example.com' },
+          source: 'csv_import_session-123',
+        },
+      ];
+      const preview = mockServices.bulkImportService.previewDuplicates;
+      // Execute's item rule (#1239): a refused row is not a contact. One
+      // forecast per handling that looks contacts up (DW-1305).
+      expect(preview).toHaveBeenCalledTimes(2);
+      expect(preview).toHaveBeenCalledWith(items, {
+        refuse_invalid_email: true,
+        duplicate_handling: 'skip',
+      });
+      expect(preview).toHaveBeenCalledWith(items, {
+        refuse_invalid_email: true,
+        duplicate_handling: 'update',
+      });
       expect(result).toEqual({
         success: true,
         data: {
@@ -1903,6 +1909,97 @@ Alice,Williams,alice@example.com,,Widget Co`;
         [4, null],
         [5, 1],
       ]);
+    });
+
+    it('adds the update forecast to the rows where it differs (DW-1305)', async () => {
+      const john = {
+        id: 'contact-1',
+        name: 'John Doe',
+        properties: { email: 'john@example.com' },
+      };
+      mockServices.bulkImportService.previewDuplicates = vi
+        .fn()
+        .mockImplementation(
+          async (_items: unknown[], rules: { duplicate_handling: string }) => ({
+            success: true,
+            data:
+              rules.duplicate_handling === 'update'
+                ? [
+                    { index: 0, match: john, same_as_index: null },
+                    { index: 1, match: john, same_as_index: null },
+                  ]
+                : [
+                    { index: 0, match: john, same_as_index: null },
+                    { index: 1, match: null, same_as_index: 0 },
+                  ],
+          })
+        );
+
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings,
+      });
+
+      expect(result.data.rows[0]).not.toHaveProperty('update');
+      expect(result.data.rows[1]).toMatchObject({
+        match: null,
+        same_as_row: 1,
+        update: {
+          match: {
+            id: 'contact-1',
+            name: 'John Doe',
+            email: 'john@example.com',
+          },
+          same_as_row: null,
+        },
+      });
+    });
+
+    it('adds the update forecast when only the earlier row differs', async () => {
+      mockServices.bulkImportService.previewDuplicates = vi
+        .fn()
+        .mockImplementation(
+          async (_items: unknown[], rules: { duplicate_handling: string }) => ({
+            success: true,
+            data: [
+              { index: 0, match: null, same_as_index: null },
+              {
+                index: 1,
+                match: null,
+                same_as_index: rules.duplicate_handling === 'update' ? 0 : null,
+              },
+            ],
+          })
+        );
+
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings,
+      });
+
+      expect(result.data.rows[0]).not.toHaveProperty('update');
+      expect(result.data.rows[1].update).toEqual({
+        match: null,
+        same_as_row: 1,
+      });
+    });
+
+    it('fails when only the update forecast fails', async () => {
+      mockServices.bulkImportService.previewDuplicates = vi
+        .fn()
+        .mockImplementation(
+          async (_items: unknown[], rules: { duplicate_handling: string }) =>
+            rules.duplicate_handling === 'update'
+              ? { success: false }
+              : { success: true, data: [] }
+        );
+
+      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
+      await expect(
+        config.handler({ session_id: 'session-123', mappings })
+      ).rejects.toThrow('Duplicate detection failed');
     });
 
     it('names a match from its properties when the entity has no name', async () => {

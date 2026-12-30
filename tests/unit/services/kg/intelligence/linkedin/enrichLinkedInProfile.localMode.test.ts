@@ -88,7 +88,6 @@ describe('enrichLinkedInProfile over the Ollama port (Story 51.2 / 91.1)', () =>
       undefined,
       undefined,
       undefined,
-      undefined,
       { findById: vi.fn(), findAll: vi.fn() } as any // entityRepository stub
     );
   }

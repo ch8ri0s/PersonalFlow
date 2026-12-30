@@ -24,7 +24,6 @@ import type { MainDatabaseService } from '../../../../src/main/db/MainDatabaseSe
 import type { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { ValidationService } from '../../../../src/services/kg/ValidationService';
 import type { RepositoryManager } from '../../../../src/repositories/RepositoryManager';
-import type { HTMLParserService } from '../../../../src/services/kg/HTMLParserService';
 import type { StructuredOutputValidator } from '../../../../src/services/kg/StructuredOutputValidator';
 import type { EntityService } from '../../../../src/services/kg/EntityService.types';
 import type { RelationshipService } from '../../../../src/services/kg/RelationshipService.types';
@@ -70,9 +69,6 @@ describe('InfrastructureServices', () => {
     expectTypeOf<
       InfrastructureServices['repositoryManager']
     >().toEqualTypeOf<RepositoryManager>();
-    expectTypeOf<
-      InfrastructureServices['htmlParserService']
-    >().toEqualTypeOf<HTMLParserService>();
     expectTypeOf<
       InfrastructureServices['structuredOutputValidator']
     >().toEqualTypeOf<StructuredOutputValidator>();

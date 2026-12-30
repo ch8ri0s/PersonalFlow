@@ -10,6 +10,7 @@ import type { BulkImportItem } from './types';
 import {
   ImportContactMatcher,
   ImportContactPoolError,
+  importUpdatedContact,
   type ImportContactMatcherDeps,
 } from './ImportContactMatcher';
 import { logger } from '../../../../utils/logger';
@@ -32,9 +33,17 @@ export interface ImportDuplicateRun {
   ): Promise<ServiceResult<Entity | null>>;
   /** A contact this run created (see `importRowContact`). */
   remember(entity: Entity): void;
+  /**
+   * A contact an update-mode row of this run wrote onto (DW-1305): indexed
+   * as the row leaves it (`importUpdatedContact`). Returns the undo for a
+   * rolled-back batch.
+   */
+  rememberUpdated(match: Entity, item: BulkImportItem): () => void;
   /** A contact of a rolled-back batch. */
   forget(id: string): void;
 }
+
+const noUndo = (): void => undefined;
 
 export class BulkImportDuplication {
   private contactMatching: ImportContactMatcherDeps | null = null;
@@ -52,9 +61,12 @@ export class BulkImportDuplication {
   /**
    * Start one run: its contact index lives as long as the run. Its
    * `findDuplicate` throws `ImportContactPoolError` when the contact pool
-   * cannot be read; the caller fails the run.
+   * cannot be read; the caller fails the run. `update`: the run writes each
+   * row onto the contact it matches (`duplicate_handling: 'update'`), which
+   * lets a changed phone match by email (DW-1305).
    */
-  startRun(): ImportDuplicateRun {
+  startRun(mode: { update?: boolean } = {}): ImportDuplicateRun {
+    const update = mode.update === true;
     const matcher = this.contactMatching
       ? new ImportContactMatcher(this.contactMatching)
       : null;
@@ -66,19 +78,24 @@ export class BulkImportDuplication {
     return {
       findDuplicate: (item, threshold) =>
         item.entity_type === 'Contact' && matcher
-          ? this.findWithMatcher(matcher, item)
+          ? this.findWithMatcher(matcher, item, update)
           : this.findDuplicate(item, threshold),
       remember: (entity) => matcher?.remember(entity),
+      rememberUpdated: (match, item) =>
+        matcher?.rememberUpdated(importUpdatedContact(match, item)) ?? noUndo,
       forget: (id) => matcher?.forget(id),
     };
   }
 
   private async findWithMatcher(
     matcher: ImportContactMatcher,
-    item: BulkImportItem
+    item: BulkImportItem,
+    update: boolean
   ): Promise<ServiceResult<Entity | null>> {
     try {
-      const data = await matcher.findDuplicate(item.data, item.source);
+      const data = await matcher.findDuplicate(item.data, item.source, {
+        update,
+      });
       return { success: true, data };
     } catch (error) {
       // No pool, no check for any row: the run fails (DW-1300 review). A

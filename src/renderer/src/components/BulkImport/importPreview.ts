@@ -11,10 +11,15 @@
  * A row the matcher finds to be an earlier row of the file is forecast as a
  * match of the contact that earlier row creates (`sameAsRow`), as commit
  * will find it (DW-1294: the same matcher decides, not the email alone).
+ * Under `update` handling a row uses the check's update forecast where it
+ * sent one (DW-1305).
  *
  * Pure: no React, no IPC.
  */
-import type { CsvDuplicatePreview } from '../../ipc/operations/miscOperations';
+import type {
+  CsvDuplicatePreview,
+  CsvDuplicatePreviewRow,
+} from '../../ipc/operations/miscOperations';
 
 export type DuplicateHandling = 'skip' | 'update' | 'create_anyway';
 
@@ -85,6 +90,17 @@ function actionFor(
   return handling === 'skip' ? 'skip' : 'update';
 }
 
+/**
+ * The row as the chosen handling's lookup sees it: update mode's forecast
+ * where the check sent one (DW-1305), else the skip lookup's.
+ */
+function forecastFor(
+  row: CsvDuplicatePreviewRow,
+  handling: DuplicateHandling
+): CsvDuplicatePreviewRow {
+  return handling === 'update' && row.update ? { ...row, ...row.update } : row;
+}
+
 /** One preview row per mapped row, in file order. */
 export function buildImportPreview(
   duplicates: CsvDuplicatePreview,
@@ -111,7 +127,8 @@ export function buildImportPreview(
   // contacts that exist at that moment, so a later row that is the same
   // person as an earlier row that creates a contact matches that new contact.
   const actionByRow = new Map<number, PreviewAction>();
-  return duplicates.rows.map((row) => {
+  return duplicates.rows.map((checked) => {
+    const row = forecastFor(checked, handling);
     const errors = errorsByRow.get(row.rowNumber) ?? [];
     const sameAsRow =
       row.match === null &&

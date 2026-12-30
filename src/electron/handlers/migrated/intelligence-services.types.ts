@@ -42,7 +42,7 @@ export interface IntelligenceHandlerServices {
    * Typed as `any | null` (matching the legacy `Services` field) rather
    * than `IntelligenceServiceFacade` because the formal `IntelligenceService`
    * interface in IntelligenceService.types.ts only declares
-   * `generateEmbedding`, `extractEntities`, and `extractEntitiesFromHTML`.
+   * `generateEmbedding` and `extractEntities`.
    * The remaining methods invoked here (`generateText`, `enrichEntity`,
    * `enqueueExtraction`, `getExtractionResult`, `cancelExtraction`,
    * `getExtractionQueueStatus`, `queueEntityEmbedding`,

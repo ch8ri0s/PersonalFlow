@@ -65,25 +65,30 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCheckedRef = useRef<string>('');
-  const isMountedRef = useRef(true);
+  // Identifies the latest check, so the result of an older one is dropped
+  const checkIdRef = useRef(0);
 
-  // Cancel the pending debounce and drop late results on unmount, so the
-  // timer never fires (or sets state) after the component is torn down.
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
-    };
+  // Cancel the pending debounce and drop the result of a running search
+  const cancelCheck = useCallback(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    checkIdRef.current++;
   }, []);
 
+  // On unmount, so the timer never fires (or sets state) after teardown
+  useEffect(() => cancelCheck, [cancelCheck]);
+
+  // Also forgets the check under way: submitting the form blurs the name field
+  // and starts one, whose result must not reach the next form that opens.
   const clearDuplicates = useCallback(() => {
+    cancelCheck();
+    lastCheckedRef.current = '';
+    setIsChecking(false);
     setDuplicates([]);
     setSelectedExisting(null);
-  }, []);
+  }, [cancelCheck]);
 
   const checkDuplicate = useCallback(async (name: string) => {
     // Clear any pending debounce
@@ -106,12 +111,13 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
 
     // Debounce the check
     debounceRef.current = setTimeout(async () => {
+      const checkId = ++checkIdRef.current;
       lastCheckedRef.current = trimmedName;
       setIsChecking(true);
 
       try {
         const result = await CompanyService.search(trimmedName, 5);
-        if (!isMountedRef.current) return;
+        if (checkId !== checkIdRef.current) return;
 
         if (!result.success || !result.data) {
           setDuplicates([]);
@@ -139,11 +145,11 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
           matches: matches.length,
         });
       } catch (error) {
-        if (!isMountedRef.current) return;
+        if (checkId !== checkIdRef.current) return;
         logger.error('Company duplicate check failed', { error });
         setDuplicates([]);
       } finally {
-        if (isMountedRef.current) setIsChecking(false);
+        if (checkId === checkIdRef.current) setIsChecking(false);
       }
     }, DEBOUNCE_DELAY);
   }, []);

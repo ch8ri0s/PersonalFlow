@@ -40,7 +40,7 @@ import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/services/kg/EntityService.types';
 
-describe.sequential('ContactRelationService - updateWorksAtRelation', () => {
+describe('ContactRelationService - updateWorksAtRelation', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let entityService: EntityService;

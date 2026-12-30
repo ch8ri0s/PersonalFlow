@@ -46,7 +46,7 @@ import { createTransactionEnabledDatabaseWrapper } from '../../../../helpers/fac
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
 
-describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
+describe('ContactWorkflowService - Contact Creation Tests', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let entityService: EntityService;
@@ -218,7 +218,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     await cleanupDatabase();
   });
 
-  describe.sequential('Email Array Storage (Bug Fix Verification)', () => {
+  describe('Email Array Storage (Bug Fix Verification)', () => {
     it('should create Contact with emails array and save Email entities', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -401,7 +401,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Phone Array Storage (Bug Fix Verification)', () => {
+  describe('Phone Array Storage (Bug Fix Verification)', () => {
     it('should create Contact with phones array and save Phone entities', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -464,7 +464,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Combined Emails and Phones', () => {
+  describe('Combined Emails and Phones', () => {
     it('should create Contact with both emails and phones arrays', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -493,7 +493,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Database Verification', () => {
+  describe('Database Verification', () => {
     it('should verify entities are persisted correctly in database', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -605,7 +605,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Tag and Company Relations', () => {
+  describe('Tag and Company Relations', () => {
     it('should create Tag entities and tagged_with relations', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -912,7 +912,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Deduplication and Auto-Merge', () => {
+  describe('Deduplication and Auto-Merge', () => {
     it('should detect duplicates and warn without merging', async () => {
       // Create original contact
       await workflowService.createContact({
@@ -1230,7 +1230,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Relation Creation Control', () => {
+  describe('Relation Creation Control', () => {
     it('should skip relation creation when create_relations is false', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -1258,7 +1258,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('Validation Failures', () => {
+  describe('Validation Failures', () => {
     it('should fail validation with invalid email format', async () => {
       const result = await workflowService.createContact({
         contact_data: {
@@ -1288,7 +1288,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     });
   });
 
-  describe.sequential('OpikService Integration', () => {
+  describe('OpikService Integration', () => {
     it('should call OpikService trace methods during workflow', async () => {
       await workflowService.createContact({
         contact_data: {

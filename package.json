@@ -427,6 +427,8 @@
     "@rushstack/node-core-library": {
       "ajv": ">=8.18.0"
     },
+    "tar": "^8.2.3",
+    "node-gyp": "^13.2.0",
     "@electron/rebuild": {
       "node-abi": "^4.31.0"
     },

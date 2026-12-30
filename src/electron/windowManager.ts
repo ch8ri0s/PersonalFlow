@@ -9,6 +9,7 @@ import { logger } from '../utils/logger';
 import fs from 'node:fs';
 import { toCspSources } from '../services/kg/privacy/NetworkAllowlistService';
 import { installSessionGuard } from './security/networkGuard';
+import { evaluateExternalWebUrl } from './security/externalUrlPolicy';
 
 // electron-vite compiles with ESM; the CLI build uses CommonJS where __dirname is a global.
 // Use __dirname directly — it is always defined in the Electron (ESM via electron-vite, which
@@ -205,10 +206,21 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
       }
     });
 
-    // SECURITY: Handle window.open() - open in system browser
+    // SECURITY: window.open() and target="_blank" links never open an
+    // Electron window. A link the shared policy allows (http/https, no
+    // embedded credentials, no IP host — DW-1282) goes to the system browser.
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-      if (url.startsWith('https://') || url.startsWith('http://')) {
-        shell.openExternal(url);
+      const verdict = evaluateExternalWebUrl(url);
+      if (verdict.allowed) {
+        shell.openExternal(verdict.url.href).catch((error: unknown) => {
+          logger.error('Failed to open link in the browser', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      } else {
+        logger.warn('Blocked opening a link in the browser', {
+          reason: verdict.reason,
+        });
       }
       return { action: 'deny' };
     });

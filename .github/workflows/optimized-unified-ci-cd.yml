@@ -444,17 +444,22 @@ jobs:
       # vi.mock() factories collide under node-db's isolate:false (among them
       # consent-revoke-gate.test.ts, the real-SQLite consent suite), so naming
       # node-db alone left them nightly-only (DW-266/267).
+      # Changed files under tests/ are fed in too: `vitest related` runs a
+      # changed integration test itself and every test importing a changed
+      # helper, so a PR that adds or edits integration tests runs them here
+      # instead of first on the nightly sweep.
       - name: Related integration tests (node-db + node-db-isolated projects)
         run: |
           git diff --name-only --diff-filter=ACMR \
             "${{ github.event.pull_request.base.sha }}"...HEAD -- \
             'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
-            | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
+            'tests/**/*.ts' \
+            | grep -vE '\.d\.ts$|^src/.*\.(test|spec)\.' > changed-src.txt || true
           if [ -s changed-src.txt ]; then
             xargs npx --no-install vitest related --run --passWithNoTests \
               --project node-db --project node-db-isolated < changed-src.txt
           else
-            echo "No changed product source — nothing related to run."
+            echo "No changed product source or test — nothing related to run."
           fi
         env:
           CI: true

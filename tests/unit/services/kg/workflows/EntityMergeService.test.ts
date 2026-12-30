@@ -41,7 +41,6 @@ describe('EntityMergeService', () => {
   let mockDb: DatabaseService;
   let mockEntityService: any;
   let mockRelationshipService: any;
-  let mockDeduplicationService: any;
   let mockTransactionManager: any;
   let mockMergeHistoryRepo: any;
   let mockSnapshotRepo: any;
@@ -57,10 +56,6 @@ describe('EntityMergeService', () => {
       updateEntity: vi.fn(),
       deleteEntity: vi.fn(),
       createEntity: vi.fn(),
-      // findMergeCandidates pre-loads a candidate pool via getEntitiesByType
-      // before delegating to DeduplicationService; default to empty pool so
-      // existing tests that don't care still work.
-      getEntitiesByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
       // undoMerge restores soft-deleted source entities by ID; default to
       // success so existing merge tests (which don't trigger undo) work.
       restoreSoftDeletedEntityById: vi
@@ -84,11 +79,6 @@ describe('EntityMergeService', () => {
         data: { id: 'rel-new' },
       }),
       deleteRelation: vi.fn().mockResolvedValue({ success: true }),
-    };
-
-    // Mock DeduplicationService (Epic A3.1 — canonical duplicate-finding pipeline)
-    mockDeduplicationService = {
-      findDuplicatesFlat: vi.fn(),
     };
 
     // Mock TransactionManager with Phase 2 transaction methods
@@ -145,7 +135,6 @@ describe('EntityMergeService', () => {
       mergeHistoryRepo: mockMergeHistoryRepo,
       snapshotRepo: mockSnapshotRepo,
       fieldProvenanceRepo: mockFieldProvenanceRepo,
-      deduplicationService: mockDeduplicationService,
     });
   });
 
@@ -226,7 +215,6 @@ describe('EntityMergeService', () => {
         mergeHistoryRepo: mockMergeHistoryRepo,
         snapshotRepo: mockSnapshotRepo,
         fieldProvenanceRepo: mockFieldProvenanceRepo,
-        deduplicationService: mockDeduplicationService,
       });
 
       const primary = createTestEntity('Contact', {
@@ -797,131 +785,6 @@ describe('EntityMergeService', () => {
     });
   });
 
-  describe('findMergeCandidates', () => {
-    it('should find Contact merge candidates via DeduplicationService', async () => {
-      const contact = createTestEntity('Contact', {
-        id: 'contact-1',
-        properties: {
-          first_name: 'John',
-          last_name: 'Doe',
-          email: 'john@example.com',
-        },
-      });
-
-      const candidate1 = createTestEntity('Contact', {
-        id: 'contact-2',
-        properties: {
-          first_name: 'John',
-          last_name: 'Doe',
-          email: 'john.doe@example.com',
-        },
-      });
-
-      mockEntityService.getEntity.mockResolvedValue({
-        success: true,
-        data: contact,
-      });
-      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
-        success: true,
-        data: [candidate1],
-      });
-
-      const result = await mergeService.findMergeCandidates('contact-1', 0.8);
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-      expect(Array.isArray(result.data)).toBe(true);
-      expect(result.data!.length).toBe(1);
-      expect(result.data![0].id).toBe('contact-2');
-      expect(mockDeduplicationService.findDuplicatesFlat).toHaveBeenCalledWith(
-        contact,
-        { threshold: 0.8, candidates: [] }
-      );
-    });
-
-    it('should find Company merge candidates via DeduplicationService', async () => {
-      const company = createTestEntity('Company', {
-        id: 'company-1',
-        properties: { name: 'Acme Corporation' },
-      });
-
-      const candidate = createTestEntity('Company', {
-        id: 'company-2',
-        properties: { name: 'Acme Corp' },
-      });
-
-      mockEntityService.getEntity.mockResolvedValue({
-        success: true,
-        data: company,
-      });
-      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
-        success: true,
-        data: [candidate],
-      });
-
-      const result = await mergeService.findMergeCandidates('company-1', 0.9);
-
-      expect(result.success).toBe(true);
-      expect(Array.isArray(result.data)).toBe(true);
-      expect(result.data!.length).toBe(1);
-      expect(result.data![0].id).toBe('company-2');
-    });
-
-    it('should filter out the source entity from results', async () => {
-      const contact = createTestEntity('Contact', { id: 'contact-1' });
-      const self = createTestEntity('Contact', { id: 'contact-1' });
-      const other = createTestEntity('Contact', { id: 'contact-2' });
-
-      mockEntityService.getEntity.mockResolvedValue({
-        success: true,
-        data: contact,
-      });
-      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
-        success: true,
-        data: [self, other],
-      });
-
-      const result = await mergeService.findMergeCandidates('contact-1', 0.8);
-
-      expect(result.success).toBe(true);
-      expect(result.data!.length).toBe(1);
-      expect(result.data![0].id).toBe('contact-2');
-    });
-
-    it('should propagate DeduplicationService failures as DatabaseError', async () => {
-      const contact = createTestEntity('Contact', { id: 'contact-1' });
-
-      mockEntityService.getEntity.mockResolvedValue({
-        success: true,
-        data: contact,
-      });
-      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
-        success: false,
-        error: 'pipeline failure',
-      });
-
-      const result = await mergeService.findMergeCandidates('contact-1', 0.8);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('pipeline failure');
-    });
-
-    it('should handle entity not found error', async () => {
-      mockEntityService.getEntity.mockResolvedValue({
-        success: false,
-        data: null,
-      });
-
-      const result = await mergeService.findMergeCandidates('nonexistent', 0.8);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('not found');
-      expect(
-        mockDeduplicationService.findDuplicatesFlat
-      ).not.toHaveBeenCalled();
-    });
-  });
-
   describe('Error Handling', () => {
     it('should fail when primary entity not found', async () => {
       mockEntityService.getEntity.mockResolvedValue({
@@ -1467,7 +1330,6 @@ describe('EntityMergeService', () => {
         mergeHistoryRepo: mockMergeHistoryRepo,
         snapshotRepo: mockSnapshotRepo,
         fieldProvenanceRepo: mockFieldProvenanceRepo,
-        deduplicationService: mockDeduplicationService,
       });
     }
 

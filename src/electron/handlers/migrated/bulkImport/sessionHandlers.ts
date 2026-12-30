@@ -73,7 +73,8 @@ export function registerBulkImportSessionHandlers(
    * as `bulk-import:validate` and `bulk-import:execute` do (same row
    * numbering), then asks `BulkImportService.previewDuplicates` — the
    * matcher execute runs before each create — which contact each row would
-   * match. Read-only: nothing is written.
+   * match, under skip and, where it differs, under update (DW-1305: `update`
+   * on the row). Read-only: nothing is written.
    */
   factory.register({
     channel: 'bulk-import:detect-duplicates',
@@ -95,17 +96,30 @@ export function registerBulkImportSessionHandlers(
       });
 
       // The same items and item rules execute uses (same source, strict
-      // email), so the one matcher sees the same rows (DW-1294).
-      const result = await bulkImportService.previewDuplicates(
-        records.map((data) => ({
-          entity_type: 'Contact',
-          data,
-          source: `csv_import_${params.session_id}`,
-        })),
-        { refuse_invalid_email: true }
+      // email), so the one matcher sees the same rows (DW-1294). Forecast
+      // once per handling that looks contacts up: update mode matches a
+      // changed phone by email and re-indexes what it updates (DW-1305), so
+      // its forecast can differ; the renderer picks by the chosen handling
+      // without asking again.
+      const items = records.map((data) => ({
+        entity_type: 'Contact',
+        data,
+        source: `csv_import_${params.session_id}`,
+      }));
+      const [skip, update] = await Promise.all(
+        (['skip', 'update'] as const).map((duplicate_handling) =>
+          bulkImportService.previewDuplicates(items, {
+            refuse_invalid_email: true,
+            duplicate_handling,
+          })
+        )
       );
-      if (!result.success || !result.data) {
-        throw new Error(result.error || 'Duplicate detection failed');
+      // Guard each result itself: `ServiceResult.data` is not narrowed by
+      // `success`, nor through a loop alias.
+      if (!skip.success || !skip.data || !update.success || !update.data) {
+        throw new Error(
+          skip.error || update.error || 'Duplicate detection failed'
+        );
       }
 
       return {
@@ -113,24 +127,18 @@ export function registerBulkImportSessionHandlers(
         data: {
           session_id: params.session_id,
           total_rows: records.length,
-          rows: result.data.map(
-            ({
-              index,
-              match,
-              same_as_index,
-            }: {
-              index: number;
-              match: Entity | null;
-              same_as_index: number | null;
-            }) => ({
-              row_number: index + 1,
-              ...previewRowIdentity(records[index]),
-              match: match ? matchSummary(match) : null,
-              // The earlier row whose new contact commit will find for this
-              // row: decided by the matcher, not by email alone.
-              same_as_row: same_as_index === null ? null : same_as_index + 1,
-            })
-          ),
+          rows: skip.data.map((row: PreviewMatch) => {
+            const inUpdate = update.data[row.index];
+            return {
+              row_number: row.index + 1,
+              ...previewRowIdentity(records[row.index]),
+              ...forecastFields(row),
+              // Update mode's forecast, only where it differs.
+              ...(inUpdate && differs(row, inUpdate)
+                ? { update: forecastFields(inUpdate) }
+                : {}),
+            };
+          }),
         },
       };
     },
@@ -138,6 +146,28 @@ export function registerBulkImportSessionHandlers(
 }
 
 type ImportRecord = Record<string, unknown>;
+
+/** One row of `previewDuplicates`. */
+interface PreviewMatch {
+  index: number;
+  match: Entity | null;
+  same_as_index: number | null;
+}
+
+/** What the preview says a row matches, under one handling. */
+function forecastFields({ match, same_as_index }: PreviewMatch) {
+  return {
+    match: match ? matchSummary(match) : null,
+    // The earlier row whose new contact commit will find for this row:
+    // decided by the matcher, not by email alone.
+    same_as_row: same_as_index === null ? null : same_as_index + 1,
+  };
+}
+
+/** The two forecasts of a row name different outcomes. */
+const differs = (a: PreviewMatch, b: PreviewMatch): boolean =>
+  (a.match?.id ?? null) !== (b.match?.id ?? null) ||
+  a.same_as_index !== b.same_as_index;
 
 const textOf = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;

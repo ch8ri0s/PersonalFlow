@@ -104,11 +104,9 @@ export function buildIdentState(args: BuildArgs): IdentState {
   const { ident, base, event, local, isFullResync } = args;
 
   const basePresentRemote =
-    base !== null &&
-    base.tombstoned_at === null &&
-    base.remote_version !== null;
+    base?.tombstoned_at === null && base.remote_version !== null;
   const basePresentLocal =
-    base !== null && base.tombstoned_at === null && base.local_version !== null;
+    base?.tombstoned_at === null && base.local_version !== null;
 
   const remote = buildRemoteState({
     base,

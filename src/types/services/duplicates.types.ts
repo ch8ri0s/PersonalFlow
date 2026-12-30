@@ -80,10 +80,6 @@ export interface EntityMergeServiceInterface extends BaseService {
   mergeEntities(
     options: EntityMergeOptions
   ): Promise<ServiceResult<EntityMergeResult>>;
-  findMergeCandidates(
-    entityId: string,
-    threshold?: number
-  ): Promise<ServiceResult<Entity[]>>;
   previewMerge(options: EntityMergeOptions): Promise<
     ServiceResult<{
       merged_properties: Record<string, any>;

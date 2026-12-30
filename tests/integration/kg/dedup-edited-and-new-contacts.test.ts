@@ -214,12 +214,6 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
     });
     // DW-301: the real merge service, wired with the stored-state key
     // service as workflow-services.ts wires it.
-    const deduplicationService = new DeduplicationService(
-      dbService,
-      {},
-      matcher
-    );
-    await deduplicationService.initialize();
     entityMergeService = new EntityMergeService(dbAccess, {
       entityService,
       relationshipService,
@@ -227,7 +221,6 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       mergeHistoryRepo: new MergeHistoryRepository(dbService),
       snapshotRepo: new ContactSnapshotRepository(dbService),
       fieldProvenanceRepo: new FieldProvenanceRepository(dbAccess),
-      deduplicationService,
       blockingKeyService,
     });
     await entityMergeService.initialize();

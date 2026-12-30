@@ -329,37 +329,6 @@ describe('Workflow Services Integration', () => {
       expect(mergeResult.data!.transferred_relations).toBeGreaterThan(0);
     });
 
-    it('should find merge candidates automatically', async () => {
-      // Create similar contacts
-      await env.entityService.createEntity({
-        type: 'Contact',
-        name: 'Candidate 1',
-        data: {
-          first_name: 'Candidate',
-          last_name: '1',
-          email: 'candidate@test.com',
-        },
-      });
-      const contact2 = await env.entityService.createEntity({
-        type: 'Contact',
-        name: 'Candidate 1',
-        data: {
-          first_name: 'Candidate',
-          last_name: '1',
-          email: 'candidate@test.com',
-        },
-      });
-      assertServiceSuccess(contact2);
-
-      // Find merge candidates
-      const candidates = await env.entityMergeService.findMergeCandidates(
-        contact2.data!.id
-      );
-
-      assertServiceSuccess(candidates);
-      expect(candidates.data!.length).toBeGreaterThan(0);
-    });
-
     it('should preview merge without executing', async () => {
       const contact1 = await env.entityService.createEntity({
         type: 'Contact',

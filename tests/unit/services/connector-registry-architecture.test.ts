@@ -22,9 +22,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
 
   describe('HIGH: Should NOT use singleton pattern', () => {
     it('should allow creating multiple independent instances', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // Should be able to create instances directly
       // Current implementation FAILS because constructor is private
@@ -36,9 +35,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should NOT require calling getInstance()', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // Should be able to instantiate normally
       // @ts-expect-error - Testing constructor access
@@ -51,18 +49,16 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should NOT have static getInstance() method', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // After fix, getInstance should not exist
       expect(ConnectorRegistry.getInstance).toBeUndefined();
     });
 
     it('should NOT have static reset() method', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // reset() is a code smell - indicates singleton pattern
       // Proper DI doesn't need reset for testing
@@ -70,9 +66,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should NOT share state between instances', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       const mockConnector1 = {
         metadata: {
@@ -137,9 +132,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
 
   describe('Dependency Injection Pattern', () => {
     it('should be injectable as a dependency', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       class ServiceThatNeedsRegistry {
         constructor(private registry: ConnectorRegistry) {}
@@ -158,9 +152,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should allow mocking in tests', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // Should be able to create mock registry for testing
       const mockRegistry = {
@@ -169,13 +162,13 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
         getConnector: vi.fn(),
         listConnectors: vi.fn().mockReturnValue([]),
         unregister: vi.fn(),
-        listConnectorsByType: vi.fn(),
-        validateConfig: vi.fn(),
         getStats: vi.fn(),
       };
 
       class ServiceUsingRegistry {
-        constructor(private registry: ConnectorRegistry | typeof mockRegistry) {}
+        constructor(
+          private registry: ConnectorRegistry | typeof mockRegistry
+        ) {}
 
         async setup() {
           await this.registry.initialize();
@@ -191,9 +184,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should support multiple registries in the same process', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // Use case: Different parts of app need different connector sets
       // E.g., user-facing vs admin-facing connectors
@@ -258,9 +250,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
   describe('Test Isolation', () => {
     it('should not require manual reset between tests', async () => {
       vi.resetModules();
-      const { ConnectorRegistry: Registry1 } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry: Registry1 } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // @ts-expect-error - Testing constructor access
       const registry1 = new Registry1();
@@ -301,9 +292,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
 
       // Second test (should start fresh)
       vi.resetModules();
-      const { ConnectorRegistry: Registry2 } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry: Registry2 } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // @ts-expect-error - Testing constructor access
       const registry2 = new Registry2();
@@ -317,9 +307,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
       const results = await Promise.all([
         (async () => {
           vi.resetModules();
-          const { ConnectorRegistry } = await import(
-            '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-          );
+          const { ConnectorRegistry } =
+            await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
           // @ts-expect-error - Testing constructor access
           const registry = new ConnectorRegistry();
           await registry.initialize();
@@ -327,9 +316,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
         })(),
         (async () => {
           vi.resetModules();
-          const { ConnectorRegistry } = await import(
-            '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-          );
+          const { ConnectorRegistry } =
+            await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
           // @ts-expect-error - Testing constructor access
           const registry = new ConnectorRegistry();
           await registry.initialize();
@@ -345,9 +333,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
 
   describe('Lifecycle Management', () => {
     it('should have clear initialization contract', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // @ts-expect-error - Testing constructor access
       const registry = new ConnectorRegistry();
@@ -359,9 +346,8 @@ describe('ConnectorRegistry - Architecture: Singleton Pattern Removal', () => {
     });
 
     it('should allow cleanup/disposal', async () => {
-      const { ConnectorRegistry } = await import(
-        '../../../src/services/kg/integrations/connectors/ConnectorRegistry'
-      );
+      const { ConnectorRegistry } =
+        await import('../../../src/services/kg/integrations/connectors/ConnectorRegistry');
 
       // @ts-expect-error - Testing constructor access
       const registry = new ConnectorRegistry();

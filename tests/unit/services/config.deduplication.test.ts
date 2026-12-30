@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   getDeduplicationConfig,
-  getDeduplicationDocumentation,
   DeduplicationConfigLoader,
   DEFAULT_DEDUPLICATION_CONFIG,
 } from '../../../src/config/deduplication.config';
@@ -161,33 +160,6 @@ describe('Deduplication Configuration', () => {
       expect(config.fuzzy.fieldWeights.phone).toBe(0.15);
       expect(config.fuzzy.fieldWeights.company).toBe(0.1);
       expect(config.fuzzy.fieldWeights.fullNameBonus).toBe(0.25);
-    });
-  });
-
-  describe('Configuration Documentation', () => {
-    it('should generate documentation with current values', () => {
-      const docs = getDeduplicationDocumentation();
-
-      // Check that documentation includes key information
-      expect(docs).toContain('TRI-STATE DEDUPLICATION SYSTEM');
-      expect(docs).toContain('HIGH CONFIDENCE (>= 85%)');
-      expect(docs).toContain('BORDERLINE (70% - 85%)');
-      expect(docs).toContain('LOW CONFIDENCE (< 70%)');
-      expect(docs).toContain('ENVIRONMENT VARIABLES');
-    });
-
-    it('should update documentation when configuration changes', () => {
-      // Override configuration
-      process.env.DEDUP_VECTOR_SIMILARITY_THRESHOLD = '0.90';
-      process.env.DEDUP_VECTOR_LLM_THRESHOLD = '0.75';
-
-      // Reset to load new config
-      DeduplicationConfigLoader.reset();
-      const docs = getDeduplicationDocumentation();
-
-      // Documentation should reflect new thresholds
-      expect(docs).toContain('HIGH CONFIDENCE (>= 85%)'); // Still uses default in template
-      expect(docs).toContain('BORDERLINE (70% - 85%)'); // Still uses default in template
     });
   });
 

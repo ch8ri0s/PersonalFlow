@@ -19,7 +19,6 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from './EntityService.types';
-import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
 import type { AIProviderManager } from '../ai/AIProviderManager';
 import {
@@ -101,7 +100,6 @@ export class IntelligenceServiceFacade extends BaseService {
     private readonly relationshipService: any, // Will be injected
     private readonly searchService: any, // Will be injected
     private readonly aiProvider?: AIProviderManager, // AI provider abstraction
-    private readonly htmlParserService?: HTMLParserService, // Optional HTML parser service
     private readonly validatorService?: StructuredOutputValidator, // Optional validator service
     private readonly suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
     private readonly auditLogService?: AuditLogService,
@@ -141,7 +139,6 @@ export class IntelligenceServiceFacade extends BaseService {
       entityService,
       relationshipService,
       aiProvider,
-      htmlParserService,
       validatorService,
       suggestionService,
       llmRegistry: llmDeps?.llmRegistry,
@@ -246,14 +243,6 @@ export class IntelligenceServiceFacade extends BaseService {
   }
 
   /**
-   * Extract entities from HTML content
-   * Delegates to: EntityExtractionService
-   */
-  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
-    return this.entityExtractionService.extractEntitiesFromHTML(html);
-  }
-
-  /**
    * LLM-assisted rich LinkedIn profile extraction (P3). Takes captured
    * profile content (visible text + optional Voyager JSON) and returns a
    * validated rich profile (experiences/education/skills/about) via the
@@ -353,16 +342,6 @@ export class IntelligenceServiceFacade extends BaseService {
     options: EntityExtractionOptions & { sourceContext?: string }
   ): Promise<ServiceResult<string[]>> {
     return this.entityExtractionService.extractAndStageSuggestions(options);
-  }
-
-  /**
-   * Process company website HTML
-   * Delegates to: EntityExtractionService
-   */
-  async processCompanyWebsite(
-    html: string
-  ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return this.entityExtractionService.processCompanyWebsite(html);
   }
 
   /**

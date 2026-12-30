@@ -43,8 +43,6 @@ describe('Intelligence IPC Handlers', () => {
         extractEntities: vi.fn(),
         generateEmbedding: vi.fn(),
         storeEmbedding: vi.fn(),
-        extractEntitiesFromHTML: vi.fn(),
-        processCompanyWebsite: vi.fn(),
         inferRelationships: vi.fn(),
         findDuplicateGroups: vi.fn(),
         findDuplicatesWithTransformers: vi.fn(),

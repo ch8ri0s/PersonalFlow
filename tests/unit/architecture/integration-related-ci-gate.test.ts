@@ -57,6 +57,15 @@ describe('related integration CI gate (QA-01)', () => {
     expect(job).toMatch(/--project node-db/);
   });
 
+  it('feeds changed test files to vitest related, so new integration tests run on the PR', () => {
+    const yml = readFileSync(WORKFLOW, 'utf-8');
+    const job = yml.slice(yml.indexOf('integration-related:'));
+    const step = job.slice(0, job.indexOf('\n  build:'));
+    expect(step).toMatch(/'tests\/\*\*\/\*\.ts'/);
+    // Only colocated src unit tests are dropped, never tests/ files.
+    expect(step).toMatch(/\^src\/\.\*\\\.\(test\|spec\)\\\./);
+  });
+
   it('keeps the critical dedup/merge SQLite integration suites on disk', () => {
     const missing = REQUIRED_DEDUP_INTEGRATION_SUITES.filter(
       (rel) => !existsSync(join(REPO_ROOT, rel))

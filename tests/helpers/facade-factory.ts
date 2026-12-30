@@ -44,7 +44,6 @@ import { TransactionManager } from '../../src/services/kg/TransactionManager';
 
 // Types
 import type { AIProviderManager } from '../../src/services/ai/AIProviderManager';
-import type { HTMLParserService } from '../../src/services/kg/HTMLParserService';
 import type { StructuredOutputValidator } from '../../src/services/kg/StructuredOutputValidator';
 import type { TransformersService } from '../../src/services/kg/TransformersService';
 import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
@@ -469,7 +468,6 @@ export function createIntelligenceServiceFacade(
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade,
   aiProvider?: AIProviderManager,
-  htmlParserService?: HTMLParserService,
   validatorService?: StructuredOutputValidator
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
@@ -488,7 +486,6 @@ export function createIntelligenceServiceFacade(
     relationshipService,
     searchService,
     aiProvider,
-    htmlParserService,
     validatorService,
     /* suggestionService */ undefined,
     /* auditLogService */ undefined,
@@ -538,7 +535,6 @@ export function createContactWorkflowService(
 export function createAllFacades(
   db: Database.Database,
   aiProvider?: AIProviderManager,
-  htmlParserService?: HTMLParserService,
   validatorService?: StructuredOutputValidator
 ) {
   const entityService = createEntityServiceFacade(db);
@@ -550,7 +546,6 @@ export function createAllFacades(
     relationshipService,
     searchService,
     aiProvider,
-    htmlParserService,
     validatorService
   );
 

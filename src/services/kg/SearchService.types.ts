@@ -157,33 +157,6 @@ export interface EntityNetwork {
   depth: number;
 }
 
-export interface CompanyDashboardOptions {
-  search?: string;
-  industry?: string;
-  limit?: number;
-  offset?: number;
-  orderBy?: 'name' | 'contact_count' | 'created_at';
-  orderDirection?: 'ASC' | 'DESC';
-}
-
-export interface CompanyDashboardItem {
-  // Core company fields
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  sector?: string;
-  website?: string;
-  location?: string;
-
-  // Aggregated metrics
-  contact_count: number;
-
-  // Metadata
-  created_at: string;
-  updated_at: string;
-}
-
 /**
  * SearchService — structural public contract for SearchServiceFacade.
  *
@@ -264,9 +237,6 @@ export interface SearchService {
     lastName: string,
     entityType?: EntityType
   ): Promise<ServiceResult<Entity[]>>;
-  getCompanyDashboard(
-    options?: CompanyDashboardOptions
-  ): Promise<ServiceResult<CompanyDashboardItem[]>>;
   findVectorDuplicates(
     entityType: EntityType,
     properties: Record<string, any>,

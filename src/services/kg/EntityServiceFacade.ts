@@ -29,7 +29,7 @@ import type {
 import type { DeleteEntityOptions, EntityService } from './EntityService.types';
 import type { FieldUpdateSource } from '../../types/kg/fieldUpdate.types';
 
-import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
+import { EntityCRUDFacade } from './crud';
 import {
   EntityEventEmitter,
   type EntityEventHandler,
@@ -228,39 +228,6 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       });
     }
 
-    return result;
-  }
-
-  /**
-   * Create entity with optional duplicate detection
-   * Returns duplicates if found, allowing caller to decide action (skip, merge, or create anyway)
-   *
-   * @param type - Entity type (Contact, Company, etc.)
-   * @param data - Entity data to create
-   * @param options - Create options including duplicate check settings
-   * @returns Result containing either created entity or duplicate information
-   */
-  async createEntityWithDuplicateCheck(
-    type: EntityType,
-    data: EntityCreateData,
-    options?: {
-      userId?: string;
-      confidence?: number;
-      source?: string;
-      /** Skip duplicate check and create anyway (default: false) */
-      skipDuplicateCheck?: boolean;
-      /** Similarity threshold for duplicate detection (0-1, default: 0.7) */
-      similarityThreshold?: number;
-      /** Maximum duplicates to return (default: 5) */
-      maxDuplicates?: number;
-    }
-  ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
-    const result = await this.entityCRUD.createWithDuplicateCheck(
-      type,
-      data,
-      options
-    );
-    if (result.success) this.announce('created', result.data?.entity);
     return result;
   }
 

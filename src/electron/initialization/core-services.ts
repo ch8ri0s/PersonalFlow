@@ -165,15 +165,5 @@ export async function initializeCoreKgServices(
     '✓ SearchService refactoring complete: 1 monolithic → 5 specialized services'
   );
 
-  // Phase 8: Wire cross-service dependencies
-  // EntityCRUDService needs DuplicateSearchService for duplicate detection during creation
-  const searchFacade = kgSearchService as unknown as SearchServiceFacade;
-  entityCRUDService.setDuplicateSearchService(
-    searchFacade.getDuplicateSearchService()
-  );
-  logger.info(
-    '✓ Cross-service dependencies wired (EntityCRUDService ↔ DuplicateSearchService)'
-  );
-
   return { kgEntityService, kgRelationshipService, kgSearchService };
 }

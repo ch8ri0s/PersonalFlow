@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * EntityQueryRepository — Phase 2 methods migrated from EntitySearchService:
- * findByJsonProperty, findByExactName, getCompanyDashboard. Real in-memory
- * SQLite (vi.unmock) so the json_extract semantics, boolean 1/0 coercion,
- * case-insensitive name match, and the company dashboard JOIN + GROUP BY
- * aggregation are pinned exactly as the legacy service executed them.
+ * findByJsonProperty, findByExactName. Real in-memory SQLite (vi.unmock) so
+ * the json_extract semantics, boolean 1/0 coercion and case-insensitive name
+ * match are pinned exactly as the legacy service executed them.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -15,7 +14,7 @@ import Database from 'better-sqlite3';
 import { EntityQueryRepository } from '../../../../src/repositories/entity/EntityQueryRepository';
 import type { DatabaseService } from '../../../../src/types/services';
 
-describe('EntityQueryRepository — Phase 2 (findByJsonProperty/findByExactName/getCompanyDashboard)', () => {
+describe('EntityQueryRepository — Phase 2 (findByJsonProperty/findByExactName)', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
   let repo: EntityQueryRepository;
@@ -40,19 +39,6 @@ describe('EntityQueryRepository — Phase 2 (findByJsonProperty/findByExactName/
       e.is_current ?? 1,
       e.created_at ?? now,
       now
-    );
-  };
-
-  const seedWorksAt = (fromId: string, toId: string): void => {
-    db.prepare(
-      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, is_current, created_at, updated_at)
-       VALUES (?, ?, ?, 'works_at', 1, ?, ?)`
-    ).run(
-      `rel-${fromId}-${toId}`,
-      fromId,
-      toId,
-      new Date().toISOString(),
-      new Date().toISOString()
     );
   };
 
@@ -217,63 +203,6 @@ describe('EntityQueryRepository — Phase 2 (findByJsonProperty/findByExactName/
       expect(
         repo.findByExactName('John', 'Doe', 'Contact').map((r) => r.id)
       ).toEqual(['jd']);
-    });
-  });
-
-  describe('getCompanyDashboard', () => {
-    const seedCompanyWithContacts = (
-      id: string,
-      name: string,
-      props: Record<string, unknown>,
-      contactCount: number
-    ): void => {
-      seedEntity({ id, type: 'Company', name, properties: props });
-      for (let i = 0; i < contactCount; i++) {
-        const cid = `${id}-c${i}`;
-        seedEntity({ id: cid, type: 'Contact', name: `c${i}` });
-        seedWorksAt(cid, id);
-      }
-    };
-
-    it('aggregates contact_count via the works_at JOIN and projects domain/industry', () => {
-      seedCompanyWithContacts(
-        'acme',
-        'Acme',
-        { domain: 'acme.com', industry: 'Tech' },
-        3
-      );
-      seedCompanyWithContacts('globex', 'Globex', { domain: 'globex.com' }, 1);
-
-      const items = repo.getCompanyDashboard({ orderBy: 'name' });
-      const acme = items.find((i) => i.id === 'acme')!;
-      expect(acme.contact_count).toBe(3);
-      expect(acme.domain).toBe('acme.com');
-      expect(acme.industry).toBe('Tech');
-      const globex = items.find((i) => i.id === 'globex')!;
-      expect(globex.contact_count).toBe(1);
-    });
-
-    it('sorts by contact_count DESC and honors search + pagination', () => {
-      seedCompanyWithContacts('a', 'Alpha', {}, 1);
-      seedCompanyWithContacts('b', 'Beta', {}, 5);
-      seedCompanyWithContacts('c', 'Gamma', {}, 3);
-
-      const ranked = repo.getCompanyDashboard({
-        orderBy: 'contact_count',
-        orderDirection: 'DESC',
-      });
-      expect(ranked.map((i) => i.id)).toEqual(['b', 'c', 'a']);
-
-      const searched = repo.getCompanyDashboard({ search: 'Alph' });
-      expect(searched.map((i) => i.id)).toEqual(['a']);
-
-      const paged = repo.getCompanyDashboard({
-        orderBy: 'contact_count',
-        orderDirection: 'DESC',
-        limit: 1,
-        offset: 1,
-      });
-      expect(paged.map((i) => i.id)).toEqual(['c']);
     });
   });
 });

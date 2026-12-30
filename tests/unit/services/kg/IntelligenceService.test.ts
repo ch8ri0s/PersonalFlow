@@ -16,7 +16,6 @@ describe('IntelligenceService', () => {
   let mockRelationshipService: any;
   let mockSearchService: any;
   let mockAIProvider: any;
-  let mockHtmlParserService: any;
   let mockValidatorService: any;
   let mockEntityRepository: any;
 
@@ -158,53 +157,6 @@ describe('IntelligenceService', () => {
       }),
     };
 
-    // Mock HTMLParserService
-    mockHtmlParserService = {
-      parseHTML: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          title: 'Test Page',
-          text: 'Test content',
-          meta: {},
-          links: [],
-          images: [],
-          wordCount: 2,
-        },
-      }),
-      cleanForLLM: vi.fn().mockResolvedValue({
-        success: true,
-        data: 'Clean text content for LLM processing',
-      }),
-      parseLinkedInProfile: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          name: 'John Doe',
-          headline: 'Software Engineer at Acme Corp',
-          location: 'San Francisco, CA',
-          about: 'Experienced software engineer',
-          experience: [
-            {
-              title: 'Software Engineer',
-              company: 'Acme Corp',
-              duration: '2020 - Present',
-            },
-          ],
-          skills: ['JavaScript', 'TypeScript', 'React'],
-          profileUrl: 'https://linkedin.com/in/johndoe',
-        },
-      }),
-      parseCompanyData: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          name: 'Acme Corp',
-          description: 'Leading technology company',
-          industry: 'Technology',
-          website: 'https://acme.com',
-          location: 'San Francisco, CA',
-        },
-      }),
-    };
-
     // Mock StructuredOutputValidator
     mockValidatorService = {
       validateEntities: vi.fn().mockResolvedValue({
@@ -240,7 +192,6 @@ describe('IntelligenceService', () => {
       mockRelationshipService,
       mockSearchService,
       mockAIProvider,
-      mockHtmlParserService,
       mockValidatorService,
       undefined, // suggestionService
       undefined, // auditLogService
@@ -252,95 +203,7 @@ describe('IntelligenceService', () => {
     vi.clearAllMocks();
   });
 
-  describe('HTML Entity Extraction', () => {
-    it('should extract contact from LinkedIn HTML', async () => {
-      const linkedInHTML = `
-        <!DOCTYPE html>
-        <html>
-          <head><title>John Doe - LinkedIn</title></head>
-          <body>
-            <div class="text-heading-xlarge">John Doe</div>
-            <div class="text-body-medium">Software Engineer at Acme Corp</div>
-          </body>
-        </html>
-      `;
-
-      const result = await intelligenceService.extractEntities({
-        text: '',
-        html: linkedInHTML,
-        url: 'https://linkedin.com/in/johndoe',
-        parse_html: true,
-        use_llm: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-      expect(result.data!.length).toBeGreaterThan(0);
-
-      // Should have called HTML parser for LinkedIn profile
-      expect(mockHtmlParserService.parseLinkedInProfile).toHaveBeenCalledWith(
-        linkedInHTML
-      );
-
-      // Should have called cleanForLLM
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(
-        linkedInHTML
-      );
-    });
-
-    it('should extract company from company page HTML', async () => {
-      const companyHTML = `
-        <!DOCTYPE html>
-        <html>
-          <head><title>Acme Corp - About Us</title></head>
-          <body>
-            <h1>Acme Corp</h1>
-            <p>About us - Founded in 2000</p>
-            <p>Our company specializes in technology</p>
-            <p>Headquarters in San Francisco</p>
-          </body>
-        </html>
-      `;
-
-      const result = await intelligenceService.extractEntities({
-        text: '',
-        html: companyHTML,
-        parse_html: true,
-        use_llm: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-
-      // Should have called HTML parser for company data
-      expect(mockHtmlParserService.parseCompanyData).toHaveBeenCalledWith(
-        companyHTML
-      );
-    });
-
-    it('should handle malformed HTML gracefully', async () => {
-      const malformedHTML = '<div>Broken HTML<div>';
-
-      mockHtmlParserService.cleanForLLM.mockResolvedValue({
-        success: true,
-        data: 'Broken HTML',
-      });
-
-      const result = await intelligenceService.extractEntities({
-        text: '',
-        html: malformedHTML,
-        parse_html: true,
-        use_llm: false, // Disable LLM for this test
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-      // Should still attempt to parse the raw HTML the caller provided.
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(
-        malformedHTML
-      );
-    });
-
+  describe('Entity Extraction', () => {
     it('should return validated entities with confidence scores', async () => {
       const result = await intelligenceService.extractEntities({
         text: 'John Doe (john@example.com) works at Acme Corp with a long enough text to trigger LLM extraction since it needs more than 50 characters',
@@ -361,25 +224,6 @@ describe('IntelligenceService', () => {
 
       // Should have validated entities
       expect(mockValidatorService.validateEntities).toHaveBeenCalledTimes(1);
-    });
-
-    it('should mock HTMLParserService for HTML cleaning', async () => {
-      const html =
-        '<html><body><script>alert("test")</script><p>Content</p></body></html>';
-
-      mockHtmlParserService.cleanForLLM.mockResolvedValue({
-        success: true,
-        data: 'Content',
-      });
-
-      const result = await intelligenceService.extractEntities({
-        text: '',
-        html,
-        parse_html: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(html);
     });
   });
 
@@ -764,7 +608,6 @@ describe('IntelligenceService', () => {
         mockRelationshipService,
         mockSearchService,
         undefined, // No TransformersService
-        undefined, // htmlParserService
         undefined, // validatorService
         undefined, // suggestionService
         undefined, // auditLogService

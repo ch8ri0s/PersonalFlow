@@ -6,20 +6,14 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type {
-  IDataConnector,
-  ConnectorMetadata,
-  ConnectorConfig,
-  ValidationResult,
-} from './types';
-import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+import type { IDataConnector, ConnectorMetadata } from './types';
 
 /**
  * ConnectorRegistry manages all available data connectors
  * Uses dependency injection pattern for better testability and flexibility
  */
 export class ConnectorRegistry {
-  private connectors: Map<string, IDataConnector> = new Map();
+  private readonly connectors: Map<string, IDataConnector> = new Map();
   private initialized = false;
 
   constructor() {
@@ -92,15 +86,6 @@ export class ConnectorRegistry {
   }
 
   /**
-   * List connectors by source type
-   */
-  listConnectorsByType(sourceType: string): ConnectorMetadata[] {
-    return Array.from(this.connectors.values())
-      .filter((connector) => connector.metadata.sourceType === sourceType)
-      .map((connector) => connector.metadata);
-  }
-
-  /**
    * Get connectors supporting specific capabilities
    */
   findConnectorsByCapability(
@@ -110,36 +95,6 @@ export class ConnectorRegistry {
 
       .filter((connector) => connector.metadata.capabilities[capability])
       .map((connector) => connector.metadata);
-  }
-
-  /**
-   * Validate a connector configuration
-   */
-  async validateConfig(
-    config: ConnectorConfig
-  ): Promise<ServiceResult<ValidationResult>> {
-    try {
-      const connector = this.getConnector(config.connectorName);
-      if (!connector) {
-        return {
-          success: false,
-          error: `Connector '${config.connectorName}' not found`,
-        };
-      }
-
-      const result = await connector.validate(config);
-      return {
-        success: result.valid,
-        data: result,
-        error: result.valid ? undefined : result.errors?.join(', '),
-      };
-    } catch (error) {
-      logger.error('Config validation error:', error as Error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Validation failed',
-      };
-    }
   }
 
   /**

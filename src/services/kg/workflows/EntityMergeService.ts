@@ -32,7 +32,6 @@ import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
 import { MergeOperationsService } from './merge/MergeOperationsService';
-import { findMergeCandidates } from './merge/findMergeCandidates';
 import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
@@ -52,7 +51,6 @@ import type {
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
-  DeduplicationServiceLike,
   BlockingKeyRekeyer,
 } from './EntityMergeService.types';
 
@@ -62,7 +60,6 @@ export type * from './EntityMergeService.types';
 export class EntityMergeService extends BaseService {
   private readonly entityService: EntityServiceLike;
   private readonly relationshipService: RelationshipServiceLike;
-  private readonly deduplicationService: DeduplicationServiceLike;
   private readonly transactionManager: TransactionManager;
   private readonly mergeHistoryRepo: MergeHistoryRepository;
   private readonly snapshotRepo: ContactSnapshotRepository;
@@ -81,7 +78,6 @@ export class EntityMergeService extends BaseService {
     super('EntityMergeService', db as any);
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
-    this.deduplicationService = dependencies.deduplicationService;
     this.transactionManager = dependencies.transactionManager;
     this.mergeHistoryRepo = dependencies.mergeHistoryRepo;
     this.snapshotRepo = dependencies.snapshotRepo;
@@ -294,25 +290,6 @@ export class EntityMergeService extends BaseService {
       );
     }
     return result;
-  }
-
-  /** Find entities that are candidates for merging */
-  async findMergeCandidates(
-    entityId: string,
-    threshold: number = 0.8
-  ): Promise<ServiceResult<Entity[]>> {
-    return safeExecute(
-      async () =>
-        findMergeCandidates(
-          {
-            entityService: this.entityService,
-            deduplicationService: this.deduplicationService,
-          },
-          entityId,
-          threshold
-        ),
-      { service: this.serviceName, operation: 'findMergeCandidates' }
-    );
   }
 
   /** Preview merge result without executing */

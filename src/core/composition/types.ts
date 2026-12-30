@@ -28,7 +28,6 @@ import type { TransactionManager } from '../../services/kg/TransactionManager';
 import type { GraphChangePort } from '../../services/kg/graphChange';
 import type { ValidationService } from '../../services/kg/ValidationService';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
-import type { HTMLParserService } from '../../services/kg/HTMLParserService';
 import type { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 
 import type { EntityService } from '../../services/kg/EntityService.types';
@@ -93,7 +92,6 @@ export interface InfrastructureServices {
   graphChangePort: GraphChangePort;
   validationService: ValidationService;
   repositoryManager: RepositoryManager;
-  htmlParserService: HTMLParserService;
   structuredOutputValidator: StructuredOutputValidator;
 }
 

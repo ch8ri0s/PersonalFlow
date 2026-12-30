@@ -2518,17 +2518,6 @@
       "count": 1
     }
   },
-  "src/services/kg/HTMLParserService.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
   "src/services/kg/IntelligenceService.types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -2845,11 +2834,6 @@
       "count": 1
     }
   },
-  "src/services/kg/integrations/connectors/typeGuards.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/services/kg/integrations/connectors/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
@@ -2969,14 +2953,6 @@
       "count": 4
     }
   },
-  "src/services/kg/intelligence/helpers/HTMLExtractionHelpers.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
   "src/services/kg/network/E2EEncryptionService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
@@ -2995,14 +2971,6 @@
       "count": 2
     },
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
-  "src/services/kg/parsers/LinkedInParser.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
@@ -3206,11 +3174,6 @@
   "src/services/kg/search/duplicateSearch/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/services/kg/search/helpers/CompanyDashboardHelper.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
     }
   },
   "src/services/kg/search/helpers/EntityQueryHelper.ts": {

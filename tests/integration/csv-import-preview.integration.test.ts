@@ -516,11 +516,10 @@ describe('CSV import preview on real files (DW-1132)', () => {
   // forecast holds for in-file repeats too. A name-only repeat is the
   // review band of the canonical matcher (no identity key), so both rows
   // are new contacts, as the review queue would treat them.
-  // DW-1294 review: in update mode commit writes row 1 onto Ann (adding
-  // her phone). The preview cannot model that write, so the run's index
-  // holds contacts as they were before the run plus the contacts the run
-  // creates; row 2 (name + that phone) is then the review band on both
-  // paths and is created on both.
+  // DW-1305: in update mode commit writes row 1 onto Ann (adding her
+  // phone) and re-indexes her as row 1 leaves her, so row 2 (name + that
+  // phone) is Ann too. The preview's update forecast does the same; under
+  // skip the run writes nothing and row 2 stays a new contact.
   it('update mode: a row matching only what an earlier row added is forecast and imported alike', async () => {
     const existing = await env.entityService.createEntity('Contact', {
       first_name: 'Ann',
@@ -539,10 +538,69 @@ describe('CSV import preview on real files (DW-1132)', () => {
     );
     expect(rows.map((r) => [r.action, r.match?.id ?? null])).toEqual([
       ['update', existing.data!.id],
-      ['create', null],
+      ['update', existing.data!.id],
     ]);
     // `execute` asserts the report's counts equal the forecast.
     await execute(session.sessionId, mappings, 'update', rows);
+    expect(contacts().filter((c) => c.first_name === 'Ann')).toHaveLength(1);
+  });
+
+  it('skip mode on the same file: row 2 stays a new contact on both paths', async () => {
+    const existing = await env.entityService.createEntity('Contact', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    });
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const { session, rows } = await preview(
+      asRendererReadsIt('update-adds-phone.csv'),
+      'update-adds-phone.csv',
+      mappings,
+      'skip'
+    );
+    expect(rows.map((r) => [r.action, r.match?.id ?? null])).toEqual([
+      ['skip', existing.data!.id],
+      ['create', null],
+    ]);
+    await execute(session.sessionId, mappings, 'skip', rows);
+  });
+
+  it('update mode: same email with a changed phone updates the contact (DW-1305)', async () => {
+    const existing = await env.entityService.createEntity('Contact', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+      phone: '+41 79 000 00 01',
+    });
+    const mappings = [
+      ...STANDARD_MAPPINGS,
+      { csv_column_name: 'Phone', mapped_to_field: 'phone' },
+    ];
+    const content = [
+      'First Name,Last Name,Email,Phone',
+      'Ann,Lee,ann@example.com,+41 79 000 00 09',
+    ].join('\n');
+    const forUpdate = await preview(
+      content,
+      'new-phone.csv',
+      mappings,
+      'update'
+    );
+    expect(forUpdate.rows.map((r) => [r.action, r.match?.id ?? null])).toEqual([
+      ['update', existing.data!.id],
+    ]);
+    await execute(
+      forUpdate.session.sessionId,
+      mappings,
+      'update',
+      forUpdate.rows
+    );
+    const ann = contacts().filter((c) => c.first_name === 'Ann');
+    expect(ann).toHaveLength(1);
+    expect(ann[0]!.phone).toBe('+41 79 000 00 09');
   });
 
   // A phone-only repeat inside the file: the record commit indexes for a

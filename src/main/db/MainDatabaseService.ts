@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
+import { secureStorage } from '../../services/SecureStorageService';
 import { performance } from 'node:perf_hooks';
 import { ensureDatabaseEncrypted } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
@@ -658,8 +659,6 @@ export class MainDatabaseService implements IDatabaseAccess {
       return null;
     }
 
-    const secureStorage =
-      require('../services/SecureStorageService').secureStorage;
     return await secureStorage.exportKey();
   }
 
@@ -671,8 +670,6 @@ export class MainDatabaseService implements IDatabaseAccess {
       throw new Error('Encryption is not enabled');
     }
 
-    const secureStorage =
-      require('../services/SecureStorageService').secureStorage;
     await secureStorage.importKey(base64Key);
 
     // Re-initialize with imported key

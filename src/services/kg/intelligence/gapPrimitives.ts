@@ -6,7 +6,6 @@
 
 import type { GapType } from '../IntelligenceService.types';
 import { isHiddenSource } from '../../../shared/hiddenSources';
-import { storedTimestampToMs } from '../../../utils/storedTimestamp';
 
 /**
  * Every gap type, in the tie-break order within one severity, so every
@@ -71,7 +70,7 @@ export function excludeAllBut(gapType: GapType): GapType[] {
  * Parse a timestamp to epoch ms, or null when absent/unparseable. A zone-less
  * SQLite timestamp is read as UTC; `new Date()` would read it as local time.
  */
-export const toMs = storedTimestampToMs;
+export { storedTimestampToMs as toMs } from '../../../utils/storedTimestamp';
 
 /** Group rows by a string key, preserving row order within each group. */
 export function groupBy<T>(

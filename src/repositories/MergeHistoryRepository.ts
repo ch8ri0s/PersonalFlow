@@ -343,11 +343,11 @@ export class MergeHistoryRepository extends BaseRepository<
    * include any of `entityIds`. Undoing the earlier merge while one exists
    * would revert the survivor past the later merge.
    */
-  async findLaterActiveMergesInvolving(
+  findLaterActiveMergesInvolving(
     mergeHistoryId: string,
     entityIds: readonly string[]
   ): Promise<MergeHistory[]> {
-    if (entityIds.length === 0) return [];
+    if (entityIds.length === 0) return Promise.resolve([]);
     const placeholders = entityIds.map(() => '?').join(', ');
     const sql = `
       SELECT mh.* FROM merge_history mh
@@ -367,7 +367,7 @@ export class MergeHistoryRepository extends BaseRepository<
       ...entityIds,
       ...entityIds,
     ]);
-    return rows.map((row) => this.rowToEntity(row));
+    return Promise.resolve(rows.map((row) => this.rowToEntity(row)));
   }
 
   /**

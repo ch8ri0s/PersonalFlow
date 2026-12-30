@@ -177,6 +177,35 @@ describe('systemOpenExternalSchema', () => {
     });
   });
 
+  // DW-1282: the shared external-URL policy also applies here, on top of the
+  // host allowlist, so an allowlisted host cannot carry credentials.
+  describe('blocked: embedded credentials on an allowlisted host (DW-1282)', () => {
+    it.each([
+      'https://evil@www.linkedin.com/in/someone',
+      'https://user:secret@github.com/',
+      'HTTPS://X@WWW.PERSONALFLOW.AI/download/mac',
+    ])('blocks %s', (url) => {
+      expect(systemOpenExternalSchema.safeParse({ url }).success).toBe(false);
+    });
+
+    it('still allows an uppercase scheme and host on the allowlist', () => {
+      expect(
+        systemOpenExternalSchema.safeParse({
+          url: 'HTTPS://WWW.LINKEDIN.COM/in/someone',
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('blocked: IP address hosts (DW-1282)', () => {
+    it.each(['https://127.0.0.1/', 'http://[::1]/', 'http://0x7f000001/'])(
+      'blocks %s',
+      (url) => {
+        expect(systemOpenExternalSchema.safeParse({ url }).success).toBe(false);
+      }
+    );
+  });
+
   describe('blocked: mailto with query parameters', () => {
     it('blocks mailto: with query string', () => {
       const result = systemOpenExternalSchema.safeParse({

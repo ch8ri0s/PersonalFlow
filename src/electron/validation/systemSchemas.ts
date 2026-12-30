@@ -3,6 +3,7 @@
  * System and data source operation validation schemas.
  */
 import { z } from 'zod';
+import { evaluateExternalWebUrl } from '../security/externalUrlPolicy';
 
 export const systemOperationSchema = z.object({
   action: z.enum(['log']),
@@ -80,6 +81,19 @@ export const systemOpenExternalSchema = z.object({
       {
         message:
           'Only https, http, mailto, and tel URLs are allowed. mailto: URIs must not contain query parameters.',
+      }
+    )
+    .refine(
+      (url) => {
+        // DW-1282: web links follow the same policy as the main window's
+        // window-open handler (no embedded credentials, no IP host). The host
+        // allowlist below stays as this path's stricter rule.
+        const verdict = evaluateExternalWebUrl(url);
+        return verdict.allowed || verdict.reason === 'scheme_not_allowed';
+      },
+      {
+        message:
+          'Web URLs must not embed a username or password, or use an IP address as host.',
       }
     )
     .refine(

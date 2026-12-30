@@ -45,12 +45,17 @@ export function computeDmaConsentExpiry(
   return new Date(Math.min(maxExpiry, reportedExpiry));
 }
 
-/** True when `expiresAt` is at or before `now`. */
+/**
+ * True when `expiresAt` is at or before `now`, or cannot be read as a date.
+ * Consents written before #801 was fixed hold `{}` here; with no readable
+ * expiry the consent must be renewed, never treated as current.
+ */
 export function isDmaConsentExpired(
   expiresAt: string | Date,
   now: Date = new Date()
 ): boolean {
-  return new Date(expiresAt).getTime() <= now.getTime();
+  const expiry = new Date(expiresAt).getTime();
+  return Number.isNaN(expiry) || expiry <= now.getTime();
 }
 
 /** True when `expiresAt` falls within `thresholdDays` of `now` (but hasn't

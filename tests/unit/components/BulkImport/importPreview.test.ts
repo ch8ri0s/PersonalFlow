@@ -185,4 +185,69 @@ describe('buildImportPreview (DW-1132)', () => {
       'Invalid phone number format',
     ]);
   });
+
+  describe('the update forecast (DW-1305)', () => {
+    const alan = { id: 'c-alan', name: 'Alan Turing', email: 'a@x.io' };
+    // Row 1: Alan's email with a new phone. Row 2: only that new phone.
+    // The skip lookup matches neither; update mode matches both.
+    const changedPhone: CsvDuplicatePreview = {
+      sessionId: 's',
+      totalRows: 2,
+      rows: [
+        {
+          rowNumber: 1,
+          name: 'Alan Turing',
+          email: 'a@x.io',
+          match: null,
+          sameAsRow: null,
+          update: { match: alan, sameAsRow: null },
+        },
+        {
+          rowNumber: 2,
+          name: 'Alan Turing',
+          email: null,
+          match: null,
+          sameAsRow: 1,
+          update: { match: alan, sameAsRow: null },
+        },
+      ],
+    };
+
+    it('update handling uses it: both rows update Alan', () => {
+      const rows = buildImportPreview(changedPhone, [], 'update');
+      expect(
+        rows.map((r) => [r.action, r.match?.id ?? null, r.sameAsRow])
+      ).toEqual([
+        ['update', 'c-alan', null],
+        ['update', 'c-alan', null],
+      ]);
+    });
+
+    it('skip and create-anyway keep the skip lookup', () => {
+      expect(
+        buildImportPreview(changedPhone, [], 'skip').map((r) => [
+          r.action,
+          r.match,
+          r.sameAsRow,
+        ])
+      ).toEqual([
+        ['create', null, null],
+        ['skip', null, 1],
+      ]);
+      expect(
+        buildImportPreview(changedPhone, [], 'create_anyway').map(
+          (r) => r.action
+        )
+      ).toEqual(['create', 'create']);
+    });
+
+    it('a row without one uses the skip lookup under update too', () => {
+      expect(actions('update')).toEqual([
+        'update',
+        'create',
+        'error',
+        'update',
+      ]);
+    });
+  });
 });

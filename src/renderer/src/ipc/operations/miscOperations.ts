@@ -451,6 +451,13 @@ export interface CsvDuplicatePreviewRow {
    * matches this one to it.
    */
   sameAsRow: number | null;
+  /**
+   * DW-1305: what the import matches under `update` handling, present only
+   * where it differs from `match` / `sameAsRow` (the skip lookup). Update
+   * mode lets an email match a contact whose phone the row changes, and
+   * later rows see the contacts earlier rows updated.
+   */
+  update?: Pick<CsvDuplicatePreviewRow, 'match' | 'sameAsRow'>;
 }
 
 /** Result of `bulk-import:detect-duplicates`, camelCased at the bridge. */

@@ -4,7 +4,8 @@
  * production wires it: the commit and the preview each run ONE matcher per
  * run; the commit puts the contacts it writes into the run's index and takes
  * them back out when their batch rolls back; the preview pretends the rows it
- * would create exist, so a repeat names its earlier row.
+ * would create exist, so a repeat names its earlier row. In update mode both
+ * re-index the contacts they update (DW-1305).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { BulkImportService } from '../../../../../src/services/kg/workflows/BulkImportService';
@@ -132,15 +133,19 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
     row({ first_name: 'Ann', last_name: 'Lee', phone: '+41 79 000 00 01' }),
   ];
 
-  it('commit (update): an update is not re-indexed, so commit sees what the preview sees', async () => {
-    pool = [
-      contact('c-ann', {
-        first_name: 'Ann',
-        last_name: 'Lee',
-        email: 'ann@example.com',
-      }),
-    ];
-    const forecast = await service.previewDuplicates(annRows);
+  const annPool = () => [
+    contact('c-ann', {
+      first_name: 'Ann',
+      last_name: 'Lee',
+      email: 'ann@example.com',
+    }),
+  ];
+
+  it('update (DW-1305): an update is re-indexed on both paths, so row 2 is Ann on both', async () => {
+    pool = annPool();
+    const forecast = await service.previewDuplicates(annRows, {
+      duplicate_handling: 'update',
+    });
     const result = await service.bulkImport({
       items: annRows,
       batch_size: 1,
@@ -148,13 +153,74 @@ describe('BulkImportService with the canonical matcher (DW-1294)', () => {
       duplicate_handling: 'update',
     });
 
-    // Row 2 is name-only against Ann as she was: review band, a new contact.
+    expect(forecast.data!.map((r) => r.match?.id ?? null)).toEqual([
+      'c-ann',
+      'c-ann',
+    ]);
+    expect(result.data!.merged.map((e) => e.id)).toEqual(['c-ann', 'c-ann']);
+    expect(result.data!.created).toEqual([]);
+  });
+
+  it('skip: nothing is written, so row 2 is a new contact on both paths', async () => {
+    pool = annPool();
+    const forecast = await service.previewDuplicates(annRows, {
+      duplicate_handling: 'skip',
+    });
+    const result = await service.bulkImport({
+      items: annRows,
+      auto_deduplicate: true,
+      duplicate_handling: 'skip',
+    });
     expect(forecast.data!.map((r) => r.match?.id ?? null)).toEqual([
       'c-ann',
       null,
     ]);
-    expect(result.data!.merged.map((e) => e.id)).toEqual(['c-ann']);
+    expect(result.data!.skipped.map((e) => e.id)).toEqual(['c-ann']);
     expect(result.data!.created).toHaveLength(1);
+  });
+
+  it('update: a rolled-back batch puts the contact back as it was indexed', async () => {
+    pool = annPool();
+    transactionManager.withTransaction
+      .mockImplementationOnce(async (fn: any) => {
+        await fn();
+        throw new Error('commit failed');
+      })
+      .mockImplementation(async (fn: any) => fn());
+
+    const result = await service.bulkImport({
+      items: [
+        annRows[0]!,
+        annRows[1]!,
+        row({ first_name: 'Ann', last_name: 'Lee', email: 'ann@example.com' }),
+      ],
+      batch_size: 1,
+      auto_deduplicate: true,
+      duplicate_handling: 'update',
+    });
+
+    // Row 1's update rolled back: row 2 (her new phone only) is not Ann,
+    // and row 3 still finds Ann by her email (not dropped from the index).
+    expect(result.data!.created).toHaveLength(1);
+    expect(entityService.updateEntity).toHaveBeenCalledTimes(2);
+    expect(entityService.updateEntity).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'c-ann' })
+    );
+  });
+
+  it('update: a failed update is not re-indexed', async () => {
+    pool = annPool();
+    entityService.updateEntity.mockResolvedValueOnce({
+      success: false,
+      error: 'nope',
+    });
+    const result = await service.bulkImport({
+      items: annRows,
+      auto_deduplicate: true,
+      duplicate_handling: 'update',
+    });
+    // Row 1 falls through to create; row 2 then matches that new contact.
+    expect(result.data!.merged.map((e) => e.id)).toEqual(['new-1']);
   });
 
   it('commit: a created row is indexed from the row, with its real id', async () => {

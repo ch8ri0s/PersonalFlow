@@ -97,6 +97,11 @@ describe('isDmaConsentExpired', () => {
     const now = new Date('2026-06-01T00:00:00Z');
     expect(isDmaConsentExpired('2026-07-01T00:00:00Z', now)).toBe(false);
   });
+
+  it('is true when the stored expiry cannot be read (#801)', () => {
+    expect(isDmaConsentExpired({} as unknown as string)).toBe(true);
+    expect(isDmaConsentExpired(undefined as unknown as string)).toBe(true);
+  });
 });
 
 describe('isDmaConsentExpiringSoon', () => {

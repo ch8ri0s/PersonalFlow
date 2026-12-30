@@ -90,6 +90,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // silently dropped and every AuditLog row was returned (filters decorative).
     'event_type',
     'integration',
+    // #802 — UserSessionService looks a Session up by its token. Absent here,
+    // the filter was dropped and any token resolved to the newest Session.
+    'session_token',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([

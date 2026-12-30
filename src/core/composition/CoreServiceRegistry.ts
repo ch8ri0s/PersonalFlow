@@ -352,7 +352,6 @@ export class CoreServiceRegistry {
       mergeHistoryRepo,
       snapshotRepo,
       fieldProvenanceRepo,
-      deduplicationService,
       // DW-301: re-key the survivor / losers after a merge or its undo.
       blockingKeyService: createStoredStateBlockingKeyService(
         db,

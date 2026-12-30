@@ -91,10 +91,6 @@ function makeService(overrides: {
     relationExists: vi.fn().mockResolvedValue({ data: false }),
   };
 
-  const mockDeduplicationService = {
-    findDuplicatesFlat: vi.fn().mockResolvedValue({ success: true, data: [] }),
-  };
-
   const fieldProvenanceRepo = overrides.fieldProvenanceRepo ?? {
     replaceForEntity: vi.fn(),
     getByEntity: vi.fn().mockReturnValue([]),
@@ -108,7 +104,6 @@ function makeService(overrides: {
     mergeHistoryRepo: mockMergeHistoryRepo,
     snapshotRepo: mockSnapshotRepo,
     fieldProvenanceRepo,
-    deduplicationService: mockDeduplicationService,
   });
 
   return {
@@ -509,11 +504,6 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
         deleteRelation: vi.fn(),
         relationExists: vi.fn().mockResolvedValue({ data: false }),
       };
-      const mockDeduplicationService = {
-        findDuplicatesFlat: vi
-          .fn()
-          .mockResolvedValue({ success: true, data: [] }),
-      };
 
       // Real `db` (not `{} as any`) so EntityMergeService's constructor
       // builds a ContactSourceRecordRepository that actually reads the
@@ -525,7 +515,6 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
         mergeHistoryRepo: mockMergeHistoryRepo as any,
         snapshotRepo: mockSnapshotRepo as any,
         fieldProvenanceRepo: fieldProvenanceRepo as any,
-        deduplicationService: mockDeduplicationService as any,
       });
 
       const result = await svc.mergeEntities({
@@ -617,11 +606,6 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           replaceForEntity: vi.fn(),
           getByEntity: vi.fn().mockReturnValue([]),
           deleteByEntity: vi.fn(),
-        } as any,
-        deduplicationService: {
-          findDuplicatesFlat: vi
-            .fn()
-            .mockResolvedValue({ success: true, data: [] }),
         } as any,
       });
 
@@ -747,11 +731,6 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           replaceForEntity: vi.fn(),
           getByEntity: vi.fn().mockReturnValue([]),
           deleteByEntity: vi.fn(),
-        } as any,
-        deduplicationService: {
-          findDuplicatesFlat: vi
-            .fn()
-            .mockResolvedValue({ success: true, data: [] }),
         } as any,
       });
 

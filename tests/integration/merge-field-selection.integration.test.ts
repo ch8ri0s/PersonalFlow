@@ -248,9 +248,6 @@ describe('Merge Field Selection Integration', () => {
     const fieldProvenanceRepo = new FieldProvenanceRepository(
       rawDatabaseAccess(rawDb)
     );
-    const deduplicationService = new DeduplicationService(dbService);
-    await deduplicationService.initialize();
-
     // Create entity merge service with dependencies
     const entityMergeService = new EntityMergeService(dbService, {
       entityService,
@@ -259,7 +256,6 @@ describe('Merge Field Selection Integration', () => {
       mergeHistoryRepo,
       snapshotRepo,
       fieldProvenanceRepo,
-      deduplicationService,
     });
 
     await entityMergeService.initialize();

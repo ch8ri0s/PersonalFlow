@@ -255,7 +255,6 @@ async function setup(opts: { withRules?: boolean } = {}): Promise<Ctx> {
     fieldProvenanceRepo: new FieldProvenanceRepository(
       rawDatabaseAccess(dbService.db)
     ),
-    deduplicationService: dedup,
   });
   await merge.initialize();
   return {

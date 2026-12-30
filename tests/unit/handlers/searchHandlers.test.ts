@@ -35,7 +35,6 @@ describe('Search IPC Handlers', () => {
         fullTextSearch: vi.fn(),
         searchContacts: vi.fn(),
         findDuplicates: vi.fn(),
-        getCompanyDashboard: vi.fn(),
         findPath: vi.fn(),
         findAllPaths: vi.fn(),
         getConnectionDegrees: vi.fn(),

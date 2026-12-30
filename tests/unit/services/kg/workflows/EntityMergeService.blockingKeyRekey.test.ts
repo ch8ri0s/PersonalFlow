@@ -51,7 +51,6 @@ function makeService(options: {
     mergeHistoryRepo: {} as never,
     snapshotRepo: {} as never,
     fieldProvenanceRepo: {} as never,
-    deduplicationService: {} as never,
     blockingKeyService: options.rekeyer,
   });
 }

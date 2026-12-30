@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Specialized services
 export { EntityCreateService } from './EntityCreateService';
-export type {
-  DuplicateCheckCreateResult,
-  EntityCreateOptions,
-  DuplicateCheckOptions,
-} from './EntityCreateService';
+export type { EntityCreateOptions } from './EntityCreateService';
 
 export { EntityReadService } from './EntityReadService';
 

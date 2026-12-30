@@ -65,7 +65,6 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
   let ruleRepo: AggregationRuleRepository;
   let mockEntityService: any;
   let mockRelationshipService: any;
-  let mockDeduplicationService: any;
   let mockTransactionManager: any;
   let mockMergeHistoryRepo: any;
   let mockSnapshotRepo: any;
@@ -167,10 +166,6 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       deleteRelation: vi.fn().mockResolvedValue({ success: true }),
     };
 
-    mockDeduplicationService = {
-      findDuplicatesFlat: vi.fn(),
-    };
-
     mockTransactionManager = {
       withTransaction: vi.fn(async (fn) => await fn(dbAccess)),
       withTransactionSync: vi.fn((fn) => fn()),
@@ -221,7 +216,6 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       mergeHistoryRepo: mockMergeHistoryRepo,
       snapshotRepo: mockSnapshotRepo,
       fieldProvenanceRepo: mockFieldProvenanceRepo,
-      deduplicationService: mockDeduplicationService,
     });
   });
 

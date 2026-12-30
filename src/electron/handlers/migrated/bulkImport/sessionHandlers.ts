@@ -114,10 +114,12 @@ export function registerBulkImportSessionHandlers(
           })
         )
       );
-      for (const result of [skip, update]) {
-        if (!result.success || !result.data) {
-          throw new Error(result.error || 'Duplicate detection failed');
-        }
+      // Guard each result itself: `ServiceResult.data` is not narrowed by
+      // `success`, nor through a loop alias.
+      if (!skip.success || !skip.data || !update.success || !update.data) {
+        throw new Error(
+          skip.error || update.error || 'Duplicate detection failed'
+        );
       }
 
       return {

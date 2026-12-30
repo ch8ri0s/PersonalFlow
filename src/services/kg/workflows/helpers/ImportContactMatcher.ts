@@ -152,7 +152,7 @@ export function importUpdatedContact(
     ...indexRecord(
       match.id,
       {
-        ...(match.properties ?? {}),
+        ...match.properties,
         ...(item.data as Record<string, unknown>),
       },
       item

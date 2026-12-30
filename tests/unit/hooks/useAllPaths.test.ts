@@ -73,6 +73,9 @@ const answer = (overrides: Partial<IntroPathsResult> = {}) => {
     ask_first_id: 'contact-1',
     already_known: false,
     no_origins: false,
+    target_kind: 'contact',
+    known_employee_ids: [],
+    no_employees: false,
     ...overrides,
   };
   return { success: true, data: deepTransformKeysToCamel(result) };
@@ -117,6 +120,9 @@ describe('useAllPaths', () => {
       askFirstId: null,
       alreadyKnown: false,
       noOrigins: false,
+      targetKind: 'contact',
+      knownEmployees: [],
+      noEmployees: false,
       searched: false,
       isLoading: false,
       error: null,
@@ -354,5 +360,62 @@ describe('useAllPaths', () => {
         entities: [],
       })
     );
+  });
+
+  describe('company target (Story 95.5)', () => {
+    it('resolves known employees in the same batch read as the first path', async () => {
+      mockFindAllPaths.mockResolvedValue(
+        answer({
+          paths: [directPath],
+          target_kind: 'company',
+          known_employee_ids: ['contact-1'],
+        })
+      );
+      const { result } = renderHook(() => useAllPaths());
+
+      await act(() => result.current.searchPaths('company-9'));
+
+      expect(mockGetBatch).toHaveBeenCalledTimes(1);
+      expect(mockGetBatch).toHaveBeenCalledWith({
+        ids: ['contact-3', 'contact-2', 'contact-1'],
+      });
+      expect(result.current.targetKind).toBe('company');
+      expect(result.current.knownEmployees).toEqual([
+        {
+          id: 'contact-1',
+          type: 'Contact',
+          name: 'John Doe',
+          firstName: 'John',
+        },
+      ]);
+      expect(result.current.entities.map((e) => e.id)).toEqual([
+        'contact-3',
+        'contact-2',
+      ]);
+    });
+
+    it('carries no_employees', async () => {
+      mockFindAllPaths.mockResolvedValue(
+        answer({
+          paths: [],
+          found: false,
+          totalPathsFound: 0,
+          ask_first_id: null,
+          target_kind: 'company',
+          no_employees: true,
+        })
+      );
+      const { result } = renderHook(() => useAllPaths());
+
+      await act(() => result.current.searchPaths('company-9'));
+
+      expect(result.current).toMatchObject({
+        targetKind: 'company',
+        noEmployees: true,
+        knownEmployees: [],
+        found: false,
+      });
+      expect(mockGetBatch).not.toHaveBeenCalled();
+    });
   });
 });

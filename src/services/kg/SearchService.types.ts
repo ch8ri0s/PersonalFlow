@@ -50,7 +50,11 @@ export interface IntroPath {
 export interface IntroPathsResult {
   paths: IntroPath[];
   found: boolean;
-  /** Candidates ranked before the top paths were kept. */
+  /**
+   * Candidates ranked before the top paths were kept. For a company: the
+   * employees reached when the search stopped (one path each), capped at
+   * 500 — not every reachable employee.
+   */
   totalPathsFound: number;
   /** The person to ask first (origin of the best path), or null. */
   ask_first_id: string | null;
@@ -58,6 +62,15 @@ export interface IntroPathsResult {
   already_known: boolean;
   /** Nobody is marked "I know them" (and no origin was given). */
   no_origins: boolean;
+  /** Story 95.5 — what `to_entity_id` is: a contact or a company. */
+  target_kind: 'contact' | 'company';
+  /**
+   * Company target: its current employees the user already knows, most
+   * recently contacted first (empty last), then id. Empty for a contact.
+   */
+  known_employee_ids: string[];
+  /** Company target with no current employee. */
+  no_employees: boolean;
 }
 
 export interface ConnectionDegreeStats {

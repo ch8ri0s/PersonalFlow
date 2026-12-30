@@ -7,6 +7,13 @@
  * `task_for` and a `source = 'gmail'` row change nothing), and a
  * 1 s budget: 10,000 contacts (reachable and unreachable target) and a
  * 2,000-employee company hub.
+ *
+ * Story 95.5 — company targets: the matrix rows (employee path, known
+ * employees, ended job, no employees, never via the company, stops at the
+ * first employee, no origins, a `linkedin`-sourced `works_at` is no
+ * employee, contact targets unchanged) and the 1 s budget for a company
+ * target on 10,000 contacts (a 3,333-employee company, and a company whose
+ * employees are all out of reach).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -406,6 +413,201 @@ describe('intro paths on a migrated database (Story 95.4)', () => {
         p.path[0]
       );
     }
+    expect(elapsed).toBeLessThan(1000);
+  }, 60_000);
+});
+
+describe('company targets on a migrated database (Story 95.5)', () => {
+  beforeEach(() => {
+    entity('eve');
+  });
+
+  it('Employee path: [Ana, Ben], employee Ben, ask Ana', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'colleague_of');
+    worksAt('ben', 'acme');
+
+    const data = await find('acme');
+    expect(data).toMatchObject({
+      target_kind: 'company',
+      found: true,
+      ask_first_id: 'ana',
+      known_employee_ids: [],
+      no_employees: false,
+    });
+    expect(data.paths.map((p) => p.path)).toEqual([['ana', 'ben']]);
+  });
+
+  it('Known employee: Cleo listed, never an origin', async () => {
+    mark('cleo');
+    worksAt('cleo', 'acme');
+    relate('cleo', 'ben', 'knows');
+    worksAt('ben', 'acme');
+
+    const data = await find('acme');
+    expect(data.known_employee_ids).toEqual(['cleo']);
+    expect(data.paths).toEqual([]);
+  });
+
+  it('Known + paths: known Cleo, then [Ana, Ben]', async () => {
+    mark('cleo', 'ana');
+    worksAt('cleo', 'acme');
+    relate('ana', 'ben', 'knows');
+    worksAt('ben', 'acme');
+
+    const data = await find('acme');
+    expect(data.known_employee_ids).toEqual(['cleo']);
+    expect(data.paths.map((p) => p.path)).toEqual([['ana', 'ben']]);
+  });
+
+  it('Ended job: Ben is not a target', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'knows');
+    worksAt('ben', 'acme', false);
+    worksAt('eve', 'acme');
+
+    expect(await find('acme')).toMatchObject({
+      found: false,
+      no_employees: false,
+      paths: [],
+    });
+  });
+
+  it('No employees: no_employees', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'knows');
+    worksAt('ben', 'acme', false);
+
+    expect(await find('acme')).toMatchObject({
+      target_kind: 'company',
+      no_employees: true,
+      found: false,
+    });
+  });
+
+  it('Not via company: Dan is known, never Dan → Acme → Ben', async () => {
+    mark('dan');
+    worksAt('dan', 'acme');
+    worksAt('ben', 'acme');
+
+    const data = await find('acme');
+    expect(data.known_employee_ids).toEqual(['dan']);
+    expect(data.paths).toEqual([]);
+  });
+
+  it('Stops at employee: only [Ana, Ben], never through Ben to Eve', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'colleague_of');
+    relate('ben', 'eve', 'colleague_of');
+    worksAt('ben', 'acme');
+    worksAt('eve', 'acme');
+
+    expect(await pathsOf('acme')).toEqual([['ana', 'ben']]);
+  });
+
+  it('No origins: nobody marked, Acme has employees', async () => {
+    worksAt('ben', 'acme');
+
+    expect(await find('acme')).toMatchObject({
+      no_origins: true,
+      no_employees: false,
+    });
+  });
+
+  it('Hidden seed: a linkedin-sourced works_at makes no employee', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'knows');
+    relate('ben', 'acme', 'works_at', {
+      properties: { is_current: true },
+      source: 'linkedin',
+    });
+
+    expect(await find('acme')).toMatchObject({
+      no_employees: true,
+      paths: [],
+    });
+  });
+
+  it('Contact target: identical 95.4 results', async () => {
+    mark('ana');
+    relate('ana', 'ben', 'colleague_of');
+    worksAt('ben', 'acme');
+
+    expect(await find('ben')).toMatchObject({
+      target_kind: 'contact',
+      known_employee_ids: [],
+      no_employees: false,
+      found: true,
+    });
+    expect(await pathsOf('ben')).toEqual([['ana', 'ben']]);
+  });
+
+  it('answers within 1 s for a 3,333-employee company on 10,000 contacts', async () => {
+    seedTenThousand();
+    const insert = db.transaction(() => {
+      db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current) VALUES ('mega', 'Company', 'mega', '{}', 1)`
+      ).run();
+      const rel = db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, source, is_current)
+         VALUES (?, ?, 'mega', 'works_at', '{"is_current":true}', 'manual', 1)`
+      );
+      for (let i = 1; i < 10_000; i += 3) rel.run(`mega-${i}`, `p-${i}`);
+    });
+    insert();
+
+    const { data, elapsed } = await timedFind('mega');
+
+    expect(data.target_kind).toBe('company');
+    expect(data.found).toBe(true);
+    expect(data.paths.length).toBe(5);
+    const reached = data.paths.map((p) => p.path.at(-1));
+    expect(new Set(reached).size).toBe(5);
+    expect(data.paths.every((p) => !p.path.includes('mega'))).toBe(true);
+    expect(elapsed).toBeLessThan(1000);
+  }, 60_000);
+
+  it('answers "no path" within 1 s when every employee is out of reach', async () => {
+    seedTenThousand();
+    const insert = db.transaction(() => {
+      const ent = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current) VALUES (?, ?, ?, '{}', 1)`
+      );
+      const rel = db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, source, is_current)
+         VALUES (?, ?, ?, ?, ?, 'manual', 1)`
+      );
+      ent.run('island-co', 'Company', 'island-co');
+      for (let i = 0; i < 2000; i++)
+        ent.run(`island-${i}`, 'Contact', `island-${i}`);
+      for (let i = 0; i < 2000; i++) {
+        rel.run(
+          `isl-a-${i}`,
+          `island-${i}`,
+          `island-${(i + 1) % 2000}`,
+          'colleague_of',
+          '{}'
+        );
+        rel.run(
+          `isl-w-${i}`,
+          `island-${i}`,
+          'island-co',
+          'works_at',
+          '{"is_current":true}'
+        );
+      }
+    });
+    insert();
+
+    const { data, elapsed } = await timedFind('island-co');
+
+    expect(data).toMatchObject({
+      target_kind: 'company',
+      found: false,
+      no_origins: false,
+      no_employees: false,
+      paths: [],
+    });
     expect(elapsed).toBeLessThan(1000);
   }, 60_000);
 });

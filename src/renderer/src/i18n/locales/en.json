@@ -5142,6 +5142,17 @@
         "from": "was introduced by",
         "to": "introduced"
       }
+    },
+    "company": {
+      "title": "How can I reach someone at {{name}}?",
+      "toReach": "to reach {{name}}",
+      "askFirstToReach": "Ask {{name}} first to reach {{employee}}.",
+      "knownEmployee": "You already know {{name}} there",
+      "noEmployees": "{{name}} has no current employees.",
+      "knownCount_one": "You already know {{count}} person at {{org}}.",
+      "knownCount_other": "You already know {{count}} people at {{org}}.",
+      "moreKnown_one": "and {{count}} more",
+      "moreKnown_other": "and {{count}} more"
     }
   }
 }

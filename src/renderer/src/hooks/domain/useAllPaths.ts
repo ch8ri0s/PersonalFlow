@@ -7,13 +7,17 @@
  * the contacts marked "I know them" and answers with up to 5 ranked paths,
  * the person to ask first, and whether the target is already known or
  * nobody is marked yet. A shared-employer hop lists the company between two
- * people and counts as one introduction.
+ * people and counts as one introduction. Story 95.5: the target may be a
+ * company; each path then ends at one of its employees, and the employees
+ * the user already knows come back apart (`knownEmployees`, at most
+ * {@link MAX_KNOWN_EMPLOYEES_SHOWN} resolved; `knownEmployeeCount` is all).
  */
 
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { entityDirectClient, searchClient } from '../../ipc/clients';
+import type { IntroPathsResponse } from '../../ipc/operations/contactOperations';
 import type {
   PathEntity,
   PathRelation,
@@ -63,6 +67,14 @@ export interface UseAllPathsResult {
   alreadyKnown: boolean;
   /** Nobody is marked "I know them" yet */
   noOrigins: boolean;
+  /** Story 95.5 — the target is a contact or a company */
+  targetKind: 'contact' | 'company';
+  /** Company target: employees the user already knows, best first */
+  knownEmployees: PathEntity[];
+  /** Company target: how many employees the user knows (all of them) */
+  knownEmployeeCount: number;
+  /** Company target with no current employee */
+  noEmployees: boolean;
   /** A search has answered (successfully or not) */
   searched: boolean;
   /** Loading state */
@@ -136,31 +148,60 @@ function toPathEntity(
 }
 
 /**
- * Resolve a path's ids to display entities, in path order.
+ * Resolve ids to display entities, in the given order, in one batch read.
+ * `companies` names the ids that are companies.
  */
-const resolveEntities = async (
-  path: PathData,
+const resolveIds = async (
+  ids: string[],
+  companies: ReadonlySet<string>,
   t: TFunction
 ): Promise<PathEntity[]> => {
-  const companies = companyIds(path);
   const placeholder = (id: string): PathEntity => ({
     id,
     type: companies.has(id) ? 'Company' : 'Contact',
     name: t('introPaths.unnamed'),
   });
-  if (path.path.length === 0) return [];
+  if (ids.length === 0) return [];
   try {
-    const result = await entityDirectClient.getBatch({ ids: path.path });
-    if (!result.success || !result.data) return path.path.map(placeholder);
+    const result = await entityDirectClient.getBatch({ ids });
+    if (!result.success || !result.data) return ids.map(placeholder);
     const byId = new Map<string, PathEntity>();
     for (const entity of result.data as ProjectedEntity[]) {
       byId.set(entity.id, toPathEntity(entity, companies.has(entity.id), t));
     }
-    return path.path.map((id) => byId.get(id) ?? placeholder(id));
+    return ids.map((id) => byId.get(id) ?? placeholder(id));
   } catch {
-    return path.path.map(placeholder);
+    return ids.map(placeholder);
   }
 };
+
+/** Resolve a path's ids to display entities, in path order. */
+const resolveEntities = (path: PathData, t: TFunction): Promise<PathEntity[]> =>
+  resolveIds(path.path, companyIds(path), t);
+
+/** Known employees resolved and shown on the card; the rest are counted. */
+export const MAX_KNOWN_EMPLOYEES_SHOWN = 5;
+
+/**
+ * The first path's entities and the first known employees (Story 95.5),
+ * from the same batch read: only the ids the card shows.
+ */
+async function resolveFirstAndKnown(
+  first: PathData | undefined,
+  knownIds: string[],
+  t: TFunction
+): Promise<{ first: PathEntity[]; known: PathEntity[] }> {
+  const pathIds = first?.path ?? [];
+  const all = await resolveIds(
+    [...pathIds, ...knownIds.slice(0, MAX_KNOWN_EMPLOYEES_SHOWN)],
+    first ? companyIds(first) : new Set(),
+    t
+  );
+  return {
+    first: all.slice(0, pathIds.length),
+    known: all.slice(pathIds.length),
+  };
+}
 
 interface SearchState {
   allPaths: PathData[];
@@ -169,6 +210,10 @@ interface SearchState {
   askFirstId: string | null;
   alreadyKnown: boolean;
   noOrigins: boolean;
+  targetKind: 'contact' | 'company';
+  knownEmployees: PathEntity[];
+  knownEmployeeCount: number;
+  noEmployees: boolean;
   searched: boolean;
 }
 
@@ -179,8 +224,32 @@ const EMPTY_STATE: SearchState = {
   askFirstId: null,
   alreadyKnown: false,
   noOrigins: false,
+  targetKind: 'contact',
+  knownEmployees: [],
+  knownEmployeeCount: 0,
+  noEmployees: false,
   searched: false,
 };
+
+/** The settled state of one answer (the client delivers camelCase). */
+function toSearchState(
+  data: IntroPathsResponse,
+  known: PathEntity[]
+): SearchState {
+  return {
+    allPaths: data.paths,
+    totalPathsFound: data.totalPathsFound,
+    found: data.found,
+    askFirstId: data.askFirstId ?? null,
+    alreadyKnown: data.alreadyKnown === true,
+    noOrigins: data.noOrigins === true,
+    targetKind: data.targetKind === 'company' ? 'company' : 'contact',
+    knownEmployees: known,
+    knownEmployeeCount: data.knownEmployeeIds?.length ?? 0,
+    noEmployees: data.noEmployees === true,
+    searched: true,
+  };
+}
 
 /**
  * Hook for finding and displaying ranked intro paths
@@ -228,21 +297,15 @@ export const useAllPaths = (
           setError(t('introPaths.errors.searchFailed'));
           return;
         }
-        const first = data.paths[0]
-          ? await resolveEntities(data.paths[0], t)
-          : [];
+        const { first, known } = await resolveFirstAndKnown(
+          data.paths[0],
+          data.knownEmployeeIds ?? [],
+          t
+        );
         if (mine !== seq.current) return;
         setSelectedPathIndex(0);
         setResolvedEntities(new Map(first.length ? [[0, first]] : []));
-        setState({
-          allPaths: data.paths,
-          totalPathsFound: data.totalPathsFound,
-          found: data.found,
-          askFirstId: data.askFirstId ?? null,
-          alreadyKnown: data.alreadyKnown === true,
-          noOrigins: data.noOrigins === true,
-          searched: true,
-        });
+        setState(toSearchState(data, known));
       } catch {
         if (mine !== seq.current) return;
         setState({ ...EMPTY_STATE, searched: true });

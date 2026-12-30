@@ -16,6 +16,8 @@
  *   hidden relation types.
  * - `lastInteractionAt`: `entities.last_interaction_at` of the given ids
  *   (hidden-source interactions never move it, Story 89.5).
+ * - `entityTypeOf` (Story 95.5): the `type` of a live entity, so the finder
+ *   tells a company with no employees from a contact with no path.
  *
  * Read-only: no try/catch, so an SQL error reaches the caller.
  */
@@ -99,6 +101,10 @@ const RECENCY_SQL = `
   SELECT id, last_interaction_at FROM entities
   WHERE id IN (SELECT value FROM json_each(?))`;
 
+const ENTITY_TYPE_SQL = `
+  SELECT type FROM entities
+  WHERE id = ? AND is_current = 1 AND deleted_at IS NULL`;
+
 const PERSON_TYPES_JSON = JSON.stringify(PERSON_RELATION_TYPES);
 
 export class IntroPathRepository extends BaseRelationSliceRepository {
@@ -127,5 +133,13 @@ export class IntroPathRepository extends BaseRelationSliceRepository {
     return this.executeQuery<IntroPathRecencyRow>(RECENCY_SQL, [
       JSON.stringify(ids),
     ]);
+  }
+
+  /** `type` of the live entity `id`, or null when none is live. */
+  entityTypeOf(id: string): string | null {
+    return (
+      this.executeQuery<{ type: string }>(ENTITY_TYPE_SQL, [id])[0]?.type ??
+      null
+    );
   }
 }

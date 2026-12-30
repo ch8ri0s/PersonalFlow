@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 95.4 — the one intro-path finder: who could introduce the user to a
- * contact. `kg:search:findPath` / `findAllPaths` use it (and MCP
- * `find-path` from 95.6), so there is no second path search.
+ * Stories 95.4 / 95.5 — the one intro-path finder: who could introduce the
+ * user to a contact, or to someone at an organisation. `kg:search:findPath`
+ * / `findAllPaths` use it (and MCP `find-path` from 95.6), so there is no
+ * second path search.
  *
  * - Origins: the contacts marked "I know them" (95.3), or the one contact
  *   the caller passes as `from_entity_id`.
@@ -15,10 +16,15 @@
  *   ({@link INTRO_RELATION_WEIGHTS}), then the origin's most recent
  *   `last_interaction_at` (empty last), then the path's id order.
  *   `relationship_scores` is never read; the result is deterministic.
+ * - Company target (95.5): the targets are its current employees the user
+ *   does not know yet. A path ends at the first employee it reaches and
+ *   never passes through the company or another employee; there is one best
+ *   path per employee. Known employees never start a path and are returned
+ *   apart, most recently contacted first.
  *
- * Search: a breadth-first pass from the target gives each node its fewest
- * introductions to the target; a depth-first pass from the origins then
- * only steps where the path can still finish within the budget, one
+ * Search: a breadth-first pass from the targets gives each node its fewest
+ * introductions to a target; a depth-first pass from the origins then only
+ * steps where the path can still finish within the budget, one
  * introduction count at a time, so shorter paths are all found before
  * longer ones and the candidate cap never drops a shorter path.
  */
@@ -29,308 +35,85 @@ import type {
   IntroPathsResult,
   PathResult,
 } from '../SearchService.types';
-import type { PersonRelationType } from '../../../shared/relations/personRelationTypes';
 import type {
   IntroPathEdgeRow,
   IntroPathRecencyRow,
 } from '../../../repositories/relation/IntroPathRepository';
+import {
+  CandidateHeap,
+  INTRO_CANDIDATE_CAP,
+  buildIntroGraph,
+  byRecency,
+  compareIntroPaths,
+  compareOrigins,
+  distancesToTargets,
+  employeesOf,
+  type Candidate,
+  type Graph,
+} from './introPathGraph';
+
+export {
+  INTRO_CANDIDATE_CAP,
+  INTRO_RELATION_WEIGHTS,
+  SHARED_EMPLOYER_WEIGHT,
+} from './introPathGraph';
 
 /** The reads the finder needs (`IntroPathRepository`). */
 export interface IntroPathStore {
   listMarkedContactIds(): string[];
   listPathEdges(): IntroPathEdgeRow[];
   lastInteractionAt(ids: readonly string[]): IntroPathRecencyRow[];
+  /** `type` of a live entity, or null. */
+  entityTypeOf(id: string): string | null;
 }
-
-/** Relation-type weights: strong 1, medium 2, weak 3. */
-export const INTRO_RELATION_WEIGHTS: Readonly<
-  Record<PersonRelationType, number>
-> = {
-  family_of: 1,
-  colleague_of: 1,
-  reports_to: 1,
-  manages: 1,
-  knows: 2,
-  mentored_by: 2,
-  introduced_by: 2,
-  referred_by: 2,
-  classmate_of: 3,
-  neighbor_of: 3,
-};
-
-/** Weight of a shared-employer hop (weak). */
-export const SHARED_EMPLOYER_WEIGHT = 3;
 
 export const MAX_INTRODUCTIONS = 4;
 export const MAX_INTRO_PATHS = 5;
-/** Best candidates kept for ranking before the top paths are sliced. */
-export const INTRO_CANDIDATE_CAP = 500;
 /** Depth-first steps per call, a guard on pathological graphs. */
 const MAX_SEARCH_STEPS = 200_000;
 
-interface Step {
-  to: string;
-  relation: Relation;
-  /** Introductions this step adds (0 into a company, 1 otherwise). */
-  cost: number;
-  weight: number;
+/** Where the walk keeps its candidates. */
+interface CandidateSink {
+  offer(candidate: Candidate): void;
+  ranked(): Candidate[];
+  /** Paths kept so far (distinct targets for a company). */
+  readonly size: number;
 }
 
-interface Graph {
-  adjacency: Map<string, Step[]>;
-  companies: Set<string>;
-}
+/**
+ * Story 95.5 — one best candidate per target (employee), kept as it is
+ * offered, so one well-connected employee never crowds out the others.
+ */
+class BestPerTarget implements CandidateSink {
+  private readonly best = new Map<string, Candidate>();
 
-interface Candidate extends IntroPath {
-  recency: string | null;
+  get size(): number {
+    return this.best.size;
+  }
+
+  offer(candidate: Candidate): void {
+    const target = candidate.path[candidate.path.length - 1];
+    const kept = this.best.get(target);
+    if (!kept || compareIntroPaths(candidate, kept) < 0) {
+      this.best.set(target, candidate);
+    }
+  }
+
+  ranked(): Candidate[] {
+    const heap = new CandidateHeap(INTRO_CANDIDATE_CAP);
+    for (const candidate of this.best.values()) heap.offer(candidate);
+    return heap.ranked();
+  }
 }
 
 interface Search {
   graph: Graph;
-  target: string;
+  targets: ReadonlySet<string>;
   dist: Map<string, number>;
-  blocked: Set<string>;
-  candidates: CandidateHeap;
+  blocked: ReadonlySet<string>;
+  candidates: CandidateSink;
   recency: Map<string, string | null>;
   steps: number;
-}
-
-function parseProperties(raw: string | null): Record<string, unknown> {
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function toRelation(row: IntroPathEdgeRow): Relation {
-  return {
-    id: row.id,
-    from_entity_id: row.from_entity_id,
-    to_entity_id: row.to_entity_id,
-    relation_type: row.relation_type,
-    properties: parseProperties(row.properties),
-  };
-}
-
-function personWeight(type: string): number {
-  return INTRO_RELATION_WEIGHTS[type as PersonRelationType] ?? 3;
-}
-
-/** Plain code-unit comparison (never locale-aware). */
-function compareStrings(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
-/** Keep one step per neighbour: the lowest weight, then the lowest id. */
-function addStep(
-  adjacency: Map<string, Map<string, Step>>,
-  from: string,
-  step: Step
-): void {
-  let byNeighbour = adjacency.get(from);
-  if (!byNeighbour) {
-    byNeighbour = new Map();
-    adjacency.set(from, byNeighbour);
-  }
-  const existing = byNeighbour.get(step.to);
-  if (
-    !existing ||
-    step.weight < existing.weight ||
-    (step.weight === existing.weight &&
-      compareStrings(step.relation.id, existing.relation.id) < 0)
-  ) {
-    byNeighbour.set(step.to, step);
-  }
-}
-
-/** Undirected adjacency, each list sorted by (weight, neighbour id). */
-export function buildIntroGraph(rows: IntroPathEdgeRow[]): Graph {
-  const draft = new Map<string, Map<string, Step>>();
-  const companies = new Set<string>();
-  for (const row of rows) {
-    const relation = toRelation(row);
-    const a = row.from_entity_id;
-    const b = row.to_entity_id;
-    if (a === b) continue;
-    if (row.edge_kind === 'employer') {
-      companies.add(b);
-      addStep(draft, a, { to: b, relation, cost: 0, weight: 0 });
-      addStep(draft, b, {
-        to: a,
-        relation,
-        cost: 1,
-        weight: SHARED_EMPLOYER_WEIGHT,
-      });
-      continue;
-    }
-    const weight = personWeight(row.relation_type);
-    addStep(draft, a, { to: b, relation, cost: 1, weight });
-    addStep(draft, b, { to: a, relation, cost: 1, weight });
-  }
-  const adjacency = new Map<string, Step[]>();
-  for (const [node, byNeighbour] of draft) {
-    adjacency.set(
-      node,
-      [...byNeighbour.values()].sort(
-        (x, y) => x.weight - y.weight || compareStrings(x.to, y.to)
-      )
-    );
-  }
-  return { adjacency, companies };
-}
-
-/**
- * Fewest introductions from each node to the target, within `maxDepth`.
- * Walks backwards: stepping into a company costs nothing, into a person
- * one. Blocked nodes (marked contacts, origins) get a distance but are not
- * expanded, since a path never passes through them.
- */
-export function distancesToTarget(
-  graph: Graph,
-  target: string,
-  blocked: ReadonlySet<string>,
-  maxDepth: number
-): Map<string, number> {
-  const dist = new Map<string, number>([[target, 0]]);
-  // Buckets by distance: a 0-cost step stays in the current bucket.
-  const buckets: string[][] = [[target]];
-  const expandable = (v: string, d: number): boolean =>
-    dist.get(v) === d && (v === target || !blocked.has(v));
-  for (let d = 0; d <= maxDepth; d++) {
-    const bucket = buckets[d] ?? [];
-    for (let i = 0; i < bucket.length; i++) {
-      const v = bucket[i];
-      if (!expandable(v, d)) continue;
-      // A predecessor u steps into v: cost 0 when v is a company.
-      const next = d + (graph.companies.has(v) ? 0 : 1);
-      if (next <= maxDepth) relaxPredecessors(graph, v, next, dist, buckets);
-    }
-  }
-  return dist;
-}
-
-/** Give each neighbour of `v` distance `next` when that is shorter. */
-function relaxPredecessors(
-  graph: Graph,
-  v: string,
-  next: number,
-  dist: Map<string, number>,
-  buckets: string[][]
-): void {
-  for (const step of graph.adjacency.get(v) ?? []) {
-    const known = dist.get(step.to);
-    if (known !== undefined && known <= next) continue;
-    dist.set(step.to, next);
-    (buckets[next] ??= []).push(step.to);
-  }
-}
-
-/** Ranking: introductions, weight, origin recency (empty last), ids. */
-export function compareIntroPaths(a: Candidate, b: Candidate): number {
-  if (a.introductions !== b.introductions) {
-    return a.introductions - b.introductions;
-  }
-  if (a.weight !== b.weight) return a.weight - b.weight;
-  if (a.recency !== b.recency) {
-    if (a.recency === null) return 1;
-    if (b.recency === null) return -1;
-    return compareStrings(b.recency, a.recency);
-  }
-  const length = Math.min(a.path.length, b.path.length);
-  for (let i = 0; i < length; i++) {
-    const order = compareStrings(a.path[i], b.path[i]);
-    if (order !== 0) return order;
-  }
-  return a.path.length - b.path.length;
-}
-
-/**
- * The best {@link INTRO_CANDIDATE_CAP} candidates by {@link compareIntroPaths}:
- * a binary heap with the worst kept candidate on top, replaced when a
- * better one arrives. Walk order never decides which paths survive.
- */
-class CandidateHeap {
-  private readonly items: Candidate[] = [];
-
-  constructor(private readonly cap: number) {}
-
-  get size(): number {
-    return this.items.length;
-  }
-
-  offer(candidate: Candidate): void {
-    if (this.items.length < this.cap) {
-      this.items.push(candidate);
-      this.siftUp(this.items.length - 1);
-      return;
-    }
-    if (compareIntroPaths(candidate, this.items[0]) >= 0) return;
-    this.items[0] = candidate;
-    this.siftDown(0);
-  }
-
-  /** The kept candidates, best first. */
-  ranked(): Candidate[] {
-    return [...this.items].sort(compareIntroPaths);
-  }
-
-  /** `a` ranks after `b`: it belongs nearer the top. */
-  private worse(a: number, b: number): boolean {
-    return compareIntroPaths(this.items[a], this.items[b]) > 0;
-  }
-
-  private swap(a: number, b: number): void {
-    [this.items[a], this.items[b]] = [this.items[b], this.items[a]];
-  }
-
-  private siftUp(index: number): void {
-    let i = index;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (!this.worse(i, parent)) return;
-      this.swap(i, parent);
-      i = parent;
-    }
-  }
-
-  private siftDown(index: number): void {
-    let i = index;
-    for (;;) {
-      const left = 2 * i + 1;
-      const right = left + 1;
-      let top = i;
-      if (left < this.items.length && this.worse(left, top)) top = left;
-      if (right < this.items.length && this.worse(right, top)) top = right;
-      if (top === i) return;
-      this.swap(i, top);
-      i = top;
-    }
-  }
-}
-
-/** Origin walk order: nearest first, then most recent (empty last), then id. */
-function compareOrigins(
-  a: string,
-  b: string,
-  dist: ReadonlyMap<string, number>,
-  recency: ReadonlyMap<string, string | null>
-): number {
-  const byDistance = (dist.get(a) ?? 0) - (dist.get(b) ?? 0);
-  if (byDistance !== 0) return byDistance;
-  const ra = recency.get(a) ?? null;
-  const rb = recency.get(b) ?? null;
-  if (ra !== rb) {
-    if (ra === null) return 1;
-    if (rb === null) return -1;
-    return compareStrings(rb, ra);
-  }
-  return compareStrings(a, b);
 }
 
 interface Walk {
@@ -345,7 +128,7 @@ interface Walk {
 /** Depth-first walk collecting paths of exactly `budget` introductions. */
 function walk(search: Search, budget: number, at: Walk): void {
   if (++search.steps > MAX_SEARCH_STEPS) return;
-  if (at.node === search.target) {
+  if (search.targets.has(at.node)) {
     if (at.cost === budget) {
       search.candidates.offer({
         path: [...at.path],
@@ -360,7 +143,7 @@ function walk(search: Search, budget: number, at: Walk): void {
   for (const step of search.graph.adjacency.get(at.node) ?? []) {
     const v = step.to;
     if (at.visited.has(v)) continue;
-    if (v !== search.target && search.blocked.has(v)) continue;
+    if (!search.targets.has(v) && search.blocked.has(v)) continue;
     const remaining = search.dist.get(v);
     const cost = at.cost + step.cost;
     if (remaining === undefined || cost + remaining > budget) continue;
@@ -384,16 +167,37 @@ function clampInt(value: number | undefined, max: number): number {
   return Math.max(1, Math.min(max, Math.trunc(value)));
 }
 
-function emptyResult(
-  flags: Pick<IntroPathsResult, 'already_known' | 'no_origins'>
-): IntroPathsResult {
+type ResultFlags = Pick<
+  IntroPathsResult,
+  'already_known' | 'no_origins' | 'target_kind'
+> &
+  Partial<Pick<IntroPathsResult, 'known_employee_ids' | 'no_employees'>>;
+
+function emptyResult(flags: ResultFlags): IntroPathsResult {
   return {
     paths: [],
     found: false,
     totalPathsFound: 0,
     ask_first_id: null,
+    known_employee_ids: [],
+    no_employees: false,
     ...flags,
   };
+}
+
+interface Targeting {
+  targets: ReadonlySet<string>;
+  /** Never walked through (and never a target). */
+  blocked: ReadonlySet<string>;
+  origins: string[];
+  candidates: CandidateSink;
+  /** Extra ids whose recency is read with the origins'. */
+  alsoRecency: readonly string[];
+}
+
+interface Walked {
+  ranked: Candidate[];
+  recency: Map<string, string | null>;
 }
 
 export class IntroPathService {
@@ -401,41 +205,120 @@ export class IntroPathService {
 
   /** Up to `max_paths` ranked intro paths to `to_entity_id`. */
   findPaths(query: IntroPathQuery): IntroPathsResult {
+    const company =
+      query.from_entity_id !== query.to_entity_id &&
+      this.store.entityTypeOf(query.to_entity_id) === 'Company';
+    return company
+      ? this.findCompanyPaths(query)
+      : this.findContactPaths(query);
+  }
+
+  /** Story 95.4 — a contact target, unchanged. */
+  private findContactPaths(query: IntroPathQuery): IntroPathsResult {
     const target = query.to_entity_id;
-    const maxDepth = clampInt(query.max_depth, MAX_INTRODUCTIONS);
-    const maxPaths = clampInt(query.max_paths, MAX_INTRO_PATHS);
     const marked = new Set(this.store.listMarkedContactIds());
     const origins = query.from_entity_id ? [query.from_entity_id] : [...marked];
+    const kind = { target_kind: 'contact' } as const;
 
     if (
       query.from_entity_id === target ||
       (!query.from_entity_id && marked.has(target))
     ) {
-      return emptyResult({ already_known: true, no_origins: false });
+      return emptyResult({ ...kind, already_known: true, no_origins: false });
     }
     if (origins.length === 0) {
-      return emptyResult({ already_known: false, no_origins: true });
+      return emptyResult({ ...kind, already_known: false, no_origins: true });
     }
 
     const graph = buildIntroGraph(this.store.listPathEdges());
-    const blocked = new Set<string>([...marked, ...origins]);
-    const dist = distancesToTarget(graph, target, blocked, maxDepth);
-    const reachable = origins.filter((id) => dist.has(id) && id !== target);
-    if (reachable.length === 0) {
-      return emptyResult({ already_known: false, no_origins: false });
+    const walked = this.walkAll(query, graph, {
+      targets: new Set([target]),
+      blocked: new Set<string>([...marked, ...origins]),
+      origins,
+      candidates: new CandidateHeap(INTRO_CANDIDATE_CAP),
+      alsoRecency: [],
+    });
+    return this.toResult(query, walked?.ranked ?? [], {
+      ...kind,
+      already_known: false,
+      no_origins: false,
+    });
+  }
+
+  /** Story 95.5 — a company target: its current employees. */
+  private findCompanyPaths(query: IntroPathQuery): IntroPathsResult {
+    const company = query.to_entity_id;
+    const marked = new Set(this.store.listMarkedContactIds());
+    const origins = query.from_entity_id ? [query.from_entity_id] : [...marked];
+    const graph = buildIntroGraph(this.store.listPathEdges());
+    const employees = employeesOf(graph, company);
+    const kind = { target_kind: 'company' } as const;
+    const noOrigins = origins.length === 0;
+
+    if (employees.length === 0) {
+      return emptyResult({
+        ...kind,
+        already_known: false,
+        no_origins: noOrigins,
+        no_employees: true,
+      });
+    }
+    if (noOrigins) {
+      return emptyResult({ ...kind, already_known: false, no_origins: true });
     }
 
-    const recency = new Map<string, string | null>(
+    const blocked = new Set<string>([...marked, ...origins, company]);
+    const known = employees.filter((id) => blocked.has(id));
+    const walked = this.walkAll(query, graph, {
+      targets: new Set(employees.filter((id) => !blocked.has(id))),
+      blocked,
+      origins: origins.filter((id) => !known.includes(id)),
+      candidates: new BestPerTarget(),
+      alsoRecency: known,
+    });
+    const recency = walked?.recency ?? this.readRecency(known);
+    return this.toResult(query, walked?.ranked ?? [], {
+      ...kind,
+      already_known: false,
+      no_origins: false,
+      known_employee_ids: byRecency(known, recency),
+    });
+  }
+
+  private readRecency(ids: readonly string[]): Map<string, string | null> {
+    if (ids.length === 0) return new Map();
+    return new Map(
       this.store
-        .lastInteractionAt(reachable)
+        .lastInteractionAt(ids)
         .map((row) => [row.id, row.last_interaction_at ?? null])
     );
+  }
+
+  /**
+   * Distances, then the walk from every reachable origin, one budget at a
+   * time. Null when no origin can reach a target (recency then unread).
+   */
+  private walkAll(
+    query: IntroPathQuery,
+    graph: Graph,
+    targeting: Targeting
+  ): Walked | null {
+    const maxDepth = clampInt(query.max_depth, MAX_INTRODUCTIONS);
+    const maxPaths = clampInt(query.max_paths, MAX_INTRO_PATHS);
+    const { targets, blocked, candidates } = targeting;
+    const dist = distancesToTargets(graph, targets, blocked, maxDepth);
+    const reachable = targeting.origins.filter(
+      (id) => dist.has(id) && !targets.has(id)
+    );
+    if (reachable.length === 0) return null;
+
+    const recency = this.readRecency([...reachable, ...targeting.alsoRecency]);
     const search: Search = {
       graph,
-      target,
+      targets,
       dist,
       blocked,
-      candidates: new CandidateHeap(INTRO_CANDIDATE_CAP),
+      candidates,
       recency,
       steps: 0,
     };
@@ -456,8 +339,15 @@ export class IntroPathService {
       }
       if (search.candidates.size >= maxPaths) break;
     }
+    return { ranked: search.candidates.ranked(), recency };
+  }
 
-    const ranked = search.candidates.ranked();
+  private toResult(
+    query: IntroPathQuery,
+    ranked: Candidate[],
+    flags: ResultFlags
+  ): IntroPathsResult {
+    const maxPaths = clampInt(query.max_paths, MAX_INTRO_PATHS);
     const paths: IntroPath[] = ranked
       .slice(0, maxPaths)
       .map(({ path, relations, introductions, weight }) => ({
@@ -467,12 +357,11 @@ export class IntroPathService {
         weight,
       }));
     return {
+      ...emptyResult(flags),
       paths,
       found: paths.length > 0,
       totalPathsFound: ranked.length,
       ask_first_id: paths[0]?.path[0] ?? null,
-      already_known: false,
-      no_origins: false,
     };
   }
 

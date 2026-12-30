@@ -190,7 +190,10 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
       <ContactRelationshipsCard contactId={contactId} contactName={name} />
 
       {/* "How can I reach {name}?" (Story 95.4) — keyed: never another contact's paths */}
-      <IntroPathCard key={contactId} contactId={contactId} contactName={name} />
+      <IntroPathCard
+        key={contactId}
+        target={{ kind: 'contact', id: contactId, name }}
+      />
 
       {/* Metadata */}
       <EntityMetadataCard

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * IntroPathRepository (Story 95.4): the origin, edge and recency reads on
+ * IntroPathRepository (Stories 95.4, 95.5): the origin, edge, recency and type reads on
  * real in-memory SQLite — the liveness, source and type filters are SQL
  * semantics a mocked `prepare` cannot prove.
  */
@@ -231,6 +231,25 @@ describe('IntroPathRepository', () => {
 
     it('reads nothing for no ids', () => {
       expect(repo.lastInteractionAt([])).toEqual([]);
+    });
+  });
+
+  describe('entityTypeOf (Story 95.5)', () => {
+    it('returns the type of a live entity', () => {
+      entity('acme', 'Company');
+      entity('ana');
+
+      expect(repo.entityTypeOf('acme')).toBe('Company');
+      expect(repo.entityTypeOf('ana')).toBe('Contact');
+    });
+
+    it('returns null for a missing, ended or deleted entity', () => {
+      entity('ended', 'Company', { isCurrent: 0 });
+      entity('gone', 'Company', { deletedAt: '2026-01-01T00:00:00Z' });
+
+      expect(repo.entityTypeOf('missing')).toBeNull();
+      expect(repo.entityTypeOf('ended')).toBeNull();
+      expect(repo.entityTypeOf('gone')).toBeNull();
     });
   });
 });

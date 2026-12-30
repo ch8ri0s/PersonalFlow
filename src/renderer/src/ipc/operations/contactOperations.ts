@@ -466,6 +466,12 @@ export interface IntroPathsResponse {
   askFirstId: string | null;
   alreadyKnown: boolean;
   noOrigins: boolean;
+  /** Story 95.5 — a contact or a company target. */
+  targetKind: 'contact' | 'company';
+  /** Company target: employees the user already knows, best first. */
+  knownEmployeeIds: string[];
+  /** Company target with no current employee. */
+  noEmployees: boolean;
 }
 
 /**

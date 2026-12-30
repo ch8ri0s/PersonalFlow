@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * IntroPathService (Story 95.4): search and ranking over an in-memory store,
- * one test per I/O matrix row plus the depth, cap and tie-break rules.
+ * IntroPathService (Stories 95.4, 95.5): search and ranking over an in-memory
+ * store, one test per I/O matrix row (contact and company targets) plus the
+ * depth, cap and tie-break rules.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -15,7 +16,8 @@ class FakeStore implements IntroPathStore {
   marked: string[] = [];
   edges: IntroPathEdgeRow[] = [];
   recency: Record<string, string | null> = {};
-  reads = { marked: 0, edges: 0, recency: 0 };
+  types: Record<string, string> = {};
+  reads = { marked: 0, edges: 0, recency: 0, types: 0 };
 
   person(id: string, from: string, to: string, type = 'knows'): this {
     this.edges.push({
@@ -38,7 +40,19 @@ class FakeStore implements IntroPathStore {
       properties: '{"is_current":true}',
       edge_kind: 'employer',
     });
+    this.types[company] = 'Company';
     return this;
+  }
+
+  /** A `works_at` that is no longer current never reaches the store. */
+  company(id: string): this {
+    this.types[id] = 'Company';
+    return this;
+  }
+
+  entityTypeOf(id: string): string | null {
+    this.reads.types++;
+    return this.types[id] ?? 'Contact';
   }
 
   listMarkedContactIds(): string[] {
@@ -82,6 +96,9 @@ describe('IntroPathService', () => {
       already_known: false,
       no_origins: false,
       totalPathsFound: 1,
+      target_kind: 'contact',
+      known_employee_ids: [],
+      no_employees: false,
     });
     expect(result.paths).toEqual([
       {
@@ -99,7 +116,12 @@ describe('IntroPathService', () => {
         weight: 1,
       },
     ]);
-    expect(store.reads).toEqual({ marked: 1, edges: 1, recency: 1 });
+    expect(store.reads).toEqual({
+      marked: 1,
+      edges: 1,
+      recency: 1,
+      types: 1,
+    });
   });
 
   it('Two hops: walks relations in both directions', () => {
@@ -231,6 +253,9 @@ describe('IntroPathService', () => {
       ask_first_id: null,
       already_known: true,
       no_origins: false,
+      target_kind: 'contact',
+      known_employee_ids: [],
+      no_employees: false,
     });
     expect(store.reads.edges).toBe(0);
   });
@@ -404,6 +429,216 @@ describe('IntroPathService', () => {
       path: [],
       relations: [],
       found: false,
+    });
+  });
+
+  describe('company target (Story 95.5)', () => {
+    const acme = (store: FakeStore, from?: string) =>
+      paths(store, 'acme', from);
+
+    it('Employee path: [Ana, Ben], ask Ana, ends at the employee', () => {
+      const store = new FakeStore()
+        .person('r1', 'ana', 'ben', 'colleague_of')
+        .works('w1', 'ben', 'acme');
+      store.marked = ['ana'];
+
+      expect(acme(store)).toMatchObject({
+        target_kind: 'company',
+        found: true,
+        ask_first_id: 'ana',
+        known_employee_ids: [],
+        no_employees: false,
+        no_origins: false,
+        already_known: false,
+      });
+      expect(acme(store).paths.map((p) => p.path)).toEqual([['ana', 'ben']]);
+      expect(acme(store).paths[0]).toMatchObject({
+        introductions: 1,
+        weight: 1,
+      });
+    });
+
+    it('Known employee: listed apart, never an origin', () => {
+      const store = new FakeStore()
+        .works('w1', 'cleo', 'acme')
+        .person('r1', 'cleo', 'ben')
+        .works('w2', 'ben', 'acme');
+      store.marked = ['cleo'];
+
+      const result = acme(store);
+      expect(result.known_employee_ids).toEqual(['cleo']);
+      expect(result).toMatchObject({ found: false, paths: [] });
+    });
+
+    it('Known + paths: known employees, then the path', () => {
+      const store = new FakeStore()
+        .works('w1', 'cleo', 'acme')
+        .person('r1', 'ana', 'ben', 'colleague_of')
+        .works('w2', 'ben', 'acme');
+      store.marked = ['cleo', 'ana'];
+
+      const result = acme(store);
+      expect(result.known_employee_ids).toEqual(['cleo']);
+      expect(result.paths.map((p) => p.path)).toEqual([['ana', 'ben']]);
+    });
+
+    it('orders known employees by recency (empty last), then id', () => {
+      const store = new FakeStore()
+        .works('w1', 'zoe', 'acme')
+        .works('w2', 'cleo', 'acme')
+        .works('w3', 'bob', 'acme')
+        .works('w4', 'al', 'acme');
+      store.marked = ['al', 'bob', 'cleo', 'zoe'];
+      store.recency = { zoe: '2026-09-01', cleo: '2026-03-01' };
+
+      expect(acme(store).known_employee_ids).toEqual([
+        'zoe',
+        'cleo',
+        'al',
+        'bob',
+      ]);
+      expect(store.reads.recency).toBe(1);
+    });
+
+    it('Ended job: a non-current employee is not a target', () => {
+      // Ben's ended `works_at` is never returned by listPathEdges.
+      const store = new FakeStore()
+        .person('r1', 'ana', 'ben', 'colleague_of')
+        .works('w1', 'eve', 'acme');
+      store.marked = ['ana'];
+
+      expect(acme(store)).toMatchObject({ found: false, paths: [] });
+    });
+
+    it('No employees: no_employees, one edge read', () => {
+      const store = new FakeStore().person('r1', 'ana', 'ben').company('acme');
+      store.marked = ['ana'];
+
+      expect(acme(store)).toMatchObject({
+        target_kind: 'company',
+        no_employees: true,
+        found: false,
+        known_employee_ids: [],
+      });
+      expect(store.reads.edges).toBe(1);
+    });
+
+    it('Not via company: a marked employee is known, never Dan → Acme → Ben', () => {
+      const store = new FakeStore()
+        .works('w1', 'dan', 'acme')
+        .works('w2', 'ben', 'acme');
+      store.marked = ['dan'];
+
+      const result = acme(store);
+      expect(result.known_employee_ids).toEqual(['dan']);
+      expect(result).toMatchObject({ found: false, no_origins: false });
+    });
+
+    it('stops at the first employee reached, never going on via the company', () => {
+      // Ana knows Dan (an employee): the path stops at Dan, never Acme.
+      const store = new FakeStore()
+        .person('r1', 'ana', 'dan')
+        .works('w1', 'dan', 'acme')
+        .works('w2', 'ben', 'acme');
+      store.marked = ['ana'];
+
+      const result = acme(store);
+      expect(result.paths.map((p) => p.path)).toEqual([['ana', 'dan']]);
+      expect(result.paths.flatMap((p) => p.path)).not.toContain('acme');
+    });
+
+    it('Stops at employee: only [Ana, Ben], never through Ben to Eve', () => {
+      const store = new FakeStore()
+        .person('r1', 'ana', 'ben', 'colleague_of')
+        .person('r2', 'ben', 'eve', 'colleague_of')
+        .works('w1', 'ben', 'acme')
+        .works('w2', 'eve', 'acme');
+      store.marked = ['ana'];
+
+      expect(acme(store).paths.map((p) => p.path)).toEqual([['ana', 'ben']]);
+    });
+
+    it('No employees wins when nobody is marked either', () => {
+      const store = new FakeStore().company('acme');
+
+      expect(acme(store)).toMatchObject({
+        target_kind: 'company',
+        no_employees: true,
+        no_origins: true,
+        found: false,
+      });
+    });
+
+    it('No origins: nobody marked, the company has employees', () => {
+      const store = new FakeStore().works('w1', 'ben', 'acme');
+
+      expect(acme(store)).toMatchObject({
+        target_kind: 'company',
+        no_origins: true,
+        no_employees: false,
+      });
+    });
+
+    it('one best path per employee, ranked by the 95.4 rules', () => {
+      const store = new FakeStore()
+        .person('a1', 'ana', 'ben', 'colleague_of')
+        .person('a2', 'ana', 'eve', 'knows')
+        .person('d1', 'dan', 'ben', 'knows')
+        .works('w1', 'ben', 'acme')
+        .works('w2', 'eve', 'acme');
+      store.marked = ['ana', 'dan'];
+
+      const result = acme(store);
+      expect(result.paths.map((p) => p.path)).toEqual([
+        ['ana', 'ben'],
+        ['ana', 'eve'],
+      ]);
+      expect(result.totalPathsFound).toBe(2);
+    });
+
+    it('a busy employee never crowds out another employee', () => {
+      const store = new FakeStore()
+        .works('w1', 'ben', 'acme')
+        .works('w2', 'eve', 'acme')
+        .person('e1', 'zed', 'eve', 'classmate_of');
+      const many = INTRO_CANDIDATE_CAP + 20;
+      for (let i = 0; i < many; i++) {
+        const id = `o${String(i).padStart(4, '0')}`;
+        store.person(`b${i}`, id, 'ben', 'colleague_of');
+      }
+      store.marked = [
+        'zed',
+        ...Array.from(
+          { length: many },
+          (_, i) => `o${String(i).padStart(4, '0')}`
+        ),
+      ];
+
+      const result = acme(store);
+      expect(result.paths.map((p) => p.path.at(-1))).toEqual(['ben', 'eve']);
+      expect(result.paths[1].path).toEqual(['zed', 'eve']);
+    });
+
+    it('with from_entity_id: starts from that one contact', () => {
+      const store = new FakeStore()
+        .person('r1', 'dan', 'ben')
+        .person('r2', 'ana', 'eve')
+        .works('w1', 'ben', 'acme')
+        .works('w2', 'eve', 'acme');
+      store.marked = ['ana'];
+
+      const result = acme(store, 'dan');
+      expect(result.paths.map((p) => p.path)).toEqual([['dan', 'ben']]);
+    });
+
+    it('a contact target keeps every alternative to the same person', () => {
+      const store = new FakeStore()
+        .person('a1', 'ana', 'ben', 'colleague_of')
+        .person('d1', 'dan', 'ben', 'knows');
+      store.marked = ['ana', 'dan'];
+
+      expect(paths(store).paths).toHaveLength(2);
+      expect(paths(store).target_kind).toBe('contact');
     });
   });
 });

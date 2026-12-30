@@ -5142,6 +5142,17 @@
         "from": "a été présenté·e par",
         "to": "a présenté"
       }
+    },
+    "company": {
+      "title": "Comment joindre quelqu'un chez {{name}} ?",
+      "toReach": "pour joindre {{name}}",
+      "askFirstToReach": "Demandez d'abord à {{name}} pour joindre {{employee}}.",
+      "knownEmployee": "Vous connaissez déjà {{name}} chez {{org}}",
+      "noEmployees": "{{name}} n'a aucun employé actuel.",
+      "knownCount_one": "Vous connaissez déjà {{count}} personne chez {{org}}.",
+      "knownCount_other": "Vous connaissez déjà {{count}} personnes chez {{org}}.",
+      "moreKnown_one": "et {{count}} autre",
+      "moreKnown_other": "et {{count}} autres"
     }
   }
 }

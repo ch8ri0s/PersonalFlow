@@ -6,6 +6,7 @@ import { CompanyInfoTab } from './tabs/CompanyInfoTab';
 import { CompanyContactsTab } from './tabs/CompanyContactsTab';
 import { CompanyNotesTab } from './tabs/CompanyNotesTab';
 import { RecordTasksTab } from '../tasks/RecordTasksTab';
+import { IntroPathCard } from '../ContactDetail/introPaths/IntroPathCard';
 import type { NoteData } from './AddNoteDialog';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
@@ -113,7 +114,16 @@ export const CompanyDetailTabs: React.FC<CompanyDetailTabsProps> = ({
           <CompanyInfoTab company={company} setCompany={setCompany} />
         </TabsContent>
 
-        <TabsContent value="contacts" data-testid="company-contacts-tab">
+        <TabsContent
+          value="contacts"
+          className="space-y-6"
+          data-testid="company-contacts-tab"
+        >
+          {/* "How can I reach someone at {org}?" (Story 95.5) — keyed per company */}
+          <IntroPathCard
+            key={company.id}
+            target={{ kind: 'company', id: company.id, name: company.name }}
+          />
           <CompanyContactsTab
             contacts={contacts}
             currentContacts={currentContacts}

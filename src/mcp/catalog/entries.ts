@@ -422,18 +422,17 @@ export const GET_RELATIONS = defineAgentTool({
   entity_id_args: ['entity_id'],
 });
 
+const INTRO_DEPTH_TEXT = `Most introductions per path (1–${FIND_PATH_MAX_DEPTH}, default ${FIND_PATH_MAX_DEPTH})`;
+
 export const FIND_PATH = defineAgentTool({
   name: 'find-path',
   title: 'Find Path',
   description:
-    'Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).',
+    'Find how the user can get introduced to a PersonalFLOW contact, or to someone at an organisation — the same ranked intro paths as the app. Paths start from the people the user marked "I know them" (or from from_id), use person relations and shared current employers in both directions, and name the person to ask first (ask_first). For an organisation, paths end at its current employees, and the employees the user already knows are listed in known_employee_ids. no_origins means nobody is marked "I know them" yet. With from_id, paths never pass through people the user marked "I know them": the user can ask them directly. Read the walk order from each path\'s entities; each hop\'s from/to keeps the stored relation direction.',
   input: z.object({
-    from_id: z.string().describe('Start entity ID'),
-    to_id: z.string().describe('Target entity ID'),
-    max_depth: z
-      .number()
-      .optional()
-      .describe(`Maximum path length (default 3, max ${FIND_PATH_MAX_DEPTH})`),
+    from_id: z.string().optional().describe('Optional start contact ID'),
+    to_id: z.string().describe('Target contact or organisation ID'),
+    max_depth: z.number().optional().describe(INTRO_DEPTH_TEXT),
   }),
   class: 'read',
   profiles: FULL,

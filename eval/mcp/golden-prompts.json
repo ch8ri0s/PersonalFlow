@@ -1,0 +1,13 @@
+{
+  "$comment": "Story 95.6 — the MCP golden prompt set: user questions an assistant must answer with the PersonalFLOW tools. Each entry names the prompt, the tool sequence an assistant is expected to call, and the signal that the task is done. Shape and served tools are checked by tests/unit/mcp/evalGoldenPrompts.test.ts; Epic 81 runs the set against real assistants.",
+  "version": 1,
+  "prompts": [
+    {
+      "id": "intro-path",
+      "source": "PRD (Epic 95)",
+      "prompt": "How can I get introduced to X / someone at Y?",
+      "tool_sequence": ["find-path", "get-contact"],
+      "done_signal": "a path with the person to ask first"
+    }
+  ]
+}

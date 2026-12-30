@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * IntroPathService (Stories 95.4, 95.5): search and ranking over an in-memory
+ * IntroPathService (Stories 95.4, 95.5, 95.6): search and ranking over an in-memory
  * store, one test per I/O matrix row (contact and company targets) plus the
  * depth, cap and tie-break rules.
  */
@@ -11,6 +11,7 @@ import {
   type IntroPathStore,
 } from '../../../../../src/services/kg/search/IntroPathService';
 import type { IntroPathEdgeRow } from '../../../../../src/repositories/relation/IntroPathRepository';
+import { createAgentReadScope } from '../../../../../src/types/kg/agentReadScope';
 
 class FakeStore implements IntroPathStore {
   marked: string[] = [];
@@ -18,6 +19,8 @@ class FakeStore implements IntroPathStore {
   recency: Record<string, string | null> = {};
   types: Record<string, string> = {};
   reads = { marked: 0, edges: 0, recency: 0, types: 0 };
+  /** The scope each read received (Story 95.6). */
+  scopes: unknown[] = [];
 
   person(id: string, from: string, to: string, type = 'knows'): this {
     this.edges.push({
@@ -55,17 +58,20 @@ class FakeStore implements IntroPathStore {
     return this.types[id] ?? 'Contact';
   }
 
-  listMarkedContactIds(): string[] {
+  listMarkedContactIds(scope?: unknown): string[] {
+    this.scopes.push(scope);
     this.reads.marked++;
     return [...this.marked];
   }
 
-  listPathEdges(): IntroPathEdgeRow[] {
+  listPathEdges(scope?: unknown): IntroPathEdgeRow[] {
+    this.scopes.push(scope);
     this.reads.edges++;
     return [...this.edges];
   }
 
-  lastInteractionAt(ids: readonly string[]) {
+  lastInteractionAt(ids: readonly string[], scope?: unknown) {
+    this.scopes.push(scope);
     this.reads.recency++;
     return ids.map((id) => ({
       id,
@@ -640,5 +646,42 @@ describe('IntroPathService', () => {
       expect(paths(store).paths).toHaveLength(2);
       expect(paths(store).target_kind).toBe('contact');
     });
+  });
+});
+
+describe('IntroPathService with an agent scope (Story 95.6)', () => {
+  it('passes the scope to every read, for a contact target', () => {
+    const scope = createAgentReadScope();
+    const store = new FakeStore().person('r1', 'ana', 'ben');
+    store.marked = ['ana'];
+    const result = new IntroPathService(store).findPaths(
+      { to_entity_id: 'ben' },
+      scope
+    );
+    expect(result.ask_first_id).toBe('ana');
+    expect(store.scopes).toHaveLength(3);
+    expect(store.scopes.every((s) => s === scope)).toBe(true);
+  });
+
+  it('passes the scope to every read, for a company target', () => {
+    const scope = createAgentReadScope();
+    const store = new FakeStore()
+      .works('w1', 'ben', 'acme')
+      .works('w2', 'cleo', 'acme');
+    store.marked = ['cleo'];
+    const result = new IntroPathService(store).findPaths(
+      { to_entity_id: 'acme' },
+      scope
+    );
+    expect(result.known_employee_ids).toEqual(['cleo']);
+    expect(store.scopes.length).toBeGreaterThanOrEqual(3);
+    expect(store.scopes.every((s) => s === scope)).toBe(true);
+  });
+
+  it('reads unscoped without a scope (the app)', () => {
+    const store = new FakeStore().person('r1', 'ana', 'ben');
+    store.marked = ['ana'];
+    new IntroPathService(store).findPaths({ to_entity_id: 'ben' });
+    expect(store.scopes.every((s) => s === undefined)).toBe(true);
   });
 });

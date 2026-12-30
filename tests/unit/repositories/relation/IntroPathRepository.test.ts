@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * IntroPathRepository (Stories 95.4, 95.5): the origin, edge, recency and type reads on
+ * IntroPathRepository (Stories 95.4, 95.5, 95.6): the origin, edge, recency and type reads on
  * real in-memory SQLite — the liveness, source and type filters are SQL
  * semantics a mocked `prepare` cannot prove.
  */
@@ -10,6 +10,10 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { IntroPathRepository } from '../../../../src/repositories/relation/IntroPathRepository';
+import {
+  createAgentReadScope,
+  isAgentVisibleType,
+} from '../../../../src/types/kg/agentReadScope';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 
 interface RelationSeed {
@@ -95,6 +99,10 @@ describe('IntroPathRepository', () => {
         source TEXT,
         is_current INTEGER DEFAULT 1,
         deleted_at DATETIME
+      );
+      CREATE TABLE entity_sensitivity (
+        entity_id TEXT PRIMARY KEY,
+        marked_at TEXT NOT NULL
       );
     `);
     const access = {
@@ -250,6 +258,100 @@ describe('IntroPathRepository', () => {
       expect(repo.entityTypeOf('missing')).toBeNull();
       expect(repo.entityTypeOf('ended')).toBeNull();
       expect(repo.entityTypeOf('gone')).toBeNull();
+    });
+  });
+  describe('with an agent scope (Story 95.6)', () => {
+    const scope = createAgentReadScope();
+    const sensitive = (...ids: string[]) =>
+      ids.forEach((id) =>
+        db
+          .prepare(
+            `INSERT INTO entity_sensitivity (entity_id, marked_at) VALUES (?, '2026-12-30')`
+          )
+          .run(id)
+      );
+
+    beforeEach(() => {
+      entity('me', 'User');
+      for (const id of ['ana', 'ben', 'cleo', 'dan']) entity(id);
+      entity('acme', 'Company');
+      entity('secret-note', 'Note');
+      relate('m-ana', 'me', 'ana');
+      relate('m-cleo', 'me', 'cleo');
+      relate('ana-ben', 'ana', 'ben');
+      relate('ana-cleo', 'ana', 'cleo');
+      relate('dan-ben', 'dan', 'ben', { type: 'colleague_of' });
+      relate('ana-acme', 'ana', 'acme', {
+        type: 'works_at',
+        properties: { is_current: true },
+      });
+      relate('ben-acme', 'ben', 'acme', {
+        type: 'works_at',
+        properties: { is_current: true },
+      });
+      relate('note-dan', 'secret-note', 'dan', { type: 'has_note' });
+    });
+
+    it('pins the edge read to agent-visible endpoint types', () => {
+      // listPathEdges adds only the sensitivity part of the scope: its
+      // endpoints must be types an agent may see.
+      expect(isAgentVisibleType('Contact')).toBe(true);
+      expect(isAgentVisibleType('Company')).toBe(true);
+      expect(isAgentVisibleType('User')).toBe(false);
+      expect(isAgentVisibleType('Task')).toBe(false);
+      entity('task-1', 'Task');
+      relate('ana-task', 'ana', 'task-1', { type: 'colleague_of' });
+      relate('ben-me', 'ben', 'me', { type: 'colleague_of' });
+      relate('me-acme', 'me', 'acme', {
+        type: 'works_at',
+        properties: { is_current: true },
+      });
+      const ids = repo.listPathEdges(scope).map((r) => r.id);
+      expect(ids).not.toContain('ana-task');
+      expect(ids).not.toContain('ben-me');
+      expect(ids).not.toContain('me-acme');
+      expect(ids).toContain('ana-ben');
+    });
+
+    it('reads the same as unscoped when nothing is hidden', () => {
+      expect(
+        repo
+          .listPathEdges(scope)
+          .map((r) => r.id)
+          .sort()
+      ).toEqual(edgeIds());
+      expect(repo.listMarkedContactIds(scope).sort()).toEqual(['ana', 'cleo']);
+    });
+
+    it('drops every edge touching a sensitive contact or company', () => {
+      sensitive('cleo', 'acme');
+      expect(
+        repo
+          .listPathEdges(scope)
+          .map((r) => r.id)
+          .sort()
+      ).toEqual(['ana-ben', 'dan-ben']);
+      expect(edgeIds()).toContain('ana-cleo');
+    });
+
+    it('drops edges of a contact attached to a sensitive entity', () => {
+      sensitive('secret-note');
+      expect(repo.listPathEdges(scope).map((r) => r.id)).not.toContain(
+        'dan-ben'
+      );
+    });
+
+    it('keeps only in-scope marked contacts (the User is never scoped)', () => {
+      sensitive('cleo');
+      expect(repo.listMarkedContactIds(scope)).toEqual(['ana']);
+      expect(repo.listMarkedContactIds().sort()).toEqual(['ana', 'cleo']);
+    });
+
+    it('reads recency only for in-scope ids', () => {
+      sensitive('cleo');
+      expect(
+        repo.lastInteractionAt(['ana', 'cleo'], scope).map((r) => r.id)
+      ).toEqual(['ana']);
     });
   });
 });

@@ -22,6 +22,10 @@
  *   path per employee. Known employees never start a path and are returned
  *   apart, most recently contacted first.
  *
+ * - Agent scope (95.6): `findPaths(query, scope)` passes the scope to every
+ *   store read, so an entity outside it is never walked, never an origin,
+ *   never a target and never returned. Nothing is filtered afterwards.
+ *
  * Search: a breadth-first pass from the targets gives each node its fewest
  * introductions to a target; a depth-first pass from the origins then only
  * steps where the path can still finish within the budget, one
@@ -35,6 +39,7 @@ import type {
   IntroPathsResult,
   PathResult,
 } from '../SearchService.types';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type {
   IntroPathEdgeRow,
   IntroPathRecencyRow,
@@ -58,11 +63,17 @@ export {
   SHARED_EMPLOYER_WEIGHT,
 } from './introPathGraph';
 
-/** The reads the finder needs (`IntroPathRepository`). */
+/**
+ * The reads the finder needs (`IntroPathRepository`). With a scope, each
+ * returns only the entities (and edges between them) in it.
+ */
 export interface IntroPathStore {
-  listMarkedContactIds(): string[];
-  listPathEdges(): IntroPathEdgeRow[];
-  lastInteractionAt(ids: readonly string[]): IntroPathRecencyRow[];
+  listMarkedContactIds(scope?: AgentReadScope): string[];
+  listPathEdges(scope?: AgentReadScope): IntroPathEdgeRow[];
+  lastInteractionAt(
+    ids: readonly string[],
+    scope?: AgentReadScope
+  ): IntroPathRecencyRow[];
   /** `type` of a live entity, or null. */
   entityTypeOf(id: string): string | null;
 }
@@ -203,20 +214,26 @@ interface Walked {
 export class IntroPathService {
   constructor(private readonly store: IntroPathStore) {}
 
-  /** Up to `max_paths` ranked intro paths to `to_entity_id`. */
-  findPaths(query: IntroPathQuery): IntroPathsResult {
+  /**
+   * Up to `max_paths` ranked intro paths to `to_entity_id`; with `scope`
+   * (Story 95.6, MCP `find-path`) over the in-scope graph only.
+   */
+  findPaths(query: IntroPathQuery, scope?: AgentReadScope): IntroPathsResult {
     const company =
       query.from_entity_id !== query.to_entity_id &&
       this.store.entityTypeOf(query.to_entity_id) === 'Company';
     return company
-      ? this.findCompanyPaths(query)
-      : this.findContactPaths(query);
+      ? this.findCompanyPaths(query, scope)
+      : this.findContactPaths(query, scope);
   }
 
   /** Story 95.4 — a contact target, unchanged. */
-  private findContactPaths(query: IntroPathQuery): IntroPathsResult {
+  private findContactPaths(
+    query: IntroPathQuery,
+    scope: AgentReadScope | undefined
+  ): IntroPathsResult {
     const target = query.to_entity_id;
-    const marked = new Set(this.store.listMarkedContactIds());
+    const marked = new Set(this.store.listMarkedContactIds(scope));
     const origins = query.from_entity_id ? [query.from_entity_id] : [...marked];
     const kind = { target_kind: 'contact' } as const;
 
@@ -230,8 +247,8 @@ export class IntroPathService {
       return emptyResult({ ...kind, already_known: false, no_origins: true });
     }
 
-    const graph = buildIntroGraph(this.store.listPathEdges());
-    const walked = this.walkAll(query, graph, {
+    const graph = buildIntroGraph(this.store.listPathEdges(scope));
+    const walked = this.walkAll(query, graph, scope, {
       targets: new Set([target]),
       blocked: new Set<string>([...marked, ...origins]),
       origins,
@@ -246,11 +263,14 @@ export class IntroPathService {
   }
 
   /** Story 95.5 — a company target: its current employees. */
-  private findCompanyPaths(query: IntroPathQuery): IntroPathsResult {
+  private findCompanyPaths(
+    query: IntroPathQuery,
+    scope: AgentReadScope | undefined
+  ): IntroPathsResult {
     const company = query.to_entity_id;
-    const marked = new Set(this.store.listMarkedContactIds());
+    const marked = new Set(this.store.listMarkedContactIds(scope));
     const origins = query.from_entity_id ? [query.from_entity_id] : [...marked];
-    const graph = buildIntroGraph(this.store.listPathEdges());
+    const graph = buildIntroGraph(this.store.listPathEdges(scope));
     const employees = employeesOf(graph, company);
     const kind = { target_kind: 'company' } as const;
     const noOrigins = origins.length === 0;
@@ -269,14 +289,14 @@ export class IntroPathService {
 
     const blocked = new Set<string>([...marked, ...origins, company]);
     const known = employees.filter((id) => blocked.has(id));
-    const walked = this.walkAll(query, graph, {
+    const walked = this.walkAll(query, graph, scope, {
       targets: new Set(employees.filter((id) => !blocked.has(id))),
       blocked,
       origins: origins.filter((id) => !known.includes(id)),
       candidates: new BestPerTarget(),
       alsoRecency: known,
     });
-    const recency = walked?.recency ?? this.readRecency(known);
+    const recency = walked?.recency ?? this.readRecency(known, scope);
     return this.toResult(query, walked?.ranked ?? [], {
       ...kind,
       already_known: false,
@@ -285,11 +305,14 @@ export class IntroPathService {
     });
   }
 
-  private readRecency(ids: readonly string[]): Map<string, string | null> {
+  private readRecency(
+    ids: readonly string[],
+    scope: AgentReadScope | undefined
+  ): Map<string, string | null> {
     if (ids.length === 0) return new Map();
     return new Map(
       this.store
-        .lastInteractionAt(ids)
+        .lastInteractionAt(ids, scope)
         .map((row) => [row.id, row.last_interaction_at ?? null])
     );
   }
@@ -301,6 +324,7 @@ export class IntroPathService {
   private walkAll(
     query: IntroPathQuery,
     graph: Graph,
+    scope: AgentReadScope | undefined,
     targeting: Targeting
   ): Walked | null {
     const maxDepth = clampInt(query.max_depth, MAX_INTRODUCTIONS);
@@ -312,7 +336,10 @@ export class IntroPathService {
     );
     if (reachable.length === 0) return null;
 
-    const recency = this.readRecency([...reachable, ...targeting.alsoRecency]);
+    const recency = this.readRecency(
+      [...reachable, ...targeting.alsoRecency],
+      scope
+    );
     const search: Search = {
       graph,
       targets,

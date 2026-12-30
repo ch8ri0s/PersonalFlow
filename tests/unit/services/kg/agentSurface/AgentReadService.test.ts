@@ -410,13 +410,21 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(incoming.data?.map((r) => r.id)).toEqual(['r-dora-bob']);
   });
 
-  it('findPath routes around a private node', async () => {
-    const toEve = await service.findPath(scope, 'ada', 'eve', 4);
-    expect(toEve.data).toEqual([]);
-    const toBob = await service.findPath(scope, 'ada', 'bob', 3);
-    expect(toBob.data?.map((p) => p.map((r) => r.id))).toEqual([
-      ['r-ada-dora', 'r-dora-bob'],
+  it('findPath routes around a private node (Story 95.6)', async () => {
+    const toEve = await service.findPath(scope, {
+      from_entity_id: 'ada',
+      to_entity_id: 'eve',
+    });
+    expect(toEve.data?.found).toBe(false);
+    expect(toEve.data?.paths).toEqual([]);
+    const toBob = await service.findPath(scope, {
+      from_entity_id: 'ada',
+      to_entity_id: 'bob',
+    });
+    expect(toBob.data?.paths.map((p) => p.path)).toEqual([
+      ['ada', 'dora', 'bob'],
     ]);
+    expect(toBob.data?.ask_first_id).toBe('ada');
   });
 
   it('findCommonConnections keeps only shared entities in scope', async () => {

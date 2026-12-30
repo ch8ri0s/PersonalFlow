@@ -3,13 +3,11 @@ import { withoutHiddenRelations } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import {
   KNOWN_PERSONALLY_RELATION_TYPE,
   USER_ENTITY_TYPE,
 } from '../validation/personRelationRules';
-import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 
 // Import types from RelationshipService.types
 import type {
@@ -39,14 +37,6 @@ import {
   rowToRelation,
   createSingleNodeResult,
 } from './helpers';
-
-/**
- * Story 70.4: `findPath` hands the event loop a turn every this many
- * dequeued nodes, so a deep traversal never runs as one long stretch on
- * main. Each node's relations are read in full when it is dequeued; no yield
- * falls inside a statement or a transaction.
- */
-export const FIND_PATH_YIELD_CHUNK_NODES = 64;
 
 /**
  * Handles network traversal and graph operations for relationships.
@@ -208,105 +198,6 @@ export class RelationshipNetworkService extends BaseService {
 
     entityIds.delete(entityId);
     return entityIds;
-  }
-
-  /**
-   * Find path between two entities (graph traversal)
-   */
-  async findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth: number = 3,
-    agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<Relation[][]>> {
-    return safeExecute(
-      async () => {
-        const visited = new Set<string>();
-        const queue: { entityId: string; path: Relation[] }[] = [
-          { entityId: fromEntityId, path: [] },
-        ];
-        const paths: Relation[][] = [];
-        let dequeued = 0;
-
-        while (queue.length > 0 && paths.length < 10) {
-          const current = queue.shift()!;
-          dequeued += 1;
-          if (dequeued % FIND_PATH_YIELD_CHUNK_NODES === 0) {
-            await yieldToEventLoop();
-          }
-
-          if (this.shouldSkipNode(current, maxDepth, visited)) {
-            continue;
-          }
-
-          visited.add(current.entityId);
-
-          if (this.isTargetReached(current, toEntityId)) {
-            paths.push(current.path);
-            continue;
-          }
-
-          await this.exploreNeighbors(current, visited, queue, agent_scope);
-        }
-
-        return paths;
-      },
-      {
-        service: this.serviceName,
-        operation: 'findPath',
-      }
-    );
-  }
-
-  /**
-   * Checks if node should be skipped during path finding
-   */
-  private shouldSkipNode(
-    current: { entityId: string; path: Relation[] },
-    maxDepth: number,
-    visited: Set<string>
-  ): boolean {
-    return current.path.length > maxDepth || visited.has(current.entityId);
-  }
-
-  /**
-   * Checks if target entity is reached
-   */
-  private isTargetReached(
-    current: { entityId: string; path: Relation[] },
-    toEntityId: string
-  ): boolean {
-    return current.entityId === toEntityId && current.path.length > 0;
-  }
-
-  /**
-   * Explores neighbors and adds them to queue
-   */
-  private async exploreNeighbors(
-    current: { entityId: string; path: Relation[] },
-    visited: Set<string>,
-    queue: { entityId: string; path: Relation[] }[],
-    agent_scope?: AgentReadScope
-  ): Promise<void> {
-    // Story 72.5: with a scope, a hidden node is never expanded.
-    const relationsResult = await this.crudService.getEntityRelations(
-      current.entityId,
-      'outgoing',
-      agent_scope
-    );
-
-    if (!relationsResult.success || !relationsResult.data) {
-      return;
-    }
-
-    for (const relation of withoutHiddenRelations(relationsResult.data)) {
-      if (!visited.has(relation.to_entity_id)) {
-        queue.push({
-          entityId: relation.to_entity_id,
-          path: [...current.path, relation],
-        });
-      }
-    }
   }
 
   /**

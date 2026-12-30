@@ -82,7 +82,7 @@ describe('agent read scope architecture (Story 72.5)', () => {
   /** Raw reads a tool must never reach (only `agentReadService` reads). */
   const RAW_READ = [
     /\bservices\.(entityService|searchService|noteFileService|duplicateDetectionService|crmSummaryService|insightsService)\b/,
-    /\brelationshipService\.(getEntityRelations|queryRelations|findPath|findCommonConnections|getRelation|getNetwork|traverseRelations)\b/,
+    /\brelationshipService\.(getEntityRelations|queryRelations|findCommonConnections|getRelation|getNetwork|traverseRelations)\b/,
     /\bKgContactEmailResolver\b/,
   ];
 

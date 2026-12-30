@@ -368,20 +368,6 @@ export class RelationshipServiceFacade
     );
   }
 
-  async findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth: number = 3,
-    agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<Relation[][]>> {
-    return this.networkService.findPath(
-      fromEntityId,
-      toEntityId,
-      maxDepth,
-      agent_scope
-    );
-  }
-
   async getNetwork(
     options: NetworkQueryOptions
   ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>> {

@@ -132,6 +132,21 @@ export function agentScopedEntitySql(alias: string): string {
         AND ${alias}_ar.is_current = 1 AND ${alias}_ar.deleted_at IS NULL))`;
 }
 
+/**
+ * A parameter-free `SELECT` of every id hidden by sensitivity: the Sensitive
+ * entities and the targets of their current attachment relations — the
+ * part of {@link agentScopedEntitySql} beyond liveness and type, as a set.
+ * Uncorrelated, so `x NOT IN (…)` reads it once per statement (Story 95.6,
+ * `IntroPathRepository`, which already pins live agent-visible types).
+ */
+export function agentSensitivityHiddenIdsSql(): string {
+  return `SELECT hs.entity_id FROM entity_sensitivity hs
+    UNION SELECT har.to_entity_id FROM relations har
+      JOIN entity_sensitivity has ON has.entity_id = har.from_entity_id
+      WHERE har.relation_type IN (${quoted(ATTACHMENT_RELATION_TYPES)})
+        AND har.is_current = 1 AND har.deleted_at IS NULL`;
+}
+
 /** Boolean SQL: the entity whose id is the column `idColumn` is in scope. */
 export function agentScopedEntityIdSql(
   idColumn: string,

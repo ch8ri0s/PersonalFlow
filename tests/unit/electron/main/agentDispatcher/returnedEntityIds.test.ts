@@ -94,14 +94,24 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
   'find-path': [
     {
       paths: [
-        [
-          { type: 'knows', from: A, to: B },
-          { type: 'works_at', from: B, to: C },
-        ],
+        {
+          entities: [A, C, B],
+          hops: [
+            { type: 'works_at', from: A, to: C },
+            { type: 'works_at', from: B, to: C },
+          ],
+          introductions: 1,
+        },
       ],
+      ask_first: A,
       found: true,
+      already_known: false,
+      no_origins: false,
+      target_kind: 'company',
+      known_employee_ids: [REL],
+      no_employees: false,
     },
-    [A, B, C],
+    [A, REL, C, B],
   ],
   'common-connections': [
     { connections: [{ type: 'Contact', ...contact(B) }], total: 1 },

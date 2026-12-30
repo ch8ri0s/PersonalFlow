@@ -146,8 +146,21 @@ export const TOOL_FIXTURES: {
     truncated: false,
   },
   'find-path': {
-    paths: [[{ type: 'knows', from: IDS.alex, to: IDS.sam, foo: 1 }]],
+    paths: [
+      {
+        entities: [IDS.alex, IDS.sam],
+        hops: [{ type: 'knows', from: IDS.alex, to: IDS.sam, foo: 1 }],
+        introductions: 1,
+        weight: 2,
+      },
+    ],
+    ask_first: IDS.alex,
     found: true,
+    already_known: false,
+    no_origins: false,
+    target_kind: 'contact',
+    known_employee_ids: [],
+    no_employees: false,
   },
   'common-connections': {
     connections: [

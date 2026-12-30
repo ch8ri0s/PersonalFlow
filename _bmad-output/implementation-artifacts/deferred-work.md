@@ -5774,3 +5774,12 @@ source_spec: `spec-95-4-how-can-i-reach-this-person.md`
 severity: medium (unverified)
 reason: After 200,000 depth-first steps every later walk returns at once, and the result looks complete: `found: false` (the card says "No path within 4 introductions") or a partial list. No test reaches the guard, so it is unknown whether real graphs do. Settle it by timing a dense hub graph; if it trips, add a `truncated` flag to the result and word it in the card.
 status: open
+
+### DW-1320: Agent find-path runs synchronously on main (Story 70.4's yields are gone)
+
+origin: Story 95.6 review, 2026-12-30
+location: src/services/kg/search/IntroPathService.ts (`findPaths`), src/services/kg/agentSurface/AgentReadService.ts (`findPath`)
+source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
+severity: low
+reason: The retired BFS yielded the event loop every 64 nodes (Story 70.4). The intro-path search does one edge read plus an in-memory search with no yield, so on a 10,000-contact graph each agent `find-path` call holds main for roughly the app's `kg:search` time, and an agent burst queues them. Chunk the walk with yields, or run it off main, if burst lag shows up in `agentBurst.perf`.
+status: open

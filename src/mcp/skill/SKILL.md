@@ -76,7 +76,8 @@ at all means the user opted in deliberately.
 **A tool the server does not list is not available to you, and no setting
 turns it on.** When no listed tool makes a change — editing an existing
 contact, linking two contacts, adding a note to one, logging an interaction,
-ending a relation — the user makes it in the PersonalFLOW app. Do not search
+ending a relation — the user makes it in the PersonalFLOW app (two contacts
+are linked on the contact's Relationships card). Do not search
 for such a tool or ask the user to enable one; say what should change and let
 the user apply it in the app.
 
@@ -178,8 +179,16 @@ together `get-relations` and `find-contacts` results.
 For the network questions:
 
 - `get-network` — "who does Ada know?" (depth 1 direct, depth 2 extended)
-- `find-path` — "how am I connected to Ada?" Returns the actual chain,
-  e.g. contact → company → contact.
+- `find-path` — "how can I get introduced to Ada, or to someone at Acme?"
+  Returns the same ranked intro paths as the app. Paths start from the
+  people the user marked "I know them"; `ask_first` names the person to ask
+  first. Follow with `get-contact` on that person to tell the user who they
+  are. For an organisation, `known_employee_ids` lists employees the user
+  already knows. `no_origins: true` means nobody is marked yet: suggest
+  marking the people they know ("I know them" on a contact's page). With
+  `from_id`, paths never pass through people the user marked "I know them":
+  the user can ask them directly. Read the walk order from each path's
+  `entities`; each hop's `from`/`to` keeps the stored relation direction.
 - `common-connections` — "who do Ada and Grace both know?" The tool to reach
   for when the user is looking for a warm introduction.
 

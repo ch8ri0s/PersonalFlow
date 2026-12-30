@@ -349,12 +349,6 @@ export interface RelationshipService {
     relationType?: string,
     direction?: 'incoming' | 'outgoing' | 'both'
   ): Promise<ServiceResult<any[]>>;
-  findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth?: number,
-    agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<Relation[][]>>;
   getNetwork(
     options: NetworkQueryOptions
   ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>>;

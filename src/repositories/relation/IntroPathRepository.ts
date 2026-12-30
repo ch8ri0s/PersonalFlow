@@ -19,9 +19,22 @@
  * - `entityTypeOf` (Story 95.5): the `type` of a live entity, so the finder
  *   tells a company with no employees from a contact with no path.
  *
+ * Story 95.6 — with an {@link AgentReadScope} (MCP `find-path`), the first
+ * three reads keep only in-scope entities, in SQL, before the search: an
+ * edge needs both endpoints in scope, a marked contact must be in scope
+ * (the User itself is never scoped: it only carries the marks), and recency
+ * is read only for in-scope ids. A hidden employer is an out-of-scope
+ * company, so every `works_at` to it is dropped with its endpoint. Nothing
+ * is filtered afterwards, so the ranking is the app's over the visible graph.
+ *
  * Read-only: no try/catch, so an SQL error reaches the caller.
  */
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import {
+  agentScopedEntityIdSql,
+  agentSensitivityHiddenIdsSql,
+  type AgentReadScope,
+} from '../../types/kg/agentReadScope';
 import { PERSON_RELATION_TYPES } from '../../shared/relations/personRelationTypes';
 import {
   HIDDEN_SOURCES_JSON,
@@ -88,6 +101,20 @@ const PATH_EDGES_SQL = `
           AND json_extract(r.properties, '$.is_current') IN (1, 'true'))
     )`;
 
+/**
+ * Story 95.6: both endpoints in the agent scope. `PATH_EDGES_SQL` already
+ * requires each endpoint live and a `Contact` or `Company` (both
+ * agent-visible types, pinned by `IntroPathRepository.test.ts`), so only the
+ * sensitivity part of the scope is left: endpoints outside the hidden-id set
+ * (`agentSensitivityHiddenIdsSql`), read once per statement. A per-edge
+ * scope probe either leaves the primary key (seconds on 10,000 contacts) or
+ * costs two subqueries per edge.
+ */
+const SENSITIVITY_HIDDEN_IDS = agentSensitivityHiddenIdsSql();
+const SCOPED_EDGE_SQL = `
+    AND r.from_entity_id NOT IN (${SENSITIVITY_HIDDEN_IDS})
+    AND r.to_entity_id NOT IN (${SENSITIVITY_HIDDEN_IDS})`;
+
 const MARKED_CONTACTS_SQL = `
   SELECT DISTINCT kp.to_entity_id AS id
   FROM relations kp
@@ -97,9 +124,18 @@ const MARKED_CONTACTS_SQL = `
     AND ${LIVE('c')}
   WHERE kp.relation_type = 'knows' AND ${LIVE('kp')}`;
 
+/**
+ * Story 95.6: the marked contact (a live `Contact`, an agent-visible type)
+ * in the agent scope; the User itself is never scoped.
+ */
+const SCOPED_MARKED_SQL = ` AND c.id NOT IN (${SENSITIVITY_HIDDEN_IDS})`;
+
 const RECENCY_SQL = `
   SELECT id, last_interaction_at FROM entities
   WHERE id IN (SELECT value FROM json_each(?))`;
+
+const SCOPED_RECENCY_SQL = `${RECENCY_SQL}
+    AND ${agentScopedEntityIdSql('entities.id', 'sr')}`;
 
 const ENTITY_TYPE_SQL = `
   SELECT type FROM entities
@@ -112,27 +148,42 @@ export class IntroPathRepository extends BaseRelationSliceRepository {
     super(db, 'relations');
   }
 
-  /** Live contacts with a current "I know them" marker from a live User. */
-  listMarkedContactIds(): string[] {
-    return this.executeQuery<{ id: string }>(MARKED_CONTACTS_SQL).map(
-      (row) => row.id
-    );
+  /**
+   * Live contacts with a current "I know them" marker from a live User
+   * (with `scope`: only the contacts in it).
+   */
+  listMarkedContactIds(scope?: AgentReadScope): string[] {
+    const sql = scope
+      ? MARKED_CONTACTS_SQL + SCOPED_MARKED_SQL
+      : MARKED_CONTACTS_SQL;
+    return this.executeQuery<{ id: string }>(sql).map((row) => row.id);
   }
 
-  /** Every edge an intro path may walk, in one read. */
-  listPathEdges(): IntroPathEdgeRow[] {
-    return this.executeQuery<IntroPathEdgeRow>(PATH_EDGES_SQL, [
+  /**
+   * Every edge an intro path may walk, in one read (with `scope`: only
+   * edges whose both endpoints are in it).
+   */
+  listPathEdges(scope?: AgentReadScope): IntroPathEdgeRow[] {
+    const sql = scope ? PATH_EDGES_SQL + SCOPED_EDGE_SQL : PATH_EDGES_SQL;
+    return this.executeQuery<IntroPathEdgeRow>(sql, [
       HIDDEN_SOURCES_JSON,
       PERSON_TYPES_JSON,
     ]);
   }
 
-  /** `last_interaction_at` of each id that exists. */
-  lastInteractionAt(ids: readonly string[]): IntroPathRecencyRow[] {
+  /**
+   * `last_interaction_at` of each id that exists (with `scope`: of each id
+   * in it).
+   */
+  lastInteractionAt(
+    ids: readonly string[],
+    scope?: AgentReadScope
+  ): IntroPathRecencyRow[] {
     if (ids.length === 0) return [];
-    return this.executeQuery<IntroPathRecencyRow>(RECENCY_SQL, [
-      JSON.stringify(ids),
-    ]);
+    return this.executeQuery<IntroPathRecencyRow>(
+      scope ? SCOPED_RECENCY_SQL : RECENCY_SQL,
+      [JSON.stringify(ids)]
+    );
   }
 
   /** `type` of the live entity `id`, or null when none is live. */

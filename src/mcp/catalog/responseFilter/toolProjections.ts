@@ -82,8 +82,20 @@ export const TOOL_PROJECTIONS: {
     truncated: v,
   }),
   'find-path': obj({
-    paths: arr(arr(obj({ type: v, from: ref(), to: ref() }))),
+    paths: arr(
+      obj({
+        entities: arr(ref()),
+        hops: arr(obj({ type: v, from: ref(), to: ref() })),
+        introductions: v,
+      })
+    ),
+    ask_first: ref(),
     found: v,
+    already_known: v,
+    no_origins: v,
+    target_kind: v,
+    known_employee_ids: arr(ref('Contact')),
+    no_employees: v,
   }),
   'common-connections': obj({
     connections: arr(entity),

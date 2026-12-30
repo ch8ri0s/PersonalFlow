@@ -336,25 +336,25 @@
       {
         "name": "find-path",
         "title": "Find Path",
-        "description": "Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).",
+        "description": "Find how the user can get introduced to a PersonalFLOW contact, or to someone at an organisation — the same ranked intro paths as the app. Paths start from the people the user marked \"I know them\" (or from from_id), use person relations and shared current employers in both directions, and name the person to ask first (ask_first). For an organisation, paths end at its current employees, and the employees the user already knows are listed in known_employee_ids. no_origins means nobody is marked \"I know them\" yet. With from_id, paths never pass through people the user marked \"I know them\": the user can ask them directly. Read the walk order from each path's entities; each hop's from/to keeps the stored relation direction.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "from_id": {
-              "type": "string",
-              "description": "Start entity ID"
+              "description": "Optional start contact ID",
+              "type": "string"
             },
             "to_id": {
               "type": "string",
-              "description": "Target entity ID"
+              "description": "Target contact or organisation ID"
             },
             "max_depth": {
-              "description": "Maximum path length (default 3, max 4)",
+              "description": "Most introductions per path (1–4, default 4)",
               "type": "number"
             }
           },
-          "required": ["from_id", "to_id"]
+          "required": ["to_id"]
         },
         "annotations": {
           "readOnlyHint": true

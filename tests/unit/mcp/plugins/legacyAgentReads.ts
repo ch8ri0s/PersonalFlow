@@ -97,8 +97,9 @@ export function legacyAgentReads(
       const res = await m.relationshipService.getKnownPersonally(id);
       return res?.success === true && res.data?.known_personally === true;
     },
-    findPath: (_scope: unknown, a: string, b: string, depth: number) =>
-      m.relationshipService.findPath(a, b, depth),
+    // Story 95.6: over `searchService.findAllPaths` (the app's intro paths).
+    findPath: (_scope: unknown, query: unknown) =>
+      m.searchService.findAllPaths(query),
     findCommonConnections: (_scope: unknown, a: string, b: string) =>
       m.relationshipService.findCommonConnections(a, b),
     runDuplicateScan: async (

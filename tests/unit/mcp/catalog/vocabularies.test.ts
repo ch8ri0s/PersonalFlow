@@ -5,7 +5,11 @@
  * the three non-person links the tool also writes.
  */
 import { describe, it, expect, expectTypeOf } from 'vitest';
-import { LINK_RELATION_TYPES } from '../../../../src/mcp/catalog/vocabularies';
+import {
+  FIND_PATH_MAX_DEPTH,
+  LINK_RELATION_TYPES,
+} from '../../../../src/mcp/catalog/vocabularies';
+import { MAX_INTRODUCTIONS } from '../../../../src/services/kg/search/IntroPathService';
 import {
   PERSON_RELATION_TYPES,
   isPersonRelationType,
@@ -34,5 +38,11 @@ describe('LINK_RELATION_TYPES (Story 95.1)', () => {
 describe('RelationType union (Story 95.1)', () => {
   it('contains every person type', () => {
     expectTypeOf<PersonRelationType>().toExtend<RelationType>();
+  });
+});
+
+describe('FIND_PATH_MAX_DEPTH (Story 95.6)', () => {
+  it('equals the intro-path finder depth limit', () => {
+    expect(FIND_PATH_MAX_DEPTH).toBe(MAX_INTRODUCTIONS);
   });
 });

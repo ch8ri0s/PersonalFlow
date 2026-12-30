@@ -34,6 +34,8 @@ import type {
 import type {
   HybridSearchOptions,
   HybridSearchResult,
+  IntroPathQuery,
+  IntroPathsResult,
   SearchService,
 } from '../SearchService.types';
 import type {
@@ -57,6 +59,9 @@ import {
 } from '../../../types/kg/agentReadScope';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
 import { RelationRepository } from '../../../repositories/RelationRepository';
+import { IntroPathRepository } from '../../../repositories/relation/IntroPathRepository';
+import { IntroPathService } from '../search/IntroPathService';
+import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
 import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
 import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
@@ -69,10 +74,7 @@ export interface AgentReadServiceDeps {
   entityService: Pick<EntityService, 'queryEntities'>;
   relationshipService: Pick<
     RelationshipService,
-    | 'getEntityRelations'
-    | 'findPath'
-    | 'findCommonConnections'
-    | 'queryRelations'
+    'getEntityRelations' | 'findCommonConnections' | 'queryRelations'
   >;
   searchService: Pick<
     SearchService,
@@ -134,10 +136,13 @@ export class AgentReadService {
   private readonly entityQueryRepo: EntityQueryRepository;
   private readonly relationRepo: RelationRepository;
   private readonly scopeRepo: AgentScopeRepository;
+  /** Story 95.6: the app's intro-path finder, read through the scope. */
+  private readonly introPaths: IntroPathService;
 
   constructor(private readonly deps: AgentReadServiceDeps) {
     this.entityQueryRepo = new EntityQueryRepository(deps.db);
     this.relationRepo = new RelationRepository(deps.db);
+    this.introPaths = new IntroPathService(new IntroPathRepository(deps.db));
     this.scopeRepo = deps.scopeRepository;
   }
 
@@ -315,14 +320,19 @@ export class AgentReadService {
     );
   }
 
-  /** `find-path`: a hidden node is never expanded. */
+  /**
+   * `find-path` (Story 95.6): the app's intro paths (`IntroPathService`, the
+   * one behind `kg:search:findAllPaths`) over the in-scope graph — an entity
+   * outside the scope is never walked, an origin, a target or returned.
+   */
   findPath(
     scope: AgentReadScope,
-    from: string,
-    to: string,
-    maxDepth: number
-  ): Promise<ServiceResult<Relation[][]>> {
-    return this.deps.relationshipService.findPath(from, to, maxDepth, scope);
+    query: IntroPathQuery
+  ): Promise<ServiceResult<IntroPathsResult>> {
+    return safeExecute(() => this.introPaths.findPaths(query, scope), {
+      service: 'AgentReadService',
+      operation: 'findPath',
+    });
   }
 
   /** `common-connections`: shared entities in scope. */

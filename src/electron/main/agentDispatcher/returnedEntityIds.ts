@@ -57,10 +57,17 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
     ...idsIn(p, 'relations', 'from'),
     ...idsIn(p, 'relations', 'to'),
   ],
-  'find-path': (p) =>
-    list(field(p, 'paths')).flatMap((path) =>
-      list(path).flatMap((hop) => [field(hop, 'from'), field(hop, 'to')])
-    ),
+  'find-path': (p) => [
+    field(p, 'ask_first'),
+    ...list(field(p, 'known_employee_ids')),
+    ...list(field(p, 'paths')).flatMap((path) => [
+      ...list(field(path, 'entities')),
+      ...list(field(path, 'hops')).flatMap((hop) => [
+        field(hop, 'from'),
+        field(hop, 'to'),
+      ]),
+    ]),
+  ],
   'common-connections': (p) => idsIn(p, 'connections'),
   'find-duplicates': (p) =>
     list(field(p, 'pairs')).flatMap((pair) =>

@@ -38,7 +38,6 @@ export interface EntityServiceLike {
     userId?: string,
     options?: DeleteEntityOptions
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
-  getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
   /**
    * Flip is_current=1 on the most recent soft-deleted row for this entity ID.
    * Used by undoMerge to restore source entities to their original UUIDs
@@ -65,19 +64,6 @@ export interface RelationshipServiceLike {
     userId?: string;
   }): Promise<ServiceResult<unknown>>;
   deleteRelation(id: string, userId?: string): Promise<ServiceResult<unknown>>;
-}
-
-/** Minimal interface for DeduplicationService dependency (avoids circular imports) */
-export interface DeduplicationServiceLike {
-  findDuplicatesFlat(
-    entity: Entity,
-    options?: {
-      threshold?: number;
-      entityType?: string;
-      maxCandidates?: number;
-      candidates?: Entity[];
-    }
-  ): Promise<ServiceResult<Entity[]>>;
 }
 
 /** Entity merge options */
@@ -108,8 +94,6 @@ export interface EntityMergeServiceDependencies {
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
   fieldProvenanceRepo: FieldProvenanceRepository;
-  /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
-  deduplicationService: DeduplicationServiceLike;
   /** Announces the survivor after undo (AD-28). Defaults to the no-op port. */
   graphChangePort?: GraphChangePort;
   /**

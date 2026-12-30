@@ -21,11 +21,6 @@ export type { DuplicateSearchOptions } from './DuplicateSearchService';
 
 export type { EntityNetwork } from './NetworkSearchService';
 
-export type {
-  CompanyDashboardOptions,
-  CompanyDashboardItem,
-} from './EntitySearchService';
-
 export { HybridSearchService } from './HybridSearchService';
 export type {
   HybridSearchOptions,

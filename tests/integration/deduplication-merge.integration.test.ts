@@ -247,7 +247,6 @@ async function setupTestContext(): Promise<TestContext> {
     mergeHistoryRepo,
     snapshotRepo,
     fieldProvenanceRepo,
-    deduplicationService,
   });
   await entityMergeService.initialize();
 

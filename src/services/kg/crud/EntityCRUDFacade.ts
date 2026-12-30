@@ -25,12 +25,9 @@ import type {
   EntityWithRelations,
   DeleteEntityResult,
 } from '../../../types/kg';
-import type { DuplicateSearchService } from '../search/DuplicateSearchService';
 import {
   EntityCreateService,
-  type DuplicateCheckCreateResult,
   type EntityCreateOptions,
-  type DuplicateCheckOptions,
 } from './EntityCreateService';
 import { EntityReadService } from './EntityReadService';
 import {
@@ -41,9 +38,6 @@ import {
   EntityLifecycleService,
   type EntityLifecycleOptions,
 } from './EntityLifecycleService';
-
-// Re-export types for backward compatibility
-export type { DuplicateCheckCreateResult } from './EntityCreateService';
 
 export class EntityCRUDFacade extends BaseService {
   constructor(
@@ -60,14 +54,6 @@ export class EntityCRUDFacade extends BaseService {
     // No initialization required - specialized services are already initialized
   }
 
-  /**
-   * Set duplicate search service for duplicate detection during creation
-   * Called after initialization to avoid circular dependency
-   */
-  setDuplicateSearchService(service: DuplicateSearchService): void {
-    this.createService.setDuplicateSearchService(service);
-  }
-
   // ==================== Create Operations ====================
 
   /**
@@ -79,18 +65,6 @@ export class EntityCRUDFacade extends BaseService {
     options?: EntityCreateOptions
   ): Promise<ServiceResult<Entity>> {
     return this.createService.create(type, data, options);
-  }
-
-  /**
-   * Create entity with optional duplicate detection
-   * Returns duplicates if found, allowing caller to decide action (skip, merge, or create anyway)
-   */
-  async createWithDuplicateCheck(
-    type: EntityType,
-    data: EntityCreateData,
-    options?: DuplicateCheckOptions
-  ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
-    return this.createService.createWithDuplicateCheck(type, data, options);
   }
 
   // ==================== Read Operations ====================

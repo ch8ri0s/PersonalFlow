@@ -175,37 +175,6 @@ describe('EntityServiceFacade graph-change emission (Story 80.2)', () => {
     });
   });
 
-  describe('createEntityWithDuplicateCheck', () => {
-    it('emits created for the entity it created', async () => {
-      const result = await facade.createEntityWithDuplicateCheck(
-        'Company',
-        { name: 'Dup Free' },
-        { skipDuplicateCheck: true }
-      );
-
-      expect(result.success).toBe(true);
-      expect(recording.changes).toEqual([
-        {
-          entity_type: 'Company',
-          operation: 'created',
-          entity_ids: [result.data!.entity!.id],
-        },
-      ]);
-    });
-
-    it('emits nothing when the transaction rolls back', async () => {
-      await inRolledBackTransaction(() =>
-        facade.createEntityWithDuplicateCheck(
-          'Company',
-          { name: 'Dup Never' },
-          { skipDuplicateCheck: true }
-        )
-      );
-
-      expect(recording.changes).toEqual([]);
-    });
-  });
-
   describe('updateEntity', () => {
     it('emits updated with the entity type and id', async () => {
       const contact = await seedContact();

@@ -83,13 +83,5 @@ describe('EntitySearchService', () => {
       const result = await service.findCompanyByDomain('example.com');
       expect(result.success).toBe(true);
     });
-
-    it('should get company dashboard', async () => {
-      const result = await service.getCompanyDashboard({
-        limit: 10,
-        sortBy: 'name',
-      });
-      expect(result.success).toBe(true);
-    });
   });
 });

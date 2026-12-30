@@ -128,7 +128,6 @@ export async function initializeWorkflowServices(
     mergeHistoryRepo,
     snapshotRepo,
     fieldProvenanceRepo,
-    deduplicationService,
     graphChangePort: dependencies.graphChangePort,
     blockingKeyService,
   });

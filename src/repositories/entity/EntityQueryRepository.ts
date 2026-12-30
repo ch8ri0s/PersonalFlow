@@ -27,11 +27,6 @@ import * as SearchHelper from '../helpers/EntitySearchHelper';
 // is reused (not mapRowToEntity) to preserve the exact legacy row shape
 // (valid_from/valid_to, raw is_current). Precedent: GraphConnectionRepository.
 import { RowTransformers } from '../../services/kg/search/helpers/RowTransformers';
-import {
-  CompanyDashboardHelper,
-  type CompanyDashboardOptions,
-  type CompanyDashboardItem,
-} from '../../services/kg/search/helpers/CompanyDashboardHelper';
 
 /**
  * Options for {@link EntityQueryRepository.searchScored}. Mirrors the keyword
@@ -549,18 +544,5 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       lastName.trim(),
     ]);
     return rows.map((row) => RowTransformers.rowToEntity(row));
-  }
-
-  /**
-   * Aggregated company dashboard rows (single JOIN + GROUP BY). Migrated from
-   * EntitySearchService.getCompanyDashboard (Phase 2); owns SQL build, execution
-   * and the DTO transform via CompanyDashboardHelper.
-   */
-  getCompanyDashboard(
-    options: CompanyDashboardOptions
-  ): CompanyDashboardItem[] {
-    const { sql, params } = CompanyDashboardHelper.buildDashboardSQL(options);
-    const rows = this.executeQuery<any>(sql, params);
-    return CompanyDashboardHelper.transformToCompanyDashboardItems(rows);
   }
 }

@@ -55,11 +55,6 @@ import type {
   PathResult,
 } from './search/NetworkSearchService';
 
-import type {
-  CompanyDashboardOptions,
-  CompanyDashboardItem,
-} from './search/EntitySearchService';
-
 // Re-export VectorService types for compatibility
 export interface VectorSearchResult {
   entityId: string;
@@ -90,8 +85,6 @@ export type {
   ConnectionDegreeStats,
   DegreeConnectionResult,
   DegreeConnectionOptions,
-  CompanyDashboardOptions,
-  CompanyDashboardItem,
   PathResult,
   HybridSearchOptions,
   HybridSearchResult,
@@ -368,16 +361,6 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   }
 
   /**
-   * Get company dashboard data with aggregated metrics
-   * Delegates to EntitySearchService
-   */
-  async getCompanyDashboard(
-    options: CompanyDashboardOptions = {}
-  ): Promise<ServiceResult<CompanyDashboardItem[]>> {
-    return this.entitySearchService.getCompanyDashboard(options);
-  }
-
-  /**
    * Find duplicates using vector similarity
    * Delegates to DuplicateSearchService
    * (This was a private method in original SearchService, exposed here for completeness)
@@ -411,14 +394,6 @@ export class SearchServiceFacade extends BaseService implements SearchService {
       threshold,
       maxResults
     );
-  }
-
-  /**
-   * Get the DuplicateSearchService instance for external use
-   * Used by EntityCRUDService for duplicate detection during creation
-   */
-  getDuplicateSearchService(): DuplicateSearchService {
-    return this.duplicateSearchService;
   }
 
   /**

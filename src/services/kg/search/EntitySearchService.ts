@@ -13,10 +13,6 @@ import { logService } from '../../../utils/logging';
 import { EntitySearchHelpers } from './helpers/EntitySearchHelpers';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
 import { RelationQueryRepository } from '../../../repositories/relation/RelationQueryRepository';
-import type {
-  CompanyDashboardOptions,
-  CompanyDashboardItem,
-} from './helpers/CompanyDashboardHelper';
 
 export interface SearchOptions {
   query: string;
@@ -35,15 +31,13 @@ export interface SearchResult<T = Entity> {
   highlights?: string[];
 }
 
-export type { CompanyDashboardOptions, CompanyDashboardItem };
-
 /**
  * EntitySearchService
  * Handles entity-specific search operations and queries
  */
 export class EntitySearchService extends BaseService {
-  private entityQueryRepo: EntityQueryRepository;
-  private relationQueryRepo: RelationQueryRepository;
+  private readonly entityQueryRepo: EntityQueryRepository;
+  private readonly relationQueryRepo: RelationQueryRepository;
 
   constructor(db: IDatabaseAccess) {
     super('EntitySearchService', db as any);
@@ -290,7 +284,7 @@ export class EntitySearchService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
-        const normalizedPhone = phone.replace(/\D/g, '');
+        const normalizedPhone = phone.replaceAll(/\D/g, '');
 
         const originalResults = await EntitySearchHelpers.findPhoneEntities(
           phone,
@@ -355,26 +349,6 @@ export class EntitySearchService extends BaseService {
       {
         service: this.serviceName,
         operation: 'findCompanyByDomain',
-      }
-    );
-  }
-
-  /**
-   * Get company dashboard data with aggregated metrics
-   * Optimized single-query approach for dashboard display
-   * Uses SQL JOIN and GROUP BY for maximum performance
-   *
-   * @param options - Filtering, pagination, and ordering options
-   * @returns ServiceResult with CompanyDashboardItem array
-   */
-  async getCompanyDashboard(
-    options: CompanyDashboardOptions = {}
-  ): Promise<ServiceResult<CompanyDashboardItem[]>> {
-    return safeExecute(
-      async () => this.entityQueryRepo.getCompanyDashboard(options),
-      {
-        service: this.serviceName,
-        operation: 'getCompanyDashboard',
       }
     );
   }

@@ -15,7 +15,10 @@
  * same-source downgrade, keep-separate (unresolvable for an unsaved row, on
  * both paths), in-file repeats and existing-vs-new. The preview
  * (`previewDuplicates`) and the commit (`bulkImport`) run the same matcher
- * and must name the same outcome per row.
+ * and must name the same outcome per row. In update mode a changed phone
+ * no longer vetoes a contact whose email agrees (DW-1305): there the import
+ * differs from the creation-time decision on purpose, pinned by
+ * `expectedInUpdate`.
  */
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -89,7 +92,13 @@ const EXISTING: Record<string, Row> = {
  * the auto threshold each case lands on, so a scoring change that moves a
  * case is seen here, not only as "both paths moved together".
  */
-const CASES: Array<{ name: string; row: Row; expected: string | null }> = [
+const CASES: Array<{
+  name: string;
+  row: Row;
+  expected: string | null;
+  /** Update mode's outcome when it differs (DW-1305), else `expected`. */
+  expectedInUpdate?: string;
+}> = [
   {
     name: 'exact email and name',
     row: {
@@ -149,6 +158,8 @@ const CASES: Array<{ name: string; row: Row; expected: string | null }> = [
       phone: '+44 20 7946 9999',
     },
     expected: null,
+    // DW-1305: update mode writes the new phone, so the email decides.
+    expectedInUpdate: 'alan',
   },
   {
     name: 'brand new person',
@@ -273,9 +284,14 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
   const items = (rows: Row[], source = CSV_SOURCE): BulkImportItem[] =>
     rows.map((data) => ({ entity_type: 'Contact', data: { ...data }, source }));
 
-  async function preview(rows: Row[], source = CSV_SOURCE) {
+  async function preview(
+    rows: Row[],
+    source = CSV_SOURCE,
+    duplicate_handling?: 'skip' | 'update'
+  ) {
     const result = await env.bulkImportService.previewDuplicates(
-      items(rows, source)
+      items(rows, source),
+      { duplicate_handling }
     );
     expect(result.success).toBe(true);
     return result.data!;
@@ -288,6 +304,15 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
         keyOf(canonical(row, CSV_SOURCE))
       );
       expect(keyOf(first!.match?.id ?? null)).toBe(expected);
+    });
+  }
+
+  for (const { name, row, expected, expectedInUpdate } of CASES) {
+    it(`update-mode preview: ${name}`, async () => {
+      const [first] = await preview([row], CSV_SOURCE, 'update');
+      expect(keyOf(first!.match?.id ?? null)).toBe(
+        expectedInUpdate ?? expected
+      );
     });
   }
 
@@ -312,9 +337,9 @@ describe('DW-1294: import dedup agrees with the canonical decision', () => {
     expect(report.errors).toEqual([]);
   });
 
-  it('commit (update) writes onto exactly the contacts the preview matched', async () => {
+  it('commit (update) writes onto exactly the contacts the update preview matched', async () => {
     const rows = CASES.map((c) => c.row);
-    const forecast = await preview(rows);
+    const forecast = await preview(rows, CSV_SOURCE, 'update');
 
     const result = await env.bulkImportService.bulkImport({
       items: items(rows),

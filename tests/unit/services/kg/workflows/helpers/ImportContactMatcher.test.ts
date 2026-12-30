@@ -10,6 +10,8 @@ import {
   ImportContactMatcher,
   ImportContactPoolError,
   MAX_CANDIDATES_PER_ROW,
+  importRowContact,
+  importUpdatedContact,
 } from '../../../../../../src/services/kg/workflows/helpers/ImportContactMatcher';
 import { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { BlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
@@ -266,5 +268,252 @@ describe('ImportContactMatcher (DW-1294)', () => {
       matcher.findDuplicate({ email: 'ann@example.com' })
     ).rejects.toBeInstanceOf(ImportContactPoolError);
     expect(loadContacts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ImportContactMatcher update mode (DW-1305)', () => {
+  const alan = contact('c-alan', {
+    first_name: 'Alan',
+    last_name: 'Turing',
+    email: 'alan@bletchley.example',
+    phone: '+44 20 7946 0001',
+  });
+  const changedPhone = {
+    first_name: 'Alan',
+    last_name: 'Turing',
+    email: 'alan@bletchley.example',
+    phone: '+44 20 7946 9999',
+  };
+  const update = { update: true };
+
+  it('same email with a changed phone: update mode matches, skip mode does not', async () => {
+    const { matcher } = matcherOver([alan]);
+    await expect(matcher.findDuplicate(changedPhone)).resolves.toBeNull();
+    await expect(
+      matcher.findDuplicate(changedPhone, undefined, {})
+    ).resolves.toBeNull();
+    await expect(
+      matcher.findDuplicate(changedPhone, undefined, update)
+    ).resolves.toBe(alan);
+  });
+
+  it('a changed phone in the phones list is ignored too', async () => {
+    const { matcher } = matcherOver([alan]);
+    const row = {
+      ...changedPhone,
+      phone: undefined,
+      phones: [{ number: '+44 20 7946 9999' }],
+    };
+    await expect(matcher.findDuplicate(row, undefined, update)).resolves.toBe(
+      alan
+    );
+  });
+
+  it('a different email stays a new contact', async () => {
+    const { matcher } = matcherOver([alan]);
+    await expect(
+      matcher.findDuplicate(
+        { ...changedPhone, email: 'a.turing@other.example' },
+        undefined,
+        update
+      )
+    ).resolves.toBeNull();
+  });
+
+  it('the same phone with a different email stays a new contact', async () => {
+    const { matcher } = matcherOver([alan]);
+    await expect(
+      matcher.findDuplicate(
+        {
+          ...changedPhone,
+          email: 'a.turing@other.example',
+          phone: '+44 20 7946 0001',
+        },
+        undefined,
+        update
+      )
+    ).resolves.toBeNull();
+  });
+
+  it('no email on the row: name + company with a changed phone stays a new contact', async () => {
+    const joan = contact('c-joan', {
+      first_name: 'Joan',
+      last_name: 'Clarke',
+      company: 'Bletchley Park',
+      phone: '+44 20 7946 0002',
+    });
+    const { matcher } = matcherOver([joan]);
+    await expect(
+      matcher.findDuplicate(
+        {
+          first_name: 'Joan',
+          last_name: 'Clarke',
+          company: 'Bletchley Park',
+          phone: '+44 20 7946 9999',
+        },
+        undefined,
+        update
+      )
+    ).resolves.toBeNull();
+  });
+
+  it('a role mailbox is no email evidence: stays a new contact', async () => {
+    const desk = contact('c-desk', {
+      first_name: 'Front',
+      last_name: 'Desk',
+      email: 'info@bletchley.example',
+      phone: '+44 20 7946 0003',
+    });
+    const { matcher } = matcherOver([desk]);
+    await expect(
+      matcher.findDuplicate(
+        {
+          first_name: 'Hugh',
+          last_name: 'Alexander',
+          email: 'info@bletchley.example',
+          phone: '+44 20 7946 9999',
+        },
+        undefined,
+        update
+      )
+    ).resolves.toBeNull();
+  });
+
+  it('a disagreeing LinkedIn URL still caps the pair, whatever the phone', async () => {
+    const linked = contact('c-linked', {
+      ...alan.properties,
+      linkedin_url: 'https://www.linkedin.com/in/alan-turing',
+    });
+    const { matcher } = matcherOver([linked]);
+    await expect(
+      matcher.findDuplicate(
+        {
+          ...changedPhone,
+          linkedin_url: 'https://www.linkedin.com/in/someone-else',
+        },
+        undefined,
+        update
+      )
+    ).resolves.toBeNull();
+  });
+
+  it('same source keeps its downgrade in update mode', async () => {
+    const appleAlan = contact('c-apple-alan', {
+      ...alan.properties,
+      source: 'apple',
+    });
+    const { matcher } = matcherOver([appleAlan]);
+    await expect(
+      matcher.findDuplicate(changedPhone, 'apple', update)
+    ).resolves.toBeNull();
+    await expect(
+      matcher.findDuplicate(changedPhone, 'csv_import_s1', update)
+    ).resolves.toBe(appleAlan);
+  });
+
+  it('an auto-band candidate is not rescored', async () => {
+    const unifiedMatcher = new UnifiedDedupMatcher();
+    const scorePair = vi.spyOn(unifiedMatcher, 'scorePair');
+    const { matcher } = matcherOver([alan], unifiedMatcher);
+    await matcher.findDuplicate(
+      { ...changedPhone, phone: '+44 20 7946 0001' },
+      undefined,
+      update
+    );
+    expect(scorePair).toHaveBeenCalledTimes(1);
+  });
+
+  it('the rescore never changes the row the caller passed', async () => {
+    const { matcher } = matcherOver([alan]);
+    const row = { ...changedPhone };
+    await matcher.findDuplicate(row, undefined, update);
+    expect(row).toEqual(changedPhone);
+  });
+
+  describe('rememberUpdated', () => {
+    const alanItem = {
+      entity_type: 'Contact' as const,
+      data: { first_name: 'Alan', last_name: 'Turing', phone: '+44 1' },
+      source: 'csv_import_s1',
+    };
+
+    it('importUpdatedContact overlays the row on the contact, keeping its id and source', () => {
+      const stored = { ...alan, source: 'apple' } as Entity;
+      expect(importUpdatedContact(stored, alanItem)).toMatchObject({
+        id: 'c-alan',
+        type: 'Contact',
+        name: 'Alan Turing',
+        source: 'apple',
+        properties: {
+          email: 'alan@bletchley.example',
+          phone: '+44 1',
+        },
+      });
+    });
+
+    it('later rows match the contact as the update leaves it', async () => {
+      const { matcher } = matcherOver([alan]);
+      const phoneOnly = {
+        first_name: 'Alan',
+        last_name: 'Turing',
+        phone: '+44 20 7946 9999',
+      };
+      await expect(matcher.findDuplicate(phoneOnly)).resolves.toBeNull();
+      matcher.rememberUpdated(
+        importUpdatedContact(alan, { ...alanItem, data: changedPhone })
+      );
+      await expect(matcher.findDuplicate(phoneOnly)).resolves.toMatchObject({
+        id: 'c-alan',
+      });
+    });
+
+    it('its undo restores the record indexed before (a rolled-back batch)', async () => {
+      const { matcher } = matcherOver([alan]);
+      await matcher.findDuplicate({ email: 'alan@bletchley.example' });
+      const undo = matcher.rememberUpdated(
+        importUpdatedContact(alan, {
+          ...alanItem,
+          data: { ...changedPhone, email: 'new@bletchley.example' },
+        })
+      );
+      await expect(
+        matcher.findDuplicate({ email: 'alan@bletchley.example' })
+      ).resolves.toBeNull();
+      undo();
+      await expect(
+        matcher.findDuplicate({ email: 'alan@bletchley.example' })
+      ).resolves.toBe(alan);
+      await expect(
+        matcher.findDuplicate({ email: 'new@bletchley.example' })
+      ).resolves.toBeNull();
+    });
+
+    it('its undo drops a record that was not indexed before', async () => {
+      const { matcher } = matcherOver([]);
+      await matcher.findDuplicate({ email: 'x@example.com' });
+      const created = importRowContact('row-1', {
+        ...alanItem,
+        data: changedPhone,
+      });
+      const undo = matcher.rememberUpdated(created);
+      await expect(matcher.findDuplicate(changedPhone)).resolves.toMatchObject({
+        id: 'row-1',
+      });
+      undo();
+      await expect(matcher.findDuplicate(changedPhone)).resolves.toBeNull();
+    });
+
+    it('forget clears the remembered record, so a later undo cannot resurrect it', async () => {
+      const { matcher } = matcherOver([alan]);
+      await matcher.findDuplicate({ email: 'alan@bletchley.example' });
+      matcher.forget('c-alan');
+      const undo = matcher.rememberUpdated(
+        importUpdatedContact(alan, { ...alanItem, data: changedPhone })
+      );
+      undo();
+      await expect(
+        matcher.findDuplicate({ email: 'alan@bletchley.example' })
+      ).resolves.toBeNull();
+    });
   });
 });

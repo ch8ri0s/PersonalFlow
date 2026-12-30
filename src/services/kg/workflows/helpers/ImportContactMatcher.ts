@@ -23,9 +23,22 @@
  * run without the pool would create every row unchecked (DW-1300).
  *
  * A contact the run creates is added to the index (built from its row,
- * `importRowContact`), so a later row of the same file matches it. An
- * UPDATE is not re-indexed: the preview cannot know the handling, so both
- * paths see existing contacts as they were before the run (DW-1305).
+ * `importRowContact`), so a later row of the same file matches it. In
+ * update mode a contact the run updates is re-indexed too, as the row
+ * leaves it (`importUpdatedContact`), on the preview and the commit alike
+ * (DW-1305).
+ *
+ * Update mode, changed phone (DW-1305, owner decision 2026-12-30): the
+ * evidence gate caps a pair whose phones disagree at `review`, so a row
+ * carrying an existing contact's email and a new phone used to create a
+ * second contact. An update writes the row's phone onto the contact, so in
+ * update mode the phone does not count against a candidate: a candidate
+ * short of `auto` is scored again without the row's phones, and taken when
+ * that score is `auto` AND its email agrees (`emailAgreed`).
+ * The email requirement keeps name + company corroboration and role
+ * mailboxes (no email evidence) from matching on a changed phone; the
+ * rescore keeps the same-source and keep-separate rules. Skip mode keeps
+ * the gate as is.
  *
  * Why not `DeduplicationService.findDuplicates`: it is a batch clustering
  * pipeline. It compares only the candidate list it is given (none = nothing
@@ -39,7 +52,10 @@ import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
 import type { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
 import { extractScoringFields } from '../deduplication/blocking/contactKeyFields';
-import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupMatcher';
+import type {
+  UnifiedDedupMatcher,
+  UnifiedMatchResult,
+} from '../deduplication/scoring/UnifiedDedupMatcher';
 import { scoreBestMatchCandidate } from '../contactWorkflow/creation/creationTimeDedupRouting';
 import type { ContactBlockingKeys } from '../../../../types/contact-blocking-key';
 
@@ -119,7 +135,56 @@ const kindOf = (key: string): KeyKind => key.split(':', 1)[0] as KeyKind;
  * stored entity takes.
  */
 export function importRowContact(id: string, item: BulkImportItem): Entity {
-  const data = item.data as Record<string, unknown>;
+  return indexRecord(id, item.data as Record<string, unknown>, item);
+}
+
+/**
+ * The record the run indexes for an existing contact an update-mode row
+ * wrote onto (DW-1305): its properties overlaid by the row, built the same
+ * way on the preview and the commit, so both match later rows against the
+ * contact as the update leaves it.
+ */
+export function importUpdatedContact(
+  match: Entity,
+  item: BulkImportItem
+): Entity {
+  return {
+    ...indexRecord(
+      match.id,
+      {
+        ...match.properties,
+        ...(item.data as Record<string, unknown>),
+      },
+      item
+    ),
+    source: match.source,
+  };
+}
+
+/** Options of one lookup. */
+export interface ImportLookupOptions {
+  /**
+   * The run writes the row onto the contact it matches (`update`): a
+   * changed phone does not keep a contact whose email agrees from matching.
+   */
+  update?: boolean;
+}
+
+/** Row keys whose values `extractScoringFields` reads as phones. */
+const ROW_PHONE_KEYS = ['phone', 'phones'] as const;
+
+/** The row without its phones, for the update-mode rescore. */
+function withoutPhones(row: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...row };
+  for (const key of ROW_PHONE_KEYS) delete rest[key];
+  return rest;
+}
+
+function indexRecord(
+  id: string,
+  data: Record<string, unknown>,
+  item: BulkImportItem
+): Entity {
   const name = [data.first_name, data.last_name]
     .filter((part) => typeof part === 'string' && part.trim() !== '')
     .join(' ');
@@ -135,6 +200,13 @@ export function importRowContact(id: string, item: BulkImportItem): Entity {
   };
 }
 
+/** The pair's emails agree (not merely both present or one missing). */
+function emailAgreed(scored: UnifiedMatchResult): boolean {
+  return scored.fieldBreakdown.some(
+    (f) => f.field === 'email' && f.agreement === 'agree'
+  );
+}
+
 /** One import run's matcher: shared by the preview and the commit. */
 export class ImportContactMatcher {
   private index: Map<string, Map<string, Entity>> | null = null;
@@ -142,6 +214,7 @@ export class ImportContactMatcher {
   /** A failed pool read, kept for the run: it is not retried per row. */
   private loadFailure: ImportContactPoolError | null = null;
   private readonly keysById = new Map<string, string[]>();
+  private readonly entityById = new Map<string, Entity>();
 
   constructor(private readonly deps: ImportContactMatcherDeps) {}
 
@@ -151,7 +224,8 @@ export class ImportContactMatcher {
    */
   async findDuplicate(
     data: Record<string, unknown>,
-    source?: string
+    source?: string,
+    options: ImportLookupOptions = {}
   ): Promise<Entity | null> {
     await this.ensureIndex();
     const candidates = this.candidatesFor(data);
@@ -159,23 +233,60 @@ export class ImportContactMatcher {
 
     let best: { entity: Entity; overall: number } | null = null;
     for (const candidate of candidates) {
-      const scored = scoreBestMatchCandidate(
-        this.deps.unifiedMatcher,
-        row as Parameters<typeof scoreBestMatchCandidate>[1],
-        candidate
-      );
-      if (scored?.band !== 'auto') continue;
-      if (!best || scored.overall > best.overall) {
-        best = { entity: candidate, overall: scored.overall };
+      const overall = this.autoScore(row, candidate, options);
+      if (overall === null) continue;
+      if (!best || overall > best.overall) {
+        best = { entity: candidate, overall };
       }
     }
     return best?.entity ?? null;
+  }
+
+  /**
+   * The candidate's score when it is this row, else null: the `auto` band,
+   * or in update mode the update-mode rescore (see the module comment).
+   */
+  private autoScore(
+    row: Record<string, unknown>,
+    candidate: Entity,
+    options: ImportLookupOptions
+  ): number | null {
+    const scored = this.score(row, candidate);
+    if (scored?.band === 'auto') return scored.overall;
+    if (!options.update) return null;
+    const rescored = this.score(withoutPhones(row), candidate);
+    return rescored?.band === 'auto' && emailAgreed(rescored)
+      ? rescored.overall
+      : null;
+  }
+
+  private score(row: Record<string, unknown>, candidate: Entity) {
+    return scoreBestMatchCandidate(
+      this.deps.unifiedMatcher,
+      row as Parameters<typeof scoreBestMatchCandidate>[1],
+      candidate
+    );
+  }
+
+  /**
+   * Re-index a contact the run updated (DW-1305); returns the undo that puts
+   * the record indexed before back (a rolled-back batch), or drops it when
+   * there was none.
+   */
+  rememberUpdated(entity: Entity): () => void {
+    const previous = this.entityById.get(entity.id);
+    this.remember(entity);
+    return () => {
+      if (previous) this.remember(previous);
+      else this.forget(entity.id);
+    };
   }
 
   /** A contact the run created: later rows match it. Replaces by id. */
   remember(entity: Entity): void {
     if (!this.index || entity.type !== 'Contact') return;
     this.forget(entity.id);
+    this.entityById.set(entity.id, entity);
     const keys = keysOf(
       this.deps.blockingKeys.computeKeys(
         extractScoringFields(entity.properties ?? {})
@@ -198,6 +309,7 @@ export class ImportContactMatcher {
     if (!keys || !this.index) return;
     for (const key of keys) this.index.get(key)?.delete(id);
     this.keysById.delete(id);
+    this.entityById.delete(id);
   }
 
   private async ensureIndex(): Promise<void> {

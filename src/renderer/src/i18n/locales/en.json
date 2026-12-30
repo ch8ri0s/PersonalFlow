@@ -3989,8 +3989,7 @@
           "lockNotice": "The import is running. You can close this dialog when it finishes.",
           "importingFiles_one": "Importing {{count}} file",
           "importingFiles_other": "Importing {{count}} files",
-          "progress": "{{percent}}% of the rows imported",
-          "close": "Close"
+          "progress": "{{percent}}% of the rows imported"
         }
       },
       "createContact": {

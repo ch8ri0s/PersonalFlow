@@ -86,6 +86,12 @@ export class EntityValidationService extends BaseService {
 
       if (typeof value === 'string') {
         sanitized[snakeCaseKey] = value.trim();
+      } else if (value instanceof Date) {
+        // #801: a Date has no own enumerable keys, so recursing stored `{}`.
+        // An invalid Date carries no value and is skipped like null.
+        if (!Number.isNaN(value.getTime())) {
+          sanitized[snakeCaseKey] = value.toISOString();
+        }
       } else if (Array.isArray(value)) {
         sanitized[snakeCaseKey] = value;
       } else if (typeof value === 'object') {

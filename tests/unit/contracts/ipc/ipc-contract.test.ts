@@ -149,6 +149,8 @@ describe('IPC contract — external URL allowlist (system:openExternal)', () => 
   it.each([
     'https://example.com/download/mac',
     'https://www.personalflow.ai.evil.com/download/mac',
+    // DW-1282: the shared policy refuses credentials even on an allowed host.
+    'https://evil@www.personalflow.ai/download/mac',
   ])('refuses %s without opening it', async (url) => {
     shell.openExternal.mockClear();
     const result = await systemClient.openExternal({ url });

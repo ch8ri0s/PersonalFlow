@@ -30,10 +30,6 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
   const metrics = useCompanyMetrics({ contacts, observations, relationships });
 
   const { insights, loading, error, generateInsights } = useCompanyInsights({
-    companyName,
-    contacts,
-    observations,
-    relationships,
     localInsights,
   });
 

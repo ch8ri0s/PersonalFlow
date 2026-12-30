@@ -99,7 +99,6 @@ export {
   userSchemas,
 } from './userSchemas';
 export {
-  intelligenceGenerateTextSchema,
   intelligenceGapAnalysisSchema,
   intelligenceAnalyzeDuplicatesSchema,
   intelligenceExtractionQueueStatusSchema,

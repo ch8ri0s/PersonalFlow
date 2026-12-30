@@ -60,7 +60,6 @@ export interface GmailScanOperations {
   ) => Promise<ServiceResult<GmailScanProgress>>;
   progress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;
-  status: () => Promise<ServiceResult<GmailScanProgress>>;
   createSuggestions: () => Promise<ServiceResult<GmailScanSuggestionsResult>>;
   'last-timestamp': () => Promise<ServiceResult<GmailScanLastTimestampResult>>;
 }

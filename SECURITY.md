@@ -27,7 +27,7 @@ Security fixes go into the latest release only.
 
 ## Security Architecture
 
-PersonalFLOW is a **local-first desktop application**. All data stays on the user's machine unless they explicitly configure external integrations (Gmail, LinkedIn).
+PersonalFLOW is a **local-first desktop application**. Contact data stays on the user's machine unless they connect an AI assistant, which receives what it looks up. The Gmail, LinkedIn, calendar and Outlook integrations are still in the code but switched off in this release.
 
 ### Electron Hardening
 

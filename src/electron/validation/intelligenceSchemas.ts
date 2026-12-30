@@ -11,11 +11,6 @@ import {
 import { NL_QUERY_MAX_CHARS } from '../../shared/nlQueryLimits';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
-export const intelligenceGenerateTextSchema = z.object({
-  prompt: z.string().min(1),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
 // Story 49.3 — per-contact gap analysis. Strict on purpose: there is no
 // staleness_days field, so no renderer can override the shared threshold.
 // Story 49.4 — include_dismissed returns hidden gaps too, annotated with
@@ -182,7 +177,6 @@ export const intelligenceNLQuerySchema = z.object({
 });
 
 export const intelligenceSchemas = {
-  generateText: intelligenceGenerateTextSchema,
   gapAnalysis: intelligenceGapAnalysisSchema,
   gapDisposition: intelligenceGapDispositionSchema,
   gapReview: intelligenceGapReviewSchema,

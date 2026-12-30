@@ -240,10 +240,13 @@ describe('Preload API Integration Tests', () => {
 
       // search.fullText
       kg.search.fullText('john', ['Contact']);
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:fullText', {
-        query: 'john',
-        entity_types: ['Contact'],
-      });
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
+        'kg:search:fullText',
+        {
+          query: 'john',
+          entity_types: ['Contact'],
+        }
+      );
     });
   });
 
@@ -313,17 +316,6 @@ describe('Preload API Integration Tests', () => {
   describe('Intelligence API', () => {
     it('should invoke AI operations', () => {
       const kg = getKgApi();
-
-      // intelligence.generateText
-      const prompt = 'Test prompt';
-      const options = { temperature: 0.7 };
-      kg.intelligence.generateText(prompt, options);
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:intelligence:generateText',
-        { prompt, options }
-      );
-
-      mockIpcRenderer.invoke.mockClear();
 
       // intelligence.nlQuery
       kg.intelligence.nlQuery('who works at Acme');

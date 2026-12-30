@@ -4815,7 +4815,8 @@ location: src/electron/handlers/migrated/intelligenceHandlers.ts (`kg:intelligen
 source_spec: `_bmad-output/implementation-artifacts/spec-91-11-the-ad-29-gate-in-ci.md`
 severity: low
 reason: The handler calls `kgIntelligenceService.generateText(...)`, but `IntelligenceServiceFacade` has no `generateText` (the service bag types it `any`, so typecheck does not see it). Any call throws a TypeError. It cannot become a second generation path, but it is a dead channel advertising one. Retire it with all its mirrors (preload, allowlists, schemas, operation types, contract snapshot) in one change, or route it through the port's `generateText` behind the status read.
-status: open
+status: done 2026-12-30
+resolution: Retired kg:intelligence:generateText: the handler registration, the intelligenceGenerateTextSchema and its schemas.ts re-export, the preload intelligenceAPI.generateText, IntelligenceOperations.generateText (kg-api-domains.d.ts), IntelligenceDirectOperations.generateText, the contract case, the ipc-contract-integrity snapshot line, and the handler, NL-query-handler and PreloadAPI tests for it. Its one live caller, useCompanyInsights, no longer makes the call and shows the local insights exactly as its catch-fallback did; the hook now takes only localInsights. The port's generateText (llmRegistry / GenerationPort) is untouched. Note: CompanyInsightsPanel itself is never imported anywhere, so the whole panel is unmounted UI (not removed here).
 
 ## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
 
@@ -5307,7 +5308,8 @@ location: src/renderer/src/ui/shadcn/dialog.tsx (`DialogContent`, `closeLabel` d
 source_spec: `_bmad-output/implementation-artifacts/spec-93-5-import-a-file-from-step-1.md`
 severity: low
 reason: Story 93.5 added `showCloseButton` and a `closeLabel` prop so the import dialog's X is translated, but the default stays the hard-coded English `'Close'` (the pre-existing sr-only label), so every other dialog in the app still announces "Close" in French. Translating the default inside the shadcn primitive means a `useTranslation` call in a shared UI file used by dozens of dialogs (and their tests' i18n mocks), which is wider than this story. Fix: resolve the default from a common key (e.g. `common.close`) inside `DialogContent`, then drop the explicit prop from the import dialog.
-status: open
+status: done 2026-12-30
+resolution: DialogContent (src/renderer/src/ui/shadcn/dialog.tsx) now names its corner X with t('common.close') when no closeLabel is passed; en.json has common.close "Close" and fr.json "Fermer". ImportFileDialog no longer passes closeLabel, and its now-unused onboarding.contacts.importFile.dialog.close key was removed from both locales. common.close was added to the test i18n catalog (tests/setup/i18n-setup.ts); tests/unit/components/ui/dialogCloseLabel.test.tsx covers the default, a language switch and an explicit label.
 
 ### DW-1240: Step 1's contact form requires a last name (decided without the owner)
 
@@ -5381,7 +5383,8 @@ location: src/electron/windowManager.ts:209-214 (`setWindowOpenHandler`), src/el
 source_spec: n/a
 severity: low-medium
 reason: The main window's `setWindowOpenHandler` passes any URL starting with `http://` or `https://` to `shell.openExternal` (and always denies the new window). `ALLOWED_EXTERNAL_HOSTNAMES` guards only the `system:openExternal` IPC path, so `window.open` and `target="_blank"` links reach the user's browser for any host. The reach is limited to http(s) (no `file:`, custom scheme or `javascript:`), and the renderer is sandboxed with context isolation, so this is an open redirect to the browser, not code execution: a renderer-side injection or a rendered untrusted link could open an arbitrary phishing or tracking site. The path is load-bearing: company website links (`CompaniesTable/cells/WebsiteCell.tsx`, `CompanyDetail/tabs/CompanyInfoTab.tsx`) open user-data domains through it, so applying the product allowlist as is would break them. Fix direction: route the handler through an exact-host check (the product allowlist, plus a separate user-data link policy: https only, no userinfo, optionally a confirm) and deny everything else, with a contract test on the handler.
-status: open
+status: done 2026-12-30
+resolution: Owner decision 2026-12-30: http and https links open; a link with an embedded username or password, or a bare IP address host, is refused; every other scheme stays blocked (option C). One shared policy, `src/electron/security/externalUrlPolicy.ts` (`evaluateExternalWebUrl`), runs on the WHATWG-parsed URL, so decimal, hex, octal, short and trailing-dot IPv4 forms and every IPv6 host are caught, and an uppercase scheme is the same link. The main window's `setWindowOpenHandler` now opens only allowed links (the normalised `href`) and logs the refusal reason; it still always denies a new Electron window. Before, it opened any string starting with lowercase `http://` or `https://`, so credential and IP links went through, and an uppercase `HTTPS://` link silently did nothing. `systemOpenExternalSchema` applies the same policy to web links on top of its host allowlist, which stays as that path's stricter rule; `mailto:` and `tel:` are unchanged. This tightens that path too: `https://evil@www.linkedin.com/` used to pass because its host is allowlisted. Tests: `tests/unit/electron/security/externalUrlPolicy.test.ts` (edge cases), `tests/unit/electron/windowOpenHandler.contract.test.ts` (contract on the real `createWindow` handler), credential and IP cases in `systemOpenExternalSchema.test.ts` and the IPC contract test. Found on the way: DW-1326.
 triaged: 2026-12-30 still open on dev 68fc0ed47, needs an owner decision on the user-data link policy, behaviour left unchanged. `setWindowOpenHandler` (windowManager.ts) still opens any `http(s)` URL. The renderer reaches it from three places, all user data: company website links (`WebsiteCell.tsx` via `window.open`; `CompanyInfoTab.tsx` via `target="_blank"`, which adds `https://` only when the value does not start with `http`) and meeting `personalLink` links (`ContactMethodsList.tsx`, `target="_blank"`). `FeedbackWidget` uses `system:openExternal` under Electron. Options: (A) apply `ALLOWED_EXTERNAL_HOSTNAMES` as is: breaks every company website and meeting link; (B) product allowlist plus a user-data policy of https only, no userinfo, no IP-literal host: blocks stored `http://` company sites; (C) as B but allow `http` too: no visible change for real data, closes userinfo and IP-literal tricks; (D) B or C plus a confirm dialog naming the host for any host outside the product allowlist. Recommendation: C, with one shared URL-policy function used by both the window-open handler and `systemOpenExternalSchema`, and a contract test on the handler. Add D later if rendered links can come from untrusted sources (imported notes, email bodies).
 
 ### DW-1292: 26 typed-client methods declare a channel main never registers, with no renderer caller
@@ -5391,7 +5394,8 @@ location: src/renderer/src/ipc/clients.ts (companyClient, contactQuickClient, co
 source_spec: n/a
 severity: low
 reason: The new IPC contract guard "every typed client method names a channel main registers, or has a reason" reads every method declared on a `createIPCClient<Ops>('ns')` client and checks `ns:method` against the main boot. 49 declared methods name an unregistered channel. 22 have a renderer caller on a dead path and are already explained in `SITE_ALLOWLIST` (#738, #743, #747). `contactBatchClient.create` was deleted with this entry. The other 26 are declared only: nothing calls them, and calling one would fail at runtime with no handler. `contactQuickClient` is dead as a whole. Fix direction: delete the 26 method declarations (and `contactQuickClient`), then drop their `DECLARED_CLIENT_ALLOWLIST` entries; the guard's stale check enforces the second step.
-status: open
+status: done 2026-12-30
+resolution: Deleted all 26 declared-only methods from CompanyOperations (getById, getAll, create, update, delete, getNotes, addNote, deleteNote), ContactStreamlinedOperations (checkDuplicates), DuplicateOperations (findAll, findForEntity, getGroups, getGroup, createBatch, getBatchQueue, markReviewed), GmailScanOperations (status), LinkedInOperations (profileSelected, clearCredentials, manual-login) and MergeOperations (canUndo, getHistory, getRecent, getSnapshots, restoreFromSnapshot), plus contactQuickClient and ContactQuickOperations whole. A grep of src/, tests/ and extensions/ for each client.method (dot and bracket access) found no caller for any of them, so none was kept. DECLARED_CLIENT_ALLOWLIST is now empty, and the eight company:* entries left over in ipc-mirror-baseline.json were dropped (the mirror ratchet asked for it). The *DirectOperations twins in the same files are untouched.
 seen-again: 2026-12-13 — the guard went red on dev for `companyClient.batchCreateCompanies` and `companyClient.extractCompaniesForReview`: DW-151 (#1232) deleted their only renderer callers and dropped their `SITE_ALLOWLIST` entries while #1229 landed this guard, so they fell into this declared-only set unexplained. #1236 deleted both declarations; the 26 declared-only methods above are unchanged.
 
 ## Deferred from: PR #1236 CI (Story 6-3 AC4 restore), 2026-12-12
@@ -5559,7 +5563,8 @@ location: src/renderer/src/utils/relationshipTransformers.ts (only its test and 
 source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
 severity: low
 reason: It carries its own backend/frontend relation-type unions (`reports_to`/`manages`, no other person types) that drift from `src/shared/relations/personRelationTypes.ts`. Labels now come from the `relationTypes.<type>.<side>` i18n keys. Fix direction: delete the module, its test and the mock import after a reachability check from `main.tsx`.
-status: open
+status: done 2026-12-30
+resolution: Deleted src/renderer/src/utils/relationshipTransformers.ts, its test and the vi.mock of it in tests/unit/renderer/KnowledgeGraphView.sigma.test.tsx, plus its eslint-suppressions.json entry and the quality-loop prompt's exclude-path for it. Reachability check: no file under src/ or extensions/ imported it (only the test and the mock), so nothing reachable from main.tsx used it; the same-named transformRelations in hooks/domain/useAllPaths.ts is a local function.
 
 ### DW-1309: The NL-query eval results were recorded with `reported_to` in the prompt
 
@@ -5712,4 +5717,13 @@ location: src/services/contact/DuplicateDecisionEngine.ts + index.ts, src/config
 source_spec: n/a
 severity: low
 reason: Nothing under `src/` imports `src/services/contact/` or `DuplicateDecisionEngine` (only `tests/unit/services/duplicate-decision-engine-roger-fedrer.test.ts`), and `deduplication.config.ts` is read only by that engine and by tests (`config.deduplication.test.ts`, `deduplication.config.test.ts`, `tests/integration/deduplication-tristate-flow.test.ts`). The module holds legacy tri-state thresholds (0.85 / 0.70) that differ from the canonical dedup config (`DeduplicationConfig.ts`, auto-merge 0.93 / review 0.65), which misleads readers. It was kept out of DW-1131 because the tristate integration test also drives live search code and needs a careful read first. Fix direction: confirm that no dynamic import or script reaches it, then delete the engine and the config module with the tests that only exercise them, and keep whatever the tristate test proves about live search.
+status: open
+
+### DW-1326: "Open System Settings" for Apple Contacts is always refused by `system:openExternal`
+
+origin: DW-1282 link policy, 2026-12-30
+location: src/renderer/src/pages/onboarding/step1/useAppleContactsRow.ts (`CONTACTS_PRIVACY_SETTINGS_URL`), src/renderer/src/components/settings/panels/hooks/useAppleSync.ts (`openSystemSettings`), src/electron/validation/systemSchemas.ts (`systemOpenExternalSchema`)
+source_spec: n/a
+severity: low
+reason: Both Apple Contacts flows send `x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts` through `systemClient.openExternal`. The schema accepts only `https`, `http`, `mailto` and `tel`, so the call always fails with VALIDATION_ERROR and System Settings never opens: onboarding logs a warning and the Settings panel ignores the result. Unit tests mock the client, so nothing catches it. Kept out of DW-1282, because the owner decision there keeps every other scheme blocked. Fix direction (owner call): allow this one exact URL (scheme plus pane) in the schema or in a dedicated `system:openPrivacySettings` channel, or drop the button and show the path to the setting as text.
 status: open

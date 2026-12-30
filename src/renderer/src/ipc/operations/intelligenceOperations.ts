@@ -108,15 +108,6 @@ export interface GapReviewPageView {
 
 export interface IntelligenceDirectOperations {
   /**
-   * Generate text using the local AI model
-   * Uses: window.kg.intelligence.generateText
-   */
-  generateText: (
-    prompt: string,
-    options?: Record<string, unknown>
-  ) => Promise<ServiceResult<unknown>>;
-
-  /**
    * Story 56.3 — persist extracted experiences[] as dated works_at history.
    * Uses: window.kg.intelligence.backfillCareerHistory
    */

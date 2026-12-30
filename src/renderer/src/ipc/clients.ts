@@ -40,7 +40,6 @@ import type {
   ContactOperations,
   ContactEntityOperations,
   ContactStreamlinedOperations,
-  ContactQuickOperations,
   WorkflowContactOperations,
   EntityDirectOperations,
   EntityInvokeOperations,
@@ -183,11 +182,11 @@ export const contactEntityClient =
  *
  * @example
  * ```typescript
- * // Get company by ID
- * const result = await companyClient.getById('uuid-123');
+ * // Search companies
+ * const result = await companyClient.search({ query: 'acme', limit: 10 });
  *
  * // Get company contacts
- * const contacts = await companyClient.getContacts('company-uuid');
+ * const contacts = await companyClient.getContacts({ companyId: 'company-uuid' });
  * ```
  */
 export const companyClient = createIPCClient<CompanyOperations>(
@@ -226,14 +225,8 @@ export const tagClient = createIPCClient<TagOperations>('tag', defaultConfig);
  *
  * @example
  * ```typescript
- * // Find all duplicate groups
- * const result = await duplicateClient.findAll({ entityType: 'Contact' });
- *
- * // Get a specific group
- * const group = await duplicateClient.getGroup('group-uuid');
- *
- * // Mark as reviewed
- * await duplicateClient.markReviewed('group-uuid', 'merge');
+ * // Dismiss a group (not duplicates)
+ * await duplicateClient.dismiss('group-uuid');
  * ```
  */
 /**
@@ -527,16 +520,6 @@ export const contactStreamlinedClient =
     'contact:streamlined',
     defaultConfig
   );
-
-/**
- * Contact Quick Client
- *
- * Handles contact:quick:* channels.
- */
-export const contactQuickClient = createIPCClient<ContactQuickOperations>(
-  'contact:quick',
-  defaultConfig
-);
 
 /**
  * Workflow Contact Client

@@ -10,9 +10,9 @@ import type { SessionEntity, UserEntity } from '../UserService.types';
  * Check if session is expired
  */
 export function isSessionExpired(session: SessionEntity): boolean {
-  const now = new Date();
-  const expiresAt = new Date(session.properties.expires_at);
-  return now > expiresAt;
+  const expiresAt = new Date(session.properties.expires_at).getTime();
+  // An unreadable expiry (rows stored before #801 was fixed) is expired.
+  return Number.isNaN(expiresAt) || Date.now() > expiresAt;
 }
 
 /**

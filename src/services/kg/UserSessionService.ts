@@ -115,6 +115,7 @@ export class UserSessionService {
             {
               type: 'Session',
               properties: { session_token: token },
+              strict_properties: true,
               limit: 1,
             },
             {
@@ -187,6 +188,7 @@ export class UserSessionService {
           {
             type: 'Session',
             properties: { session_token: token },
+            strict_properties: true,
             limit: 1,
           },
           {

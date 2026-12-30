@@ -28,8 +28,8 @@ npm ci
 npm run dev
 ```
 
-Gmail and Google Calendar need your own OAuth client: copy `.env.example` to
-`.env.local` and fill in the values. Everything else works without it.
+The Gmail, LinkedIn, calendar and Outlook integrations are switched off in this
+release, so no OAuth client or API key is needed.
 
 ## Branches
 

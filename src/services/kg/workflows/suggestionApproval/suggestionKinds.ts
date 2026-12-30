@@ -8,7 +8,7 @@
  * `SuggestionKind`, keeping the order the old guard chain used (a coalesced
  * LinkedIn-DMA event must win over a plain job-change hint). A row that
  * resolves to nothing — an agent kind whose applier has not shipped yet
- * (77.4 / 77.5 / 78.1), `merge_duplicate`, `enrich_data`, or any row whose
+ * (77.5 / 78.1; `new_relation` shipped with 95.7), `merge_duplicate`, `enrich_data`, or any row whose
  * `payload.kind` is not one of the known ones (a `contact` row included) —
  * throws `UnknownSuggestionKindError`, so approval can never fall back to
  * "create a Contact".
@@ -39,6 +39,9 @@ export const SUGGESTION_KINDS = [
   'employment_conflict',
   'linkedin_dma_job_change',
   'job_change_hint',
+  // Story 95.7: a person-to-person relation an assistant proposed
+  // (`link-contacts`); its one applier is `relationProposalApproval.ts`.
+  'new_relation',
 ] as const;
 
 export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
@@ -79,13 +82,15 @@ export function isAgentSource(source: string | undefined): source is string {
  * makes a new kind fail to compile until someone decides it here.
  *
  * Allowed: the kinds the Agent Surface and the Agent Sensor produce (a
- * proposed contact, a tag link, a job-change hint). Refused: kinds no agent
+ * proposed contact, a tag link, a job-change hint, a proposed person
+ * relation). Refused: kinds no agent
  * path produces, and every engine that rewrites an existing contact.
  */
 export const AGENT_MAY_PROPOSE = {
   contact: true,
   tag_link: true,
   job_change_hint: true,
+  new_relation: true,
   company: false,
   email: false,
   phone: false,
@@ -134,6 +139,9 @@ function resolveByShape(suggestion: AISuggestion): SuggestionKind {
     case 'email':
     case 'phone':
       return suggestion.suggestionType;
+    // Story 95.7: matched by type alone; its applier validates the payload.
+    case 'new_relation':
+      return 'new_relation';
     default:
       throw new UnknownSuggestionKindError(
         suggestion.suggestionType,

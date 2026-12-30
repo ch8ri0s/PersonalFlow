@@ -199,15 +199,19 @@ export const TOOL_PROJECTIONS: {
     reason: v,
     message: v,
   }),
+  // Story 95.7: a proposal (or the relation already recorded), never a
+  // created relation.
   'link-contacts': obj({
     ...WRITE_RESULT,
-    relation: obj({
-      id: v,
+    suggestion_id: v,
+    proposal: obj({
       type: v,
       from: contact,
       to: contact,
       context: freeText(),
     }),
+    existing: obj({ type: v, from: contact, to: contact, ended: v }),
+    message: v,
   }),
   'remove-relation': obj({
     ...WRITE_RESULT,

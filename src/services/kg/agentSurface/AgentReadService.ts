@@ -65,6 +65,9 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
 import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
 import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
+import { createPersonDuplicateRule } from '../validation/personRelationRules';
+import type { PersonDuplicateRefusal } from '../validation/RelationshipValidator.types';
+import type { PersonRelationType } from '../../../shared/relations/personRelationTypes';
 
 /** The services an `AgentReadService` delegates to, narrowed to their reads. */
 export interface AgentReadServiceDeps {
@@ -318,6 +321,40 @@ export class AgentReadService {
       this.relationRepo.findKnownPersonallyMarker(contactId)?.is_current ===
       true
     );
+  }
+
+  /**
+   * Story 95.7 — `link-contacts`' duplicate check, before it proposes: the
+   * stored relation that already holds the fact `from -[type]-> to` (same
+   * direction, or the reverse / inverse; current or ended), as the one 95.1
+   * rule (`createPersonDuplicateRule`) finds it, or null when none does.
+   * Read-only. An endpoint that is not (or no longer) in scope answers
+   * `{ missing: id }`, never null: a fact must not read as "not recorded"
+   * because an endpoint vanished between the caller's load and this read.
+   */
+  async findRecordedPersonFact(
+    scope: AgentReadScope,
+    request: { from_id: string; to_id: string; type: PersonRelationType }
+  ): Promise<
+    { existing: PersonDuplicateRefusal } | { missing: string } | null
+  > {
+    const [from, to] = await Promise.all([
+      this.getEntity(scope, request.from_id),
+      this.getEntity(scope, request.to_id),
+    ]);
+    if (!from) return { missing: request.from_id };
+    if (!to) return { missing: request.to_id };
+    const verdict = await createPersonDuplicateRule(
+      this.deps.db,
+      request.type
+    ).validate({
+      from_entity_id: request.from_id,
+      to_entity_id: request.to_id,
+      relation_type: request.type,
+      from_entity: from,
+      to_entity: to,
+    });
+    return verdict.duplicate ? { existing: verdict.duplicate } : null;
   }
 
   /**

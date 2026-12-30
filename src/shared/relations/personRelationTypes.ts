@@ -3,7 +3,7 @@
  * Story 95.1 — the one person-to-person relation vocabulary.
  *
  * The single source for the IPC Zod enum (`relationSchemas.ts`), the MCP
- * vocabulary (`LINK_RELATION_TYPES`) and the `RelationType` union. Drift
+ * vocabulary (`link-contacts`' type enum) and the `RelationType` union. Drift
  * tests fail when any of them lists a person type this module lacks (or the
  * reverse).
  *

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Icon components for each suggestion type — extracted from `SuggestionCard`
- * (which is at its max-lines cap) so the card component stays focused on
- * layout/behaviour. Purely presentational, no logic.
+ * Icon components and label keys for each suggestion type — extracted from
+ * `SuggestionCard` (which is at its max-lines cap) so the card component
+ * stays focused on layout/behaviour. Purely presentational, no logic.
  */
 import * as React from 'react';
 import type { SuggestionType } from '../../hooks/ai/useSuggestions';
@@ -88,6 +88,23 @@ export const typeIcons: Record<SuggestionType, React.ReactNode> = {
       />
     </svg>
   ),
+  // Story 95.7 — two people, for a person relation an assistant proposed.
+  new_relation: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
+      />
+    </svg>
+  ),
   // Story 55.6 — briefcase-ish icon for a possible job change.
   job_change: (
     <svg
@@ -105,4 +122,17 @@ export const typeIcons: Record<SuggestionType, React.ReactNode> = {
       />
     </svg>
   ),
+};
+
+/**
+ * i18n keys for suggestion type labels
+ */
+export const typeLabelKeys: Record<SuggestionType, string> = {
+  contact: 'suggestions.contact',
+  company: 'suggestions.company',
+  email: 'suggestions.email',
+  phone: 'suggestions.phone',
+  relationship: 'suggestions.relationship',
+  job_change: 'suggestions.jobChange',
+  new_relation: 'suggestions.relation.type',
 };

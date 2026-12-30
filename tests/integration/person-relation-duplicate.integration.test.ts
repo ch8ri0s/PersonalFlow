@@ -2,7 +2,8 @@
 /**
  * Story 95.1 — one row per person relation, against real SQLite and the real
  * RelationshipServiceFacade (the service behind IPC `kg:relation:create`),
- * reached through the MCP `link-contacts` handler.
+ * reached through the MCP `link-contacts` handler (Story 95.7: which answers
+ * `already_recorded` and proposes nothing).
  *
  * A duplicate reverse / inverse fact is refused by `RelationshipValidator`
  * with a message naming the stored relation — the assistant never sees a raw
@@ -12,10 +13,12 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 vi.unmock('better-sqlite3');
 import { createTestDatabaseService } from '../helpers/test-database';
 import {
+  createDatabaseWrapper,
   createEntityServiceFacade,
   createRelationshipServiceFacade,
 } from '../helpers/facade-factory';
 import { createLinkContactsHandler } from '../../src/mcp/plugins/relationships/tools/linkContacts';
+import { AgentReadService } from '../../src/services/kg/agentSurface/AgentReadService';
 import type { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 
@@ -23,6 +26,7 @@ describe('person relations: duplicate facts (real services, Story 95.1)', () => 
   let entityService: EntityServiceFacade;
   let relationshipService: RelationshipServiceFacade;
   let link: ReturnType<typeof createLinkContactsHandler>;
+  let createProposal: ReturnType<typeof vi.fn>;
   let ana: string;
   let ben: string;
 
@@ -55,41 +59,64 @@ describe('person relations: duplicate facts (real services, Story 95.1)', () => 
     ana = await createContact('Ana', 'Ruiz');
     await relationshipService.initialize();
     ben = await createContact('Ben', 'Ortiz');
+    const getEntity = async (_scope: unknown, id: string) => {
+      const r = await entityService.getEntity(id);
+      return r.data ?? null;
+    };
+    createProposal = vi.fn();
     link = createLinkContactsHandler({
-      relationshipService,
       agentReadService: {
-        getEntity: async (_scope: unknown, id: string) => {
-          const r = await entityService.getEntity(id);
-          return r.data ?? null;
-        },
+        getEntity,
+        // The real AgentReadService method, over this database.
+        findRecordedPersonFact: (scope: unknown, request: unknown) =>
+          AgentReadService.prototype.findRecordedPersonFact.call(
+            { getEntity, deps: { db: createDatabaseWrapper(dbService.db) } },
+            scope as never,
+            request as never
+          ),
       },
+      aiSuggestionRepository: { create: createProposal },
     } as never);
   });
 
-  it('link-contacts refuses a symmetric reverse with the naming message', async () => {
-    const first = await callLink({ from_id: ben, to_id: ana, type: 'knows' });
-    expect(first.isError).toBeUndefined();
+  // Story 95.7: link-contacts only proposes; its duplicate check is the same
+  // 95.1 rule, answered `already_recorded` before any proposal is written.
+  it('link-contacts refuses a symmetric reverse as already recorded', async () => {
+    await relationshipService.createRelation({
+      from: ben,
+      to: ana,
+      type: 'knows',
+    });
 
     const dup = await callLink({ from_id: ana, to_id: ben, type: 'knows' });
-    expect(dup.isError).toBe(true);
-    expect(dup.text).toContain(
-      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz knows Ana Ruiz'
-    );
+    expect(dup.isError).toBeUndefined();
+    expect(JSON.parse(dup.text)).toMatchObject({
+      result: 'refused',
+      reason: 'already_recorded',
+      existing: { type: 'knows', from: { id: ben }, to: { id: ana } },
+    });
     expect(dup.text).not.toContain('UNIQUE constraint failed');
+    expect(createProposal).not.toHaveBeenCalled();
   });
 
   it('link-contacts refuses reports_to when manages is already current', async () => {
-    await callLink({ from_id: ben, to_id: ana, type: 'manages' });
+    await relationshipService.createRelation({
+      from: ben,
+      to: ana,
+      type: 'manages',
+    });
 
     const dup = await callLink({
       from_id: ana,
       to_id: ben,
       type: 'reports_to',
     });
-    expect(dup.isError).toBe(true);
-    expect(dup.text).toContain(
-      'Ana Ruiz and Ben Ortiz are already recorded: Ben Ortiz manages Ana Ruiz'
-    );
+    expect(JSON.parse(dup.text)).toMatchObject({
+      result: 'refused',
+      reason: 'already_recorded',
+      existing: { type: 'manages', ended: false },
+    });
+    expect(createProposal).not.toHaveBeenCalled();
   });
 
   it('a same-direction repeat is refused by name, not by the unique index', async () => {

@@ -89,14 +89,14 @@ const FIELD_CASES: FieldCase[] = [
     read: (b) => b.connections[0].relationship.context,
   },
   {
-    label: 'link-contacts relation.context',
+    label: 'link-contacts proposal.context',
     tool: 'link-contacts',
     build: (text) => {
       const p = clone(TOOL_FIXTURES['link-contacts']) as Json;
-      p.relation.context = text;
+      p.proposal.context = text;
       return p;
     },
-    read: (b) => b.relation.context,
+    read: (b) => b.proposal.context,
   },
   {
     label: 'get-relations relations[].properties (nested string)',

@@ -309,15 +309,17 @@ export const TOOL_FIXTURES: {
     message:
       '1 queued for review in PersonalFLOW → Suggestions; the user decides whether each becomes a contact.',
   },
+  // Story 95.7: a proposal, never a created relation.
   'link-contacts': {
-    relation: {
-      id: IDS.relation,
+    proposal: {
       type: 'knows',
       from: tainted({ id: IDS.alex, name: 'Alex Rivera' }),
       to: tainted({ id: IDS.sam, name: 'Sam Okonkwo' }),
       context: 'Introduced by Kim',
     },
-    result: 'applied',
+    result: 'proposed',
+    suggestion_id: 'sug-link-1',
+    message: 'Queued for review in PersonalFLOW → Suggestions.',
   },
   'remove-relation': {
     removed: true,

@@ -27,7 +27,6 @@ describe('collectSkillCatalog', () => {
 
     for (const unserved of [
       'update-contact',
-      'link-contacts',
       'add-note',
       'remove-relation',
       'record-interaction',

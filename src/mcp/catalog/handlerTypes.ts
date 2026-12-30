@@ -17,10 +17,13 @@ import type { AgentToolMode } from '../../shared/agentSurface/agentHostGrant';
  * Interim reaches past the service layer, each with its exit story. No `db`
  * (Story 70.2 moved `crm-summary` and `update-contact` behind services). The
  * allowlist in `tests/unit/mcp/catalog/catalogBindings.test.ts` pins exactly
- * these two (tool, member) pairs and may only shrink:
+ * these three (tool, member) pairs — across every plugin file, a helper
+ * counting for the tool it is mapped to — and may only shrink:
  *
  * - `record-interaction` → `repositoryManager` (exit: 78.1)
  * - `propose-contact` → `aiSuggestionRepository` (exit: 77.6)
+ * - `link-contacts` → `aiSuggestionRepository` (exit: 77.6), through its
+ *   helper `plugins/relationships/relationProposal.ts` (Story 95.7)
  */
 export type InterimNonServiceReach = InterimRepositoryReach;
 

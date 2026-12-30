@@ -143,6 +143,17 @@ describe('Suggestion IPC Handlers', () => {
       );
     });
 
+    it('admits type new_relation and passes it to querySuggestions (Story 95.7)', async () => {
+      const config = registeredHandlers.get('suggestion:list');
+      const parsed = config.schema.safeParse({ type: 'new_relation' });
+      expect(parsed.success).toBe(true);
+
+      await config.handler(parsed.data);
+      expect(mockSuggestionInstance.querySuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({ suggestionType: 'new_relation' })
+      );
+    });
+
     it('rejects an invalid order_by via the registered Zod schema (never reaches the service)', () => {
       // The real IPCHandlerFactory runs `config.schema.safeParse(params)` and
       // returns a validation error BEFORE invoking `config.handler`

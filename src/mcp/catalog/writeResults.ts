@@ -29,7 +29,12 @@ export type WriteResultCode = (typeof WRITE_RESULT_CODES)[number];
  *
  * Emitted today: `dismissed`, `already_contact`, `already_pending`,
  * `invalid`, `pending_cap` (Story 77.1) and `over_limit` (Story 77.3, a
- * batch over `PROPOSE_BATCH_MAX_ITEMS`). Reserved for later stories:
+ * batch over `PROPOSE_BATCH_MAX_ITEMS`) and `already_recorded`
+ * (Story 95.7, `link-contacts`: the two contacts are already linked this
+ * way, current or ended, under the 95.1 matching — the reverse direction
+ * counts only for a symmetric type or `reports_to`↔`manages`;
+ * `link-contacts` also answers `already_pending` / `dismissed` for the same
+ * link in Suggestions). Reserved for later stories:
  * `human_owned` (77.4 / 77.5 edits),
  * `tool_off` and `not_available_to_hosts` (per-item answers inside a batch,
  * 77.2–77.5). A whole call the gate or the dispatcher refuses (`TOOL_OFF`,
@@ -46,6 +51,7 @@ export const WRITE_REFUSAL_REASONS = [
   'tool_off',
   'not_available_to_hosts',
   'pending_cap',
+  'already_recorded',
 ] as const;
 
 export type WriteRefusalReason = (typeof WRITE_REFUSAL_REASONS)[number];

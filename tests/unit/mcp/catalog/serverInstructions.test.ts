@@ -42,7 +42,9 @@ describe('renderServerInstructions', () => {
       expect(text).not.toContain(entry.name);
       expect(text).toContain(entry.title);
     }
-    expect(text).toContain('Proposing a contact: add-contact.');
+    expect(text).toContain(
+      'Proposing contacts and links: add-contact, link-contacts.'
+    );
     expect(text).toMatch(/Assistants are not given .+ or .+, and never merge/);
   });
 

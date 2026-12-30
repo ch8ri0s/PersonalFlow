@@ -147,6 +147,51 @@ describe('AgentReadService (Story 72.5)', () => {
     });
   });
 
+  describe('findRecordedPersonFact (Story 95.7)', () => {
+    it('finds an ended relation recorded the other way round', async () => {
+      const found = await service.findRecordedPersonFact(scope, {
+        from_id: 'bob',
+        to_id: 'ada',
+        type: 'knows',
+      });
+      expect(found?.existing).toEqual(
+        expect.objectContaining({
+          from_entity_id: 'ada',
+          to_entity_id: 'bob',
+          relation_type: 'knows',
+          is_ended: true,
+        })
+      );
+    });
+
+    it('is null for a fact not yet recorded', async () => {
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'ada',
+          to_id: 'bob',
+          type: 'mentored_by',
+        })
+      ).toBeNull();
+    });
+
+    it('answers the endpoint missing (never "not recorded") when it is outside the scope or gone', async () => {
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'ada',
+          to_id: 'carl',
+          type: 'knows',
+        })
+      ).toEqual({ missing: 'carl' });
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'gone',
+          to_id: 'ada',
+          type: 'knows',
+        })
+      ).toEqual({ missing: 'gone' });
+    });
+  });
+
   describe('scope', () => {
     it('carries the hidden Company keys and the D7 legacy-text contacts', () => {
       expect([...scope.hidden_company_keys].sort()).toEqual([

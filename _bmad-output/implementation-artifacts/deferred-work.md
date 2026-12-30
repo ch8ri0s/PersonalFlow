@@ -5783,3 +5783,21 @@ source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
 severity: low
 reason: The retired BFS yielded the event loop every 64 nodes (Story 70.4). The intro-path search does one edge read plus an in-memory search with no yield, so on a 10,000-contact graph each agent `find-path` call holds main for roughly the app's `kg:search` time, and an agent burst queues them. Chunk the walk with yields, or run it off main, if burst lag shows up in `agentBurst.perf`.
 status: open
+
+### DW-1321: A relation proposal whose endpoint is gone fails at accept with raw validator text
+
+origin: Story 95.7 review, 2026-12-30
+location: src/services/kg/workflows/suggestionApproval/relationProposalApproval.ts, src/renderer/src/hooks/ai/useSuggestions.ts (`toast.error(result.error)`)
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: medium
+reason: When a proposed contact is deleted or merged before Accept, `createRelation` refuses and the toast shows untranslated text with a raw id; the card stays pending until dismissed by hand. Every suggestion kind surfaces `result.error` raw today. Return a coded outcome (endpoint gone), translate it, and resolve merge survivors or offer to dismiss.
+status: open
+
+### DW-1322: Bulk approve does not report relation proposals accepted as duplicates
+
+origin: Story 95.7 review, 2026-12-30
+location: src/renderer/src/hooks/ai/useSuggestions.ts (bulk approve), SuggestionWorkflowService bulk path
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: Only single approve uses `showApprovalToast`; a bulk approve counts a duplicate no-op as approved in the generic success toast. Carry the duplicate count in the bulk result and word it.
+status: open

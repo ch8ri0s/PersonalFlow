@@ -17,27 +17,16 @@ import { Button } from '../../ui/shadcn/button';
 import { Badge } from '../../ui/shadcn/badge';
 import { ConfidenceBadge } from '../ai/ConfidenceBadge';
 import { cn } from '../../lib/utils';
-import { typeIcons } from './SuggestionTypeIcons';
+import { typeIcons, typeLabelKeys } from './SuggestionTypeIcons';
 import { SuggestionSourceLine } from './SuggestionSourceLine';
 import { DuplicateFlag } from './duplicate/DuplicateFlag';
 import { ContactProposalFields } from './ContactProposalFields';
+import { RelationProposalLine } from './RelationProposalLine';
 import {
   possibleDuplicateOf,
   proposedCompanyName,
 } from './duplicate/proposalPayload';
-import type { Suggestion, SuggestionType } from '../../hooks/ai/useSuggestions';
-
-/**
- * i18n keys for suggestion type labels
- */
-const typeLabelKeys: Record<SuggestionType, string> = {
-  contact: 'suggestions.contact',
-  company: 'suggestions.company',
-  email: 'suggestions.email',
-  phone: 'suggestions.phone',
-  relationship: 'suggestions.relationship',
-  job_change: 'suggestions.jobChange',
-};
+import type { Suggestion } from '../../hooks/ai/useSuggestions';
 
 export interface SuggestionCardProps {
   suggestion: Suggestion;
@@ -107,6 +96,7 @@ const getDisplayName = (
           t('suggestions.employmentConflict')
         : t('suggestions.newRelationship'),
     job_change: () => t('suggestions.jobChangeTitle'),
+    new_relation: () => t('suggestions.relation.title'),
   };
 
   return handlers[suggestionType]?.() ?? t('suggestions.unknown');
@@ -414,6 +404,9 @@ export const SuggestionCard = ({
         )}
         {suggestion.suggestionType === 'contact' && (
           <ContactProposalFields payload={suggestion.payload} />
+        )}
+        {suggestion.suggestionType === 'new_relation' && (
+          <RelationProposalLine suggestion={suggestion} />
         )}
         <SuggestionSourceLine
           sourceContext={suggestion.sourceContext}

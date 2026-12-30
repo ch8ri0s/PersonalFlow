@@ -31,27 +31,9 @@ import {
   type PersonRelationType,
 } from '../../../../../shared/relations/personRelationTypes';
 import type { RecordLabel } from '../../../hooks/domain/useRecordLabels';
-import type { DuplicateRelationRefusal } from '../../../ipc/operations/relationOperations';
+import { describeDuplicateRelation } from '../../../utils/duplicateRelation';
 import { ContactPicker } from './ContactPicker';
 import type { AddRelationResult } from './useContactRelationships';
-
-type Translate = ReturnType<typeof useTranslation>['t'];
-
-/** "Already recorded: Ben Ortiz manages Ana Ruiz." (+ Past guidance) */
-function describeDuplicate(
-  t: Translate,
-  duplicate: DuplicateRelationRefusal
-): string {
-  const unnamed = t('contacts.relationships.unnamed');
-  const sentence = t('contacts.relationships.duplicate', {
-    from: duplicate.fromName ?? unnamed,
-    relation: t(personRelationLabelKey(duplicate.relationType, 'from')),
-    to: duplicate.toName ?? unnamed,
-  });
-  return duplicate.isEnded
-    ? `${sentence} ${t('contacts.relationships.duplicateEnded')}`
-    : sentence;
-}
 
 export interface AddRelationshipDialogProps {
   open: boolean;
@@ -110,7 +92,7 @@ export const AddRelationshipDialog: React.FC<AddRelationshipDialogProps> = ({
     // other failure text is English or raw, so it is never shown.
     setError(
       result.duplicate
-        ? describeDuplicate(t, result.duplicate)
+        ? describeDuplicateRelation(t, result.duplicate)
         : t('contacts.relationships.saveError')
     );
   };

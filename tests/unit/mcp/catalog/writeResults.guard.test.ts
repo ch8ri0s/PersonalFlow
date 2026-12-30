@@ -73,6 +73,7 @@ describe('writeResults vocabulary', () => {
       'tool_off',
       'not_available_to_hosts',
       'pending_cap',
+      'already_recorded',
     ]);
   });
 
@@ -313,13 +314,15 @@ describe('every agent write tool answers through writeResults.ts', () => {
     );
   });
 
-  it('link-contacts returns applied', async () => {
+  it('link-contacts returns proposed (Story 95.7)', async () => {
     const handler = createLinkContactsHandler({
-      agentReadService: { getEntity: vi.fn().mockResolvedValue(contact) },
-      relationshipService: {
-        createRelation: vi
-          .fn()
-          .mockResolvedValue({ success: true, data: { id: 'r-1' } }),
+      agentReadService: {
+        getEntity: vi.fn().mockResolvedValue(contact),
+        findRecordedPersonFact: vi.fn().mockResolvedValue(null),
+      },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockResolvedValue({ id: 'sug-1' }),
       },
     } as any);
     expectWriteResult(

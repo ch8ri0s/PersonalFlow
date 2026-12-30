@@ -353,7 +353,7 @@
         "legacy-unnamed": "un assistant sans nom"
       },
       "emptyTitle": "Aucune suggestion des assistants",
-      "emptyDescription": "Les contacts proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
+      "emptyDescription": "Les contacts et les liens proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
     },
     "duplicate": {
       "flag": "Doublon possible de {{name}}",
@@ -409,6 +409,17 @@
       "tags": "Tags : {{tags}}",
       "linkedin": "LinkedIn : {{url}}",
       "note": "Note : {{excerpt}}"
+    },
+    "relation": {
+      "type": "Lien proposé",
+      "title": "Relation proposée",
+      "context": "Contexte : {{context}}",
+      "accepted": "Acceptée : la relation figure sur les deux profils.",
+      "acceptedNoop": "Acceptée, rien n'a été ajouté.",
+      "dismissed": "Rejetée : aucune relation n'a été ajoutée.",
+      "acceptSuccess": "Relation ajoutée",
+      "acceptDescription": "Elle figure désormais sur le profil des deux contacts.",
+      "acceptedDuplicate": "Rien n'a été ajouté"
     }
   },
   "contacts": {

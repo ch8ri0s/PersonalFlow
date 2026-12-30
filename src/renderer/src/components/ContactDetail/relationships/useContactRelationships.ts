@@ -16,10 +16,10 @@ import type {
 } from '../../../ipc/operations/relationOperations';
 import {
   DUPLICATE_RELATION_CODE,
-  isPersonRelationType,
   type PersonRelationType,
 } from '../../../../../shared/relations/personRelationTypes';
 import { useRecordChangeRefresh } from '../../../hooks/domain/useRecordChangeRefresh';
+import { readDuplicateRelation } from '../../../utils/duplicateRelation';
 
 /** An End or Delete outcome; a failure is shown with a translated message. */
 export interface RelationWriteResult {
@@ -66,19 +66,9 @@ interface WriteOutcome {
 
 /** The stored relation of a duplicate refusal, or null for any other failure. */
 function duplicateOf(result: WriteOutcome): DuplicateRelationRefusal | null {
-  const raw = result.details;
-  if (result.code !== DUPLICATE_RELATION_CODE) return null;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const d = raw as Record<string, unknown>;
-  const isNameOrNull = (v: unknown) => typeof v === 'string' || v === null;
-  const valid =
-    typeof d.fromEntityId === 'string' &&
-    typeof d.toEntityId === 'string' &&
-    isNameOrNull(d.fromName) &&
-    isNameOrNull(d.toName) &&
-    isPersonRelationType(d.relationType) &&
-    typeof d.isEnded === 'boolean';
-  return valid ? (d as unknown as DuplicateRelationRefusal) : null;
+  return result.code === DUPLICATE_RELATION_CODE
+    ? readDuplicateRelation(result.details)
+    : null;
 }
 
 export function useContactRelationships(

@@ -40,6 +40,12 @@ export interface ApplierOutcome {
    * workflow emits them through the port after the status flip.
    */
   announce_contact_ids?: string[];
+  /**
+   * Story 95.7: keys merged into the suggestion's payload before its status
+   * flips, in the approval transaction (a `new_relation` accepted as a
+   * duplicate keeps the stored relation, so its card can say so).
+   */
+  payload_patch?: Record<string, unknown>;
 }
 
 export type SuggestionApplier = (

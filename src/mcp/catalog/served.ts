@@ -5,7 +5,8 @@
  * the app's ledger, which serve the profile's entries whose class is in
  * {@link LEDGER_SERVED_CLASSES}, plus the write tools named in
  * {@link LEDGER_SERVED_WRITE_TOOLS}. Every other write tool stays unlisted
- * until it proposes too (`update-contact`, the 77.5 tools), and a call to one
+ * until it proposes too (`update-contact`, the 77.5 tools; `remove-relation`
+ * never), and a call to one
  * is refused `NOT_AVAILABLE_TO_HOSTS`.
  *
  * Pure catalog data, so the ledger (`agentDispatcher/ledgerCatalog.ts`) and
@@ -24,11 +25,14 @@ export const LEDGER_SERVED_CLASSES: readonly AgentToolClass[] = [
 
 /**
  * Story 77.4: write tools served by name, each one whose handler writes
- * nothing before the user approves. Grows with 77.5 / the `update-contact`
- * follow-up.
+ * nothing before the user approves. Story 95.7 added `link-contacts`, which
+ * queues a `new_relation` proposal. Grows with 77.5 / the `update-contact`
+ * follow-up; `remove-relation` stays unserved (assistants never end or
+ * delete a relation).
  */
 export const LEDGER_SERVED_WRITE_TOOLS = [
   'add-contact',
+  'link-contacts',
 ] as const satisfies readonly AgentToolName[];
 
 /** Whether the ledger serves `entry` (by class, or a write tool by name). */

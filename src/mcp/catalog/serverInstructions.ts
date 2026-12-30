@@ -53,7 +53,7 @@ export function renderServerInstructions(profile: AgentProfile): string {
       : 'Assistants never merge or delete.';
   const groups: [label: string, names: string[]][] = [
     ['Read tools', servedNames(profile, 'read')],
-    ['Proposing a contact', servedNames(profile, 'write')],
+    ['Proposing contacts and links', servedNames(profile, 'write')],
     ['Queueing suggestions', servedNames(profile, 'propose-only')],
   ];
   const toolLines = groups
@@ -66,8 +66,8 @@ export function renderServerInstructions(profile: AgentProfile): string {
       'PersonalFLOW skill may be older: where it disagrees with them, follow ' +
       'the server.',
     'Writes only propose: nothing is saved until the user approves it in ' +
-      'PersonalFLOW. Say a contact is waiting for their approval, never that ' +
-      'it was added.',
+      'PersonalFLOW. Say a contact or a link is waiting for their approval, ' +
+      'never that it was added.',
     toolLines.join('\n'),
     `${elsewhere} When a change needs a tool this server does not list, say ` +
       'what should change; the user makes it in the PersonalFLOW app. No ' +

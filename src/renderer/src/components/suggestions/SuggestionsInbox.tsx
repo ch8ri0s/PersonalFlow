@@ -204,6 +204,9 @@ const FilterBar = ({
           <SelectItem value="company">{t('suggestions.company')}</SelectItem>
           <SelectItem value="email">{t('suggestions.email')}</SelectItem>
           <SelectItem value="phone">{t('suggestions.phone')}</SelectItem>
+          <SelectItem value="new_relation">
+            {t('suggestions.relation.type')}
+          </SelectItem>
         </SelectContent>
       </Select>
 

@@ -239,6 +239,8 @@ i18n.use(initReactI18next).init({
           duplicate: enLocale.suggestions.duplicate,
           // Story 77.4: an add-contact proposal's phones, job title, note.
           proposalFields: enLocale.suggestions.proposalFields,
+          // Story 95.7: a relation an assistant proposed.
+          relation: enLocale.suggestions.relation,
         },
         intelligence: {
           confidence: 'confidence',

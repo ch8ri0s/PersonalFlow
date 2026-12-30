@@ -21,10 +21,7 @@
 import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import type { AgentToolEntry } from './types';
-import {
-  AGENT_ORIGINS,
-  PROPOSE_BATCH_MAX_ITEMS,
-} from '../../shared/agentSurface/agentProposal';
+import { PROPOSE_BATCH_MAX_ITEMS } from '../../shared/agentSurface/agentProposal';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
@@ -39,6 +36,7 @@ export * from './vocabularies';
 
 import {
   ADDITIVE,
+  agentOriginArg,
   defineAgentTool,
   DESTRUCTIVE,
   FULL,
@@ -96,7 +94,7 @@ export const ADD_CONTACT = defineAgentTool({
   name: 'add-contact',
   title: 'Add Contact',
   description:
-    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, a link to another person, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app.",
+    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app. A link between two existing contacts is proposed with link-contacts.",
   input: z.object({
     first_name: z.string().describe('First name of the contact'),
     last_name: z.string().optional().describe('Last name of the contact'),
@@ -235,19 +233,6 @@ export const RECORD_INTERACTION = defineAgentTool({
   requires: ['agentReadService'],
   entity_id_args: ['contact_id'],
 });
-
-/**
- * Story 77.1: hosts see the three values; an absent or unknown one is never
- * refused — it becomes undefined here and is stored as `pasted_content` (the
- * least trusted origin).
- */
-function agentOriginArg(description: string) {
-  return z
-    .enum(AGENT_ORIGINS)
-    .optional()
-    .catch(undefined)
-    .describe(description);
-}
 
 /** One proposed person: `propose-contact`'s input and each batch item. */
 const PROPOSE_ITEM_FIELDS = {

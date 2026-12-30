@@ -81,11 +81,11 @@ export interface AgentSurfaceServices {
    * dismissed even after its dismissed suggestion was archived.
    */
   suggestionBlocklist: Pick<SuggestionBlocklistService, 'findBlockedEmails'>;
-  /** `link-contacts` / `remove-relation` writes. */
-  relationshipService: Pick<
-    RelationshipService,
-    'createRelation' | 'endRelation'
-  >;
+  /**
+   * `remove-relation` writes. Story 95.7: `link-contacts` only proposes, so
+   * no tool creates a relation.
+   */
+  relationshipService: Pick<RelationshipService, 'endRelation'>;
   /**
    * Contact writes behind `update-contact` and `add-note`. Story 77.4: no
    * tool creates a contact; `add-contact` queues a proposal instead.

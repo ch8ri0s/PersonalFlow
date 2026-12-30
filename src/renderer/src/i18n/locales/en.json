@@ -353,7 +353,7 @@
         "legacy-unnamed": "an unnamed assistant"
       },
       "emptyTitle": "No suggestions from assistants",
-      "emptyDescription": "Contacts an assistant proposes will appear here. Switch to All sources to see the rest."
+      "emptyDescription": "Contacts and links an assistant proposes will appear here. Switch to All sources to see the rest."
     },
     "duplicate": {
       "flag": "Possible duplicate of {{name}}",
@@ -409,6 +409,17 @@
       "tags": "Tags: {{tags}}",
       "linkedin": "LinkedIn: {{url}}",
       "note": "Note: {{excerpt}}"
+    },
+    "relation": {
+      "type": "Proposed link",
+      "title": "Proposed relationship",
+      "context": "Context: {{context}}",
+      "accepted": "Accepted: the relationship is on both profiles.",
+      "acceptedNoop": "Accepted, nothing added.",
+      "dismissed": "Dismissed: no relationship was added.",
+      "acceptSuccess": "Relationship added",
+      "acceptDescription": "It now shows on both contacts' profiles.",
+      "acceptedDuplicate": "Nothing added"
     }
   },
   "contacts": {

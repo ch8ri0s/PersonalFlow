@@ -201,7 +201,6 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
     ['new_contact', {}],
     ['update_contact', {}],
     ['add_observation', {}],
-    ['new_relation', {}],
     ['end_relation', {}],
     ['interaction', {}],
     ['merge_duplicate', {}],

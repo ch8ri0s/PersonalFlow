@@ -10,6 +10,7 @@
 
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
+import type { PersonDuplicateRefusal } from '../../validation/RelationshipValidator.types';
 import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
 import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 import type { JobChangeHintSuppressionWriterLike } from '../../../../repositories/JobChangeHintSuppressionRepository.types';
@@ -24,6 +25,11 @@ export interface ApprovalResult {
   emailRelation?: Relation;
   companyEntity?: Entity;
   relation?: Relation;
+  /**
+   * Story 95.7: a `new_relation` accepted while its fact was already
+   * recorded — the stored relation. Approved, and no relation was written.
+   */
+  duplicate?: PersonDuplicateRefusal;
 }
 
 /**

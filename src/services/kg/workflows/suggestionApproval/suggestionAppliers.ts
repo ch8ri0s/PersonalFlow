@@ -37,6 +37,7 @@ import {
   type ApplierOutcome,
   type SuggestionApplier,
 } from './applierPrimitives';
+import { relationProposalApplier } from './relationProposalApproval';
 import {
   applyContactProposalFields,
   contactEntityProperties,
@@ -210,7 +211,9 @@ function createEntityApplier(kind: GenericKind): SuggestionApplier {
       ENTITY_TYPE_BY_KIND[kind],
       // Story 77.4: a contact's lists as the contact form stores them, and
       // its note text kept off the entity.
-      kind === 'contact' ? contactEntityProperties(entityPayload) : entityPayload
+      kind === 'contact'
+        ? contactEntityProperties(entityPayload)
+        : entityPayload
     );
     if (!entityResult.success || !entityResult.data) {
       throw new Error(
@@ -372,4 +375,6 @@ export const SUGGESTION_APPLIERS = {
     'contact_id'
   ),
   job_change_hint: jobChangeHintApplier,
+  // Story 95.7: a person relation an assistant proposed (`link-contacts`).
+  new_relation: relationProposalApplier,
 } satisfies Record<SuggestionKind, SuggestionApplier>;

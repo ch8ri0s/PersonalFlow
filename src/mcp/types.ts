@@ -31,9 +31,10 @@ import type { ProposalDuplicateMatcher } from '../services/kg/agentSurface/Propo
 import type { SuggestionBlocklistService } from '../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 
 /**
- * The two interim repository reaches an agent tool still has (Story 70.2):
- * `record-interaction` → `repositoryManager` (exit 78.1) and
- * `propose-contact` → `aiSuggestionRepository` (exit 77.6). Named here, where
+ * The interim repository reaches agent tools still have (Story 70.2):
+ * `record-interaction` → `repositoryManager` (exit 78.1), and
+ * `propose-contact` and (Story 95.7) `link-contacts` →
+ * `aiSuggestionRepository` (exit 77.6). Named here, where
  * the repository types are already imported (exit 70.8), so the tool-facing
  * types never name `ServiceContainer` or `db`.
  */

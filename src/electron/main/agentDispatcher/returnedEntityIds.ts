@@ -107,7 +107,13 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
       field(field(item, 'contact'), 'id'),
       field(item, 'possible_duplicate_of'),
     ]),
-  'link-contacts': none,
+  // Story 95.7: the two contacts of the proposal, or of the relation
+  // already recorded.
+  'link-contacts': (p) =>
+    ['proposal', 'existing'].flatMap((key) => [
+      field(field(field(p, key), 'from'), 'id'),
+      field(field(field(p, key), 'to'), 'id'),
+    ]),
   'remove-relation': none,
 };
 

@@ -2853,11 +2853,6 @@
       "count": 1
     }
   },
-  "src/services/kg/integrations/connectors/typeGuards.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/services/kg/integrations/connectors/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
@@ -3214,11 +3209,6 @@
   "src/services/kg/search/duplicateSearch/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/services/kg/search/helpers/CompanyDashboardHelper.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
     }
   },
   "src/services/kg/search/helpers/EntityQueryHelper.ts": {

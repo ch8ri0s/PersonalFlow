@@ -56,11 +56,13 @@ export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 export { useDuplicateCount } from './useDuplicateCount';
 
 // Graph Domain
+// useGraphSeed / useGraphNavigation are deliberately not re-exported:
+// importing them through a barrel is banned (Story 86.8), and under rolldown
+// (vite 8) a value re-export here places them, and GraphLegend with them, in
+// the eager hooks chunk, which fails `npm run check:startup-bundle`. Import
+// them from their module paths.
 export type { EntityNodeData } from '../../components/RelationshipGraph/types';
 
-export { useGraphNavigation } from './useGraphNavigation';
-
-export { useGraphSeed } from './useGraphSeed';
 export type { SigmaNodeAttributes } from './useGraphSeed';
 
 // Workflow Domain

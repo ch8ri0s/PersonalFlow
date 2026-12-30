@@ -176,6 +176,37 @@ describe('MergeOperationsService', () => {
       expect(deleted).not.toContain('rel-rep-company');
     });
 
+    it("keeps the representative's meeting ids when the caller sends no meeting selection", async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: 'meeting-rep',
+          relation_type: 'has_meeting_id',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-email',
+          from_entity_id: representativeId,
+          to_entity_id: 'email-rep',
+          relation_type: 'has_email',
+          properties: {},
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        []
+      );
+
+      expect(result.data!.deleted_meeting_ids).toEqual([]);
+      expect(result.data!.deleted_email_ids).toEqual(['email-rep']);
+    });
+
     it('should re-link selected emails from duplicate to representative', async () => {
       // Setup: duplicate has an email that is selected
       const emailEntityId = 'email-1';

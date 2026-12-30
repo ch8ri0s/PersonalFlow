@@ -165,6 +165,42 @@ describe('DW-1317: primary email/phone of an N-way merge', () => {
     expect(patch).toEqual({});
   });
 
+  it('drops unticked values from the emails / phones lists, whatever the element shape', async () => {
+    const patch = await buildPrimaryMethodPatch({
+      properties: {
+        emails: [
+          'GIL@old-ott.io',
+          { address: 'gil@ott.io', type: 'work' },
+          { value: 'gil@old-ott.io' },
+          { label: 'no value' },
+          7,
+        ],
+        phones: [{ number: '+41 79 111 11 11' }, '+41792222222'],
+      },
+      selections: selections(['em-new'], ['ph-new']),
+      droppedIds: { email: ['em-old'], phone: ['ph-old'] },
+      readValue,
+    });
+    expect(patch).toEqual({
+      emails: [
+        { address: 'gil@ott.io', type: 'work' },
+        { label: 'no value' },
+        7,
+      ],
+      phones: ['+41792222222'],
+    });
+  });
+
+  it('leaves the lists alone when nothing in them was unticked', async () => {
+    const patch = await buildPrimaryMethodPatch({
+      properties: { emails: ['gil@ott.io'], phones: 'not a list' },
+      selections: selections(['em-new'], []),
+      droppedIds: { email: ['em-old'], phone: ['ph-old'] },
+      readValue,
+    });
+    expect(patch).toEqual({});
+  });
+
   it("collects the candidates' unticked email and phone entities only", async () => {
     const relations: Record<
       string,

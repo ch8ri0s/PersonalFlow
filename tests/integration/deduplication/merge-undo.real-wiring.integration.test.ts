@@ -248,10 +248,7 @@ describe('Merge and undo (production wiring, real migrations)', () => {
         } as never);
         expect(updated.success, updated.error).toBe(true);
       }
-      // The facade's declared return type omits `modified_fields`, which
-      // MergeHistoryService does return.
-      return (await merge().canUndoMerge(historyId)).data as
-        { has_modifications?: boolean; modified_fields?: string[] } | undefined;
+      return (await merge().canUndoMerge(historyId)).data;
     };
 
     it('in UTC: no warning without an edit, and the edited field after one', async () => {

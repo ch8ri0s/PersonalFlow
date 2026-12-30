@@ -11,73 +11,16 @@ import {
   isPersonRelationType,
   reversePersonRelationType,
 } from '../../../../shared/relations/personRelationTypes';
-
-/**
- * Represents a relation to be processed during merge
- */
-interface RelationToProcess {
-  id: string;
-  to_entity_id: string;
-  relation_type: string;
-  properties: Record<string, unknown>;
-}
-
-type SelectiveRelationKind = 'email' | 'phone' | 'meeting';
-
-const SELECTIVE_RELATION_KIND: Record<string, SelectiveRelationKind> = {
-  has_email: 'email',
-  has_phone: 'phone',
-  has_meeting_id: 'meeting',
-};
-
-/**
- * Tracks existing relations on the representative entity
- */
-interface ExistingRelationSets {
-  email: Set<string>;
-  phone: Set<string>;
-  meeting: Set<string>;
-}
-
-/**
- * Options for processing duplicate relations
- */
-interface ProcessDuplicateOptions {
-  duplicateId: string;
-  representativeId: string;
-  selectedIds: Record<SelectiveRelationKind, string[]>;
-  existingSets: ExistingRelationSets;
-  result: RelationMergeResult;
-}
-
-/**
- * Options for processing a single relation
- */
-interface ProcessRelationOptions {
-  relation: RelationToProcess;
-  representativeId: string;
-  selectedIds: Record<SelectiveRelationKind, string[]>;
-  existingSets: ExistingRelationSets;
-  result: RelationMergeResult;
-}
-
-function transferredIdsFor(
-  result: RelationMergeResult,
-  kind: SelectiveRelationKind
-): string[] {
-  if (kind === 'email') return result.transferred_email_ids;
-  if (kind === 'phone') return result.transferred_phone_ids;
-  return result.transferred_meeting_ids;
-}
-
-function deletedIdsFor(
-  result: RelationMergeResult,
-  kind: SelectiveRelationKind
-): string[] {
-  if (kind === 'email') return result.deleted_email_ids;
-  if (kind === 'phone') return result.deleted_phone_ids;
-  return result.deleted_meeting_ids;
-}
+import {
+  SELECTIVE_RELATION_KIND,
+  deletedIdsFor,
+  transferredIdsFor,
+  type ExistingRelationSets,
+  type ProcessDuplicateOptions,
+  type ProcessRelationOptions,
+  type RelationToProcess,
+  type SelectiveRelationKind,
+} from './selectiveRelations';
 
 function isEmptyRelationProperty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
@@ -463,7 +406,9 @@ export class MergeOperationsService {
    * @param duplicateIds - Contact IDs whose relations will be processed
    * @param selectedEmailIds - Email entity IDs to transfer to representative
    * @param selectedPhoneIds - Phone entity IDs to transfer to representative
-   * @param selectedMeetingIds - MeetingID entity IDs to transfer to representative
+   * @param selectedMeetingIds - MeetingID entity IDs to transfer to
+   *   representative. Omitted: the duplicates' meeting ids are dropped as
+   *   before, the representative's own are kept (it made no choice).
    * @returns Result with counts of transferred and deleted relations
    */
   async mergeRelationsSelectively(
@@ -471,7 +416,7 @@ export class MergeOperationsService {
     duplicateIds: string[],
     selectedEmailIds: string[],
     selectedPhoneIds: string[],
-    selectedMeetingIds: string[] = []
+    selectedMeetingIds?: string[]
   ): Promise<ServiceResult<RelationMergeResult>> {
     const result: RelationMergeResult = {
       transferred_count: 0,
@@ -490,15 +435,20 @@ export class MergeOperationsService {
     const selectedIds = {
       email: selectedEmailIds,
       phone: selectedPhoneIds,
-      meeting: selectedMeetingIds,
+      meeting: selectedMeetingIds ?? [],
     };
     // DW-1317: the selection covers the representative's own emails, phones
     // and meeting ids too (the dialog lists and pre-ticks every candidate's),
     // so an unticked one of the representative is dropped as well. Undo
     // re-creates it from the representative's snapshot.
-    const existingSets = await this.getExistingRepRelations(
+    const existingSets = await this.applySelectionToRepresentative(
       representativeId,
       selectedIds,
+      new Set<SelectiveRelationKind>(
+        selectedMeetingIds === undefined
+          ? ['email', 'phone']
+          : ['email', 'phone', 'meeting']
+      ),
       result
     );
 
@@ -524,13 +474,14 @@ export class MergeOperationsService {
   }
 
   /**
-   * Get existing email/phone/meeting-id relations on the representative
-   * entity, dropping the ones the user did not select (DW-1317) — only the
-   * kept ones count as existing.
+   * Load the representative's email/phone/meeting-id relations and drop the
+   * ones of a selected kind the user did not tick (DW-1317). Returns the kept
+   * ones, which count as already existing for the transfer.
    */
-  private async getExistingRepRelations(
+  private async applySelectionToRepresentative(
     representativeId: string,
     selectedIds: Record<SelectiveRelationKind, string[]>,
+    selectedKinds: ReadonlySet<SelectiveRelationKind>,
     mergeResult: RelationMergeResult
   ): Promise<ExistingRelationSets> {
     const result: ExistingRelationSets = {
@@ -558,7 +509,10 @@ export class MergeOperationsService {
     for (const rel of repRelationsResult.data) {
       const kind = SELECTIVE_RELATION_KIND[rel.relation_type];
       if (!kind) continue;
-      if (selectedIds[kind].includes(rel.to_entity_id)) {
+      if (
+        !selectedKinds.has(kind) ||
+        selectedIds[kind].includes(rel.to_entity_id)
+      ) {
         result[kind].add(rel.to_entity_id);
       } else {
         await this.deleteUnselectedRelation(rel, kind, mergeResult);

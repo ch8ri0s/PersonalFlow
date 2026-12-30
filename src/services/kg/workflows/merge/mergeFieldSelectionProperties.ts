@@ -31,17 +31,28 @@ export function overlayFieldSelections(
 const PRIMARY_METHODS = [
   {
     property: 'email',
+    list: 'emails',
     field: 'address',
     relation: 'has_email',
     selection: 'selected_email_ids',
   },
   {
     property: 'phone',
+    list: 'phones',
     field: 'number',
     relation: 'has_phone',
     selection: 'selected_phone_ids',
   },
 ] as const;
+
+/** A `emails` / `phones` list element's value: a string or `{ address | number | value }`. */
+function listElementValue(element: unknown, field: string): string | null {
+  if (typeof element === 'string') return element;
+  if (!element || typeof element !== 'object') return null;
+  const record = element as Record<string, unknown>;
+  const value = record[field] ?? record.value;
+  return typeof value === 'string' ? value : null;
+}
 
 type MethodProperty = (typeof PRIMARY_METHODS)[number]['property'];
 
@@ -83,10 +94,11 @@ export async function collectUnselectedMethodIds(options: {
 /**
  * DW-1317: when the merged `email` / `phone` property is the value of an
  * Email / Phone entity the user unticked, point it at the first selected one
- * (null when none is selected), so the merged contact stops showing and
- * matching on a dropped address. A value with no unticked entity behind it
- * (e.g. a property-only email the dialog never offered) is left alone. Undo
- * restores the property from the survivor's snapshot.
+ * (null when none is selected), and drop such values from the `emails` /
+ * `phones` lists, so the merged contact stops showing and matching on a
+ * dropped address. A value with no unticked entity behind it (e.g. a
+ * property-only email the dialog never offered) is left alone. Undo
+ * restores the properties from the survivor's snapshot.
  */
 export async function buildPrimaryMethodPatch(options: {
   properties: Record<string, unknown>;
@@ -97,8 +109,6 @@ export async function buildPrimaryMethodPatch(options: {
 }): Promise<Record<string, unknown>> {
   const patch: Record<string, unknown> = {};
   for (const method of PRIMARY_METHODS) {
-    const current = options.properties[method.property];
-    if (typeof current !== 'string' || current.trim() === '') continue;
     const valuesOf = async (ids: readonly string[]) => {
       const values: string[] = [];
       for (const id of ids) {
@@ -107,14 +117,32 @@ export async function buildPrimaryMethodPatch(options: {
       }
       return values;
     };
-    const matches = (values: string[]) =>
-      values.some((value) => sameMethodValue(method.property, value, current));
+    const droppedValues = await valuesOf(options.droppedIds[method.property]);
+    if (droppedValues.length === 0) continue;
     const selectedValues = await valuesOf(
       options.selections[method.selection] ?? []
     );
-    if (matches(selectedValues)) continue;
-    if (!matches(await valuesOf(options.droppedIds[method.property]))) continue;
-    patch[method.property] = selectedValues[0] ?? null;
+    const matches = (values: string[], candidate: string) =>
+      values.some((value) =>
+        sameMethodValue(method.property, value, candidate)
+      );
+    /** Named an unticked entity, and no ticked one. */
+    const isDropped = (candidate: string) =>
+      matches(droppedValues, candidate) && !matches(selectedValues, candidate);
+
+    const current = options.properties[method.property];
+    if (typeof current === 'string' && current.trim() && isDropped(current)) {
+      patch[method.property] = selectedValues[0] ?? null;
+    }
+
+    const list = options.properties[method.list];
+    if (Array.isArray(list)) {
+      const kept = list.filter((element) => {
+        const value = listElementValue(element, method.field);
+        return value === null || !isDropped(value);
+      });
+      if (kept.length !== list.length) patch[method.list] = kept;
+    }
   }
   return patch;
 }

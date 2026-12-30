@@ -59,6 +59,7 @@ describe('executeUndoMerge', () => {
         }),
       },
       relationshipService: {
+        createRelation: vi.fn(),
         getEntityRelations: vi.fn().mockResolvedValue({
           success: true,
           data: [
@@ -136,6 +137,7 @@ describe('executeUndoMerge', () => {
           .mockResolvedValue({ success: true, data: { id: 'p1' } }),
       },
       relationshipService: {
+        createRelation: vi.fn(),
         getEntityRelations: vi
           .fn()
           .mockResolvedValue({ success: true, data: [] }),

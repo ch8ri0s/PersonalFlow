@@ -20,7 +20,7 @@ describe('dropMergeKeepTogetherRules (DW-24)', () => {
 
   beforeEach(async () => {
     const raw = new Database(':memory:');
-    await upAggregationRules(raw);
+    await upAggregationRules(raw as never);
     db = rawDatabaseAccess(raw);
     rules = new AggregationRuleRepository(db);
   });

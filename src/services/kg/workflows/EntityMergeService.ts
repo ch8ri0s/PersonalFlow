@@ -402,13 +402,10 @@ export class EntityMergeService extends BaseService {
   /**
    * Check if a merge can be undone
    */
-  async canUndoMerge(mergeHistoryId: string): Promise<
-    ServiceResult<{
-      can_undo: boolean;
-      reason?: string;
-      expires_at?: string;
-      has_modifications?: boolean;
-    }>
+  async canUndoMerge(
+    mergeHistoryId: string
+  ): Promise<
+    ServiceResult<Awaited<ReturnType<MergeHistoryService['canUndoMerge']>>>
   > {
     return safeExecute(
       async () => this.historyService.canUndoMerge(mergeHistoryId),
@@ -539,7 +536,7 @@ export class EntityMergeService extends BaseService {
               duplicate_entity_ids,
               field_selections.selected_email_ids,
               field_selections.selected_phone_ids,
-              field_selections.selected_meeting_ids ?? []
+              field_selections.selected_meeting_ids
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
           const { deleted } = await deleteMergedDuplicates({

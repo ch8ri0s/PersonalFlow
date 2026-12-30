@@ -24,5 +24,5 @@ export function filterCurrentRows<T extends { is_current: number }>(
  * Check if a single row represents a current (active) record.
  */
 export function isCurrentRow(row: { is_current: number } | null): boolean {
-  return row !== null && row.is_current === 1;
+  return row?.is_current === 1;
 }

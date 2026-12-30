@@ -431,6 +431,31 @@ describe('AppleContactsPlugin', () => {
       }
     });
 
+    it('DW-1326: wires openSystemUrl to the host shell opener', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+      let hooks: { openSystemUrl?: (url: string) => Promise<void> } = {};
+      mocks.registerHandlersImpl = (...args: unknown[]) => {
+        hooks = args[2] as typeof hooks;
+      };
+      const openExternalUrl = vi.fn().mockResolvedValue(undefined);
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext({
+        electron: { sendToRenderer: vi.fn(), openExternalUrl },
+      } as any);
+
+      await plugin.onLoad(ctx);
+      await hooks.openSystemUrl!('x-apple.systempreferences:pane');
+
+      expect(openExternalUrl).toHaveBeenCalledWith(
+        'x-apple.systempreferences:pane'
+      );
+      await plugin.onUnload();
+    });
+
     it('onUnload clears all services to null', async () => {
       Object.defineProperty(process, 'platform', {
         value: 'darwin',

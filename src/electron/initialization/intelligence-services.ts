@@ -13,7 +13,6 @@ import type { RelationshipService } from '../../services/kg/RelationshipService.
 import type { SearchService } from '../../services/kg/SearchService.types';
 import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
 import { TransformersService } from '../../services/kg/TransformersService';
-import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 import { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import { TransformersEmbeddingProvider } from '../../services/kg/embedding/providers/TransformersEmbeddingProvider';
@@ -42,7 +41,6 @@ export async function initializeIntelligenceServices(
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
     kgSearchService: SearchService;
-    htmlParserService: HTMLParserService;
     structuredOutputValidator: StructuredOutputValidator;
     kgSettingsService: import('../../services/kg/SettingsService').SettingsService;
     /** AD-28: announces gap dispositions and career-backfill writes. */
@@ -60,7 +58,6 @@ export async function initializeIntelligenceServices(
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
-    htmlParserService,
     structuredOutputValidator,
   } = dependencies;
 
@@ -144,7 +141,6 @@ export async function initializeIntelligenceServices(
     kgRelationshipService,
     kgSearchService,
     aiProviderManager,
-    htmlParserService,
     structuredOutputValidator,
     undefined, // suggestionService
     undefined, // auditLogService

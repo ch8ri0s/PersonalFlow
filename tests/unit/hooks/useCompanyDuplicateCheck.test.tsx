@@ -276,6 +276,65 @@ describe('useCompanyDuplicateCheck', () => {
       expect(result.current.hasDuplicates).toBe(false);
       expect(result.current.selectedExisting).toBeNull();
     });
+
+    // The create dialog calls clearDuplicates when it reopens. A check started
+    // for the previous company must not reach the new form.
+    it('should cancel a pending check', async () => {
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Harbor Bakery');
+        result.current.clearDuplicates();
+        await vi.advanceTimersByTimeAsync(350);
+      });
+
+      expect(mockSearch).not.toHaveBeenCalled();
+    });
+
+    it('should drop the result of an in-flight search', async () => {
+      let resolveSearch!: (value: unknown) => void;
+      mockSearch.mockReturnValue(
+        new Promise((resolve) => {
+          resolveSearch = resolve;
+        })
+      );
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      await act(async () => {
+        result.current.checkDuplicate('Harbor Bakery');
+        await vi.advanceTimersByTimeAsync(350);
+      });
+      expect(result.current.isChecking).toBe(true);
+
+      await act(async () => {
+        result.current.clearDuplicates();
+        resolveSearch({
+          success: true,
+          data: { companies: [{ id: '1', name: 'Harbor Bakery' }] },
+        });
+      });
+
+      expect(result.current.hasDuplicates).toBe(false);
+      expect(result.current.isChecking).toBe(false);
+    });
+
+    it('should check the same name again afterwards', async () => {
+      mockSearch.mockResolvedValue({
+        success: true,
+        data: { companies: [{ id: '1', name: 'Acme' }] },
+      });
+      const { result } = renderHook(() => useCompanyDuplicateCheck());
+
+      for (let opened = 1; opened <= 2; opened++) {
+        await act(async () => {
+          result.current.clearDuplicates();
+          result.current.checkDuplicate('Acme');
+          await vi.advanceTimersByTimeAsync(350);
+        });
+        expect(mockSearch).toHaveBeenCalledTimes(opened);
+        expect(result.current.hasDuplicates).toBe(true);
+      }
+    });
   });
 
   describe('selectExisting', () => {

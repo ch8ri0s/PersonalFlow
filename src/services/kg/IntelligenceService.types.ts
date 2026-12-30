@@ -20,13 +20,11 @@ export interface EmbeddingOptions {
 
 export interface EntityExtractionOptions {
   text: string;
-  html?: string;
   url?: string;
   context?: string;
   entity_types?: EntityType[];
   confidence_threshold?: number;
   use_llm?: boolean;
-  parse_html?: boolean;
 }
 
 export interface RelationshipInferenceOptions {
@@ -294,10 +292,6 @@ export interface IntelligenceService {
   // Entity extraction
   extractEntities(
     options: EntityExtractionOptions
-  ): Promise<ServiceResult<ExtractedEntity[]>>;
-  extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>>;
-  processCompanyWebsite(
-    html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;
 
   // Relationship inference

@@ -28,7 +28,6 @@ import { TransactionManager } from '../../services/kg/TransactionManager';
 import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { RepositoryManager } from '../../repositories/RepositoryManager';
-import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 
 // KG Core (delegated)
@@ -236,13 +235,8 @@ export class CoreServiceRegistry {
     const repositoryManager = new RepositoryManager(db);
     await repositoryManager.initialize();
 
-    // HTMLParser and StructuredOutputValidator have no cross-deps — init in parallel
-    const htmlParserService = new HTMLParserService();
     const structuredOutputValidator = new StructuredOutputValidator();
-    await Promise.all([
-      htmlParserService.initialize(),
-      structuredOutputValidator.initialize(),
-    ]);
+    await structuredOutputValidator.initialize();
 
     return {
       db,
@@ -250,7 +244,6 @@ export class CoreServiceRegistry {
       graphChangePort: options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT,
       validationService,
       repositoryManager,
-      htmlParserService,
       structuredOutputValidator,
     };
   }

@@ -80,7 +80,6 @@ function makeFacade(port?: RecordingGraphChangePort) {
     undefined,
     undefined,
     undefined,
-    undefined,
     { findById: vi.fn(), findAll: vi.fn() } as any,
     port ? { graphChangePort: port } : undefined
   );

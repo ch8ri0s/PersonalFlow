@@ -9,7 +9,6 @@ const {
   mockRepositoryManager,
   mockTransactionManager,
   mockValidationService,
-  mockHtmlParserService,
   mockStructuredOutputValidator,
   mockEntityService,
   mockRelationshipService,
@@ -40,9 +39,6 @@ const {
   };
   const mockTransactionManager = {};
   const mockValidationService = {};
-  const mockHtmlParserService = {
-    initialize: vi.fn().mockResolvedValue(undefined),
-  };
   const mockStructuredOutputValidator = {
     initialize: vi.fn().mockResolvedValue(undefined),
   };
@@ -98,7 +94,6 @@ const {
     mockRepositoryManager,
     mockTransactionManager,
     mockValidationService,
-    mockHtmlParserService,
     mockStructuredOutputValidator,
     mockEntityService,
     mockRelationshipService,
@@ -151,12 +146,6 @@ vi.mock('../../../../src/services/kg/ValidationService', () => ({
     constructor() {
       Object.assign(this, mockValidationService);
     }
-  },
-}));
-
-vi.mock('../../../../src/services/kg/HTMLParserService', () => ({
-  HTMLParserService: class {
-    initialize = mockHtmlParserService.initialize;
   },
 }));
 
@@ -334,7 +323,6 @@ describe('CoreServiceRegistry', () => {
     expect(services.infrastructure.transactionManager).toBeDefined();
     expect(services.infrastructure.validationService).toBeDefined();
     expect(services.infrastructure.repositoryManager).toBeDefined();
-    expect(services.infrastructure.htmlParserService).toBeDefined();
     expect(services.infrastructure.structuredOutputValidator).toBeDefined();
 
     expect(services.kgCore).toBeDefined();

@@ -68,7 +68,7 @@ export class ElectronAdapter {
     const { infrastructure, kgCore, userSettings } = shared;
     const { db, transactionManager, validationService, repositoryManager } =
       infrastructure;
-    const { htmlParserService, structuredOutputValidator } = infrastructure;
+    const { structuredOutputValidator } = infrastructure;
     const { entityService, relationshipService, searchService } = kgCore;
     const { settingsService } = userSettings;
 
@@ -111,7 +111,6 @@ export class ElectronAdapter {
       kgEntityService: entityService,
       kgRelationshipService: relationshipService,
       kgSearchService: searchService,
-      htmlParserService,
       structuredOutputValidator,
       kgSettingsService: settingsService,
       graphChangePort: infrastructure.graphChangePort,

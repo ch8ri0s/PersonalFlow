@@ -53,7 +53,6 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
     const facades = createAllFacades(
       testDb.instance,
       mockAI.aiProvider as any,
-      mockAI.htmlParser as any,
       mockAI.structuredValidator as any
     );
 
@@ -258,37 +257,6 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
       if (result.data!.length > 0) {
         const companies = result.data!.map((e) => e.properties.name);
         expect(companies.length).toBeGreaterThan(0);
-      }
-    });
-
-    it('should extract entities from HTML content', async () => {
-      const html = `
-        <html>
-          <body>
-            <p>Contact information:</p>
-            <a href="mailto:john@example.com">john@example.com</a>
-            <p>Phone: +1-555-0100</p>
-            <script>console.log('ignore me');</script>
-          </body>
-        </html>
-      `;
-
-      // extractEntitiesFromHTML takes just the HTML string
-      // Note: This may fail without HTMLParserService fully wired
-      const result = await intelligenceService.extractEntitiesFromHTML(html);
-
-      // Just verify it returns a ServiceResult shape
-      expect(typeof result.success).toBe('boolean');
-      if (result.success && result.data) {
-        // Should find email and phone
-        const entities = result.data;
-        const hasEmail = entities.some(
-          (e) =>
-            e.type === 'Email' && e.properties.address === 'john@example.com'
-        );
-        const hasPhone = entities.some((e) => e.type === 'Phone');
-
-        expect(hasEmail || hasPhone).toBe(true);
       }
     });
 
@@ -1031,7 +999,6 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
         relationshipService,
         searchService,
         uninitializedTransformers,
-        /* htmlParserService */ undefined,
         /* validatorService */ undefined,
         /* suggestionService */ undefined,
         /* auditLogService */ undefined,

@@ -30,7 +30,6 @@ const fakeMcpServices = vi.hoisted(() => ({
     },
     transactionManager: { fake: 'txManager' },
     validationService: {},
-    htmlParserService: {},
     structuredOutputValidator: {},
   },
   kgCore: {

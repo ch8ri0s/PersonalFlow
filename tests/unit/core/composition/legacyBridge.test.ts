@@ -79,7 +79,6 @@ const mockElectronServices: ElectronServices = {
     validationService: mockValidationService,
     repositoryManager: mockRepositoryManager,
     graphChangePort: mockGraphChangePort,
-    htmlParserService: { __mock: 'htmlParserService' } as any,
     structuredOutputValidator: { __mock: 'structuredOutputValidator' } as any,
   },
   kgCore: {

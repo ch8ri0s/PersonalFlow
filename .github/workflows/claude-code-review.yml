@@ -22,7 +22,11 @@ jobs:
   claude-review:
     # Drafts are work in progress, often pushed many times by agents. Review
     # once the PR is marked ready: `ready_for_review` above triggers that run.
-    if: github.event.pull_request.draft == false
+    # Dependabot PRs are skipped: runs triggered by Dependabot get no Actions
+    # secrets, so CLAUDE_CODE_OAUTH_TOKEN is empty and the job failed in ~15s.
+    # Keyed on the PR author rather than github.actor so every run on a
+    # Dependabot PR (rebase, re-run) is skipped the same way.
+    if: github.event.pull_request.draft == false && github.event.pull_request.user.login != 'dependabot[bot]'
 
     # PR jobs never run on the self-hosted runners (ci/runners/README.md), and
     # this workflow only runs on pull_request. The review needs no repo

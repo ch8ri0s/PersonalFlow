@@ -160,6 +160,12 @@ export interface AppleSyncOperations {
   >;
   requestPermission: () => Promise<ServiceResult<{ granted: boolean }>>;
   disconnect: () => Promise<ServiceResult<void>>;
+  /**
+   * DW-1326: opens System Settings › Privacy & Security › Contacts. Takes no
+   * URL — main owns the address. Fails with `code` `UNSUPPORTED_PLATFORM`
+   * off macOS or `OPEN_FAILED` when macOS refuses it.
+   */
+  openPrivacySettings: () => Promise<ServiceResult<void>>;
 
   import: (
     params?: AppleImportParams

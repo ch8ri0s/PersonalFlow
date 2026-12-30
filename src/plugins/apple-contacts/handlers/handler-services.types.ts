@@ -41,4 +41,10 @@ export interface MacContactHandlerHooks {
    * the live watch mid-session. Fired without awaiting; must never reject.
    */
   onPermissionGranted?: () => Promise<void>;
+  /**
+   * DW-1326: opens a fixed system URL (the plugin context's
+   * `electron.openExternalUrl`). Only `macContacts:openPrivacySettings`
+   * calls it, always with the address pinned in main.
+   */
+  openSystemUrl?: (url: string) => Promise<void>;
 }

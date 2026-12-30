@@ -34,6 +34,14 @@ export function appleSyncCases(): ContractCase[] {
       appleSyncClient.getPermissionStatus
     ),
     viaClient(a('getStatus', `${PANEL}:138`), appleSyncClient.getStatus),
+    // DW-1326: no args — the pane address is pinned in main.
+    viaClient(
+      a(
+        'openPrivacySettings',
+        'src/renderer/src/hooks/integrations/useOpenContactsPrivacySettings.ts:27'
+      ),
+      appleSyncClient.openPrivacySettings
+    ),
     viaClient(
       a(
         'getSyncHealth',

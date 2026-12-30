@@ -32,11 +32,7 @@ const boundsEqual = (
   a: LinkedInTabBounds | null,
   b: LinkedInTabBounds
 ): boolean =>
-  a !== null &&
-  a.x === b.x &&
-  a.y === b.y &&
-  a.width === b.width &&
-  a.height === b.height;
+  a?.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 /**
  * Hook subscribing one `ResizeObserver` to the container node and to

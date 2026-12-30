@@ -113,12 +113,6 @@ const ALLOWLIST = {
   // convention, or extend the matcher, in a follow-up.
   SqliteVecRepository:
     'tested via tests/integration/vector/vec-entities-sync.integration.test.ts (name mismatch)',
-  // TODO(dead-code): zero importers found anywhere under src/ at audit
-  // time (2026-07) -- looks orphaned (superseded by inline is_current
-  // filtering at call sites?). Not part of the dead-code deletions in this
-  // PR because it wasn't in the audited list; evaluate for removal in a
-  // follow-up rather than silently exempting it forever.
-  CurrentStateFilterHelper: 'appears unused/dead -- verify and remove, not test, in a follow-up',
 };
 
 function listTsFilesRecursive(dir) {

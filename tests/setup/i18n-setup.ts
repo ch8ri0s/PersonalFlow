@@ -55,6 +55,7 @@ i18n.use(initReactI18next).init({
           notes: 'Notes',
           dismiss: 'Dismiss',
           status: 'Status',
+          close: 'Close',
         },
         updates: {
           availableTitle: 'Update Available',

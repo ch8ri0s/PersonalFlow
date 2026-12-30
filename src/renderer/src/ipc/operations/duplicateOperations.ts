@@ -12,7 +12,7 @@
  *   import type { DuplicateOperations } from './duplicateOperations';
  *
  *   const duplicateClient = createIPCClient<DuplicateOperations>('duplicate');
- *   const result = await duplicateClient.findAll({ entityType: 'Contact' });
+ *   const result = await duplicateClient.dismiss('group-uuid');
  */
 
 import type { ServiceResult } from '../createIPCClient';
@@ -140,95 +140,6 @@ export interface DuplicateScanResult {
  * transformation automatically when configured.
  */
 export interface DuplicateOperations {
-  /**
-   * Find all duplicate groups across entities
-   * Channel: duplicate:find-all
-   *
-   * @param params - Optional filter parameters
-   * @returns Groups of potential duplicates
-   */
-  findAll: (params?: {
-    entityType?: DuplicateEntityType;
-    similarityThreshold?: number;
-  }) => Promise<ServiceResult<DuplicateGroup[]>>;
-
-  /**
-   * Find duplicates for a specific entity
-   * Channel: duplicate:find-for-entity
-   *
-   * @param entityId - The entity to find duplicates for
-   * @param params - Optional threshold settings
-   * @returns Potential duplicate entities
-   */
-  findForEntity: (
-    entityId: string,
-    params?: { similarityThreshold?: number }
-  ) => Promise<ServiceResult<DuplicateMember[]>>;
-
-  /**
-   * Get duplicate groups with filtering and pagination
-   * Channel: duplicate:get-groups
-   *
-   * @param params - Filter and pagination options
-   * @returns Paginated list of duplicate groups
-   */
-  getGroups: (params?: {
-    filters?: DuplicateGroupFilters;
-    pagination?: DuplicatePaginationOptions;
-    includeMembers?: boolean;
-  }) => Promise<
-    ServiceResult<{
-      groups: DuplicateGroup[] | DuplicateGroupSummary[];
-      total: number;
-      hasMore: boolean;
-    }>
-  >;
-
-  /**
-   * Get a single duplicate group by ID
-   * Channel: duplicate:get-group
-   *
-   * @param groupId - The group ID
-   * @returns The duplicate group with full member data
-   */
-  getGroup: (groupId: string) => Promise<ServiceResult<DuplicateGroup>>;
-
-  /**
-   * Create a batch from selected groups for review
-   * Channel: duplicate:create-batch
-   *
-   * @param params - Group IDs and optional batch name
-   * @returns The created batch
-   */
-  createBatch: (params: {
-    groupIds: string[];
-    batchName?: string;
-  }) => Promise<ServiceResult<DuplicateBatch>>;
-
-  /**
-   * Get the review queue for a batch
-   * Channel: duplicate:get-batch-queue
-   *
-   * @param batchId - The batch ID
-   * @returns Ordered queue of groups to review
-   */
-  getBatchQueue: (batchId: string) => Promise<ServiceResult<BatchQueueItem[]>>;
-
-  /**
-   * Mark a group as reviewed with a decision
-   * Channel: duplicate:mark-reviewed
-   *
-   * @param groupId - The group to mark
-   * @param action - The decision (merge or keep-separate)
-   * @returns Updated group status
-   */
-  markReviewed: (
-    groupId: string,
-    action: 'merge' | 'keep-separate'
-  ) => Promise<
-    ServiceResult<{ groupId: string; status: DuplicateGroupStatus }>
-  >;
-
   /**
    * Dismiss a duplicate group (mark as not duplicates)
    * Channel: duplicate:dismiss

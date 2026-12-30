@@ -256,60 +256,7 @@ export const SITE_ALLOWLIST: Record<string, string> = {
  * call is explained by its SITE_ALLOWLIST entry instead. Deleting a method
  * (or registering its channel) makes its entry stale.
  */
-export const DECLARED_CLIENT_ALLOWLIST: Record<string, string> = {
-  'companyClient.addNote':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.create':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.delete':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.deleteNote':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.getAll':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.getById':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.getNotes':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'companyClient.update':
-    'declared on CompanyOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'contactQuickClient.create':
-    'declared on ContactQuickOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'contactStreamlinedClient.checkDuplicates':
-    'declared on ContactStreamlinedOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.createBatch':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.findAll':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.findForEntity':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.getBatchQueue':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.getGroup':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.getGroups':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'duplicateClient.markReviewed':
-    'declared on DuplicateOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'gmailScanClient.status':
-    'declared on GmailScanOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'linkedinClient.clearCredentials':
-    'declared on LinkedInOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'linkedinClient.manual-login':
-    'declared on LinkedInOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'linkedinClient.profileSelected':
-    'declared on LinkedInOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'mergeClient.canUndo':
-    'declared on MergeOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'mergeClient.getHistory':
-    'declared on MergeOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'mergeClient.getRecent':
-    'declared on MergeOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'mergeClient.getSnapshots':
-    'declared on MergeOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-  'mergeClient.restoreFromSnapshot':
-    'declared on MergeOperations, no renderer caller, channel unregistered \u2014 delete the method (DW-1292)',
-};
+export const DECLARED_CLIENT_ALLOWLIST: Record<string, string> = {};
 
 /**
  * Channels a contract case targets that production never registers, because

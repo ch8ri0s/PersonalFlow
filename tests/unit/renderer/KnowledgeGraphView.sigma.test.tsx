@@ -205,12 +205,6 @@ vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
   LoadingSpinner: () => <div data-testid="loading-spinner">Loading...</div>,
 }));
 
-// Mock relationship transformers
-vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
-  transformRelationType: (t: string) => t,
-  formatRelationLabel: (t: string) => t.replace(/_/g, ' '),
-}));
-
 // DW-155: the inferred (suggested co-attendance) connections a selected
 // contact gets. Only the fetch is faked — the overlay sync into the real
 // graphology graph and every clear path run for real. Off (no suggestions)

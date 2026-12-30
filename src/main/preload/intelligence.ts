@@ -6,9 +6,6 @@ import { ipcRenderer } from 'electron';
 import type { GapType } from '../../services/kg/IntelligenceService.types';
 
 export const intelligenceAPI = {
-  generateText: (prompt: string, options?: any) =>
-    ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
-
   // Extraction queue operations
   extractionQueueStatus: () =>
     ipcRenderer.invoke('kg:intelligence:extraction:status'),

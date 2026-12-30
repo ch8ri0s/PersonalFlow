@@ -2194,14 +2194,6 @@
       "count": 2
     }
   },
-  "src/renderer/src/utils/relationshipTransformers.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 35
-    }
-  },
   "src/renderer/src/utils/suggestionDataConverter.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4

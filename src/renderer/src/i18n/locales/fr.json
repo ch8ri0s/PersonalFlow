@@ -3989,8 +3989,7 @@
           "lockNotice": "L'importation est en cours. Vous pourrez fermer cette fenêtre une fois qu'elle sera terminée.",
           "importingFiles_one": "Importation de {{count}} fichier",
           "importingFiles_other": "Importation de {{count}} fichiers",
-          "progress": "{{percent}} % des lignes importées",
-          "close": "Fermer"
+          "progress": "{{percent}} % des lignes importées"
         }
       },
       "createContact": {

@@ -332,14 +332,6 @@ export interface ContactStreamlinedOperations {
     ServiceResult<{ isValid: boolean; errors: Record<string, string> }>
   >;
 
-  checkDuplicates: (params: Record<string, unknown>) => Promise<
-    ServiceResult<{
-      hasDuplicates: boolean;
-      confidence: number;
-      possibleDuplicates: unknown[];
-    }>
-  >;
-
   /**
    * Company confirmation workflow after contact creation
    * Channel: contact:streamlined:companyConfirmation
@@ -349,14 +341,6 @@ export interface ContactStreamlinedOperations {
     companyDecision: Record<string, unknown>;
     workflowOptions?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
-}
-
-/**
- * Quick contact creation operations.
- * Channel: contact:quick:METHOD
- */
-export interface ContactQuickOperations {
-  create: (params: Record<string, unknown>) => Promise<ServiceResult<unknown>>;
 }
 
 /**

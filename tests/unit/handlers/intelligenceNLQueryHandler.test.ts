@@ -99,7 +99,6 @@ describe('kg:intelligence:nlQuery handler', () => {
 
     mockServices = {
       kgIntelligenceService: {
-        generateText: vi.fn(),
         enrichEntity: vi.fn(),
         extractEntities: vi.fn(),
         generateEmbedding: vi.fn(),
@@ -156,7 +155,6 @@ describe('kg:intelligence:nlQuery handler', () => {
   describe('registration', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
-        'kg:intelligence:generateText',
         'kg:intelligence:gapAnalysis',
         'kg:intelligence:gapDisposition',
         'kg:intelligence:gapReview',

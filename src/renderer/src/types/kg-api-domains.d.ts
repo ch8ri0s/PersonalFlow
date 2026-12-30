@@ -72,8 +72,6 @@ export interface AIStatus {
 
 // Intelligence operations
 export interface IntelligenceOperations {
-  generateText: (prompt: string, options?: any) => Promise<ServiceResult>;
-
   // Extraction queue operations
   extractionQueueStatus: () => Promise<ServiceResult<ExtractionQueueStatus>>;
   extractionEnqueue: (params: {

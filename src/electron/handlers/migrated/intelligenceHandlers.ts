@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Core Intelligence IPC Handlers using Factory Pattern
- * Handles KG-level AI/ML operations (text generation, entity extraction, embeddings)
+ * Handles KG-level AI/ML operations (entity extraction, embeddings, gap analysis)
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { IntelligenceHandlerServices } from './intelligence-services.types';
@@ -16,24 +16,6 @@ export function registerIntelligenceHandlers(
     service: () => services.kgIntelligenceService,
     error: 'Intelligence service not available',
   };
-
-  // ===== GENERATE TEXT =====
-  factory.register({
-    channel: 'kg:intelligence:generateText',
-    schema: schemas.intelligence.generateText,
-    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
-      logger.debug('Intelligence: Generating text', {
-        promptLength: params.prompt.length,
-      });
-
-      return await kgIntelligenceService.generateText(
-        params.prompt,
-        params.options
-      );
-    },
-  });
 
   // ===== GAP ANALYSIS (Story 49.3) =====
   // Read-only: returns the 49.1 ServiceResult<GapSignal[]> unchanged and never

@@ -215,63 +215,6 @@ export interface MergeOperations {
    * @returns Result of the undo operation
    */
   undo: (mergeId: string) => Promise<ServiceResult<UndoResult>>;
-
-  /**
-   * Check if a merge can be undone
-   * Channel: merge:can-undo
-   *
-   * @param mergeId - The merge to check
-   * @returns Whether undo is available and why
-   */
-  canUndo: (mergeId: string) => Promise<ServiceResult<CanUndoResult>>;
-
-  /**
-   * Get merge history
-   * Channel: merge:get-history
-   *
-   * @param params - Optional filters for entity or pagination
-   * @returns List of merge history entries
-   */
-  getHistory: (params?: {
-    entityId?: string;
-    limit?: number;
-    offset?: number;
-  }) => Promise<
-    ServiceResult<{
-      entries: MergeHistoryEntry[];
-      total: number;
-      hasMore: boolean;
-    }>
-  >;
-
-  /**
-   * Get recent merges
-   * Channel: merge:get-recent
-   *
-   * @param limit - Maximum number of entries to return
-   * @returns Recent merge history entries
-   */
-  getRecent: (limit?: number) => Promise<ServiceResult<MergeHistoryEntry[]>>;
-
-  /**
-   * Get snapshots for an entity
-   * Channel: merge:get-snapshots
-   *
-   * @param entityId - The entity to get snapshots for
-   * @returns Available snapshots
-   */
-  getSnapshots: (entityId: string) => Promise<ServiceResult<EntitySnapshot[]>>;
-
-  /**
-   * Restore an entity from a snapshot
-   * Channel: merge:restore-from-snapshot
-   *
-   * @param snapshotId - The snapshot to restore from
-   * @returns The restored entity
-   */
-  restoreFromSnapshot: (
-    snapshotId: string
-  ) => Promise<ServiceResult<Record<string, unknown>>>;
 }
 
 /**

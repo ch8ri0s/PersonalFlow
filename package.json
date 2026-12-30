@@ -288,7 +288,6 @@
     "bcryptjs": "^3.0.3",
     "better-sqlite3-multiple-ciphers": "^13.2.0",
     "chardet": "^2.1.1",
-    "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -439,9 +438,6 @@
     },
     "@stryker-mutator/core": {
       "minimatch@~10.2.4": "^11.0.8"
-    },
-    "cheerio": {
-      "css-what": "^8.1.0"
     },
     "cross-spawn": "^7.0.7"
   },

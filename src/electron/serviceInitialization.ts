@@ -35,7 +35,6 @@ import { BulkImportService } from '../services/kg/workflows/BulkImportService';
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
 import { ValidationService } from '../services/kg/ValidationService';
-import { HTMLParserService } from '../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
 import { RepositoryManager } from '../repositories/RepositoryManager';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
@@ -61,28 +60,18 @@ export async function initializeDatabaseAndSupport(
 ): Promise<{
   transactionManager: TransactionManager;
   validationService: ValidationService;
-  htmlParserService: HTMLParserService;
   structuredOutputValidator: StructuredOutputValidator;
 }> {
   const transactionManager = new TransactionManager(db as any);
   const validationService = new ValidationService();
 
-  // Initialize HTML parser and structured output validator in parallel (no dependencies)
-  const htmlParserService = new HTMLParserService();
   const structuredOutputValidator = new StructuredOutputValidator();
-
-  await Promise.all([
-    htmlParserService.initialize(),
-    structuredOutputValidator.initialize(),
-  ]);
-  logger.info(
-    'HTMLParserService and StructuredOutputValidator initialized (parallel)'
-  );
+  await structuredOutputValidator.initialize();
+  logger.info('StructuredOutputValidator initialized');
 
   return {
     transactionManager,
     validationService,
-    htmlParserService,
     structuredOutputValidator,
   };
 }

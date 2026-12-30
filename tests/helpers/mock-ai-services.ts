@@ -185,68 +185,6 @@ export class MockOpikService {
 }
 
 /**
- * Mock HTMLParserService for testing
- * Simulates HTML parsing without Cheerio dependency
- */
-export class MockHTMLParserService {
-  /**
-   * Extract text from HTML (simple simulation)
-   */
-  extractText(html: string): string {
-    // Remove script and style tags
-    let text = html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
-    text = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
-
-    // Remove HTML tags
-    text = text.replace(/<[^>]+>/g, ' ');
-
-    // Decode HTML entities
-    text = text.replace(/&nbsp;/g, ' ');
-    text = text.replace(/&amp;/g, '&');
-    text = text.replace(/&lt;/g, '<');
-    text = text.replace(/&gt;/g, '>');
-    text = text.replace(/&quot;/g, '"');
-
-    // Normalize whitespace
-    text = text.replace(/\s+/g, ' ').trim();
-
-    return text;
-  }
-
-  /**
-   * Extract meta tags from HTML
-   */
-  extractMeta(html: string): Record<string, string> {
-    const meta: Record<string, string> = {};
-
-    // Simple regex-based extraction (real implementation uses Cheerio)
-    const metaRegex = /<meta[^>]+name=["']([^"']+)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
-    let match;
-
-    while ((match = metaRegex.exec(html)) !== null) {
-      meta[match[1]] = match[2];
-    }
-
-    return meta;
-  }
-
-  /**
-   * Extract links from HTML
-   */
-  extractLinks(html: string): string[] {
-    const links: string[] = [];
-    const linkRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>/gi;
-    let match;
-
-    while ((match = linkRegex.exec(html)) !== null) {
-      links.push(match[1]);
-    }
-
-    return links;
-  }
-}
-
-/**
  * Mock StructuredOutputValidator for testing
  * Simulates LLM output validation without real model
  */
@@ -340,10 +278,7 @@ export class MockAIProviderManager {
   /**
    * Extract entities (mock implementation)
    */
-  async extractEntities(
-    text: string,
-    entityTypes: string[]
-  ): Promise<any[]> {
+  async extractEntities(text: string, entityTypes: string[]): Promise<any[]> {
     // Mock: return empty array
     return [];
   }
@@ -370,7 +305,6 @@ export function createMockAIServices() {
   return {
     transformers,
     opik: new MockOpikService(),
-    htmlParser: new MockHTMLParserService(),
     structuredValidator: new MockStructuredOutputValidator(),
     aiProvider,
   };

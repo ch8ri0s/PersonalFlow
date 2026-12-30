@@ -77,20 +77,6 @@ describe('EntityExtractionService', () => {
     });
   });
 
-  describe('HTML Processing', () => {
-    it('should extract entities from HTML', async () => {
-      const html = '<div>John Doe<br>john@example.com</div>';
-      const result = await service.extractEntitiesFromHTML(html);
-      expect(result.success).toBe(true);
-    });
-
-    it('should process company website', async () => {
-      const html = '<html><body>Acme Corporation</body></html>';
-      const result = await service.processCompanyWebsite(html);
-      expect(result).toBeDefined();
-    });
-  });
-
   describe('Confidence Threshold', () => {
     it('should filter by confidence threshold', async () => {
       const result = await service.extractEntities({

@@ -189,7 +189,6 @@ const fakeShared: SharedServices = {
       getAgentHostGrantRepository: vi.fn(() => ({ get: vi.fn(() => null) })),
       getAgentActivityRepository: vi.fn(() => agentActivityRepositorySentinel),
     } as any,
-    htmlParserService: {} as any,
     structuredOutputValidator: {} as any,
   },
   kgCore: {

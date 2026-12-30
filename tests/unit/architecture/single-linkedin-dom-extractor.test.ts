@@ -31,7 +31,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -43,10 +43,6 @@ const SHARED_CONTACT = resolve(
 const SHARED_EXPERIENCE = resolve(
   ROOT,
   'src/shared/linkedin/profileExtractor/experience.ts'
-);
-const LINKEDIN_PARSER = resolve(
-  ROOT,
-  'src/services/kg/parsers/LinkedInParser.ts'
 );
 
 /** Live-DOM LinkedIn PROFILE-selector class-name markers. */
@@ -63,15 +59,6 @@ const PROFILE_SELECTOR_MARKERS: readonly RegExp[] = [
 
 const BEGIN_SENTINEL = 'BEGIN out-of-scope live-DOM surface';
 const END_SENTINEL = 'END out-of-scope live-DOM surface';
-
-async function fileExists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The profile-extraction region of extractor.js = the whole file MINUS the
@@ -100,14 +87,12 @@ describe('single live-DOM LinkedIn profile selector surface (Story 57.3)', () =>
   let profileRegion = '';
   let contactSrc = '';
   let experienceSrc = '';
-  let linkedInParserSrc = '';
 
   beforeAll(async () => {
     extractorSrc = await readFile(EXTRACTOR, 'utf8');
     profileRegion = profileRegionOf(extractorSrc);
     contactSrc = await readFile(SHARED_CONTACT, 'utf8');
     experienceSrc = await readFile(SHARED_EXPERIENCE, 'utf8');
-    linkedInParserSrc = await readFile(LINKEDIN_PARSER, 'utf8');
   });
 
   it('extractor.js no longer DEFINES the duplicate DOM selector functions', () => {
@@ -149,15 +134,5 @@ describe('single live-DOM LinkedIn profile selector surface (Story 57.3)', () =>
     // in the (unconsumed) selectors.ts table.
     expect(contactSrc).toMatch(/\.pv-contact-info/);
     expect(experienceSrc).toMatch(/\.ivm-|\.pvs-|\.pv-entity/);
-  });
-
-  it('the kept Cheerio HTML-STRING parser documents its distinct (non-live-DOM) role', async () => {
-    // Story 57.3 AC2 resolved to KEEP-with-role-separation: the parser is
-    // reachable via the generic HTML-entity path, so it stays — but it
-    // MUST carry the documented-role header separating it from the
-    // live-DOM surface, so the two are never confused.
-    expect(await fileExists(LINKEDIN_PARSER)).toBe(true);
-    expect(linkedInParserSrc).toMatch(/HTML-STRING parser/i);
-    expect(linkedInParserSrc).toMatch(/NOT a live browser DOM/i);
   });
 });

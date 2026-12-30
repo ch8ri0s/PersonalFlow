@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityExtractionService - Specialized service for entity extraction from text and HTML
+ * EntityExtractionService - Specialized service for entity extraction from text
  *
  * This service handles:
  * - Extracting entities from unstructured text using regex and LLM
- * - Processing HTML content to extract structured data
- * - Converting LinkedIn profiles and company websites to entities
  * - Pattern-based extraction for emails, phones, companies, and contacts
  *
  * Part of the IntelligenceService facade architecture
@@ -17,7 +15,6 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { GenerationPort } from '../../ai/GenerationPort';
 import type { SettingsService } from '../SettingsService';
-import type { HTMLParserService } from '../HTMLParserService';
 import type { StructuredOutputValidator } from '../StructuredOutputValidator';
 import type {
   EntityExtractionOptions,
@@ -26,18 +23,7 @@ import type {
 import { tryRegistryExtraction } from './helpers/LLMExtractionHelpers';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
-import {
-  convertToCompanyEntity,
-  isValidPersonName,
-} from './helpers/EntityExtractionHelpers';
-import {
-  extractTextFromHTML,
-  extractStructuredHTMLEntities,
-  parseHTMLContent,
-  extractLinkedInFromHTML,
-  extractCompanyFromHTML,
-  parseCompanyWebsite,
-} from './helpers/HTMLExtractionHelpers';
+import { isValidPersonName } from './helpers/EntityExtractionHelpers';
 import {
   ExtractionQueue,
   type QueueStatus,
@@ -53,7 +39,6 @@ interface ServiceDependencies {
   entityService: any;
   relationshipService: any;
   aiProvider?: AIProviderManager;
-  htmlParserService?: HTMLParserService;
   validatorService?: StructuredOutputValidator;
   suggestionService?: SuggestionApprovalService;
   llmRegistry?: GenerationPort;
@@ -64,7 +49,6 @@ export class EntityExtractionService extends BaseService {
   private readonly entityService: any;
   private readonly relationshipService: any;
   private readonly aiProvider?: AIProviderManager;
-  private readonly htmlParserService?: HTMLParserService;
   private readonly validatorService?: StructuredOutputValidator;
   private readonly suggestionService?: SuggestionApprovalService;
   private readonly llmRegistry?: GenerationPort;
@@ -76,7 +60,6 @@ export class EntityExtractionService extends BaseService {
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
     this.aiProvider = dependencies.aiProvider;
-    this.htmlParserService = dependencies.htmlParserService;
     this.validatorService = dependencies.validatorService;
     this.suggestionService = dependencies.suggestionService;
     this.llmRegistry = dependencies.llmRegistry;
@@ -213,26 +196,13 @@ export class EntityExtractionService extends BaseService {
     return safeExecute(
       async () => {
         const {
-          html,
-          url,
+          text,
           entity_types,
           confidence_threshold = 0.7,
           use_llm = true,
-          parse_html = true,
         } = options;
 
-        let { text } = options;
         const extractedEntities: ExtractedEntity[] = [];
-
-        if (html && parse_html && this.htmlParserService) {
-          text = await extractTextFromHTML(this.htmlParserService, html, text);
-          await extractStructuredHTMLEntities(
-            this.htmlParserService,
-            html,
-            url,
-            extractedEntities
-          );
-        }
 
         if (use_llm && text) {
           await this.extractLLMEntities(
@@ -458,73 +428,6 @@ export class EntityExtractionService extends BaseService {
           confidence: 0.65,
         };
       }
-    );
-  }
-
-  async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
-    return safeExecute(
-      async () => {
-        const parsed = await parseHTMLContent(this.htmlParserService, html);
-        if (!parsed) return [];
-
-        const entities: any[] = [];
-
-        await extractLinkedInFromHTML(
-          this.htmlParserService,
-          html,
-          parsed,
-          entities
-        );
-        await extractCompanyFromHTML(this.htmlParserService, html, entities);
-
-        const extractResult = await this.extractEntities({
-          text: parsed.text,
-          context: 'web_content',
-        });
-
-        if (extractResult.success && extractResult.data) {
-          entities.push(...extractResult.data);
-        }
-
-        return entities;
-      },
-      { service: this.serviceName, operation: 'extractEntitiesFromHTML' }
-    );
-  }
-
-  async processCompanyWebsite(
-    html: string,
-    options: { stageSuggestion?: boolean } = {}
-  ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return safeExecute(
-      async () => {
-        if (!this.htmlParserService) {
-          throw new Error('HTMLParserService not initialized');
-        }
-
-        const companyData = await parseCompanyWebsite(
-          this.htmlParserService,
-          html
-        );
-        const companyEntity = convertToCompanyEntity(companyData);
-        if (!companyEntity) {
-          throw new Error('Failed to convert company data');
-        }
-
-        if (options.stageSuggestion && this.suggestionService) {
-          const suggestionIds = await this.stageAsSuggestions(
-            [companyEntity],
-            'company_website'
-          );
-          return { suggestionIds, staged: true };
-        }
-
-        return await this.entityService.createEntity(
-          'Company',
-          companyEntity.properties
-        );
-      },
-      { service: this.serviceName, operation: 'processCompanyWebsite' }
     );
   }
 }

@@ -16,7 +16,6 @@ describe('McpAdapter', () => {
       transactionManager: {} as any,
       validationService: {} as any,
       repositoryManager: {} as any,
-      htmlParserService: {} as any,
       structuredOutputValidator: {} as any,
     },
     kgCore: {

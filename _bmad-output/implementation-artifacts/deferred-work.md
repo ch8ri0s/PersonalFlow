@@ -225,6 +225,7 @@ origin: migrated from legacy ledger ("Epic 52 review — decision-needed resolut
 location: n/a
 severity: medium
 reason: Rule-deletion is the canonical undo; the legacy snapshot-based `undoMerge` also deletes the rule (or is deprecated once rule-based reversal is wired) so the two paths can't diverge / orphan a rule.
+user impact (verified 2026-12-30, production wiring): `executeUndoMerge` leaves the merge's `keep_together` row, and `keep_together` wins over `keep_separate` (`AggregationRuleRepository.upsert`). After merge + undo, "Not duplicates" on that pair records nothing and the pair is suggested again on every detection run. Known-failure test: `tests/integration/deduplication/merge-undo.real-wiring.integration.test.ts` ("dismissing a pair whose merge was undone keeps it out of the next detection", `it.fails`).
 status: open
 triaged: 2026-11-19 still open — Legacy undo still never touches the aggregation rule: executeUndoMerge.ts has no rule reference, and only merge paths tap rules (EntityMergeService.ts:283,598 via mergeAggregationRuleTap.ts), so undo can orphan a rule.
 context: Olivier's calls on the 10 decision-needed items from the review walkthrough:
@@ -5600,4 +5601,89 @@ location: RelationshipCRUDService (restore of a soft-deleted relation, `updateRe
 source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
 severity: medium (unverified)
 reason: `no_duplicate_person_fact` runs only inside `createRelation`. A restore or a type or endpoint update could still store a reverse or inverse duplicate. A merge undo whose re-created person relation is now refused is skipped with only a log line. What would settle it: a real-SQLite test per path (restore, update, merge then undo with a person relation whose reverse is current).
+status: open
+
+## Deferred from: dedup / conflicts / merge-suggestion behaviour verification, 2026-12-30
+
+Found by mapping the expected behaviours (specs 002/003/004, Epic 52, AD-23, `src/services/kg/CLAUDE.md`) against the existing tests and closing the gaps on the production wiring (`tests/helpers/dedupRealWiring.ts`). Coverage map: `docs/05-implementation/2026-12-30-dedup-merge-behaviour-coverage.md`. Each bug below has a known-failure test (`it.fails`) that turns CI red when the bug is fixed; remove the marker with the fix.
+
+### DW-1314: Undo never warns about post-merge edits west of UTC
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/merge/MergeHistoryService.ts (`detectPostMergeModifications`: `new Date(mergeHistory.merged_at)`), merge_history.merged_at (SQLite `CURRENT_TIMESTAMP`, UTC text with no zone); src/services/kg/workflows/EntityMergeService.ts (`canUndoMerge` declared type omits `modified_fields`, which is returned)
+source_spec: Epic 4.4 (warn before undo when the merged contact was modified)
+severity: medium
+reason: `merged_at` is stored as `"2026-12-30 07:54:41"` (UTC, no zone) and parsed as local time. West of UTC (the Americas) the merge looks hours later than any edit, so `has_modifications` stays false and the user is never warned that undo will discard the edits made after the merge. East of UTC the window is merely wider (fields are still compared, no false warning seen). Test: `tests/integration/deduplication/merge-undo.real-wiring.integration.test.ts` ("west of UTC (America/Los_Angeles)…", `it.fails`; the UTC sibling passes). Fix direction: parse `merged_at` as UTC (append `Z` / use the shared SQLite-timestamp parser), and add `modified_fields` to the facade's return type.
+status: open
+
+### DW-1315: Undoing an older merge after a newer merge into the same contact corrupts the survivor
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/merge/executeUndoMerge.ts (`revertTargetPropertiesFromSnapshot` restores the survivor to the undone merge's snapshot), src/services/kg/workflows/merge/MergeValidationService.ts (`validateMergeHistoryForUndo` has no ordering check)
+source_spec: spec 002 US3.4 (undo one merge), Epic 4.4
+severity: high
+reason: Merge B into A, then C into A, then undo the first merge: A goes back to its state before B, so the value C brought (e.g. its department) vanishes from every live contact while C stays merged away. Undoing the second merge afterwards puts B's values back onto A although B is a contact again. Tests: `merge-undo.real-wiring.integration.test.ts` ("undoing the older merge keeps the newer merge's data (or refuses)", "undoing both merges, older first, …", both `it.fails`; the newest-first control passes). Fix direction: refuse undo while a later, not-undone merge targets the same survivor (or chain the undos), or revert only the fields this merge set and that still hold its value.
+status: open
+
+### DW-1316: A detected group of more than 10 contacts cannot be merged
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts:132 (`maxClusterSize` 10 throws inside the merge transaction), detection clustering (no cap on group size)
+source_spec: spec 004 FR-016 ("no upper limit") vs spec 002 FR-034 ("max 10 records per cluster")
+severity: medium
+reason: Detection puts 11 contacts sharing one email into one pending group; both merge paths then fail with "Cluster size 11 exceeds maximum cluster size of 10" and roll back, so the app offers a merge it cannot run (e.g. a contact imported many times). Test: `merge-undo.real-wiring.integration.test.ts` ("a detected group of 11 can be merged too", `it.fails`; the 10-member control passes). Fix direction: decide between the two specs; then either drop the cap for user-confirmed merges or split/cap groups at detection so nothing over the limit is proposed.
+status: open
+
+### DW-1317: N-way merge keeps the representative's own unselected emails and phones
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/merge/MergeOperationsService.ts (`mergeRelationsSelectively` filters only the duplicates' email/phone/meeting relations)
+source_spec: spec 004 US2 scenario 3 ("the merged contact has exactly those emails and phones")
+severity: medium
+reason: Unticking the representative's old address in the merge dialog has no effect: it stays on the merged contact, and its `email` property still names it. Test: `merge-undo.real-wiring.integration.test.ts` ("leaves exactly the selected emails, also when the representative's own email is unticked", `it.fails`; the duplicate-side control passes). Fix direction: apply the selection to the representative's own relations too (and refresh `email`/`phone` properties), with the snapshot covering them for undo.
+status: open
+
+### DW-1318: `duplicate:find-for-entity` always answers "no duplicates"
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/electron/handlers/migrated/duplicateHandlerScan.ts (`handleFindDuplicatesForEntity` calls `detectDuplicates` with `create_groups: false`, then filters the returned groups), src/services/kg/workflows/duplicateReview/DetectionPipeline.ts (`createGroupsIfRequested` returns `[]` when not creating)
+source_spec: spec 002 duplicate-detection contract (`find-for-entity`)
+severity: low (no renderer component calls `findForEntity` today)
+reason: The handler filters an always-empty list, so a contact with ten exact duplicates gets `total_groups: 0`. Test: `tests/integration/deduplication/dedup-review-lifecycle.real-wiring.integration.test.ts` ("returns the group a contact with an exact duplicate belongs to", `it.fails`). Fix direction: build the answer from the clusters (or the stored pending groups) instead of the created-groups list, or remove the channel if it has no consumer.
+status: open
+
+### DW-1319: Decision needed: a detection run deletes manual, sweep and background-check review groups
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/repositories/DuplicateGroupRepository.ts (`deletePendingGroups` filters on status and entity type only), src/services/kg/workflows/duplicateReview/DuplicateGroupBuilder.ts (clean slate)
+source_spec: spec 002 FR-042 (delete all pending groups before a scan) vs spec 003 FR-001/FR-002 (keep pending members out of new groups); AD-23 (the queue owns merge-candidate state)
+severity: medium (decision-needed)
+reason: Verified on the production wiring: a group the user built by hand from selected contacts disappears the next time detection finds any cluster; groups queued by the historical sweep or the post-create background check go the same way. The specs disagree, so no failing test was written. Fix direction: decide whether clean slate applies only to groups detection itself created (e.g. `detection_method IN ('vector','fuzzy')` from the same run kind), then pin it.
+status: open
+
+### DW-1320: Decision needed: a dismissed pair is proposed again inside a larger group
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/duplicateReview/DetectionPipeline.ts (`dropDismissedClusters` keeps a cluster whole when any pair in it is not dismissed)
+source_spec: Epic 4.2 ("do not suggest this pair again") vs the documented "kept whole" rule
+severity: low (decision-needed)
+reason: Verified: dismiss A/B, add a third lookalike C, and detection proposes {A, B, C}; merging the group merges the two people the user said were different. The behaviour is documented as intended, so no failing test was written. Fix direction: split the cluster along keep_separate edges, or flag the dismissed pair in the group so the merge dialog cannot merge it silently.
+status: open
+
+### DW-1321: Creation-time hash match auto-merges with no band, same-source or keep-separate check
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts (`tryHashBasedDedup` merges into `matchedEntities[0]` when `auto_merge` is true; the similarity path also merges unconditionally when no matcher is wired)
+source_spec: Epic 52.3/52.4 (one engine; same-source never auto-joins)
+severity: low (latent: no production caller passes `auto_merge: true`)
+reason: The similarity path routes the auto-merge decision through `UnifiedDedupMatcher`; the hash path does not, so a shared phone alone would merge two different people. Not reachable today, so no test. Fix direction: score the hash match through `scoreBestMatchCandidate` like the similarity path, or remove `auto_merge` from the creation options.
+status: open
+
+### DW-1322: Review groups never reach status `merged` or `skipped`
+
+origin: dedup/merge behaviour verification, 2026-12-30
+location: src/services/kg/workflows/DuplicateReviewService.ts (`markAsReviewed` always writes `reviewed`; `getStatistics` counts `merged`/`skipped`), renderer `useMergeReviewState` (marks the group after the merge, outside the merge transaction)
+source_spec: spec 002 review lifecycle (pending → merged / skipped / dismissed)
+severity: low
+reason: The merged and skipped counters of the review statistics are always 0, and undoing a merge does not reopen its group. Not tested here (renderer orchestration). Fix direction: write `merged` / `skipped` from the decision, ideally in the merge transaction.
 status: open

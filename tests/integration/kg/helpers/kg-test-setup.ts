@@ -400,9 +400,6 @@ export async function setupKGTestEnvironment(
     rawDatabaseAccess(db)
   );
 
-  const deduplicationService = new DeduplicationService(dbService);
-  await deduplicationService.initialize();
-
   const entityMergeService = new EntityMergeService(dbService, {
     entityService,
     relationshipService,
@@ -410,7 +407,6 @@ export async function setupKGTestEnvironment(
     mergeHistoryRepo,
     snapshotRepo,
     fieldProvenanceRepo,
-    deduplicationService,
     graphChangePort: options.graphChangePort,
   });
   await entityMergeService.initialize();

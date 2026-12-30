@@ -35,22 +35,13 @@ export interface SyncEvent {
   error?: string;
 }
 
-export interface ConnectorHealth {
-  connectorName: string;
-  status: 'healthy' | 'degraded' | 'unhealthy';
-  uptime: number; // percentage
-  errorRate: number;
-  avgResponseTime: number;
-  lastCheck: Date;
-}
-
 /**
  * ConnectorAnalyticsService tracks and aggregates connector metrics
  */
 export class ConnectorAnalyticsService {
   private initialized = false;
 
-  constructor(private db: DatabaseServiceType) {}
+  constructor(private readonly db: DatabaseServiceType) {}
 
   /**
    * Initialize analytics service.
@@ -270,80 +261,6 @@ export class ConnectorAnalyticsService {
   }
 
   /**
-   * Get analytics for all connectors
-   */
-  async getAllAnalytics(): Promise<Map<string, ConnectorAnalytics>> {
-    try {
-      // Get distinct connector names
-      const connectors = this.db
-        .prepare(
-          `
-        SELECT DISTINCT connector_name
-        FROM connector_analytics
-      `
-        )
-        .all() as Array<{ connector_name: string }>;
-
-      const analyticsMap = new Map<string, ConnectorAnalytics>();
-
-      for (const { connector_name } of connectors) {
-        const analytics = await this.getAnalytics(connector_name);
-        analyticsMap.set(connector_name, analytics);
-      }
-
-      return analyticsMap;
-    } catch (error) {
-      logger.error('Failed to get all analytics:', error as Error);
-      return new Map();
-    }
-  }
-
-  /**
-   * Get connector health status
-   */
-  async getHealth(connectorName: string): Promise<ConnectorHealth> {
-    try {
-      const analytics = await this.getAnalytics(connectorName);
-
-      // Calculate uptime (percentage of successful syncs)
-      const uptime =
-        analytics.totalSyncs > 0
-          ? (analytics.successfulSyncs / analytics.totalSyncs) * 100
-          : 100;
-
-      // Determine health status
-      let status: ConnectorHealth['status'] = 'healthy';
-      if (analytics.errorRate > 0.5 || uptime < 50) {
-        status = 'unhealthy';
-      } else if (analytics.errorRate > 0.2 || uptime < 80) {
-        status = 'degraded';
-      }
-
-      return {
-        connectorName,
-        status,
-        uptime,
-        errorRate: analytics.errorRate,
-        avgResponseTime: analytics.avgResponseTime,
-        lastCheck: new Date(),
-      };
-    } catch (error) {
-      logger.error(
-        `Failed to get health for ${connectorName}:`,
-        error as Error
-      );
-      return {
-        connectorName,
-        status: 'unhealthy',
-        uptime: 0,
-        errorRate: 1,
-        avgResponseTime: 0,
-        lastCheck: new Date(),
-      };
-    }
-  }
-
-  /**
    * Get recent sync history
    */
   async getRecentSyncs(
@@ -378,48 +295,6 @@ export class ConnectorAnalyticsService {
     } catch (error) {
       logger.error(
         `Failed to get recent syncs for ${connectorName}:`,
-        error as Error
-      );
-      return [];
-    }
-  }
-
-  /**
-   * Get performance trends over time
-   */
-  async getPerformanceTrends(
-    connectorName: string,
-    days = 7
-  ): Promise<
-    Array<{ date: string; avgResponseTime: number; syncCount: number }>
-  > {
-    try {
-      const cutoffDate = new Date();
-      cutoffDate.setDate(cutoffDate.getDate() - days);
-
-      const rows = this.db
-        .prepare(
-          `
-        SELECT
-          DATE(end_time) as date,
-          AVG(response_time) as avg_response_time,
-          COUNT(*) as sync_count
-        FROM connector_analytics
-        WHERE connector_name = ? AND end_time >= ?
-        GROUP BY DATE(end_time)
-        ORDER BY date ASC
-      `
-        )
-        .all(connectorName, cutoffDate.toISOString()) as any[];
-
-      return rows.map((row) => ({
-        date: row.date,
-        avgResponseTime: row.avg_response_time,
-        syncCount: row.sync_count,
-      }));
-    } catch (error) {
-      logger.error(
-        `Failed to get performance trends for ${connectorName}:`,
         error as Error
       );
       return [];

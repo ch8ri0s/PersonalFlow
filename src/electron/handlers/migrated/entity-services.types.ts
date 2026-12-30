@@ -36,7 +36,7 @@ export interface EntityHandlerServices {
    * than the real `EntityServiceFacade` class for two reasons:
    *
    * 1. The `EntityService` interface in EntityService.types.ts is
-   *    incomplete (omits createEntityWithDuplicateCheck, getCascadeImpact,
+   *    incomplete (omits getCascadeImpact,
    *    restoreEntity, getEntitiesByIds, getEntityNavigation that this
    *    handler calls), so it cannot be used as the type here.
    *

@@ -194,7 +194,6 @@ class ConnectorRegistry {
 
   // Discovery
   listConnectors(): ConnectorMetadata[];
-  listConnectorsByType(type: string): ConnectorMetadata[];
   findConnectorsByCapability(capability: string): ConnectorMetadata[];
 
   // Access

@@ -50,7 +50,6 @@ import type {
 } from '../../../src/services/kg/IntelligenceService.types';
 import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstants';
 import { EntityMergeService } from '../../../src/services/kg/workflows/EntityMergeService';
-import { DeduplicationService } from '../../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
@@ -969,7 +968,6 @@ describe('a real merge does not end a dismissal (AC2, AC6)', () => {
       mergeHistoryRepo: new MergeHistoryRepository(dbWrapper),
       snapshotRepo: new ContactSnapshotRepository(dbWrapper),
       fieldProvenanceRepo: new FieldProvenanceRepository(rawDatabaseAccess(db)),
-      deduplicationService: new DeduplicationService(dbWrapper),
     } as never);
     await merger.initialize();
     const merged = await merger.mergeEntities({

@@ -4,7 +4,10 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ConnectorRegistry } from '../../../src/services/kg/integrations/connectors/ConnectorRegistry';
-import type { IDataConnector, ConnectorMetadata } from '../../../src/services/kg/integrations/connectors/types';
+import type {
+  IDataConnector,
+  ConnectorMetadata,
+} from '../../../src/services/kg/integrations/connectors/types';
 
 // Mock connector for testing
 class MockConnector implements IDataConnector {
@@ -139,50 +142,16 @@ describe('ConnectorRegistry', () => {
       expect(connectors[0].name).toBe('mock');
     });
 
-    it('should list connectors by type', () => {
-      const emailConnectors = registry.listConnectorsByType('email');
-      expect(emailConnectors).toHaveLength(1);
-
-      const socialConnectors = registry.listConnectorsByType('social');
-      expect(socialConnectors).toHaveLength(0);
-    });
-
     it('should find connectors by capability', () => {
-      const incrementalSyncConnectors = registry.findConnectorsByCapability('supportsIncrementalSync');
+      const incrementalSyncConnectors = registry.findConnectorsByCapability(
+        'supportsIncrementalSync'
+      );
       expect(incrementalSyncConnectors).toHaveLength(1);
 
-      const realTimeSyncConnectors = registry.findConnectorsByCapability('supportsRealTimeSync');
+      const realTimeSyncConnectors = registry.findConnectorsByCapability(
+        'supportsRealTimeSync'
+      );
       expect(realTimeSyncConnectors).toHaveLength(0);
-    });
-  });
-
-  describe('Configuration Validation', () => {
-    beforeEach(() => {
-      const connector = new MockConnector();
-      registry.register(connector);
-    });
-
-    it('should validate correct configuration', async () => {
-      const result = await registry.validateConfig({
-        connectorName: 'mock',
-        credentials: {
-          client_id: 'test_id',
-          client_secret: 'test_secret',
-        },
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data?.valid).toBe(true);
-    });
-
-    it('should fail validation for non-existent connector', async () => {
-      const result = await registry.validateConfig({
-        connectorName: 'nonexistent',
-        credentials: {},
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('not found');
     });
   });
 

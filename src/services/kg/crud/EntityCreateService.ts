@@ -15,38 +15,11 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Entity, EntityType, EntityCreateData } from '../../../types/kg';
 import type { EntityValidationService } from '../validation/EntityValidationService';
 import type { EntityCacheService } from '../cache/EntityCacheService';
-import type {
-  DuplicateSearchService,
-  SearchResult,
-} from '../search/DuplicateSearchService';
-
-/**
- * Result from createWithDuplicateCheck when duplicates are found
- */
-export interface DuplicateCheckCreateResult {
-  /** Whether duplicates were found */
-  hasDuplicates: boolean;
-  /** Created entity (only if no duplicates or skipDuplicateCheck was true) */
-  entity?: Entity;
-  /** Potential duplicate entities found */
-  duplicates?: SearchResult[];
-  /** Overall confidence of duplicate detection (0-100) */
-  confidence?: number;
-}
 
 export interface EntityCreateOptions {
   userId?: string;
   confidence?: number;
   source?: string;
-}
-
-export interface DuplicateCheckOptions extends EntityCreateOptions {
-  /** Skip duplicate check and create anyway (default: false) */
-  skipDuplicateCheck?: boolean;
-  /** Similarity threshold for duplicate detection (0-1, default: 0.7) */
-  similarityThreshold?: number;
-  /** Maximum duplicates to return (default: 5) */
-  maxDuplicates?: number;
 }
 
 interface ResolvedEntityWrite {
@@ -118,22 +91,12 @@ function resolveCalendarMeetingWrite(
 }
 
 export class EntityCreateService extends BaseServiceDB {
-  private duplicateSearchService?: DuplicateSearchService;
-
   constructor(
     db: IDatabaseAccess,
     private readonly validationService: EntityValidationService,
     private readonly cacheService?: EntityCacheService
   ) {
     super('EntityCreateService', db as any);
-  }
-
-  /**
-   * Set duplicate search service for duplicate detection during creation
-   * Called after initialization to avoid circular dependency
-   */
-  setDuplicateSearchService(service: DuplicateSearchService): void {
-    this.duplicateSearchService = service;
   }
 
   protected async initializeService(): Promise<void> {
@@ -203,89 +166,6 @@ export class EntityCreateService extends BaseServiceDB {
       properties: sanitized,
       options,
     };
-  }
-
-  /**
-   * Create entity with optional duplicate detection
-   * Returns duplicates if found, allowing caller to decide action (skip, merge, or create anyway)
-   */
-  async createWithDuplicateCheck(
-    type: EntityType,
-    data: EntityCreateData,
-    options?: DuplicateCheckOptions
-  ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
-    return safeExecute(
-      async () => {
-        const {
-          skipDuplicateCheck = false,
-          similarityThreshold = 0.7,
-          maxDuplicates = 5,
-          ...createOptions
-        } = options || {};
-
-        // If duplicate check is skipped or service not available, create directly
-        if (skipDuplicateCheck || !this.duplicateSearchService) {
-          const createResult = await this.create(type, data, createOptions);
-          if (!createResult.success || !createResult.data) {
-            throw new Error(createResult.error || 'Failed to create entity');
-          }
-          return {
-            hasDuplicates: false,
-            entity: createResult.data,
-          };
-        }
-
-        // Validate first (same as create method)
-        const validationResult =
-          await this.validationService.validateEntityData(type, data);
-        if (!validationResult.success || !validationResult.data?.valid) {
-          throw new Error(
-            validationResult.data?.errors.join(', ') || 'Validation failed'
-          );
-        }
-
-        // Check for duplicates
-        const duplicateResult =
-          await this.duplicateSearchService.findDuplicates({
-            entity_type: type,
-            properties: data,
-            similarity_threshold: similarityThreshold,
-            max_results: maxDuplicates,
-          });
-
-        if (
-          duplicateResult.success &&
-          duplicateResult.data &&
-          duplicateResult.data.length > 0
-        ) {
-          // Duplicates found - return them for caller to handle
-          const topDuplicate = duplicateResult.data[0];
-          const confidence =
-            (topDuplicate.similarity || topDuplicate.score || 0) * 100;
-
-          return {
-            hasDuplicates: true,
-            duplicates: duplicateResult.data,
-            confidence,
-          };
-        }
-
-        // No duplicates found - proceed with creation
-        const createResult = await this.create(type, data, createOptions);
-        if (!createResult.success || !createResult.data) {
-          throw new Error(createResult.error || 'Failed to create entity');
-        }
-
-        return {
-          hasDuplicates: false,
-          entity: createResult.data,
-        };
-      },
-      {
-        service: this.serviceName,
-        operation: 'createWithDuplicateCheck',
-      }
-    );
   }
 
   /**

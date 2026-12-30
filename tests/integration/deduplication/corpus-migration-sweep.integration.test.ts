@@ -207,13 +207,6 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
       contactSourceRecordRepo
     );
 
-    const deduplicationService = new DeduplicationService(
-      dbWrapper,
-      {},
-      unifiedDedupMatcher
-    );
-    await deduplicationService.initialize();
-
     entityMergeService = new EntityMergeService(dbWrapper, {
       entityService,
       relationshipService,
@@ -221,7 +214,6 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
       mergeHistoryRepo,
       snapshotRepo,
       fieldProvenanceRepo,
-      deduplicationService,
       // DW-301: production wires the same key service into the merge
       // service, so sweep auto-merges re-key their survivor.
       blockingKeyService,

@@ -417,67 +417,8 @@ export class DeduplicationConfigLoader {
       },
     };
   }
-
-  /**
-   * Get configuration documentation
-   * @returns {string} Human-readable configuration documentation
-   */
-  static getDocumentation(): string {
-    return `
-DEDUPLICATION CONFIGURATION GUIDE
-==================================
-
-TRI-STATE DEDUPLICATION SYSTEM:
--------------------------------
-1. HIGH CONFIDENCE (>= ${DEFAULT_DEDUPLICATION_CONFIG.vector.similarityThreshold * 100}%)
-   - Direct match, no LLM verification needed
-   - Immediately shows merge screen
-
-2. BORDERLINE (${DEFAULT_DEDUPLICATION_CONFIG.vector.llmVerificationThreshold * 100}% - ${DEFAULT_DEDUPLICATION_CONFIG.vector.similarityThreshold * 100}%)
-   - Uncertain match, requires LLM verification
-   - AI analyzes for typos, nicknames, variations
-
-3. LOW CONFIDENCE (< ${DEFAULT_DEDUPLICATION_CONFIG.vector.llmVerificationThreshold * 100}%)
-   - No duplicate detected
-   - Contact proceeds with creation
-
-ENVIRONMENT VARIABLES:
-----------------------
-Core Thresholds:
-  DEDUP_DUPLICATE_THRESHOLD        (default: ${DEFAULT_DEDUPLICATION_CONFIG.duplicateThreshold})
-  DEDUP_AUTO_MERGE_THRESHOLD       (default: ${DEFAULT_DEDUPLICATION_CONFIG.autoMergeThreshold})
-
-Vector Configuration:
-  DEDUP_VECTOR_ENABLED             (default: ${DEFAULT_DEDUPLICATION_CONFIG.vector.enabled})
-  DEDUP_VECTOR_SIMILARITY_THRESHOLD (default: ${DEFAULT_DEDUPLICATION_CONFIG.vector.similarityThreshold})
-  DEDUP_VECTOR_LLM_THRESHOLD       (default: ${DEFAULT_DEDUPLICATION_CONFIG.vector.llmVerificationThreshold})
-  DEDUP_VECTOR_TOP_K               (default: ${DEFAULT_DEDUPLICATION_CONFIG.vector.topK})
-  DEDUP_VECTOR_USE_LLM             (default: ${DEFAULT_DEDUPLICATION_CONFIG.vector.useLLMVerification})
-
-Fuzzy Matching:
-  DEDUP_FUZZY_ENABLED              (default: ${DEFAULT_DEDUPLICATION_CONFIG.fuzzy.enabled})
-  DEDUP_FUZZY_THRESHOLD            (default: ${DEFAULT_DEDUPLICATION_CONFIG.fuzzy.confidenceThreshold})
-
-LLM Configuration:
-  DEDUP_LLM_TEMPERATURE            (default: ${DEFAULT_DEDUPLICATION_CONFIG.llm.deduplicationTemperature})
-  DEDUP_LLM_MAX_TOKENS             (default: ${DEFAULT_DEDUPLICATION_CONFIG.llm.deduplicationMaxTokens})
-
-Strategy:
-  DEDUP_PREFER_VECTOR              (default: ${DEFAULT_DEDUPLICATION_CONFIG.strategy.preferVector})
-  DEDUP_ALLOW_FALLBACK             (default: ${DEFAULT_DEDUPLICATION_CONFIG.strategy.allowFallback})
-  DEDUP_CACHE_TTL                  (default: ${DEFAULT_DEDUPLICATION_CONFIG.strategy.cacheTTL}s)
-
-Monitoring:
-  DEDUP_ENABLE_OPIK                (default: ${DEFAULT_DEDUPLICATION_CONFIG.monitoring.enableOpikTracing})
-  DEDUP_VERBOSE_LOGGING            (default: ${DEFAULT_DEDUPLICATION_CONFIG.monitoring.verboseLogging})
-`;
-  }
 }
 
 // Export convenience function
 export const getDeduplicationConfig = () =>
   DeduplicationConfigLoader.getConfig();
-
-// Export documentation function
-export const getDeduplicationDocumentation = () =>
-  DeduplicationConfigLoader.getDocumentation();

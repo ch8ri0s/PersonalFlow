@@ -10,6 +10,7 @@ import type {
 } from './handler-services.types';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import { consentRefusal } from '../services/AppleContactsWriteBack';
+import { openContactsPrivacySettings } from './openContactsPrivacySettings';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 
@@ -204,6 +205,25 @@ function registerPermissionHandlers(
         return { success: false, error: error.message };
       }
     },
+  });
+}
+
+// DW-1326: the "Open System Settings" buttons (onboarding and Settings).
+// No service guard: the button shows when Contacts access is refused, so
+// the pane must open whatever state the sync service is in.
+function registerPrivacySettingsHandler(
+  factory: IPCHandlerFactory,
+  hooks: MacContactHandlerHooks
+): void {
+  factory.register({
+    channel: 'macContacts:openPrivacySettings',
+    schema: schemas.macContacts.openPrivacySettings,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: () =>
+      openContactsPrivacySettings({
+        platform: process.platform,
+        openExternal: hooks.openSystemUrl,
+      }),
   });
 }
 
@@ -483,6 +503,7 @@ export function registerMacContactHandlers(
 ): void {
   registerStatusHandlers(factory, services);
   registerPermissionHandlers(factory, services, hooks);
+  registerPrivacySettingsHandler(factory, hooks);
   registerSyncHandlers(factory, services);
   registerSyncStateHandlers(factory, services);
   registerAutoSyncHandler(factory, services);

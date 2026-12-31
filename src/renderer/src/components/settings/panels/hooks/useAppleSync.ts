@@ -11,8 +11,8 @@ import {
   appleSyncClient,
   duplicateDirectClient,
   settingsClient,
-  systemClient,
 } from '../../../../ipc/clients';
+import { useOpenContactsPrivacySettings } from '../../../../hooks/integrations/useOpenContactsPrivacySettings';
 import {
   fetchAutoSyncEnabled,
   fetchSyncIntervalMinutes,
@@ -236,10 +236,10 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  // DW-1326: the dedicated channel; a pane that did not open is toasted.
+  const openPrivacyPane = useOpenContactsPrivacySettings();
   const openSystemSettings = () => {
-    void systemClient.openExternal({
-      url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
-    });
+    void openPrivacyPane();
   };
 
   const startImport = () => {

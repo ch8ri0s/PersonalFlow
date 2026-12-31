@@ -21,6 +21,7 @@ const mac = vi.hoisted(() => ({
   getPermissionStatus: vi.fn(),
   requestPermission: vi.fn(),
   import: vi.fn(),
+  openPrivacySettings: vi.fn(),
 }));
 const privacy = vi.hoisted(() => ({
   hasConsent: vi.fn(),
@@ -40,6 +41,7 @@ const MANIFEST = {
   learnMoreContentKey: 'k',
 };
 const openExternal = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
 const grantConsent = vi.hoisted(() => vi.fn());
 const mockReadCount = vi.hoisted(() => vi.fn());
 
@@ -52,7 +54,7 @@ vi.mock('../../../../hooks/useConsent', () => ({
   useConsent: () => ({ grantConsent }),
 }));
 vi.mock('../../../../hooks/app/useToast', () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+  useToast: () => ({ success: vi.fn(), error: toastError, info: vi.fn() }),
 }));
 vi.mock('../useStoredContactCount', () => ({
   readStoredContactCount: () => mockReadCount(),
@@ -61,12 +63,12 @@ vi.mock('../useStoredContactCount', () => ({
 import { ChoiceRow } from '../../../../components/setup/ChoiceRow';
 import { resetAppleSync, startAppleSync } from '../appleSync';
 import {
-  CONTACTS_PRIVACY_SETTINGS_URL,
   useAppleContactsRow,
   type UseAppleContactsRowOptions,
 } from '../useAppleContactsRow';
 
 const apple = en.onboarding.contacts.appleContacts;
+const pane = en.settings.integrations.macContacts.privacyPane;
 const announce = vi.fn();
 
 const Harness = (props: Partial<UseAppleContactsRowOptions>) => {
@@ -128,7 +130,7 @@ describe('useAppleContactsRow', () => {
       data: MANIFEST,
     });
     grantConsent.mockResolvedValue(undefined);
-    openExternal.mockResolvedValue({ success: true });
+    mac.openPrivacySettings.mockResolvedValue({ success: true });
     mockReadCount.mockResolvedValue(10);
     mac.getPermissionStatus.mockResolvedValue(permission('authorized'));
     mac.import.mockResolvedValue(imported(512));
@@ -226,9 +228,11 @@ describe('useAppleContactsRow', () => {
     const open = screen.getByRole('button', { name: apple.openSettings });
     open.focus();
     fireEvent.click(open);
-    expect(openExternal).toHaveBeenCalledWith({
-      url: CONTACTS_PRIVACY_SETTINGS_URL,
-    });
+    // DW-1326: the dedicated channel, no URL from the renderer.
+    expect(mac.openPrivacySettings).toHaveBeenCalledWith();
+    expect(openExternal).not.toHaveBeenCalled();
+    await act(async () => undefined);
+    expect(toastError).not.toHaveBeenCalled();
 
     act(() => {
       window.dispatchEvent(new Event('focus'));
@@ -247,11 +251,19 @@ describe('useAppleContactsRow', () => {
   it.each([
     [
       'resolves success:false',
-      () => openExternal.mockResolvedValue({ success: false, error: 'x' }),
+      () =>
+        mac.openPrivacySettings.mockResolvedValue({
+          success: false,
+          error: 'x',
+          code: 'OPEN_FAILED',
+        }),
     ],
-    ['rejects', () => openExternal.mockRejectedValue(new Error('IPC gone'))],
+    [
+      'rejects',
+      () => mac.openPrivacySettings.mockRejectedValue(new Error('IPC gone')),
+    ],
   ])(
-    'System Settings that never opened (%s): a later window focus moves nothing',
+    'System Settings that never opened (%s): the user is told, and a later window focus moves nothing',
     async (_label, arrange) => {
       mac.getPermissionStatus.mockResolvedValue(permission('denied'));
       arrange();
@@ -263,8 +275,13 @@ describe('useAppleContactsRow', () => {
       const open = screen.getByRole('button', { name: apple.openSettings });
       open.focus();
       fireEvent.click(open);
-      await waitFor(() => expect(openExternal).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(mac.openPrivacySettings).toHaveBeenCalledTimes(1)
+      );
       await act(async () => undefined);
+      expect(toastError).toHaveBeenCalledWith(pane.failedTitle, {
+        description: pane.failedDescription,
+      });
 
       act(() => {
         window.dispatchEvent(new Event('focus'));

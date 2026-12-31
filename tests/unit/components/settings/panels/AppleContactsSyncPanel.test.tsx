@@ -311,8 +311,48 @@ describe('AppleContactsSyncPanel', () => {
 
       fireEvent.click(screen.getByText('Open System Settings'));
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('system:openExternal', {
-        url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
+      // DW-1326: the dedicated channel — the renderer sends no URL, and
+      // system:openExternal (http/https only) is not used.
+      await waitFor(() => {
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'macContacts:openPrivacySettings',
+          {}
+        );
+      });
+      expect(window.kg.invoke).not.toHaveBeenCalledWith(
+        'system:openExternal',
+        expect.anything()
+      );
+      expect((globalThis as any).__mockToastApi.error).not.toHaveBeenCalled();
+    });
+
+    it('tells the user when System Settings could not be opened', async () => {
+      const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+      const base = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (channel: string, ...rest: unknown[]) =>
+        channel === 'macContacts:openPrivacySettings'
+          ? {
+              success: false,
+              error: 'Could not open System Settings',
+              code: 'OPEN_FAILED',
+            }
+          : base(channel, ...rest)
+      );
+      render(<AppleContactsSyncPanel />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Open System Settings')).toBeTruthy();
+      });
+      fireEvent.click(screen.getByText('Open System Settings'));
+
+      await waitFor(() => {
+        expect((globalThis as any).__mockToastApi.error).toHaveBeenCalledWith(
+          'Could not open System Settings',
+          {
+            description:
+              'Open System Settings › Privacy & Security › Contacts and turn on PersonalFLOW.',
+          }
+        );
       });
     });
   });

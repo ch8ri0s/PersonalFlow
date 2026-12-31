@@ -60,6 +60,7 @@ describe('macOS Contacts IPC Handlers', () => {
         'macContacts:viewContacts',
         'macContacts:disconnect',
         'macContacts:requestPermission',
+        'macContacts:openPrivacySettings',
         'macContacts:import',
         'macContacts:sync',
         'macContacts:getSyncStates',

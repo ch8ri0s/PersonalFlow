@@ -289,6 +289,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "macContacts:getSyncStates",
   "macContacts:getWriteBackStatus",
   "macContacts:import",
+  "macContacts:openPrivacySettings",
   "macContacts:processWriteBackQueue",
   "macContacts:requestPermission",
   "macContacts:resetAllImports",

@@ -89,7 +89,7 @@ export const TOOL_PROJECTIONS: {
         introductions: v,
       })
     ),
-    ask_first: ref(),
+    ask_first: ref('Contact'),
     found: v,
     already_known: v,
     no_origins: v,

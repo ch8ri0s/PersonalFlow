@@ -6,7 +6,8 @@
  * Nothing is linked before the user accepts (AD-23). In every mode the gate
  * admits (`propose`; `direct` counts as `propose`; `off` never reaches the
  * handler, the gate answers `TOOL_OFF`), the call queues one `ai_suggestions`
- * row of kind `new_relation` (`relationProposal.ts`) and answers `proposed`
+ * row of kind `new_relation` (through `relationProposalService`,
+ * `services/kg/agentSurface/RelationProposalService.ts`) and answers `proposed`
  * with its `suggestion_id`. Accepting it in Suggestions creates the relation
  * under the 95.1 rules (`relationProposalApproval.ts`).
  *
@@ -44,10 +45,6 @@ import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSur
 import type { PersonRelationType } from '../../../../shared/relations/personRelationTypes';
 import type { PersonDuplicateRefusal } from '../../../../services/kg/validation/RelationshipValidator.types';
 import { proposalSource } from '../../contacts/contactProposalInput';
-import {
-  createRelationProposal,
-  findQueuedRelationProposal,
-} from '../relationProposal';
 
 interface LoadedContact {
   id: string;
@@ -174,7 +171,8 @@ async function refusalBeforeWrite(
   }
   if (recorded) return alreadyRecordedResponse(recorded.existing, endpoints);
 
-  const queued = await findQueuedRelationProposal(services, fact);
+  const queued =
+    await services.relationProposalService.findQueuedProposal(fact);
   if (queued?.status === 'already_pending') {
     return writeResultResponse(
       refused('already_pending', {
@@ -209,8 +207,7 @@ export function createLinkContactsHandler(
       );
       if (refusal) return refusal;
 
-      const write = await createRelationProposal(
-        services,
+      const write = await services.relationProposalService.propose(
         { ...fact, ...(context && { context }) },
         proposalSource(LINK_CONTACTS.name, args.origin, caller)
       );

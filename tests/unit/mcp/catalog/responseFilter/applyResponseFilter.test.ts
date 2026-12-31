@@ -296,6 +296,12 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.notes).toBeUndefined();
   });
 
+  it('find-path: ask_first is declared as a Contact ref', () => {
+    const { body } = run('find-path', SUMMARIES);
+    expect(body.ask_first).toBe(IDS.alex);
+    expect(body.entity_refs).toContainEqual({ id: IDS.alex, type: 'Contact' });
+  });
+
   it('link-contacts: from / to are declared as Contact refs', () => {
     const { body } = run('link-contacts', SUMMARIES);
     expect(body.entity_refs).toEqual([

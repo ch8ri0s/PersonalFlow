@@ -297,6 +297,30 @@ describe('IntroPathCard', () => {
     expect(await screen.findByText('Ask Ana first')).toBeInTheDocument();
   });
 
+  it('moves focus to the card heading when "Find a way" and "Try again" start a search', async () => {
+    mocks.findAllPaths.mockResolvedValue({ success: false, error: 'boom' });
+    renderCard();
+    const heading = screen.getByRole('heading', {
+      name: 'How can I reach Ben Ortiz?',
+    });
+    const find = await screen.findByRole('button', { name: 'Find a way' });
+    find.focus();
+    fireEvent.click(find);
+    // The pressed button is gone; focus is on the heading, not the page.
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Find a way' })).toBeNull()
+    );
+    expect(document.activeElement).toBe(heading);
+    expect(heading).toHaveAttribute('tabindex', '-1');
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    retry.focus();
+    mocks.findAllPaths.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(retry);
+    await screen.findByText('Finding connection path...');
+    expect(document.activeElement).toBe(heading);
+  });
+
   it('words person relations as a sentence in the accessible name', async () => {
     mocks.findAllPaths.mockResolvedValue(
       answer({
@@ -579,6 +603,27 @@ describe('IntroPathCard — company target (Story 95.5)', () => {
     expect(
       await screen.findByText('Ask Ana first to reach Ben Ortiz')
     ).toBeInTheDocument();
+  });
+
+  it('moves focus to the card heading when "Find a way" and "Try again" start a search', async () => {
+    mocks.findAllPaths.mockResolvedValue({ success: false, error: 'boom' });
+    renderCompanyCard();
+    const heading = screen.getByRole('heading', {
+      name: 'How can I reach someone at Acme?',
+    });
+    const find = screen.getByRole('button', { name: 'Find a way' });
+    find.focus();
+    fireEvent.click(find);
+    expect(document.activeElement).toBe(heading);
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    retry.focus();
+    mocks.findAllPaths.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    );
+    expect(document.activeElement).toBe(heading);
   });
 
   it('keeps a known-only answer on screen while a refresh runs', async () => {

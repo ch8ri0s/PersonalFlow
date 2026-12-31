@@ -18,6 +18,7 @@ import type { TagNormalizationService } from '../../services/kg/workflows/TagNor
 import type { AgentReadService } from '../../services/kg/agentSurface/AgentReadService';
 import type { ProposalDuplicateMatcher } from '../../services/kg/agentSurface/ProposalDuplicateMatcher';
 import type { SuggestionBlocklistService } from '../../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
+import type { RelationProposalService } from '../../services/kg/agentSurface/RelationProposalService';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -81,6 +82,14 @@ export interface AgentSurfaceServices {
    * dismissed even after its dismissed suggestion was archived.
    */
   suggestionBlocklist: Pick<SuggestionBlocklistService, 'findBlockedEmails'>;
+  /**
+   * Story 95.7: `link-contacts`' `new_relation` proposals — the same-fact
+   * read (waiting or dismissed) and the capped write.
+   */
+  relationProposalService: Pick<
+    RelationProposalService,
+    'findQueuedProposal' | 'propose'
+  >;
   /**
    * `remove-relation` writes. Story 95.7: `link-contacts` only proposes, so
    * no tool creates a relation.

@@ -801,7 +801,8 @@
     },
     "knowPersonally": {
       "label": "I know them",
-      "saveError": "Could not update \"I know them\""
+      "saveError": "Could not update \"I know them\"",
+      "loadError": "Could not load \"I know them\""
     },
     "filters": {
       "knownPersonally": "People I know"

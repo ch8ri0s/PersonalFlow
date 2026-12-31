@@ -54,5 +54,7 @@ describe('who-is-this prompt', () => {
     expect(text).toContain('find-contacts');
     expect(text).toContain('get-contact');
     expect(text).toContain('get-network');
+    // Story 95.6: "who connects us" is the intro-path finder.
+    expect(text).toContain('Find who connects us using find-path');
   });
 });

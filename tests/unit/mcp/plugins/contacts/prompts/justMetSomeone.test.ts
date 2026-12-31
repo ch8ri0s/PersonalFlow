@@ -83,11 +83,14 @@ describe('just-met-someone prompt', () => {
     expect(text).toContain('find-contacts');
     expect(text).toContain('add-contact');
     expect(text).toContain('get-contact');
-    // An existing contact is not edited: the assistant drafts the note and
-    // the links, and the user applies them in the app.
+    // An existing contact is not edited: the assistant drafts the note for
+    // the user to add, and proposes each shared-connection link (Story 95.7),
+    // which waits for the user's approval.
     expect(text).not.toContain('add-note');
-    expect(text).not.toContain('link-contacts');
     expect(text).toContain('you cannot edit an existing contact');
-    expect(text).toContain('I will apply them in PersonalFLOW');
+    expect(text).toContain('I will add it in PersonalFLOW');
+    expect(text).toContain('propose each link with link-contacts');
+    expect(text).toContain('waiting for my approval');
+    expect(text).not.toContain('I will apply them');
   });
 });

@@ -5,6 +5,7 @@
  * Story 95.3 — the "I know them" switch in the contact header: shows the
  * stored state, toggles through the typed client, rereads on a matching
  * `kg:change`, and on a failed save shows a translated toast and moves back.
+ * A failed read says so; a save in flight keeps the switch enabled (busy).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -185,22 +186,30 @@ describe('KnowPersonallySwitch (Story 95.3)', () => {
     expect(control).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('is disabled while a save is in flight', async () => {
+  it('stays enabled and busy while a save is in flight, and ignores a second toggle', async () => {
     let settle: (value: unknown) => void = () => {};
     mocks.setKnownPersonally.mockImplementation(
       () => new Promise((resolve) => (settle = resolve))
     );
     render(<KnowPersonallySwitch contactId={A} />);
     const control = await findSwitch();
+    control.focus();
 
     fireEvent.click(control);
-    await waitFor(() => expect(control).toBeDisabled());
+    await waitFor(() => expect(control).toHaveAttribute('aria-busy', 'true'));
+    // Still enabled, so focus is not dropped to the page.
+    expect(control).not.toBeDisabled();
+    expect(document.activeElement).toBe(control);
+    expect(control).toHaveAttribute('aria-checked', 'true');
+
     fireEvent.click(control);
     expect(mocks.setKnownPersonally).toHaveBeenCalledTimes(1);
+    expect(control).toHaveAttribute('aria-checked', 'true');
 
     await act(async () => settle(stored(true)));
-    await waitFor(() => expect(control).not.toBeDisabled());
+    await waitFor(() => expect(control).toHaveAttribute('aria-busy', 'false'));
     expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(document.activeElement).toBe(control);
   });
 
   it('a save that fails after moving to another contact leaves that contact alone', async () => {
@@ -231,17 +240,44 @@ describe('KnowPersonallySwitch (Story 95.3)', () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
-  it('stays disabled when the state cannot be read', async () => {
+  it('stays disabled and says so when the state cannot be read', async () => {
     mocks.getKnownPersonally.mockResolvedValue({
       success: false,
       error: 'boom',
     });
     render(<KnowPersonallySwitch contactId={A} />);
     const control = await screen.findByRole('switch', { name: 'I know them' });
-    await waitFor(() =>
-      expect(mocks.getKnownPersonally).toHaveBeenCalledTimes(1)
-    );
+
+    const message = await screen.findByTestId('know-personally-load-error');
+    expect(message).toHaveTextContent('Could not load "I know them"');
     expect(control).toBeDisabled();
+    expect(control).toHaveAccessibleDescription('Could not load "I know them"');
+  });
+
+  it('says nothing about a failed read while the state loads', async () => {
+    mocks.getKnownPersonally.mockReturnValue(new Promise(() => {}));
+    render(<KnowPersonallySwitch contactId={A} />);
+    const control = await screen.findByRole('switch', { name: 'I know them' });
+    expect(control).toBeDisabled();
+    expect(screen.queryByTestId('know-personally-load-error')).toBeNull();
+  });
+
+  it('shows the read failure when the client throws, and clears it on a reread', async () => {
+    mocks.getKnownPersonally.mockRejectedValueOnce(new Error('ipc down'));
+    render(<KnowPersonallySwitch contactId={A} />);
+    await screen.findByTestId('know-personally-load-error');
+
+    mocks.getKnownPersonally.mockResolvedValue(stored(true));
+    vi.useFakeTimers();
+    act(() => {
+      mocks.changeListener?.([{ entityId: A, operation: 'updated' }]);
+      vi.advanceTimersByTime(RECORD_REFRESH_DEBOUNCE_MS + 10);
+    });
+    vi.useRealTimers();
+
+    const control = await findSwitch();
+    expect(control).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('know-personally-load-error')).toBeNull();
   });
 
   it('rereads on a kg:change that touches this contact, not on others', async () => {

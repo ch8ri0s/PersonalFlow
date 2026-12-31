@@ -49,7 +49,9 @@ const KnownEmployees: React.FC<{
 export const CompanyIntroPathBody: React.FC<{
   companyName: string;
   intro: UseIntroPathsResult;
-}> = ({ companyName, intro }) => {
+  /** "Find a way" / "Try again" started a search (focus the heading). */
+  onSearchStart?: () => void;
+}> = ({ companyName, intro, onSearchStart }) => {
   const { t } = useTranslation();
   const { view, paths } = intro;
   if (view === 'noEmployees') {
@@ -60,7 +62,14 @@ export const CompanyIntroPathBody: React.FC<{
     );
   }
   if (view !== 'found') {
-    return <IntroPathBody view={view} targetName={companyName} intro={intro} />;
+    return (
+      <IntroPathBody
+        view={view}
+        targetName={companyName}
+        intro={intro}
+        onSearchStart={onSearchStart}
+      />
+    );
   }
   const showsPaths = paths.found && paths.allPaths.length > 0;
   return (

@@ -801,7 +801,8 @@
     },
     "knowPersonally": {
       "label": "Je connais cette personne",
-      "saveError": "Impossible de mettre à jour « Je connais cette personne »"
+      "saveError": "Impossible de mettre à jour « Je connais cette personne »",
+      "loadError": "Impossible de charger « Je connais cette personne »"
     },
     "filters": {
       "knownPersonally": "Personnes que je connais"

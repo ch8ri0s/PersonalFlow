@@ -29,12 +29,12 @@ import type { ConsentService } from '../services/kg/privacy/ConsentService';
 import type { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 import type { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
 import type { SuggestionBlocklistService } from '../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
+import type { RelationProposalService } from '../services/kg/agentSurface/RelationProposalService';
 
 /**
- * The interim repository reaches agent tools still have (Story 70.2):
- * `record-interaction` → `repositoryManager` (exit 78.1), and
- * `propose-contact` and (Story 95.7) `link-contacts` →
- * `aiSuggestionRepository` (exit 77.6). Named here, where
+ * The two interim repository reaches agent tools still have (Story 70.2):
+ * `record-interaction` → `repositoryManager` (exit 78.1) and
+ * `propose-contact` → `aiSuggestionRepository` (exit 77.6). Named here, where
  * the repository types are already imported (exit 70.8), so the tool-facing
  * types never name `ServiceContainer` or `db`.
  */
@@ -54,6 +54,8 @@ export interface ServiceContainer {
   proposalDuplicateMatcher: ProposalDuplicateMatcher;
   /** The proposal tools' dismissed-email blocklist read (Story 77.3). */
   suggestionBlocklist: SuggestionBlocklistService;
+  /** `link-contacts`' relation proposals (Story 95.7). */
+  relationProposalService: RelationProposalService;
   db: MainDatabaseService;
   repositoryManager: RepositoryManager;
   transactionManager: TransactionManager;

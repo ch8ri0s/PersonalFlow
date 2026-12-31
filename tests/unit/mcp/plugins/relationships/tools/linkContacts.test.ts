@@ -15,7 +15,10 @@ import {
   AGENT_PROPOSAL_CONFIDENCE,
 } from '../../../../../../src/shared/agentSurface/agentProposal';
 import { LINK_CONTEXT_MAX_CHARS } from '../../../../../../src/mcp/catalog/vocabularies';
-import { holdsSameFact } from '../../../../../../src/mcp/plugins/relationships/relationProposal';
+import {
+  holdsSameFact,
+  RelationProposalService,
+} from '../../../../../../src/services/kg/agentSurface/RelationProposalService';
 import { HANDLER_FAILED_MESSAGE } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type { AgentReadScope } from '../../../../../../src/types/kg/agentReadScopeToken';
 import type { AgentToolCaller } from '../../../../../../src/mcp/catalog/handlerTypes';
@@ -42,18 +45,22 @@ const ENTITIES: Record<string, Record<string, unknown>> = {
 };
 
 function makeServices() {
+  const suggestions = {
+    // `new_relation` rows joining the pair, any queued / dismissed status.
+    findNewRelationsBetween: vi.fn().mockResolvedValue([]),
+    create: vi.fn().mockResolvedValue({ id: 'sug-headless' }),
+    createWithinPendingCap: vi.fn().mockResolvedValue({ id: 'sug-1' }),
+  };
   return {
+    suggestions,
+    relationProposalService: new RelationProposalService({
+      suggestionRepository: suggestions as never,
+    }),
     agentReadService: {
       getEntity: vi.fn(
         async (_scope: unknown, id: string) => ENTITIES[id] ?? null
       ),
       findRecordedPersonFact: vi.fn().mockResolvedValue(null),
-    },
-    aiSuggestionRepository: {
-      // `new_relation` rows by status: pending/deferred first, then dismissed.
-      findWithOptions: vi.fn().mockResolvedValue([]),
-      create: vi.fn().mockResolvedValue({ id: 'sug-headless' }),
-      createWithinPendingCap: vi.fn().mockResolvedValue({ id: 'sug-1' }),
     },
     relationshipService: {
       createRelation: vi.fn(),
@@ -77,10 +84,8 @@ function body(result: { content: { text: string }[] }) {
 
 function expectNothingWritten(services: Services) {
   expect(services.relationshipService.createRelation).not.toHaveBeenCalled();
-  expect(services.aiSuggestionRepository.create).not.toHaveBeenCalled();
-  expect(
-    services.aiSuggestionRepository.createWithinPendingCap
-  ).not.toHaveBeenCalled();
+  expect(services.suggestions.create).not.toHaveBeenCalled();
+  expect(services.suggestions.createWithinPendingCap).not.toHaveBeenCalled();
 }
 
 describe('link-contacts (Story 95.7)', () => {
@@ -110,10 +115,10 @@ describe('link-contacts (Story 95.7)', () => {
       message: expect.stringContaining('waiting for their approval'),
     });
     expect(services.relationshipService.createRelation).not.toHaveBeenCalled();
-    expect(services.aiSuggestionRepository.create).not.toHaveBeenCalled();
+    expect(services.suggestions.create).not.toHaveBeenCalled();
 
     const [input, cap] =
-      services.aiSuggestionRepository.createWithinPendingCap.mock.calls[0];
+      services.suggestions.createWithinPendingCap.mock.calls[0];
     expect(cap).toEqual({
       sourceContext: 'agent:claude-desktop',
       sessionId: 'sess-1',
@@ -147,8 +152,7 @@ describe('link-contacts (Story 95.7)', () => {
       CALLER
     );
     expect(body(result).proposal.context).toBeNull();
-    const [input] =
-      services.aiSuggestionRepository.createWithinPendingCap.mock.calls[0];
+    const [input] = services.suggestions.createWithinPendingCap.mock.calls[0];
     expect(input.payload).not.toHaveProperty('context');
   });
 
@@ -163,10 +167,8 @@ describe('link-contacts (Story 95.7)', () => {
       result: 'proposed',
       suggestion_id: 'sug-headless',
     });
-    expect(
-      services.aiSuggestionRepository.createWithinPendingCap
-    ).not.toHaveBeenCalled();
-    expect(services.aiSuggestionRepository.create).toHaveBeenCalledWith({
+    expect(services.suggestions.createWithinPendingCap).not.toHaveBeenCalled();
+    expect(services.suggestions.create).toHaveBeenCalledWith({
       suggestionType: 'new_relation',
       confidence: AGENT_PROPOSAL_CONFIDENCE,
       sourceContext: 'mcp-agent',
@@ -176,9 +178,7 @@ describe('link-contacts (Story 95.7)', () => {
 
   it('refuses pending_cap when the session cap is reached', async () => {
     const services = makeServices();
-    services.aiSuggestionRepository.createWithinPendingCap.mockResolvedValue(
-      null
-    );
+    services.suggestions.createWithinPendingCap.mockResolvedValue(null);
     const result = await run(
       services,
       { from_id: 'ana', to_id: 'ben', type: 'knows' },
@@ -287,25 +287,23 @@ describe('link-contacts (Story 95.7)', () => {
 
   it('refuses the same fact already waiting, naming its suggestion', async () => {
     const services = makeServices();
-    services.aiSuggestionRepository.findWithOptions.mockImplementation(
-      async ({ status }: { status: unknown }) =>
-        status === 'dismissed'
-          ? []
-          : [
-              {
-                id: 'sug-other',
-                payload: { from_id: 'x', to_id: 'y', relation_type: 'knows' },
-              },
-              {
-                id: 'sug-waiting',
-                payload: {
-                  from_id: 'ben',
-                  to_id: 'ana',
-                  relation_type: 'manages',
-                },
-              },
-            ]
-    );
+    services.suggestions.findNewRelationsBetween.mockResolvedValue([
+      {
+        id: 'sug-dismissed',
+        status: 'dismissed',
+        payload: { from_id: 'ben', to_id: 'ana', relation_type: 'manages' },
+      },
+      {
+        id: 'sug-other-type',
+        status: 'pending',
+        payload: { from_id: 'ana', to_id: 'ben', relation_type: 'knows' },
+      },
+      {
+        id: 'sug-waiting',
+        status: 'deferred',
+        payload: { from_id: 'ben', to_id: 'ana', relation_type: 'manages' },
+      },
+    ]);
     const result = await run(
       services,
       { from_id: 'ana', to_id: 'ben', type: 'reports_to' },
@@ -317,34 +315,27 @@ describe('link-contacts (Story 95.7)', () => {
       suggestion_id: 'sug-waiting',
       message: expect.stringContaining('already waiting'),
     });
-    expect(
-      services.aiSuggestionRepository.findWithOptions
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: ['pending', 'deferred'],
-        suggestionType: 'new_relation',
-      })
+    expect(services.suggestions.findNewRelationsBetween).toHaveBeenCalledWith(
+      ['ana', 'ben'],
+      ['pending', 'deferred', 'dismissed']
     );
     expectNothingWritten(services);
   });
 
   it('refuses the same fact the user dismissed before', async () => {
     const services = makeServices();
-    services.aiSuggestionRepository.findWithOptions.mockImplementation(
-      async ({ status }: { status: unknown }) =>
-        status === 'dismissed'
-          ? [
-              {
-                id: 'sug-dismissed',
-                payload: {
-                  from_id: 'ana',
-                  to_id: 'ben',
-                  relation_type: 'knows',
-                },
-              },
-            ]
-          : []
-    );
+    services.suggestions.findNewRelationsBetween.mockResolvedValue([
+      {
+        id: 'sug-dismissed',
+        status: 'dismissed',
+        payload: { from_id: 'ana', to_id: 'ben', relation_type: 'knows' },
+      },
+      {
+        id: 'sug-other-pair-type',
+        status: 'pending',
+        payload: { from_id: 'ana', to_id: 'ben', relation_type: 'manages' },
+      },
+    ]);
     const result = await run(
       services,
       { from_id: 'ana', to_id: 'ben', type: 'knows' },
@@ -365,14 +356,13 @@ describe('link-contacts (Story 95.7)', () => {
       { from_id: 'ana', to_id: 'ben', type: 'knows', origin: 'user_request' },
       CALLER
     );
-    const [input] =
-      services.aiSuggestionRepository.createWithinPendingCap.mock.calls[0];
+    const [input] = services.suggestions.createWithinPendingCap.mock.calls[0];
     expect(input.payload.provenance.origin).toBe('user_request');
   });
 
   it('answers a service failure with the generic failure text', async () => {
     const services = makeServices();
-    services.aiSuggestionRepository.createWithinPendingCap.mockRejectedValue(
+    services.suggestions.createWithinPendingCap.mockRejectedValue(
       new Error('SQLITE_BUSY')
     );
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});

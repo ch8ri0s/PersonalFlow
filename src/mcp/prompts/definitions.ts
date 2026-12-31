@@ -91,16 +91,17 @@ Look them up in my PersonalFLOW CRM and give me the full picture:
 1. Search for them using find-contacts — try name, email, and company variations
 2. If found, get their full profile using get-contact — include all notes
 3. Show their network using get-network — who they know and how
-4. Summarize: who they are, how I know them, key notes, and who connects us
-5. If multiple matches, show me all candidates and ask which one
-6. If not found, tell me and offer to propose them with add-contact`,
+4. Find who connects us using find-path — the person to ask first and the intro paths
+5. Summarize: who they are, how I know them, key notes, and who connects us
+6. If multiple matches, show me all candidates and ask which one
+7. If not found, tell me and offer to propose them with add-contact`,
 };
 
 export const JUST_MET_SOMEONE: PromptDefinition = {
   name: 'just-met-someone',
   title: 'Just Met Someone',
   description:
-    'Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or drafts the context for an existing contact for you to add in the app.',
+    'Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or, for an existing contact, drafts the context for you to add in the app and proposes links to people you both know.',
   plugin: 'contacts',
   arguments: [
     { name: 'person_name', description: "Person's name", required: true },
@@ -122,7 +123,7 @@ export const JUST_MET_SOMEONE: PromptDefinition = {
 Help me record this in my PersonalFLOW CRM:
 1. Check if they already exist using find-contacts (search by name)
 2. If not found, propose them with add-contact — include how_we_met, a note with anything noteworthy, their company and any details I mentioned. Nothing is created until I approve the proposal in PersonalFLOW's Suggestions Inbox
-3. If they already exist, do not change them: you cannot edit an existing contact. Give me the note to add (how we met and anything noteworthy) and, if I mentioned people we both know, who to link them to, and I will apply them in PersonalFLOW
+3. If they already exist, do not change them: you cannot edit an existing contact. Give me the note to add (how we met and anything noteworthy), and I will add it in PersonalFLOW. If I mentioned people we both know who are contacts, propose each link with link-contacts and tell me each one is waiting for my approval in PersonalFLOW's Suggestions Inbox, not that it was added
 4. Show me the existing profile using get-contact, or tell me the proposal is waiting for my approval`,
 };
 

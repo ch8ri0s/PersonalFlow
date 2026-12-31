@@ -16,6 +16,9 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import type { IntroPathsResult } from '../../../../../../src/services/kg/SearchService.types';
+import { HANDLER_FAILED_MESSAGE } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
+import { FIND_PATH } from '../../../../../../src/mcp/catalog/entries';
+import { FIND_PATH_MAX_DEPTH } from '../../../../../../src/mcp/catalog/vocabularies';
 
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerFindPath = catalogRegistrar('find-path');
@@ -142,6 +145,18 @@ describe('find-path tool', () => {
     });
   });
 
+  it('accepts only a whole max_depth from 1 to FIND_PATH_MAX_DEPTH', () => {
+    const parse = (max_depth: unknown) =>
+      FIND_PATH.input.safeParse({ to_id: 'ben', max_depth }).success;
+    expect(FIND_PATH_MAX_DEPTH).toBe(4);
+    for (const ok of [1, 2, FIND_PATH_MAX_DEPTH, undefined]) {
+      expect(parse(ok), String(ok)).toBe(true);
+    }
+    for (const bad of [0, FIND_PATH_MAX_DEPTH + 1, 2.5, -1]) {
+      expect(parse(bad), String(bad)).toBe(false);
+    }
+  });
+
   it('carries the company flags and known employees', async () => {
     findAllPaths.mockResolvedValue({
       success: true,
@@ -171,10 +186,14 @@ describe('find-path tool', () => {
     expect(res.content[0].text).toBe('Error: Path search failed');
   });
 
-  it('answers an error when the search throws', async () => {
-    findAllPaths.mockRejectedValue(new Error('db closed'));
+  it('answers the generic failure when the search throws, logging only the error name', async () => {
+    findAllPaths.mockRejectedValue(new TypeError('Ana Ruiz db closed'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await tool_handler({ to_id: 'ben' });
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain('db closed');
+    expect(res.content[0].text).toContain(HANDLER_FAILED_MESSAGE);
+    expect(res.content[0].text).not.toContain('Ana Ruiz');
+    expect(spy).toHaveBeenCalledWith('[agent] find-path failed: TypeError');
+    spy.mockRestore();
   });
 });

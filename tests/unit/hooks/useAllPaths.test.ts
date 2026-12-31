@@ -345,6 +345,66 @@ describe('useAllPaths', () => {
     ]);
   });
 
+  it('drops a path resolve started while a kg:change refresh was in flight', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
+
+    // The refresh starts first, so the switch below sees the refresh's seq.
+    let releaseRefresh: (value: unknown) => void = () => {};
+    mockFindAllPaths.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseRefresh = resolve))
+    );
+    let refreshing: Promise<void> = Promise.resolve();
+    act(() => {
+      refreshing = result.current.searchPaths('contact-2');
+    });
+
+    let releaseResolve: (value: unknown) => void = () => {};
+    const realBatch = mockGetBatch.getMockImplementation()!;
+    mockGetBatch.mockImplementationOnce(
+      (args: { ids: string[] }) =>
+        new Promise((resolve) => {
+          releaseResolve = () => resolve(realBatch(args));
+        })
+    );
+    let selecting: Promise<void> = Promise.resolve();
+    act(() => {
+      // Picked from the old paths: index 1 is directPath.
+      selecting = result.current.selectPath(1);
+    });
+
+    // The refresh lands with another path at index 1.
+    const thirdPath: IntroPath = {
+      path: ['contact-1', 'contact-2'],
+      relations: [
+        {
+          id: 'rel-4',
+          from_entity_id: 'contact-1',
+          to_entity_id: 'contact-2',
+          relation_type: 'knows',
+        },
+      ],
+      introductions: 1,
+      weight: 1,
+    };
+    await act(async () => {
+      releaseRefresh(answer({ paths: [employerPath, thirdPath] }));
+      await refreshing;
+    });
+    await act(async () => {
+      releaseResolve(undefined);
+      await selecting;
+    });
+
+    await act(() => result.current.selectPath(1));
+    // Index 1 shows the new path, not the old path's late resolve.
+    expect(result.current.entities.map((e) => e.id)).toEqual([
+      'contact-1',
+      'contact-2',
+    ]);
+  });
+
   it('clears results', async () => {
     mockFindAllPaths.mockResolvedValue(answer());
     const { result } = renderHook(() => useAllPaths());

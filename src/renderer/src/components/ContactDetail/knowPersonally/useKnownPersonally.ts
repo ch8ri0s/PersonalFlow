@@ -20,6 +20,8 @@ import { useRecordChangeRefresh } from '../../../hooks/domain/useRecordChangeRef
 export interface UseKnownPersonallyResult {
   /** The stored state; null while loading or after a failed read. */
   known: boolean | null;
+  /** The last read failed (not merely loading): the state is unknown. */
+  loadFailed: boolean;
   /** A switch is being saved for this contact. */
   saving: boolean;
   /** Switch on or off; resolves false when the write failed. */
@@ -30,6 +32,8 @@ interface KnownState {
   /** The contact the state belongs to: another contact's is never shown. */
   contactId: string;
   known: boolean | null;
+  /** The read that produced this state failed. */
+  failed: boolean;
 }
 
 export function useKnownPersonally(
@@ -55,7 +59,9 @@ export function useKnownPersonally(
     } catch {
       known = null;
     }
-    if (mine === seq.current) setState({ contactId, known });
+    if (mine === seq.current) {
+      setState({ contactId, known, failed: known === null });
+    }
   }, [contactId]);
 
   useEffect(() => {
@@ -79,7 +85,7 @@ export function useKnownPersonally(
       // A newer read must not overwrite the switch the user just moved.
       seq.current++;
       inFlight.current = contactId;
-      setState({ contactId, known: next });
+      setState({ contactId, known: next, failed: false });
       setSavingFor(contactId);
       let ok = false;
       try {
@@ -95,7 +101,7 @@ export function useKnownPersonally(
       setSavingFor((prev) => (prev === contactId ? null : prev));
       // Another contact is shown now: leave its state alone.
       if (shown.current !== contactId) return ok;
-      if (!ok) setState({ contactId, known: previous });
+      if (!ok) setState({ contactId, known: previous, failed: false });
       if (heldBack.current === contactId) {
         heldBack.current = null;
         void refetch();
@@ -105,5 +111,10 @@ export function useKnownPersonally(
     [contactId, current, refetch]
   );
 
-  return { known: current, saving: savingFor === contactId, setKnown };
+  return {
+    known: current,
+    loadFailed: mine?.failed === true,
+    saving: savingFor === contactId,
+    setKnown,
+  };
 }

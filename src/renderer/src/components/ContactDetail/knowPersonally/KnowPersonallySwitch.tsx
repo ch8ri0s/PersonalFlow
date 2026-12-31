@@ -2,7 +2,9 @@
 /**
  * Story 95.3 — the "I know them" switch in the contact header. Only the user
  * sets it; the state comes from the database (`useKnownPersonally`). The
- * switch is disabled while a save is in flight. A failed save shows a
+ * switch is disabled only while its state is unknown (loading, or a failed
+ * read, which says so). During a save it stays enabled, so focus stays on
+ * it, and is `aria-busy`; a toggle then is ignored. A failed save shows a
  * translated toast and the switch moves back.
  */
 import React, { useId, useRef } from 'react';
@@ -20,12 +22,15 @@ export const KnowPersonallySwitch: React.FC<KnowPersonallySwitchProps> = ({
 }) => {
   const { t } = useTranslation();
   const toast = useToast();
-  const { known, saving, setKnown } = useKnownPersonally(contactId);
+  const { known, loadFailed, saving, setKnown } = useKnownPersonally(contactId);
   const switchId = useId();
+  const loadErrorId = useId();
   const shownRef = useRef(contactId);
   shownRef.current = contactId;
 
   const handleChange = async (next: boolean): Promise<void> => {
+    // One save at a time: a toggle while one runs is ignored.
+    if (saving) return;
     const ok = await setKnown(next);
     // No toast for a contact the page no longer shows.
     if (!ok && shownRef.current === contactId) {
@@ -41,8 +46,9 @@ export const KnowPersonallySwitch: React.FC<KnowPersonallySwitchProps> = ({
       <Switch
         id={switchId}
         checked={known === true}
-        disabled={known === null || saving}
+        disabled={known === null}
         aria-busy={saving}
+        aria-describedby={loadFailed ? loadErrorId : undefined}
         onCheckedChange={(next) => {
           void handleChange(next);
         }}
@@ -51,6 +57,15 @@ export const KnowPersonallySwitch: React.FC<KnowPersonallySwitchProps> = ({
       <label htmlFor={switchId} className="text-sm text-foreground">
         {t('contacts.knowPersonally.label')}
       </label>
+      {loadFailed ? (
+        <span
+          id={loadErrorId}
+          className="text-sm text-destructive"
+          data-testid="know-personally-load-error"
+        >
+          {t('contacts.knowPersonally.loadError')}
+        </span>
+      ) : null}
     </div>
   );
 };

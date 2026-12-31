@@ -25,6 +25,11 @@ interface BodyProps {
   /** Display name of the contact or company. */
   targetName: string;
   intro: UseIntroPathsResult;
+  /**
+   * Called when "Find a way" or "Try again" starts a search: the pressed
+   * button unmounts, so the card moves focus to its heading.
+   */
+  onSearchStart?: () => void;
 }
 
 /** One of the shared states; `found` and company states are rendered apart. */
@@ -32,9 +37,14 @@ export const IntroPathBody: React.FC<BodyProps> = ({
   view,
   targetName,
   intro,
+  onSearchStart,
 }) => {
   const { t } = useTranslation();
-  const { paths, find } = intro;
+  const { paths } = intro;
+  const find = (): void => {
+    onSearchStart?.();
+    intro.find();
+  };
   switch (view) {
     case 'idle':
       return (

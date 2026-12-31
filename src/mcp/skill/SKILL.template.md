@@ -178,8 +178,9 @@ For the network questions:
   people the user marked "I know them"; `ask_first` names the person to ask
   first. Follow with `get-contact` on that person to tell the user who they
   are. For an organisation, `known_employee_ids` lists employees the user
-  already knows. `no_origins: true` means nobody is marked yet: suggest
-  marking the people they know ("I know them" on a contact's page). With
+  already knows. `no_origins: true` means no path can start yet: none of
+  the contacts you can see is marked "I know them". Suggest the user mark
+  the people they know ("I know them" on a contact's page). With
   `from_id`, paths never pass through people the user marked "I know them":
   the user can ask them directly. Read the walk order from each path's
   `entities`; each hop's `from`/`to` keeps the stored relation direction.

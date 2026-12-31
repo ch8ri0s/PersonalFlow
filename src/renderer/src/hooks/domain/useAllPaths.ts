@@ -269,6 +269,16 @@ export const useAllPaths = (
   >(new Map());
   /** Only the latest search may write its answer. */
   const seq = useRef(0);
+  /**
+   * The paths on screen, set with every answer. A path resolve writes only
+   * while the paths it was picked from are still the current ones: a
+   * `kg:change` refresh may replace them while it runs.
+   */
+  const allPathsRef = useRef<PathData[]>(EMPTY_STATE.allPaths);
+  const commitState = useCallback((next: SearchState): void => {
+    allPathsRef.current = next.allPaths;
+    setState(next);
+  }, []);
 
   const searchPaths = useCallback(
     async (toEntityId: string, fromEntityId?: string): Promise<void> => {
@@ -293,7 +303,7 @@ export const useAllPaths = (
         if (mine !== seq.current) return;
         const data = result.success ? result.data : undefined;
         if (!data) {
-          setState({ ...EMPTY_STATE, searched: true });
+          commitState({ ...EMPTY_STATE, searched: true });
           setError(t('introPaths.errors.searchFailed'));
           return;
         }
@@ -305,16 +315,16 @@ export const useAllPaths = (
         if (mine !== seq.current) return;
         setSelectedPathIndex(0);
         setResolvedEntities(new Map(first.length ? [[0, first]] : []));
-        setState(toSearchState(data, known));
+        commitState(toSearchState(data, known));
       } catch {
         if (mine !== seq.current) return;
-        setState({ ...EMPTY_STATE, searched: true });
+        commitState({ ...EMPTY_STATE, searched: true });
         setError(t('introPaths.errors.searchFailed'));
       } finally {
         if (mine === seq.current) setIsLoading(false);
       }
     },
-    [maxDepth, maxPaths, t]
+    [maxDepth, maxPaths, t, commitState]
   );
 
   /**
@@ -325,10 +335,10 @@ export const useAllPaths = (
       if (index < 0 || index >= state.allPaths.length) return;
       setSelectedPathIndex(index);
       if (resolvedEntities.has(index)) return;
-      // A newer search owns the indexes now: drop this late resolve.
-      const mine = seq.current;
-      const pathEntities = await resolveEntities(state.allPaths[index], t);
-      if (mine !== seq.current) return;
+      // Newer paths own the indexes now: drop this late resolve.
+      const pickedFrom = state.allPaths;
+      const pathEntities = await resolveEntities(pickedFrom[index], t);
+      if (allPathsRef.current !== pickedFrom) return;
       setResolvedEntities((prev) => new Map(prev).set(index, pathEntities));
     },
     [state.allPaths, resolvedEntities, t]
@@ -336,12 +346,12 @@ export const useAllPaths = (
 
   const clear = useCallback((): void => {
     seq.current++;
-    setState(EMPTY_STATE);
+    commitState(EMPTY_STATE);
     setSelectedPathIndex(0);
     setError(null);
     setIsLoading(false);
     setResolvedEntities(new Map());
-  }, []);
+  }, [commitState]);
 
   const entities = useMemo(
     (): PathEntity[] => resolvedEntities.get(selectedPathIndex) || [],

@@ -4,7 +4,7 @@
  *
  * - The reaches past the service layer (`services.db`,
  *   `services.repositoryManager`, `services.aiSuggestionRepository`) in any
- *   `.ts` file under `src/mcp/plugins` equal exactly the three allowlisted
+ *   `.ts` file under `src/mcp/plugins` equal exactly the two allowlisted
  *   pairs. A tool's own file and the helper files mapped to it in
  *   {@link HELPER_FILES} count for that tool; a reach in any other file fails
  *   under its path. The allowlist may only shrink; a new reach fails here.
@@ -37,8 +37,6 @@ const PLUGINS_DIR = join(REPO_ROOT, 'src/mcp/plugins');
  * May only shrink.
  */
 const NON_SERVICE_ALLOWLIST: ReadonlyArray<[string, string, string]> = [
-  // Story 95.7: through its helper `relationships/relationProposal.ts`.
-  ['link-contacts', 'aiSuggestionRepository', '77.6'],
   ['propose-contact', 'aiSuggestionRepository', '77.6'],
   ['record-interaction', 'repositoryManager', '78.1'],
 ];
@@ -47,11 +45,11 @@ const NON_SERVICE_ALLOWLIST: ReadonlyArray<[string, string, string]> = [
  * Helper files outside `tools/` (path under `src/mcp/plugins`) → the one
  * tool whose handler runs them. Their reads count for that tool, in the
  * allowlist and in `requires`. A helper with a reach past the services that
- * is not listed here fails the allowlist test under its own path.
+ * is not listed here fails the allowlist test under its own path. None
+ * today: Story 95.7's `relationships/relationProposal.ts` moved behind
+ * `relationProposalService`. The scan stays for the next helper.
  */
-const HELPER_FILES: Readonly<Record<string, string>> = {
-  'relationships/relationProposal.ts': 'link-contacts',
-};
+const HELPER_FILES: Readonly<Record<string, string>> = {};
 const NON_SERVICE_MEMBERS = new Set([
   ...NON_SERVICE_ALLOWLIST.map((p) => p[1]),
   // Story 70.2 removed every `db` reach; a new one must still fail here.
@@ -126,7 +124,7 @@ describe('agent tool bindings', () => {
     }
   });
 
-  it('reaches past the services only through the three allowlisted pairs', () => {
+  it('reaches past the services only through the two allowlisted pairs', () => {
     const found: Array<[string, string]> = [];
     for (const entry of AGENT_CATALOG) {
       const files = [toolFileFor(entry.name), ...helperFilesFor(entry.name)];

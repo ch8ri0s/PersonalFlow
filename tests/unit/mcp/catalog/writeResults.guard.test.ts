@@ -320,9 +320,11 @@ describe('every agent write tool answers through writeResults.ts', () => {
         getEntity: vi.fn().mockResolvedValue(contact),
         findRecordedPersonFact: vi.fn().mockResolvedValue(null),
       },
-      aiSuggestionRepository: {
-        findWithOptions: vi.fn().mockResolvedValue([]),
-        create: vi.fn().mockResolvedValue({ id: 'sug-1' }),
+      relationProposalService: {
+        findQueuedProposal: vi.fn().mockResolvedValue(null),
+        propose: vi
+          .fn()
+          .mockResolvedValue({ status: 'created', suggestion_id: 'sug-1' }),
       },
     } as any);
     expectWriteResult(

@@ -34,6 +34,7 @@ import {
 import { LINK_CONTACTS } from '../../src/mcp/catalog/entries';
 import { checkScopedArguments } from '../../src/mcp/catalog/scopeCheck';
 import { createLinkContactsHandler } from '../../src/mcp/plugins/relationships/tools/linkContacts';
+import { RelationProposalService } from '../../src/services/kg/agentSurface/RelationProposalService';
 import type {
   AgentHandlerServices,
   AgentToolCaller,
@@ -86,7 +87,9 @@ async function link(
   const refused = await checkScopedArguments(LINK_CONTACTS, args, reads, scope);
   const handler = createLinkContactsHandler({
     agentReadService: reads,
-    aiSuggestionRepository: suggestions,
+    relationProposalService: new RelationProposalService({
+      suggestionRepository: suggestions,
+    }),
   } as unknown as AgentHandlerServices);
   const result =
     refused ??

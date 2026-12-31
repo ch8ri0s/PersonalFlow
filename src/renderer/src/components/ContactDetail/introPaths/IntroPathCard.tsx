@@ -11,8 +11,10 @@
  * each path reaches, and "no current employees". Each step is a link; a
  * shared-employer hop shows the company as its own linked step. The result
  * is announced in a polite live region; the spinner is decorative.
+ * "Find a way" and "Try again" unmount when pressed, so focus moves to the
+ * card heading instead of falling to the page.
  */
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Route } from 'lucide-react';
@@ -109,9 +111,12 @@ function announcement(
 const IntroPathShell: React.FC<{
   target: IntroPathTarget;
   intro: UseIntroPathsResult;
-  children: React.ReactNode;
+  /** The body; `onSearchStart` moves focus to the card heading. */
+  children: (onSearchStart: () => void) => React.ReactNode;
 }> = ({ target, intro, children }) => {
   const { t } = useTranslation();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => headingRef.current?.focus(), []);
   // Nothing is announced before the user asks: a profile load stays quiet.
   const announced = intro.requested
     ? announcement(t, intro.view, target, intro.paths)
@@ -124,10 +129,16 @@ const IntroPathShell: React.FC<{
     <Card data-testid="intro-path-card">
       <CardHeader className="flex flex-row items-center gap-2">
         <Route className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-lg font-semibold focus:outline-none"
+        >
+          {title}
+        </h2>
       </CardHeader>
       <CardContent className="space-y-2">
-        {children}
+        {children(focusHeading)}
         <div role="status" aria-live="polite" className="sr-only">
           {announced}
         </div>
@@ -140,7 +151,14 @@ const ContactIntroPathCard: React.FC<IntroPathCardProps> = ({ target }) => {
   const intro = useIntroPaths(target.id);
   return (
     <IntroPathShell target={target} intro={intro}>
-      <IntroPathBody view={intro.view} targetName={target.name} intro={intro} />
+      {(onSearchStart) => (
+        <IntroPathBody
+          view={intro.view}
+          targetName={target.name}
+          intro={intro}
+          onSearchStart={onSearchStart}
+        />
+      )}
     </IntroPathShell>
   );
 };
@@ -149,7 +167,13 @@ const CompanyIntroPathCard: React.FC<IntroPathCardProps> = ({ target }) => {
   const intro = useCompanyIntroPaths(target.id);
   return (
     <IntroPathShell target={target} intro={intro}>
-      <CompanyIntroPathBody companyName={target.name} intro={intro} />
+      {(onSearchStart) => (
+        <CompanyIntroPathBody
+          companyName={target.name}
+          intro={intro}
+          onSearchStart={onSearchStart}
+        />
+      )}
     </IntroPathShell>
   );
 };

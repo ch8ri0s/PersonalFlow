@@ -18,6 +18,7 @@ import type {
   IntroPathsResult,
 } from '../../../../services/kg/SearchService.types';
 import { textResponse, errorResponse } from '../../../utils';
+import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
 
 /** One path as the tool returns it: ids only. */
 function toToolPath(path: IntroPath) {
@@ -64,8 +65,12 @@ export function createFindPathHandler(
       }
       return textResponse(toFindPathPayload(result.data));
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : '';
-      return errorResponse(`Error: ${message || 'Path search failed'}`);
+      // Logged by error name only: a message may carry contact data.
+      const name =
+        error instanceof Error ? error.name : `service error (${typeof error})`;
+      // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+      console.error(`[agent] find-path failed: ${name}`);
+      return errorResponse(HANDLER_FAILED_MESSAGE);
     }
   };
 }

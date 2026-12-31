@@ -25,6 +25,8 @@
  *   search facade and filters every candidate through that same scope.
  * - Story 77.3: the dismissed-email blocklist, narrowed to its batch read, so
  *   the proposal tools refuse an address the user dismissed.
+ * - Story 95.7: `link-contacts`' relation proposals, read and written
+ *   through the suggestion repository behind a service.
  *
  * Call sites: `installAgentDispatcher` only (guarded by
  * `tests/unit/architecture/composition-root-gate.test.ts`).
@@ -38,6 +40,7 @@ import { TagNormalizationService } from '../../../services/kg/workflows/TagNorma
 import { AgentReadService } from '../../../services/kg/agentSurface/AgentReadService';
 import { ProposalDuplicateMatcher } from '../../../services/kg/agentSurface/ProposalDuplicateMatcher';
 import { SuggestionBlocklistService } from '../../../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
+import { RelationProposalService } from '../../../services/kg/agentSurface/RelationProposalService';
 import { UnifiedDedupMatcher } from '../../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { logger } from '../../../utils/logger';
 
@@ -98,6 +101,9 @@ export async function buildAgentSurfaceServices(
       reads: agentReadService,
     }),
     suggestionBlocklist: new SuggestionBlocklistService(db),
+    relationProposalService: new RelationProposalService({
+      suggestionRepository: services.suggestionRepository,
+    }),
     relationshipService,
     contactWorkflowService: services.workflows.contactWorkflowService,
     contactRelationService: services.workflows.contactRelationService,

@@ -5,7 +5,8 @@
  * `kg:relation:create`. A refused save (the 95.1 duplicate rule) keeps the
  * dialog open and names the existing relation, worded here from the
  * structured refusal (en/fr), with the Past guidance when it has ended.
- * Any other failure shows the translated `saveError`; never a code.
+ * Any other failure (or a throw) shows the translated `saveError`; never a
+ * code. A save that settles after the dialog closed is ignored.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,11 @@ export const AddRelationshipDialog: React.FC<AddRelationshipDialogProps> = ({
   const typeTriggerRef = useRef<HTMLButtonElement>(null);
   /** Set by a pick: the picked button unmounts, so focus moves on. */
   const pickedRef = useRef(false);
+  /**
+   * The current save attempt; closing bumps it. A save that settles after
+   * the dialog closed (or was reopened) changes nothing on screen.
+   */
+  const attemptRef = useRef(0);
 
   useEffect(() => {
     if (other && pickedRef.current) {
@@ -71,6 +77,7 @@ export const AddRelationshipDialog: React.FC<AddRelationshipDialogProps> = ({
 
   useEffect(() => {
     if (!open) {
+      attemptRef.current++;
       setOther(null);
       setType(null);
       setError(null);
@@ -80,9 +87,16 @@ export const AddRelationshipDialog: React.FC<AddRelationshipDialogProps> = ({
 
   const handleSave = async () => {
     if (!other || !type) return;
+    const attempt = ++attemptRef.current;
     setSaving(true);
     setError(null);
-    const result = await onAdd(other.id, type);
+    let result: AddRelationResult;
+    try {
+      result = await onAdd(other.id, type);
+    } catch {
+      result = { ok: false, duplicate: null };
+    }
+    if (attempt !== attemptRef.current) return;
     setSaving(false);
     if (result.ok) {
       onOpenChange(false);

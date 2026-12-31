@@ -72,7 +72,7 @@ export const LINK_CONTACTS = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService'],
+  requires: ['agentReadService', 'relationProposalService'],
   entity_id_args: ['from_id', 'to_id'],
 });
 

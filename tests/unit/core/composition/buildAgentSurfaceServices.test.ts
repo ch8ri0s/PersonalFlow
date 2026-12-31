@@ -91,6 +91,7 @@ describe('buildAgentSurfaceServices', () => {
         'contactRelationService',
         'contactWorkflowService',
         'proposalDuplicateMatcher',
+        'relationProposalService',
         'relationshipService',
         'repositoryManager',
         'suggestionBlocklist',
@@ -120,6 +121,30 @@ describe('buildAgentSurfaceServices', () => {
     const { tree } = fakeElectronServices();
     const pack = await buildAgentSurfaceServices(tree);
     expect(typeof pack.suggestionBlocklist.findBlockedEmails).toBe('function');
+  });
+
+  it("Story 95.7: builds link-contacts' relation proposals over the suggestion repository", async () => {
+    const { tree, raw } = fakeElectronServices();
+    const suggestions = raw.suggestionRepository as Record<string, unknown>;
+    suggestions.findNewRelationsBetween = vi.fn().mockResolvedValue([
+      {
+        id: 'sug-1',
+        status: 'pending',
+        payload: { from_id: 'a', to_id: 'b', relation_type: 'knows' },
+      },
+    ]);
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(
+      await pack.relationProposalService.findQueuedProposal({
+        from_id: 'b',
+        to_id: 'a',
+        relation_type: 'knows',
+      })
+    ).toEqual({ status: 'already_pending', suggestion_id: 'sug-1' });
+    expect(suggestions.findNewRelationsBetween).toHaveBeenCalledWith(
+      ['b', 'a'],
+      ['pending', 'deferred', 'dismissed']
+    );
   });
 
   it('wraps the read services in one AgentReadService', async () => {

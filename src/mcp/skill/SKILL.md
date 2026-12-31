@@ -183,8 +183,9 @@ For the network questions:
   people the user marked "I know them"; `ask_first` names the person to ask
   first. Follow with `get-contact` on that person to tell the user who they
   are. For an organisation, `known_employee_ids` lists employees the user
-  already knows. `no_origins: true` means nobody is marked yet: suggest
-  marking the people they know ("I know them" on a contact's page). With
+  already knows. `no_origins: true` means no path can start yet: none of
+  the contacts you can see is marked "I know them". Suggest the user mark
+  the people they know ("I know them" on a contact's page). With
   `from_id`, paths never pass through people the user marked "I know them":
   the user can ask them directly. Read the walk order from each path's
   `entities`; each hop's `from`/`to` keeps the stored relation direction.
@@ -329,7 +330,7 @@ the user; they delete it in the app.
 
 | Prompt | Description |
 |---|---|
-| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or drafts the context for an existing contact for you to add in the app. |
+| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or, for an existing contact, drafts the context for you to add in the app and proposes links to people you both know. |
 | `triage-inbox` | Reconcile recent email with the CRM — see which correspondents are already contacts, propose new ones for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
 | `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, and profile gaps from gap-analysis. |

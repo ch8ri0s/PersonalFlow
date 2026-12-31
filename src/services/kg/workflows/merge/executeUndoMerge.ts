@@ -7,7 +7,7 @@
  * back, drops custom values this merge copied onto the survivor, reverts
  * the survivor's properties and transferred relations, then rolls back
  * survivorship side-effects (pins + reassigned source records) that the
- * property snapshot does not cover.
+ * property snapshot does not cover, and the merge's keep_together rules.
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
@@ -17,12 +17,14 @@ import type { MergeSnapshotService } from './MergeSnapshotService';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { revertMergedSurvivorshipFromSnapshots } from './mergeSurvivorshipTap';
 import {
+  restoreTargetDroppedMethodRelations,
   revertTargetRelationshipsFromSnapshot,
   type RelationshipReverter,
 } from './mergeRelationshipRevert';
 import { restoreCarriedAttributeValues } from './carryOverAttributeValues';
 import { restoreDuplicateInteractions } from './reassignInteractions';
 import { restoreSensitivityFromSnapshots } from './carrySensitivity';
+import { dropMergeKeepTogetherRules } from './mergeAggregationRuleTap';
 import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 import { emitEntityChanges } from '../../graphChange/entityGraphChange';
 
@@ -113,13 +115,15 @@ export async function executeUndoMerge(opts: {
   // Transferred emails/phones/works_at live on the survivor as new
   // edges. Property revert cannot drop them; without this tap undo
   // leaves two contacts sharing the loser's methods.
-  await revertTargetRelationshipsFromSnapshot({
+  const relationRevert = {
     relationshipService: opts.relationshipService,
     targetEntityId: mergeHistory.target_entity_id,
     sourceEntityIds: mergeHistory.source_entity_ids,
     snapshots,
     userId: opts.userId,
-  });
+  };
+  await revertTargetRelationshipsFromSnapshot(relationRevert);
+  await restoreTargetDroppedMethodRelations(relationRevert);
 
   // Pins + reassigned source records are not in the property snapshot.
   // Without this, applySurvivorship still shows the merge (pin always
@@ -136,6 +140,12 @@ export async function executeUndoMerge(opts: {
   // pre-merge Sensitive flag was true is re-marked and none is unmarked.
   // Snapshots older than 72.1 record no flag: left untouched.
   restoreSensitivityFromSnapshots({ db: opts.db, snapshots });
+
+  dropMergeKeepTogetherRules(
+    opts.db,
+    mergeHistory.target_entity_id,
+    mergeHistory.source_entity_ids
+  );
 
   await opts.mergeHistoryRepo.markAsUndone(
     opts.mergeHistoryId,

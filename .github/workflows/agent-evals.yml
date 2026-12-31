@@ -55,14 +55,14 @@ jobs:
     steps:
       # Full history: cases check out old base commits and read the merged
       # PR's tests (hidden tests) by sha.
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       # Node + dependencies, mirroring the CI/CD `Tests` job, pinned by SHA
       # like agent-dispatch.yml.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Restore only, never save: the agent under test can write to
@@ -71,7 +71,7 @@ jobs:
       # same reason setup-node's npm cache (which saves in a post step) is off.
       - name: Restore node_modules cache (read-only)
         id: nm
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -114,7 +114,7 @@ jobs:
             echo "No summary produced (the runner failed before writing results)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: agent-eval-results

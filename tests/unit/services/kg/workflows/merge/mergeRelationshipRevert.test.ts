@@ -10,6 +10,7 @@ import {
   collectTransferredRelationKeys,
   flattenSnapshotRelations,
   relationIdentityKey,
+  restoreTargetDroppedMethodRelations,
   revertTargetRelationshipsFromSnapshot,
 } from '../../../../../../src/services/kg/workflows/merge/mergeRelationshipRevert';
 
@@ -360,5 +361,153 @@ describe('revertTargetRelationshipsFromSnapshot', () => {
         userId: 'user-1',
       })
     ).rejects.toThrow(/Failed to revert transferred relation rel-1/);
+  });
+});
+
+describe('restoreTargetDroppedMethodRelations (DW-1317)', () => {
+  const targetSnapshot = snapshot('t', {
+    has_email: [
+      {
+        from_entity_id: 't',
+        to_entity_id: 'e-old',
+        relation_type: 'has_email',
+        properties: { type: 'work' },
+      },
+      {
+        from_entity_id: 't',
+        to_entity_id: 'e-kept',
+        relation_type: 'has_email',
+      },
+    ],
+    has_phone: [
+      {
+        from_entity_id: 't',
+        to_entity_id: 'p-old',
+        relation_type: 'has_phone',
+      },
+    ],
+    works_at: [
+      { from_entity_id: 't', to_entity_id: 'co', relation_type: 'works_at' },
+    ],
+    knows: [{ from_entity_id: 'x', to_entity_id: 't', relation_type: 'knows' }],
+  });
+
+  const service = (
+    current: Array<Record<string, string>>,
+    createOk = true
+  ) => ({
+    getEntityRelations: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: current }),
+    deleteRelation: vi.fn(),
+    createRelation: vi
+      .fn()
+      .mockResolvedValue(
+        createOk
+          ? { success: true, data: {} }
+          : { success: false, error: 'unique' }
+      ),
+  });
+
+  const run = (
+    relationshipService: ReturnType<typeof service>,
+    snapshots = [targetSnapshot]
+  ) =>
+    restoreTargetDroppedMethodRelations({
+      relationshipService: relationshipService as never,
+      targetEntityId: 't',
+      sourceEntityIds: ['d'],
+      snapshots,
+      userId: 'u1',
+    });
+
+  it("re-creates the survivor's own email/phone edges missing now, with their properties, and nothing else", async () => {
+    const relationshipService = service([
+      {
+        id: 'r1',
+        from_entity_id: 't',
+        to_entity_id: 'e-kept',
+        relation_type: 'has_email',
+      },
+    ]);
+    await run(relationshipService);
+
+    expect(relationshipService.getEntityRelations).toHaveBeenCalledWith(
+      't',
+      'outgoing'
+    );
+    expect(
+      relationshipService.createRelation.mock.calls.map((c) => c[0])
+    ).toEqual([
+      {
+        from: 't',
+        to: 'e-old',
+        type: 'has_email',
+        properties: { type: 'work' },
+        userId: 'u1',
+      },
+      {
+        from: 't',
+        to: 'p-old',
+        type: 'has_phone',
+        properties: undefined,
+        userId: 'u1',
+      },
+    ]);
+  });
+
+  it('does nothing without a survivor snapshot or method edges in it', async () => {
+    const relationshipService = service([]);
+    await run(relationshipService, []);
+    await run(relationshipService, [snapshot('t', { works_at: [] })]);
+    expect(relationshipService.getEntityRelations).not.toHaveBeenCalled();
+    expect(relationshipService.createRelation).not.toHaveBeenCalled();
+  });
+
+  it('throws (so the undo rolls back) when the current relations cannot be read', async () => {
+    const relationshipService = service([]);
+    relationshipService.getEntityRelations.mockResolvedValue({
+      success: false,
+      error: 'locked',
+    });
+    await expect(run(relationshipService)).rejects.toThrow(
+      /Failed to load survivor relations for merge undo: locked/
+    );
+  });
+
+  it('throws when a relation cannot be re-created', async () => {
+    const relationshipService = service([], false);
+    await expect(run(relationshipService)).rejects.toThrow(
+      /Failed to restore relation .* on t during merge undo/
+    );
+  });
+
+  it('keeps snapshot edge properties when flattening', () => {
+    expect(
+      flattenSnapshotRelations({
+        has_email: [
+          {
+            from_entity_id: 't',
+            to_entity_id: 'e',
+            relation_type: 'has_email',
+            properties: { a: 1 },
+          },
+          {
+            from_entity_id: 't',
+            to_entity_id: 'f',
+            relation_type: 'has_email',
+            properties: 'x',
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        from_entity_id: 't',
+        to_entity_id: 'e',
+        relation_type: 'has_email',
+        properties: { a: 1 },
+      },
+      { from_entity_id: 't', to_entity_id: 'f', relation_type: 'has_email' },
+    ]);
   });
 });

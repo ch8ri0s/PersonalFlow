@@ -52,6 +52,18 @@ const require = __cjs_mod__.createRequire(import.meta.url);
   };
 }
 
+/**
+ * Match modules that live in one of the given npm packages, for a rolldown
+ * code-splitting group. Escapes regex metacharacters and accepts both path
+ * separators.
+ */
+function vendorPackages(names) {
+  const alternatives = names
+    .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('/', String.raw`[\\/]`))
+    .join('|');
+  return new RegExp(String.raw`[\\/]node_modules[\\/](?:${alternatives})[\\/]`);
+}
+
 export default defineConfig({
   main: {
     build: {
@@ -76,7 +88,6 @@ export default defineConfig({
         ],
         output: {
           format: 'cjs',
-          inlineDynamicImports: false,
           entryFileNames: '[name].js',
           chunkFileNames: 'chunks/[name].js',
         },
@@ -198,11 +209,18 @@ export default defineConfig({
       // Optimize for SPA (Single Page Application)
       rollupOptions: {
         output: {
-          manualChunks: {
-            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-            'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react'],
-            'vendor-graph': ['sigma', 'graphology'],
-            'vendor-table': ['@tanstack/react-table', '@tanstack/react-virtual'],
+          // Rolldown (vite 8) dropped the object form of manualChunks; these
+          // groups keep the same four vendor chunks.
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: vendorPackages(['react', 'react-dom', 'react-router-dom']) },
+              {
+                name: 'vendor-ui',
+                test: vendorPackages(['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react']),
+              },
+              { name: 'vendor-graph', test: vendorPackages(['sigma', 'graphology']) },
+              { name: 'vendor-table', test: vendorPackages(['@tanstack/react-table', '@tanstack/react-virtual']) },
+            ],
           },
         },
       },

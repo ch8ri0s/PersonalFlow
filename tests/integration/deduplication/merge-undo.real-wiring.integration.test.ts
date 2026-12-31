@@ -14,19 +14,16 @@
  *         losers' source records; undo removes those pins (keeping the
  *         user's own) and gives the source records back.
  *  - C16  undo eligibility reports edits made to the survivor after the
- *         merge (and none when there were none), in any timezone
- *         (known failure west of UTC, DW-1314).
- *  - C14  undoing one merge never changes what another merge did
- *         (known failures, DW-1315).
- *  - A18/C13  after merge + undo, "not duplicates" on that pair sticks
- *         (known failure, DW-24).
+ *         merge (and none when there were none), in any timezone (DW-1314).
+ *  - C14  undoing one merge never changes what another merge did: an older
+ *         merge cannot be undone while a later one involving its contacts
+ *         stands (DW-1315).
+ *  - A18/C13  after merge + undo, "not duplicates" on that pair sticks:
+ *         undo removes the merge's keep_together rule (DW-24).
  *  - C7   an N-way merge leaves the merged contact with exactly the
- *         selected emails (known failure for the representative's own
- *         unselected email, DW-1317), and any group detection proposes can
- *         be merged (known failure above 10 members, DW-1316).
- *
- * Known failures are `it.fails`: they stay red in intent and turn CI red the
- * day the bug is fixed, so the marker gets removed with the fix.
+ *         selected emails, the representative's own included, and undo
+ *         gives them back (DW-1317); merges of more than 10 contacts work
+ *         (DW-1316).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -251,10 +248,7 @@ describe('Merge and undo (production wiring, real migrations)', () => {
         } as never);
         expect(updated.success, updated.error).toBe(true);
       }
-      // The facade's declared return type omits `modified_fields`, which
-      // MergeHistoryService does return.
-      return (await merge().canUndoMerge(historyId)).data as
-        { has_modifications?: boolean; modified_fields?: string[] } | undefined;
+      return (await merge().canUndoMerge(historyId)).data;
     };
 
     it('in UTC: no warning without an edit, and the edited field after one', async () => {
@@ -268,14 +262,17 @@ describe('Merge and undo (production wiring, real migrations)', () => {
       });
     });
 
-    // Known failure (DW-1314): merge_history.merged_at is SQLite UTC text
-    // without a zone ("2026-12-30 07:54:41"), parsed as LOCAL time. West of
-    // UTC the merge then looks hours later than any edit, so the user is
-    // never warned that undo will discard their post-merge edits.
-    it.fails(
-      'west of UTC (America/Los_Angeles): an edit after the merge is still reported',
-      async () => {
-        await inTimezone('America/Los_Angeles', async () => {
+    // DW-1314: merge_history.merged_at is SQLite UTC text without a zone
+    // ("2026-12-30 07:54:41"). Read as local time, west of UTC the merge
+    // looked hours later than any edit, so the user was never warned that
+    // undo discards their post-merge edits.
+    it.each(['America/Los_Angeles', 'Asia/Tokyo'])(
+      'in %s: no warning without an edit, and the edited field after one',
+      async (tz) => {
+        await inTimezone(tz, async () => {
+          expect((await mergeThenMaybeEdit(false))?.has_modifications).toBe(
+            false
+          );
           const edited = await mergeThenMaybeEdit(true);
           expect(edited?.has_modifications).toBe(true);
           expect(edited?.modified_fields).toEqual(['job_title']);
@@ -320,71 +317,86 @@ describe('Merge and undo (production wiring, real migrations)', () => {
       expect(restored.department).toBeUndefined();
     });
 
-    // Known failure (DW-1315): undo reverts the survivor to the snapshot of
-    // the merge being undone, whatever happened since. Undoing the OLDER
-    // merge wipes the value the newer merge brought (C is still merged away,
-    // so "Sales" is gone from every live contact).
-    it.fails(
-      "undoing the older merge keeps the newer merge's data (or refuses)",
-      async () => {
-        const { a, c, first } = await twoMergesIntoA();
-        const result = await merge().undoMerge(first, 'u1');
-        if (!result.success) return; // refusing an out-of-order undo is acceptable
-        expect(w.isCurrent(c.id)).toBe(false);
-        expect((await w.props(a.id)).department).toBe('Sales');
-      }
-    );
+    // DW-1315: undo reverts the survivor to the snapshot of the merge being
+    // undone, whatever happened since. Undoing the OLDER merge used to wipe
+    // the value the newer merge brought (C still merged away, so "Sales" was
+    // gone from every live contact). It is now refused until the newer merge
+    // is undone, and the undo eligibility says why.
+    it('refuses to undo the older merge while the newer one stands, and changes nothing', async () => {
+      const { a, b, c, first } = await twoMergesIntoA();
 
-    // Known failure (DW-1315): after both undos in that order the survivor
-    // carries B's job title again, although B has been restored as its own
-    // contact.
-    it.fails(
-      'undoing both merges, older first, leaves the survivor as it was before both',
-      async () => {
-        const { a, first, second } = await twoMergesIntoA();
-        const firstUndo = await merge().undoMerge(first, 'u1');
-        await undo(second);
-        // A fix that refuses the out-of-order undo lets it run once the
-        // newer merge is gone.
-        if (!firstUndo.success) await undo(first);
-        const restored = await w.props(a.id);
-        expect(restored.job_title).toBeUndefined();
-        expect(restored.department).toBeUndefined();
-      }
-    );
+      const eligibility = await merge().canUndoMerge(first);
+      expect(eligibility.data?.can_undo).toBe(false);
+      expect(eligibility.data?.reason).toMatch(/later merge/i);
+
+      const result = await merge().undoMerge(first, 'u1');
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/later merge/i);
+      expect(w.isCurrent(b.id)).toBe(false);
+      expect(w.isCurrent(c.id)).toBe(false);
+      const merged = await w.props(a.id);
+      expect(merged.job_title).toBe('Engineer');
+      expect(merged.department).toBe('Sales');
+    });
+
+    it('a merge of other contacts after it does not block an undo', async () => {
+      const { a, b } = {
+        a: await w.contact({ first_name: 'Eva', last_name: 'Moser' }),
+        b: await w.contact({ first_name: 'Eva', last_name: 'Moser' }),
+      };
+      const x = await w.contact({ first_name: 'Max', last_name: 'Frei' });
+      const y = await w.contact({ first_name: 'Max', last_name: 'Frei' });
+      const first = await mergeInto(a.id, [b.id]);
+      await mergeInto(x.id, [y.id]);
+
+      expect((await merge().canUndoMerge(first)).data?.can_undo).toBe(true);
+      await undo(first);
+      expect(w.isCurrent(b.id)).toBe(true);
+      expect(w.isCurrent(y.id)).toBe(false);
+    });
+
+    // DW-1315: after both undos in that order the survivor used to carry B's
+    // job title again, although B had been restored as its own contact.
+    it('undoing both merges, older first, leaves the survivor as it was before both', async () => {
+      const { a, first, second } = await twoMergesIntoA();
+      const firstUndo = await merge().undoMerge(first, 'u1');
+      await undo(second);
+      // The out-of-order undo is refused; it runs once the newer merge is gone.
+      if (!firstUndo.success) await undo(first);
+      const restored = await w.props(a.id);
+      expect(restored.job_title).toBeUndefined();
+      expect(restored.department).toBeUndefined();
+    });
   });
 
   describe('"not duplicates" after merge + undo (A18, DW-24)', () => {
-    // Known failure (DW-24): undo leaves the merge's keep_together rule in
-    // place, and keep_together wins over keep_separate, so the dismissal
-    // records nothing and the pair is suggested again on every scan.
-    it.fails(
-      'dismissing a pair whose merge was undone keeps it out of the next detection',
-      async () => {
-        const a = await w.contact({
-          first_name: 'Elio',
-          last_name: 'Marti',
-          email: 'elio@marti.io',
-        });
-        const b = await w.contact({
-          first_name: 'Elio',
-          last_name: 'Marti',
-          email: 'elio@marti.io',
-        });
-        await undo(await mergeInto(a.id, [b.id]));
-        expect(await w.detect()).toEqual([sortedIds(a.id, b.id)]);
+    // DW-24: undo used to leave the merge's keep_together rule in place, and
+    // keep_together wins over keep_separate, so the dismissal recorded
+    // nothing and the pair was suggested again on every scan.
+    it('dismissing a pair whose merge was undone keeps it out of the next detection', async () => {
+      const a = await w.contact({
+        first_name: 'Elio',
+        last_name: 'Marti',
+        email: 'elio@marti.io',
+      });
+      const b = await w.contact({
+        first_name: 'Elio',
+        last_name: 'Marti',
+        email: 'elio@marti.io',
+      });
+      await undo(await mergeInto(a.id, [b.id]));
+      expect(await w.detect()).toEqual([sortedIds(a.id, b.id)]);
 
-        const dismissed =
-          await w.shared.workflows.duplicateReviewService.dismissGroup(
-            onlyPendingGroupId(w),
-            'u1',
-            'two different people'
-          );
-        expect(dismissed.success, dismissed.error).toBe(true);
+      const dismissed =
+        await w.shared.workflows.duplicateReviewService.dismissGroup(
+          onlyPendingGroupId(w),
+          'u1',
+          'two different people'
+        );
+      expect(dismissed.success, dismissed.error).toBe(true);
 
-        expect(await w.detect()).toEqual([]);
-      }
-    );
+      expect(await w.detect()).toEqual([]);
+    });
   });
 
   describe('N-way merge with field selections (C7)', () => {
@@ -412,25 +424,28 @@ describe('Merge and undo (production wiring, real migrations)', () => {
       expect(liveEmailIds(rep.id)).toEqual([rep.emailId]);
     });
 
-    // Known failure (DW-1317): only the duplicates' email/phone/meeting
-    // relations are filtered by the selection; the representative keeps its
-    // own unselected ones (and its `email` property still names the old one).
-    it.fails(
-      "leaves exactly the selected emails, also when the representative's own email is unticked",
-      async () => {
-        const rep = await contactWithEmail('Gil', 'Ott', 'gil@old-ott.io');
-        const dup = await contactWithEmail('Gil', 'Ott', 'gil@ott.io');
+    // DW-1317: only the duplicates' email/phone/meeting relations used to be
+    // filtered by the selection; the representative kept its own unticked
+    // ones, and its `email` property still named the old address.
+    it("leaves exactly the selected emails, also when the representative's own email is unticked; undo gives it back", async () => {
+      const rep = await contactWithEmail('Gil', 'Ott', 'gil@old-ott.io');
+      const dup = await contactWithEmail('Gil', 'Ott', 'gil@ott.io');
 
-        const result = await merge().mergeWithFieldSelections({
-          duplicate_group_id: 'manual',
-          representative_entity_id: rep.id,
-          duplicate_entity_ids: [dup.id],
-          field_selections: selections([dup.emailId], 'Gil', 'Ott'),
-        });
-        expect(result.success, result.error).toBe(true);
-        expect(liveEmailIds(rep.id)).toEqual([dup.emailId]);
-      }
-    );
+      const result = await merge().mergeWithFieldSelections({
+        duplicate_group_id: 'manual',
+        representative_entity_id: rep.id,
+        duplicate_entity_ids: [dup.id],
+        field_selections: selections([dup.emailId], 'Gil', 'Ott'),
+      });
+      expect(result.success, result.error).toBe(true);
+      expect(liveEmailIds(rep.id)).toEqual([dup.emailId]);
+      expect((await w.props(rep.id)).email).toBe('gil@ott.io');
+
+      await undo(result.data?.merge_history_id as string);
+      expect(liveEmailIds(rep.id)).toEqual([rep.emailId]);
+      expect(liveEmailIds(dup.id)).toEqual([dup.emailId]);
+      expect((await w.props(rep.id)).email).toBe('gil@old-ott.io');
+    });
 
     const detectedGroupOf = async (size: number) => {
       for (let i = 0; i < size; i++) {
@@ -453,6 +468,23 @@ describe('Merge and undo (production wiring, real migrations)', () => {
         field_selections: selections([], 'Hana', 'Pohl'),
       });
 
+    it('a direct merge of 12 contacts succeeds too (DW-1316)', async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        ids.push(
+          (
+            await w.contact({
+              first_name: 'Ivo',
+              last_name: 'Rast',
+              email: `ivo${i}@rast.io`,
+            })
+          ).id
+        );
+      }
+      await mergeInto(ids[0], ids.slice(1));
+      expect(ids.filter((id) => w.isCurrent(id))).toEqual([ids[0]]);
+    });
+
     it('a detected group of 10 merges into one contact (control)', async () => {
       const ids = await detectedGroupOf(10);
       const result = await mergeGroup(ids);
@@ -460,18 +492,14 @@ describe('Merge and undo (production wiring, real migrations)', () => {
       expect(ids.filter((id) => w.isCurrent(id))).toEqual([ids[0]]);
     });
 
-    // Known failure (DW-1316): detection proposes groups of any size, but
-    // the golden-record step inside the merge throws above 10 members
-    // ("Cluster size 11 exceeds maximum cluster size of 10"), so the merge
-    // the app offers rolls back.
-    it.fails(
-      'a detected group of 11 can be merged too (spec 004 FR-016: no upper limit)',
-      async () => {
-        const ids = await detectedGroupOf(11);
-        const result = await mergeGroup(ids);
-        expect(result.success, result.error).toBe(true);
-        expect(ids.filter((id) => w.isCurrent(id))).toEqual([ids[0]]);
-      }
-    );
+    // DW-1316: detection proposes groups of any size, but the golden-record
+    // provenance step inside the merge threw above 10 members ("Cluster size
+    // 11 exceeds maximum cluster size of 10"), so the merge rolled back.
+    it('a detected group of 11 can be merged too (spec 004 FR-016: no upper limit)', async () => {
+      const ids = await detectedGroupOf(11);
+      const result = await mergeGroup(ids);
+      expect(result.success, result.error).toBe(true);
+      expect(ids.filter((id) => w.isCurrent(id))).toEqual([ids[0]]);
+    });
   });
 });

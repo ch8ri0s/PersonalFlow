@@ -65,9 +65,6 @@ export {
   useDuplicateScanProgress,
   usePreSaveDuplicateCheck,
 
-  // Graph Domain
-  useGraphNavigation,
-
   // Workflow Domain
   useStreamlinedWorkflow,
 

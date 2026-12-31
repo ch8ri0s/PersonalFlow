@@ -261,6 +261,8 @@ export const macContactsGetPermissionStatusSchema = z.object({});
 export const macContactsRequestPermissionSchema = z.object({});
 
 export const macContactsDisconnectSchema = z.object({}).strict();
+// DW-1326: no parameters — the pane address is fixed in main, never sent.
+export const macContactsOpenPrivacySettingsSchema = z.object({}).strict();
 
 export const macContactsImportSchema = z
   .object({
@@ -405,6 +407,7 @@ export const macContactsSchemas = {
   getPermissionStatus: macContactsGetPermissionStatusSchema,
   requestPermission: macContactsRequestPermissionSchema,
   disconnect: macContactsDisconnectSchema,
+  openPrivacySettings: macContactsOpenPrivacySettingsSchema,
   import: macContactsImportSchema,
   sync: macContactsSyncSchema,
   getSyncStates: macContactsGetSyncStatesSchema,

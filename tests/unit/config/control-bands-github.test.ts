@@ -2,7 +2,8 @@
 /**
  * Tests for scripts/control-bands/github.cjs through an injected `exec` — no
  * `gh` process and no network. Checks the read-only `gh api` calls it makes,
- * NDJSON parsing, the job-list file cache and the 1000-result cap guard.
+ * NDJSON parsing, the job-list file cache and the split
+ * of a date range that reaches the 1000-result API cap.
  */
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
@@ -57,13 +58,8 @@ describe('createGhSource', () => {
     }
   });
 
-  it('fails loudly on an unknown workflow and at the 1000-run API cap', async () => {
-    const many = Array.from({ length: 1000 }, (_, i) => ({ id: i }));
-    const { exec } = fakeExec((args) =>
-      args.some((a) => a.includes('/workflows?'))
-        ? lines([{ id: 9, name: 'CI/CD' }])
-        : lines(many)
-    );
+  it('fails loudly on an unknown workflow', async () => {
+    const { exec } = fakeExec(() => lines([{ id: 9, name: 'CI/CD' }]));
     const source = createGhSource({
       repo: 'o/r',
       exec,
@@ -73,9 +69,64 @@ describe('createGhSource', () => {
     await expect(
       source.listWorkflowRuns({ workflow: 'Nope', since: '2026-09-01' })
     ).rejects.toThrow(/no workflow named "Nope"/);
+  });
+
+  /** Answers like the runs API: newest first, at most 1000 per query. */
+  function cappedRunsSource(runs: { id: number; created_at: string }[]) {
+    const { calls, exec } = fakeExec((args) => {
+      const url = args.find((a) => a.startsWith('repos/')) as string;
+      if (url.includes('/workflows?')) return lines([{ id: 9, name: 'CI/CD' }]);
+      const filter = url.split('created=')[1];
+      const [from, to] = filter.startsWith('>=')
+        ? [filter.slice(2), '9999-12-31']
+        : filter.split('..');
+      return lines(
+        runs
+          .filter((r) => {
+            const day = r.created_at.slice(0, 10);
+            return day >= from && day <= to;
+          })
+          .slice(0, 1000)
+      );
+    });
+    const source = createGhSource({
+      repo: 'o/r',
+      exec,
+      ghBinary: '/gh',
+      cacheDir: null,
+      now: () => new Date('2026-09-08T06:40:00Z'),
+    });
+    return { calls, source };
+  }
+
+  const runsPerDay = (days: string[], perDay: number) =>
+    days.flatMap((day, d) =>
+      Array.from({ length: perDay }, (_, i) => ({
+        id: d * perDay + i,
+        created_at: `${day}T12:00:00Z`,
+      }))
+    );
+
+  it('splits the date range at the 1000-run API cap and returns every run once, newest first', async () => {
+    const days = [8, 7, 6, 5, 4, 3, 2, 1].map((d) => `2026-09-0${d}`);
+    const all = runsPerDay(days, 400);
+    const { calls, source } = cappedRunsSource(all);
+    const runs = await source.listWorkflowRuns({
+      workflow: 'CI/CD',
+      since: '2026-09-01',
+    });
+    expect(runs).toEqual(all);
+    // The newest window stays open-ended, so runs created meanwhile count.
+    expect(calls.some((c) => c[2].endsWith('created=>=2026-09-07'))).toBe(true);
+  });
+
+  it('fails loudly when a single day reaches the API cap', async () => {
+    const { source } = cappedRunsSource(
+      runsPerDay(['2026-09-08', '2026-09-03'], 1000)
+    );
     await expect(
       source.listWorkflowRuns({ workflow: 'CI/CD', since: '2026-09-01' })
-    ).rejects.toThrow(/API cap/);
+    ).rejects.toThrow(/2026-09-08.*API cap/);
   });
 
   it('caches job lists on disk and reads them back without calling gh', async () => {

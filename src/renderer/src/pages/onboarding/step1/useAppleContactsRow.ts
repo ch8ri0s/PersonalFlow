@@ -19,7 +19,7 @@ import {
 } from 'react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
-import { systemClient } from '../../../ipc/clients';
+import { useOpenContactsPrivacySettings } from '../../../hooks/integrations/useOpenContactsPrivacySettings';
 import type {
   ChoiceRowAction,
   ChoiceRowState,
@@ -29,17 +29,12 @@ import {
   consentRefusalKey,
   consentRefusalMessage,
 } from '../../../utils/consentRefusalMessage';
-import { logger } from '../../../utils/logger';
 import {
   isAppleSyncBusy,
   startAppleSync,
   useAppleSync,
   type AppleSyncSnapshot,
 } from './appleSync';
-
-/** The Contacts pane of System Settings › Privacy & Security. */
-export const CONTACTS_PRIVACY_SETTINGS_URL =
-  'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts';
 
 const KEY = 'onboarding.contacts.appleContacts';
 
@@ -235,24 +230,6 @@ function useFocusOnReturn(
   }, []);
 }
 
-/** Opens the Contacts privacy pane; false when it could not be opened. */
-async function openContactsPrivacySettings(): Promise<boolean> {
-  try {
-    const result = await systemClient.openExternal({
-      url: CONTACTS_PRIVACY_SETTINGS_URL,
-    });
-    if (result?.success) return true;
-    logger.warn('Apple sync: could not open System Settings', {
-      error: result?.error,
-    });
-  } catch (error) {
-    logger.warn('Apple sync: could not open System Settings', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  return false;
-}
-
 export function useAppleContactsRow(
   options: UseAppleContactsRowOptions
 ): AppleContactsRow {
@@ -265,6 +242,9 @@ export function useAppleContactsRow(
     primaryRef
   );
   useOutcomeAnnouncement(snapshot, options);
+  // DW-1326: the dedicated channel (no URL leaves the renderer); a pane
+  // that did not open is toasted with the manual path.
+  const openContactsPrivacySettings = useOpenContactsPrivacySettings();
 
   const onActivate = useCallback(() => {
     if (isAppleSyncBusy()) return;
@@ -290,7 +270,7 @@ export function useAppleContactsRow(
       // move focus onto the row.
       if (!opened) setAwaitingSettings(false);
     });
-  }, [setAwaitingSettings]);
+  }, [setAwaitingSettings, openContactsPrivacySettings]);
 
   const view = appleRowView(snapshot, {
     storedCount: options.storedCount,

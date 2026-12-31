@@ -105,6 +105,108 @@ describe('MergeOperationsService', () => {
     const duplicateId1 = 'contact-dup1';
     const duplicateId2 = 'contact-dup2';
 
+    // DW-1317: the selection covers the representative's own methods too.
+    it("drops the representative's own unselected email, phone and meeting id, and keeps its selected ones", async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-old-email',
+          from_entity_id: representativeId,
+          to_entity_id: 'email-old',
+          relation_type: 'has_email',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-kept-email',
+          from_entity_id: representativeId,
+          to_entity_id: 'email-kept',
+          relation_type: 'has_email',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-phone',
+          from_entity_id: representativeId,
+          to_entity_id: 'phone-old',
+          relation_type: 'has_phone',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: 'meeting-old',
+          relation_type: 'has_meeting_id',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-company',
+          from_entity_id: representativeId,
+          to_entity_id: 'company-1',
+          relation_type: 'works_at',
+          properties: {},
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        ['email-kept'],
+        [],
+        []
+      );
+
+      expect(result.data!.deleted_email_ids).toEqual(['email-old']);
+      expect(result.data!.deleted_phone_ids).toEqual(['phone-old']);
+      expect(result.data!.deleted_meeting_ids).toEqual(['meeting-old']);
+      expect(result.data!.deleted_count).toBe(3);
+      const deleted = mockRelationshipService.deleteRelation.mock.calls.map(
+        (call: unknown[]) => call[0]
+      );
+      expect(deleted).toEqual(
+        expect.arrayContaining([
+          'rel-rep-old-email',
+          'rel-rep-phone',
+          'rel-rep-meeting',
+        ])
+      );
+      expect(deleted).not.toContain('rel-rep-kept-email');
+      expect(deleted).not.toContain('rel-rep-company');
+    });
+
+    it("keeps the representative's meeting ids when the caller sends no meeting selection", async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: 'meeting-rep',
+          relation_type: 'has_meeting_id',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-rep-email',
+          from_entity_id: representativeId,
+          to_entity_id: 'email-rep',
+          relation_type: 'has_email',
+          properties: {},
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        []
+      );
+
+      expect(result.data!.deleted_meeting_ids).toEqual([]);
+      expect(result.data!.deleted_email_ids).toEqual(['email-rep']);
+    });
+
     it('should re-link selected emails from duplicate to representative', async () => {
       // Setup: duplicate has an email that is selected
       const emailEntityId = 'email-1';
@@ -606,9 +708,7 @@ describe('MergeOperationsService', () => {
           ['email-1'],
           []
         )
-      ).rejects.toThrow(
-        /Failed to load existing relations of contact-rep/
-      );
+      ).rejects.toThrow(/Failed to load existing relations of contact-rep/);
     });
 
     it('fails the merge when duplicate relations cannot be loaded', async () => {

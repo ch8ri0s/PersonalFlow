@@ -278,6 +278,8 @@ export class AppleContactsPlugin implements Plugin {
       registerMacContactHandlers(ctx.ipcFactory, services, {
         // DW-262: Grant Access starts the poll and the watch right away.
         onPermissionGranted: () => this.reconcileLiveSync(),
+        // DW-1326: the Contacts privacy pane (address pinned in main).
+        openSystemUrl: (url) => ctx.electron.openExternalUrl(url),
       });
       const afterChannels = ctx.ipcFactory.getMetrics()
         .registeredChannels as string[];

@@ -65,7 +65,7 @@ jobs:
       - name: Checkout dev (agent branches from here)
         # Pinned to a full commit SHA (supply-chain hardening — mutable tags
         # can be repointed; this workflow handles the Claude OAuth token).
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
           fetch-depth: 0
@@ -75,7 +75,7 @@ jobs:
       # tarballs, so better-sqlite3 loads under plain Node and the real-SQLite
       # tests can run. SHAs are the commits CI's `@v5` / `@v4`
       # tags resolve to, pinned here like the other actions in this file.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Restore only, never save: this job runs an agent that can write to
@@ -85,7 +85,7 @@ jobs:
       # saves in a post step) is not enabled.
       - name: Restore node_modules cache (read-only)
         id: nm
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Run Claude Code on the issue
         # Same vetted SHA as claude-code-review.yml (v1.0.112).
-        uses: anthropics/claude-code-action@2cc1ac1331eac7a6a96d716dd204dd2888d0fcd2 # v1.0.112
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # track_progress forces the action's tag mode: a tracking comment on

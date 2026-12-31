@@ -1127,6 +1127,11 @@
             "department": "Département",
             "bio": "Bio / Notes"
           }
+        },
+        "privacyPane": {
+          "failedTitle": "Impossible d'ouvrir les Réglages du système",
+          "failedDescription": "Ouvrez Réglages du système › Confidentialité et sécurité › Contacts et activez PersonalFLOW.",
+          "unsupportedDescription": "L'accès aux contacts se règle dans les Réglages du système d'un Mac."
         }
       },
       "outlook": {

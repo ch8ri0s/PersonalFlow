@@ -36,10 +36,7 @@ import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
-import {
-  buildFieldUpdateData,
-  overlayFieldSelections,
-} from './merge/mergeFieldSelectionProperties';
+import { buildSelectionUpdateData } from './merge/mergeFieldSelectionProperties';
 import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
 import { rehomeDuplicates } from './merge/carryOverAttributeValues';
 import { readSensitivity } from './merge/carrySensitivity';
@@ -405,13 +402,10 @@ export class EntityMergeService extends BaseService {
   /**
    * Check if a merge can be undone
    */
-  async canUndoMerge(mergeHistoryId: string): Promise<
-    ServiceResult<{
-      can_undo: boolean;
-      reason?: string;
-      expires_at?: string;
-      has_modifications?: boolean;
-    }>
+  async canUndoMerge(
+    mergeHistoryId: string
+  ): Promise<
+    ServiceResult<Awaited<ReturnType<MergeHistoryService['canUndoMerge']>>>
   > {
     return safeExecute(
       async () => this.historyService.canUndoMerge(mergeHistoryId),
@@ -474,15 +468,18 @@ export class EntityMergeService extends BaseService {
 
           // History stores explicit picks; the entity also gets filled
           // duplicate-only scalars the N-way UI cannot select.
-          const fieldUpdateData = buildFieldUpdateData(field_selections);
-          const updateData = overlayFieldSelections(
-            this.operationsService.mergeProperties(
-              representative,
-              duplicates,
-              'properties'
-            ),
-            fieldUpdateData
-          );
+          const { fieldUpdateData, updateData } =
+            await buildSelectionUpdateData({
+              filled: this.operationsService.mergeProperties(
+                representative,
+                duplicates,
+                'properties'
+              ),
+              selections: field_selections,
+              entityIds: [representative_entity_id, ...duplicate_entity_ids],
+              entityService: this.entityService,
+              relationshipService: this.relationshipService,
+            });
 
           // Create merge history record FIRST so the FK target
           // (merge_history.id) exists before snapshot rows reference it.
@@ -539,7 +536,7 @@ export class EntityMergeService extends BaseService {
               duplicate_entity_ids,
               field_selections.selected_email_ids,
               field_selections.selected_phone_ids,
-              field_selections.selected_meeting_ids ?? []
+              field_selections.selected_meeting_ids
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
           const { deleted } = await deleteMergedDuplicates({

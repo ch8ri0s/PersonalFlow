@@ -28,9 +28,9 @@ const mac = vi.hoisted(() => ({
   getPermissionStatus: vi.fn(),
   requestPermission: vi.fn(),
   import: vi.fn(),
+  openPrivacySettings: vi.fn(),
 }));
 const hasConsent = vi.hoisted(() => vi.fn());
-const openExternal = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/renderer/src/ipc/clients', async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -40,7 +40,6 @@ vi.mock('../../../../src/renderer/src/ipc/clients', async (importOriginal) => {
     ...actual,
     appleSyncClient: mac,
     privacyClient: { ...actual.privacyClient, hasConsent },
-    systemClient: { ...actual.systemClient, openExternal },
   };
 });
 vi.mock(
@@ -72,7 +71,7 @@ describe('NoContactsChoices', () => {
     resetAppleSync();
     useUIStore.setState({ announcement: null });
     hasConsent.mockResolvedValue({ success: true, data: true });
-    openExternal.mockReset().mockResolvedValue({ success: true });
+    mac.openPrivacySettings.mockReset().mockResolvedValue({ success: true });
     mac.getPermissionStatus.mockReset().mockResolvedValue({
       success: true,
       data: { status: 'denied', canRequest: false },
@@ -167,7 +166,8 @@ describe('NoContactsChoices', () => {
     const open = await screen.findByRole('button', { name: copy.openSettings });
     await userEvent.click(open);
     expect(open).toHaveFocus();
-    expect(openExternal).toHaveBeenCalledTimes(1);
+    // DW-1326: the dedicated channel, not system:openExternal.
+    expect(mac.openPrivacySettings).toHaveBeenCalledTimes(1);
 
     act(() => {
       window.dispatchEvent(new Event('focus'));

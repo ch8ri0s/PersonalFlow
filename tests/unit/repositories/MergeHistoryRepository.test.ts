@@ -33,7 +33,11 @@ describe('MergeHistoryRepository', () => {
 
   beforeEach(() => {
     // Create in-memory database for testing
-    testDbPath = path.join(__dirname, '../../test-data', `test-merge-history-${Date.now()}.db`);
+    testDbPath = path.join(
+      __dirname,
+      '../../test-data',
+      `test-merge-history-${Date.now()}.db`
+    );
     db = new Database(':memory:');
 
     // Create schema
@@ -75,7 +79,10 @@ describe('MergeHistoryRepository', () => {
         const stmt = db.prepare(sql);
         return (stmt.get(...params) as T) || null;
       },
-      executeStatement: (sql: string, params: any[] = []): Database.RunResult => {
+      executeStatement: (
+        sql: string,
+        params: any[] = []
+      ): Database.RunResult => {
         const stmt = db.prepare(sql);
         return stmt.run(...params);
       },
@@ -303,7 +310,7 @@ describe('MergeHistoryRepository', () => {
       });
 
       expect(histories).toHaveLength(2);
-      expect(histories.every(h => h.merged_by === 'user_001')).toBe(true);
+      expect(histories.every((h) => h.merged_by === 'user_001')).toBe(true);
     });
 
     it('should filter by merge_strategy', async () => {
@@ -322,7 +329,7 @@ describe('MergeHistoryRepository', () => {
 
       const notUndone = await repository.find({ is_undone: false });
       expect(notUndone).toHaveLength(2);
-      expect(notUndone.every(h => h.is_undone === false)).toBe(true);
+      expect(notUndone.every((h) => h.is_undone === false)).toBe(true);
     });
 
     it('should order by merged_at DESC', async () => {
@@ -360,7 +367,8 @@ describe('MergeHistoryRepository', () => {
     });
 
     it('should find merge history by target entity', async () => {
-      const histories = await repository.findByTargetEntity('target_contact_001');
+      const histories =
+        await repository.findByTargetEntity('target_contact_001');
 
       expect(histories).toHaveLength(1);
       expect(histories[0].target_entity_id).toBe('target_contact_001');
@@ -394,6 +402,51 @@ describe('MergeHistoryRepository', () => {
 
       expect(histories).toHaveLength(1);
       expect(histories[0].merged_by).toBe('user_alpha');
+    });
+  });
+
+  describe('findLaterActiveMergesInvolving (DW-1315)', () => {
+    const merge = (id: string, target: string, sources: string[]) =>
+      repository.create({
+        id,
+        source_entity_ids: sources,
+        source_entity_type: 'Contact',
+        target_entity_id: target,
+        field_selections: {},
+        merged_by: 'user_001',
+      });
+
+    it('finds later, not-undone merges naming any of the ids as survivor or loser, in order', async () => {
+      await merge('m1', 'a', ['b']);
+      await merge('m2', 'a', ['c']); // same survivor
+      await merge('m3', 'x', ['b']); // the first loser merged elsewhere
+      await merge('m4', 'y', ['z']); // unrelated
+      await merge('m5', 'a', ['d']);
+      await repository.markAsUndone('m5', 'user_001');
+
+      const later = await repository.findLaterActiveMergesInvolving('m1', [
+        'a',
+        'b',
+      ]);
+
+      expect(later.map((m) => m.id)).toEqual(['m2', 'm3']);
+    });
+
+    it('ignores merges recorded before it, even within the same second', async () => {
+      await merge('m1', 'a', ['b']);
+      await merge('m2', 'a', ['c']);
+
+      expect(
+        await repository.findLaterActiveMergesInvolving('m2', ['a', 'c'])
+      ).toEqual([]);
+    });
+
+    it('returns nothing for no ids', async () => {
+      await merge('m1', 'a', ['b']);
+      await merge('m2', 'a', ['c']);
+      expect(await repository.findLaterActiveMergesInvolving('m1', [])).toEqual(
+        []
+      );
     });
   });
 
@@ -434,7 +487,7 @@ describe('MergeHistoryRepository', () => {
       const histories = await repository.findRecent(10);
 
       expect(histories).toHaveLength(2);
-      expect(histories.every(h => h.is_undone === false)).toBe(true);
+      expect(histories.every((h) => h.is_undone === false)).toBe(true);
     });
 
     it('should limit results', async () => {
@@ -495,11 +548,14 @@ describe('MergeHistoryRepository', () => {
     });
 
     it('should find multiple merge histories by IDs', async () => {
-      const histories = await repository.findByIds(['merge_ids_001', 'merge_ids_003']);
+      const histories = await repository.findByIds([
+        'merge_ids_001',
+        'merge_ids_003',
+      ]);
 
       expect(histories).toHaveLength(2);
-      expect(histories.map(h => h.id)).toContain('merge_ids_001');
-      expect(histories.map(h => h.id)).toContain('merge_ids_003');
+      expect(histories.map((h) => h.id)).toContain('merge_ids_001');
+      expect(histories.map((h) => h.id)).toContain('merge_ids_003');
     });
 
     it('should return empty array for empty IDs', async () => {
@@ -546,9 +602,9 @@ describe('MergeHistoryRepository', () => {
     });
 
     it('should throw error when no fields to update', async () => {
-      await expect(
-        repository.update('merge_update_001', {})
-      ).rejects.toThrow('No fields to update');
+      await expect(repository.update('merge_update_001', {})).rejects.toThrow(
+        'No fields to update'
+      );
     });
   });
 

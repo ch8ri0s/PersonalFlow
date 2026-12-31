@@ -1451,6 +1451,11 @@
             "department": "Department",
             "bio": "Bio / Notes"
           }
+        },
+        "privacyPane": {
+          "failedTitle": "Could not open System Settings",
+          "failedDescription": "Open System Settings › Privacy & Security › Contacts and turn on PersonalFLOW.",
+          "unsupportedDescription": "Contacts access is set in System Settings on a Mac."
         }
       },
       "outlook": {

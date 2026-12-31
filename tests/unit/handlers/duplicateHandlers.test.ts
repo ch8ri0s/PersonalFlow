@@ -242,44 +242,60 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('duplicate:find-for-entity Handler', () => {
-    it('should find duplicates for a specific entity', async () => {
-      const mockEntityResult = {
+    // DW-1318: the handler answers from the review service's per-entity
+    // lookup (spec 002 response shape), not from created groups.
+    it('answers with the contacts detection pairs with the entity', async () => {
+      const matches = {
+        has_duplicates: true,
+        potential_duplicates: [
+          {
+            entity: { id: 'entity-456', type: 'Contact' },
+            confidence_score: 0.97,
+            field_scores: { email: 1 },
+          },
+        ],
+      };
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
         data: { id: 'entity-123', type: 'Contact' },
-      };
+      });
+      const findDuplicatesForEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: matches });
+      mockServices.duplicatesFacade!.review.findDuplicatesForEntity =
+        findDuplicatesForEntity;
 
-      const mockDetectResult = {
+      const handler = registeredHandlers.get('duplicate:find-for-entity');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        options: { threshold: 0.8, max_results: 3 },
+      });
+
+      expect(result).toEqual({ success: true, data: matches });
+      expect(findDuplicatesForEntity).toHaveBeenCalledWith({
+        entity_id: 'entity-123',
+        entity_type: 'Contact',
+        threshold: 0.8,
+        max_results: 3,
+      });
+    });
+
+    it('passes a failed lookup through', async () => {
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
         success: true,
-        data: {
-          duplicate_groups: [{ id: 'group-1', confidence_score: 0.92 }],
-          total_groups: 1,
-          total_entities_affected: 3,
-          detection_time_ms: 100,
-        },
-      };
-
-      const mockDetailsResult = {
-        success: true,
-        data: {
-          members: [{ entity_id: 'entity-123' }, { entity_id: 'entity-456' }],
-        },
-      };
-
-      mockServices.kgEntityService!.getEntity = vi
+        data: { id: 'entity-123', type: 'Company' },
+      });
+      mockServices.duplicatesFacade!.review.findDuplicatesForEntity = vi
         .fn()
-        .mockResolvedValue(mockEntityResult);
-      mockServices.duplicatesFacade!.review.detectDuplicates = vi
-        .fn()
-        .mockResolvedValue(mockDetectResult);
-      mockServices.duplicatesFacade!.review.getGroupDetails = vi
-        .fn()
-        .mockResolvedValue(mockDetailsResult);
+        .mockResolvedValue({ success: false, error: 'pipeline failed' });
 
       const handler = registeredHandlers.get('duplicate:find-for-entity');
       const result = await handler.handler({ entity_id: 'entity-123' });
 
-      expect(result.success).toBe(true);
-      expect(result.data.duplicate_groups).toHaveLength(1);
+      expect(result).toMatchObject({
+        success: false,
+        error: 'pipeline failed',
+      });
     });
 
     it('should return error for non-existent entity', async () => {

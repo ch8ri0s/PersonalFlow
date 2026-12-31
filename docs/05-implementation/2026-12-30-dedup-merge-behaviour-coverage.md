@@ -37,7 +37,7 @@ Most older dedup suites (`dedup-suggestions-conflicts`, `deduplication-merge`, `
 | A15 | Group confidence = real pair score; priority = confidence × 100                                         | Covered         |                                                                            |
 | A16 | Queue sorted by confidence, then newest                                                                 | Covered (unit)  | `DuplicateGroupRepository` tests                                           |
 | A17 | Clustering is transitive (A~B, B~C → one group)                                                         | Covered         | `dedup-suggestions-conflicts`                                              |
-| A18 | Dismiss → status dismissed + keep_separate for every pair; pair not suggested again                     | Covered         | **Added** R on production wiring; **known failure** M after merge + undo (**DW-24**) |
+| A18 | Dismiss → status dismissed + keep_separate for every pair; pair not suggested again                     | Covered         | **Added** R on production wiring; merge + undo case fixed and passing M (**DW-24**, 2026-12-30) |
 | A19 | "Not duplicate" writes keep_separate; "skip" writes nothing                                             | Weak (unit)     | **Added** R                                                                |
 | A20 | keep_separate is ignored when the pair has keep_together                                                | Covered         | (this rule is what turns DW-24 into a user-visible bug)                    |
 | A21 | One rule per unordered pair                                                                             | Covered         |                                                                            |
@@ -51,7 +51,7 @@ Most older dedup suites (`dedup-suggestions-conflicts`, `deduplication-merge`, `
 | A29 | Creation-time auto-merge fills only; conflicts are warned                                               | Not covered     | Left: only reachable with `auto_merge: true`, which no caller passes (DW-1321) |
 | A30 | Background check after save queues review groups, never merges, never fails the save                    | Covered         | `dedup-edited-and-new-contacts`, `announceQueuedDuplicates`                |
 | A31 | Dedup jobs run one at a time; cancel returns CANCELLED                                                  | Covered (unit)  |                                                                            |
-| A32 | `find-for-entity` returns the groups a contact is in                                                    | Not covered     | **Known failure** R (**DW-1318**)                                          |
+| A32 | `find-for-entity` returns the groups a contact is in                                                    | Not covered     | Fixed, passing R (**DW-1318**; spec 002 response shape)                                          |
 
 ## B. Conflicts (which value wins)
 
@@ -75,21 +75,25 @@ Most older dedup suites (`dedup-suggestions-conflicts`, `deduplication-merge`, `
 | C4  | Losers' interactions move to the survivor and back on undo                                          | Covered        | `merge-interactions`                                                         |
 | C5  | Losers are soft-deleted; their source records move to the survivor                                  | Weak (unit)    | **Added** M (and back on undo)                                               |
 | C6  | Sensitivity carries to the survivor; undo never lowers privacy                                      | Covered        | `merge-sensitivity`                                                          |
-| C7  | N-way merge: one contact left with exactly the selected emails/phones; any proposed group mergeable | Weak           | **Added** M controls; **known failures** M (**DW-1317** representative's unselected email kept, **DW-1316** groups of 11+) |
+| C7  | N-way merge: one contact left with exactly the selected emails/phones; any proposed group mergeable | Weak           | **Added** M controls; fixed, passing M (**DW-1317** representative's unselected email kept, **DW-1316** groups of 11+) |
 | C8  | A transferred relation is never duplicated                                                          | Covered        |                                                                              |
 | C9  | Names required; empty email/phone selections valid                                                  | Covered (unit) |                                                                              |
 | C10 | A merge records keep_together survivor ↔ each loser; a failed merge records nothing                 | Not covered    | **Added** M                                                                  |
 | C11 | Blocking keys recomputed after merge and undo                                                       | Covered        | `dedup-edited-and-new-contacts`                                              |
 | C12 | `kg:change` after commit only (survivor updated, losers deleted; undo re-creates)                   | Covered        | `graph-change-workflow-writes`                                               |
 | C13 | Undo restores losers (same ids), survivor properties, relations, pins (keeping user pins), sources  | Covered (partly) | **Added** M: merge pins removed, user pin kept, source records given back  |
-| C14 | Double undo refused; undoing one merge never changes another                                        | Weak           | **Added** M newest-first control; **known failures** M (**DW-1315**)         |
+| C14 | Double undo refused; undoing one merge never changes another                                        | Weak           | **Added** M newest-first control; fixed, passing M: out-of-order undo is refused (**DW-1315**)         |
 | C15 | Snapshots never expire                                                                              | Not covered    | **Added** M                                                                  |
-| C16 | Undo eligibility reports post-merge edits                                                           | Weak (unit)    | **Added** M (UTC); **known failure** M west of UTC (**DW-1314**)             |
+| C16 | Undo eligibility reports post-merge edits                                                           | Weak (unit)    | **Added** M (UTC); fixed, passing M in Los Angeles and Tokyo (**DW-1314**)             |
 | C17 | History newest first, paginated                                                                     | Covered        |                                                                              |
 | C18 | "Merge into existing" on a proposal applies only ticked fields                                      | Covered        | `suggestion-merge-into-existing`                                             |
 | C19 | A review group reaches `merged` / `skipped`                                                         | Not covered    | Left (renderer orchestration); **DW-1322**                                   |
 
-## Summary
+## Update 2026-12-30: the six bugs are fixed
+
+The owner chose to fix DW-24 and DW-1314 to DW-1318. Every known-failure test above is now a plain passing test, with the same or stricter assertions; the ledger entries carry the resolution. Open decisions left: spec 002 FR-034 (should detection cap groups at 10?), and DW-1319 to DW-1322, which are unchanged.
+
+## Summary (as first mapped)
 
 58 behaviours: 38 covered before, 13 weak or partly covered, 7 not covered. This change adds 19 passing tests and 7 known-failure tests (26 in total) on the production wiring. Rows that got new tests: A6, A7, A18, A19, A22, A23, A24, A25, B4, C5, C7, C10, C13, C14, C15, C16 (16); rows with a known failure: A18, A32, C7, C14, C16. Five rows are left uncovered on purpose, with the reason in the table (A11, A29, B3, B6, C19).
 

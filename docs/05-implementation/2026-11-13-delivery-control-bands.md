@@ -56,7 +56,7 @@ Run classes, from `classify.cjs`:
 
 - Job lists are fetched only for *suspects*: failures of at most `suspect_failure_max_seconds` and cancellations of at least `queue_timeout_hours`. That was about 290 job calls for 120 days. Locally they are cached in the OS temp dir; CI runs with `--no-cache`. A short failure with no job data is classed as a real failure; the script never guesses it is infrastructure.
 - **Minimum sample.** A period with fewer than `min_sample` outcomes is reported as `insufficient_sample` (or `infrastructure_only` when it has none). It is neither scored nor used in any baseline. For CI, a day needs at least 4 outcomes.
-- The runs API returns at most 1000 results for a filtered query. The source fails loudly at that cap rather than silently truncating the baseline.
+- The runs API returns at most 1000 results for a filtered query. When a date range reaches that cap, the source splits it into smaller ranges, down to single days. It fails loudly only if one day alone reaches the cap, rather than silently truncating the baseline.
 - Merged PRs come from the pulls list, which `pull-requests: read` covers. The repo is private, so the search API was avoided. The list is paged newest-updated first and stops at the first page older than the history start.
 
 The report includes `infrastructure_by_workflow[*].windows`: infra days merged into outage windows, split only by a day with a real outcome. On the 2026-11-13 run these matched the known outages:

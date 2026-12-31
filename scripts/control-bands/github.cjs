@@ -27,6 +27,9 @@ const GH_DIRS = [
 const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'personalflow-control-bands');
 const RUNS_API_CAP = 1000;
 const MAX_PR_PAGES = 30;
+const DAY_MS = 86_400_000;
+
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 function resolveGhBinary(dirs = GH_DIRS) {
   for (const dir of dirs) {
@@ -51,7 +54,8 @@ const JOB_FIELDS =
 
 /**
  * @param {{repo?: string, cacheDir?: string|null, ghBinary?: string,
- *   exec?: (bin: string, args: string[]) => Promise<string>}} [opts]
+ *   exec?: (bin: string, args: string[]) => Promise<string>,
+ *   now?: () => Date}} [opts]
  *   cacheDir null disables the job cache.
  */
 function createGhSource(opts = {}) {
@@ -62,6 +66,7 @@ function createGhSource(opts = {}) {
     (async (bin, args) =>
       (await execFileAsync(bin, args, { maxBuffer: 256 * 1024 * 1024 }))
         .stdout);
+  const now = opts.now || (() => new Date());
   let gh = opts.ghBinary;
   let repo = opts.repo;
   const api = (args) => {
@@ -89,26 +94,46 @@ function createGhSource(opts = {}) {
     return match.id;
   }
 
+  /**
+   * Runs created from day `from` through day `to` (both inclusive, UTC),
+   * newest first. The runs API returns at most RUNS_API_CAP results for a
+   * filtered query, so a full result means older runs were dropped: the range
+   * is then split into two disjoint halves, down to single days. The `open`
+   * range has no upper bound, so runs created while this executes still count.
+   */
+  async function runsBetween(query, { from, to, open }) {
+    const created = open ? `>=${from}` : `${from}..${to}`;
+    const out = await api([
+      '--paginate',
+      `${query.url}?per_page=100&created=${created}`,
+      '--jq',
+      `.workflow_runs[] | ${RUN_FIELDS} | tojson`,
+    ]);
+    const runs = parseLines(out);
+    if (runs.length < RUNS_API_CAP) return runs;
+    if (from >= to) {
+      throw new Error(
+        `control-bands: "${query.workflow}" returned ${runs.length} runs for ${from} alone — the API cap; its history cannot be read completely`
+      );
+    }
+    const start = Date.parse(from);
+    const days = Math.round((Date.parse(to) - start) / DAY_MS);
+    const mid = start + Math.floor(days / 2) * DAY_MS;
+    const [newer, older] = await Promise.all([
+      runsBetween(query, { from: isoDay(mid + DAY_MS), to, open }),
+      runsBetween(query, { from, to: isoDay(mid) }),
+    ]);
+    return [...newer, ...older];
+  }
+
   return {
     async listWorkflowRuns({ workflow, since }) {
       const r = await repoName();
       const id = await workflowId(workflow);
-      const out = await api([
-        '--paginate',
-        `repos/${r}/actions/workflows/${id}/runs?per_page=100&created=>=${since}`,
-        '--jq',
-        `.workflow_runs[] | ${RUN_FIELDS} | tojson`,
-      ]);
-      const runs = parseLines(out);
-      // The runs API returns at most 1000 results for a filtered query; a
-      // full page count means older runs were dropped and the baseline would
-      // be silently truncated.
-      if (runs.length >= RUNS_API_CAP) {
-        throw new Error(
-          `control-bands: "${workflow}" returned ${runs.length} runs since ${since} — the API cap; lower history_days or --days`
-        );
-      }
-      return runs;
+      return runsBetween(
+        { workflow, url: `repos/${r}/actions/workflows/${id}/runs` },
+        { from: since, to: isoDay(now().getTime()), open: true }
+      );
     },
 
     async listRunJobs(runId) {

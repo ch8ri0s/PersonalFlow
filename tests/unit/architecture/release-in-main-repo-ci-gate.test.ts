@@ -8,9 +8,12 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.unmock('fs');
+vi.unmock('child_process');
 
-import { readFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'path';
 import { load } from 'js-yaml';
 
@@ -18,7 +21,7 @@ interface Job {
   needs?: string | string[];
   if?: string;
   permissions?: Record<string, string>;
-  steps: Array<{ run?: string }>;
+  steps: Array<{ id?: string; run?: string }>;
 }
 
 const source = readFileSync(
@@ -68,4 +71,62 @@ describe('releases are published in the main repository', () => {
       expect(jobs[name].permissions).toEqual({ contents: 'write' });
     }
   );
+});
+
+/** Runs the preflight "Decide strategy" script for an event with no changes. */
+function decideFor(eventName: string): Record<string, string> {
+  const step = jobs.preflight.steps.find((st) => st.id === 'decide');
+  const script = (step?.run ?? '').replaceAll(
+    /\$\{\{\s*(.*?)\s*\}\}/g,
+    (_match, expression: string) => {
+      if (expression === 'github.event_name') return eventName;
+      if (expression.startsWith('steps.changes.outputs.')) return '0';
+      return /\|\| '([^']*)'$/.exec(expression)?.[1] ?? '';
+    }
+  );
+  // A real file, as on GitHub: Linux cannot reopen /dev/stdout when it is a socket.
+  const dir = mkdtempSync(join(tmpdir(), 'pf-decide-'));
+  const outputFile = join(dir, 'output');
+  let output: string;
+  try {
+    execFileSync('bash', ['-e', '-c', script], {
+      env: { ...process.env, GITHUB_OUTPUT: outputFile },
+    });
+    output = readFileSync(outputFile, 'utf-8');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return Object.fromEntries(
+    output
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const at = line.indexOf('=');
+        return [line.slice(0, at), line.slice(at + 1)];
+      })
+  );
+}
+
+describe('a release is tested before it is packaged', () => {
+  it('runs unit and E2E tests although its commit is already on main', () => {
+    expect(decideFor('release')).toMatchObject({
+      should_run_tests: 'true',
+      should_run_e2e: 'true',
+      should_build: 'true',
+    });
+  });
+
+  it('still skips them for a pull request without relevant changes', () => {
+    expect(decideFor('pull_request')).toMatchObject({
+      should_run_tests: 'false',
+      should_run_e2e: 'false',
+      should_build: 'false',
+    });
+  });
+
+  it('waits for both before packaging', () => {
+    expect(jobs.release.needs).toEqual(
+      expect.arrayContaining(['tests', 'e2e'])
+    );
+  });
 });

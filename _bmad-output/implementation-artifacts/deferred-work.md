@@ -5809,3 +5809,102 @@ source_spec: `spec-95-7-assistants-propose-relations.md`
 severity: low
 reason: Only single approve uses `showApprovalToast`; a bulk approve counts a duplicate no-op as approved in the generic success toast. Carry the duplicate count in the bulk result and word it.
 status: open
+
+### DW-1336: The `new_relation` applier would create the "I know them" marker from a User origin
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/workflows/suggestionApproval/relationProposalApproval.ts (only checks `relation_type` is a person type), src/services/kg/validation/personRelationRules.ts (allows User → Contact `knows` as the marker)
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: A stored `new_relation` payload with `from_id` = the User entity and `knows` would, on Accept, create the 95.3 marker with `created_by = agent:<host>`, though only the user may set it. Unreachable through MCP today (`link-contacts` refuses non-Contacts and scope-checks both ids); the applier is the last gate for any other writer of `ai_suggestions`. Refuse unless both endpoints are Contacts, and add a unit case with a User origin.
+status: open
+
+### DW-1337: `getUndeletedRelationEndpoints` runs SQL from the service
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/relationship/RelationshipCRUDService.ts:154 (`SELECT from_entity_id, to_entity_id FROM relations WHERE id = ? AND deleted_at IS NULL`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: Data access goes through repositories (src/services/CLAUDE.md); the two marker reads added beside it already use `RelationQueryRepository`. Move the read into `RelationQueryRepository.findUndeletedEndpoints(id)` and delegate.
+status: open
+
+### DW-1338: The "I know them" marker predicate is hand-written in five places
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/query/EntityQueryBuilder.ts, src/repositories/relation/IntroPathRepository.ts:125, src/repositories/relation/RelationQueryRepository.ts:321, src/types/kg/hiddenKinds.ts:33, the TS filters in GapAnalysisService.ts:490 and RelationshipNetworkService.ts:140
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: `type = 'User'` + `relation_type = 'knows'` is spelled out by hand because `USER_ENTITY_TYPE` / `KNOWN_PERSONALLY_RELATION_TYPE` live in `services/kg/validation`, which repositories and `types/` cannot import. The copies already differ (some require a live User, `notKnownPersonallyMarkerSql` does not). Move the constants to `src/shared/relations/personRelationTypes.ts` and add one SQL helper in `hiddenKinds.ts` used by every SQL site.
+status: open
+
+### DW-1339: Gap analysis reads one entity per incoming `knows` row
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/intelligence/GapAnalysisService.ts:490-509 (`withoutKnownPersonallyMarker` awaits `entityService.getEntity` per row)
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: N+1 on the app path: each contact→contact `knows` costs a sequential read. Batch-resolve the source types once, as `RelationshipNetworkService.withoutKnownPersonallyMarkers` already does with `batchGetEntities`.
+status: open
+
+### DW-1340: `IntroPathRepository` is not registered in `RepositoryManager`
+
+origin: PR #1298 review, 2026-12-31
+location: src/repositories/RepositoryManager.ts, src/services/kg/SearchServiceFacade.ts:144 and src/services/kg/agentSurface/AgentReadService.ts:148 (each `new IntroPathRepository(db)`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: low
+reason: New repositories register in `RepositoryManager` (src/repositories/CLAUDE.md); the app and agent paths each build their own copy. Add `getIntroPathRepository()` and inject it into both services.
+status: open
+
+### DW-1341: Epic 95 type hygiene: a camelCase key, a non-null assertion and two casts
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/SearchService.types.ts (`IntroPathsResult.totalPathsFound` among snake_case keys), src/services/kg/relationship/KnownPersonallyService.ts:104 (`marker!.id`), src/mcp/plugins/relationships/tools/linkContacts.ts:125 (`from as LoadedContact, to as LoadedContact`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-3-i-know-them.md, spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: `totalPathsFound` is carried over from the old shape: rename to `total_paths_found` (the typed client converts) or comment why it stays. Pass the narrowed marker instead of `marker!`. Narrow the loaded endpoints with a type guard rather than casting after the refusal loop.
+status: open
+
+### DW-1342: `find-path` accepts a Company as `from_id`
+
+origin: PR #1298 review, 2026-12-31
+location: src/mcp/catalog/entries.ts:418 (`from_id` described as a contact), src/services/kg/search/IntroPathService.ts
+source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
+severity: low
+reason: The description says a start contact, but a Company id is accepted and walked. Refuse a non-Contact `from_id` (answer like a missing contact) or document that an organisation can be the start.
+status: open
+
+### DW-1343: Relationships card: late toasts after navigation, End can be sent twice, no `key`
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/relationships/useContactRelationships.ts (end/delete handlers), ContactRelationshipsCard.tsx, src/renderer/src/components/ContactDetail/tabs/ContactInfoTab.tsx:190 (`<ContactRelationshipsCard>` has no `key`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: A failed End or Delete that settles after navigating shows its toast on the next contact (`KnowPersonallySwitch` guards this with `shownRef`). End has no in-flight guard, so a double-click sends a second `kg:relation:end`. Add `key={contactId}` (as `IntroPathCard` has), track an `endingId` that disables that row's End, and skip the toast when the shown contact changed.
+status: open
+
+### DW-1344: Relation "Added" date reads a SQLite timestamp as local time
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/relationships/formatRelationDate.ts (non-date-only values go straight to `formatShortDate`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: `RelationCRUDRepository` writes ISO with `Z`, but rows written through the column default (`CURRENT_TIMESTAMP`: `YYYY-MM-DD HH:MM:SS`, UTC, no zone) are parsed as local time and can show the wrong day near midnight. Traced, not reproduced. Treat that form as UTC (`value.replace(' ', 'T') + 'Z'`).
+status: open
+
+### DW-1345: Renderer reads snake_case keys from already-camelCased properties
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/hooks/domain/useConnectionDegrees.ts:124 (`properties.first_name` / `last_name`), src/renderer/src/hooks/domain/useAllPaths.ts:134-135 (`prop('first_name')`, `prop('last_name')`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: low
+reason: The typed IPC clients run `deepTransformKeysToCamel`, which also renames keys inside `properties`, so these branches never match; the `name` fallback does the work. Read `firstName` / `lastName` or delete the property-bag branch.
+status: open
+
+### DW-1346: Intro-path and proposal UI leftovers
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/introPaths/IntroPathCard.tsx:56,103, IntroPathBody.tsx:80, src/renderer/src/hooks/domain/useAllPaths.ts:260, src/renderer/src/components/suggestions/RelationProposalLine.tsx:112, src/renderer/src/types/kg-api-core.d.ts:222
+source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-5-how-can-i-reach-someone-at-this-organisation.md, spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it.
+status: open

@@ -1,18 +1,20 @@
 # Self-hosted CI runners
 
-PersonalFLOW's GitHub Actions jobs run on self-hosted runners instead of
-GitHub-hosted ones. The workflow logic is unchanged; only `runs-on:` differs.
+Some of PersonalFLOW's GitHub Actions jobs run on self-hosted runners instead of
+GitHub-hosted ones: pushes to `dev`, scheduled workflows and trusted Claude
+requests. Pull requests, releases and manual builds are always hosted. The workflow logic is unchanged; only `runs-on:` differs.
 Branch protection, PR status checks, Sonar (AutoScan), claude-review and
 Auto-fix keep working because the jobs still run in GitHub Actions.
 
-| Pool  | Where                     | Label      | Setup                       | Jobs                                                                               |
-| ----- | ------------------------- | ---------- | --------------------------- | ---------------------------------------------------------------------------------- |
-| Linux | Docker on the Mac (arm64) | `pf-linux` | [`linux/`](linux/README.md) | 20 jobs: all CI gates, Claude workflows, release helpers, Linux nightlies          |
-| macOS | Native on the Mac         | `pf-macos` | [`macos/`](macos/README.md) | `build`, E2E shards + extension, nightly e2e-slow, visual baselines, macOS release |
+| Pool  | Where                     | Label      | Setup                       | Jobs                                                                           |
+| ----- | ------------------------- | ---------- | --------------------------- | ------------------------------------------------------------------------------ |
+| Linux | Docker on the Mac (arm64) | `pf-linux` | [`linux/`](linux/README.md) | CI gates on a push to `dev`, Claude workflows on plain issues, Linux nightlies |
+| macOS | Native on the Mac         | `pf-macos` | [`macos/`](macos/README.md) | nightly e2e-slow, visual baselines                                             |
 
-**Not covered:** the `windows-latest` entry of the `release` matrix. It stays on
-a GitHub-hosted runner, so Windows packaging only works while hosted billing
-works.
+**Not covered:** releases and manual dispatches of the CI/CD workflow. SignPath,
+which signs the Windows installer, only accepts a build when every job before the
+signing request ran on a GitHub-hosted runner. Those jobs therefore ignore the
+variables below.
 
 ## Billing context (checked 2026-10-19)
 
@@ -29,7 +31,7 @@ works.
 
 ## How workflows pick a runner
 
-Every `runs-on:` reads a repository variable and falls back to the
+Every self-hosted `runs-on:` reads a repository variable and falls back to the
 self-hosted label set:
 
 ```yaml
@@ -86,7 +88,7 @@ only, for example Linux back to hosted while macOS stays on the Mac.
     on a PR) can start routes PRs to a GitHub-hosted runner in its `runs-on`
     (the **PR guard**, below). Hosted runners are free on a public repository;
   - the self-hosted runners only take trusted events: a push to `dev` (code a
-    maintainer merged), a release, a manual `workflow_dispatch`, the scheduled
+    maintainer merged), a manual dispatch of the nightly workflows, the scheduled
     workflows, and an `@claude` request on a plain issue (trusted commenters
     only);
   - no workflow uses `pull_request_target`. Never add one: its runs skip the
@@ -98,12 +100,17 @@ PR-reachable jobs put a PR check in front of the variable lookup:
 
 ```yaml
 runs-on: ${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-runs-on: ${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+```
+
+The CI/CD workflow uses a stricter form, so that releases and manual builds are
+hosted as well:
+
+```yaml
+runs-on: ${{ github.event_name != 'push' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 ```
 
 On any PR event the payload has a `pull_request` object and the expression
-yields the hosted label. On every other event (push, release, dispatch)
-`github.event.pull_request` is empty, so the expression falls through to the
+yields the hosted label. On every other event `github.event.pull_request` is empty, so the expression falls through to the
 usual lookup. This matters because the Linux containers are not clean between
 jobs: the writable layer, including the work dir, survives each restart (see
 [`linux/docker-compose.yml`](linux/docker-compose.yml)). PR code that ran
@@ -111,10 +118,9 @@ there could leave files behind for the next trusted job.
 
 `tests/unit/architecture/fork-pr-runner-ci-gate.test.ts` parses every workflow
 and fails when a PR-reachable job targets a self-hosted label without the
-guard; an older fork-only guard (`head.repo.fork && …`) is rejected too. Jobs
-that only a release can start (`release`, `release-extension`, `release-notes`,
-`release-promote`) are exempt, and the test checks that their `if:` still
-requires `github.event_name == 'release'`.
+guard; an older fork-only guard (`head.repo.fork && …`) is rejected too. It also
+fails when a job of the CI/CD workflow could reach a self-hosted runner on
+anything but a push.
 
 **`issue_comment` needs a resolver.** An `@claude` comment on a PR arrives as
 `issue_comment`, whose payload has no `pull_request` object, so the guard above

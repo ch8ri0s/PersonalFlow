@@ -12,12 +12,11 @@
  *
  *   ${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(...) }}
  *
- * The self-hosted fallback is then reached only by trusted events in the same
- * workflow (push to dev, release, workflow_dispatch).
+ * `github.event_name != 'push' && ...` is accepted too: it also covers PRs.
  *
- * Jobs in a PR-triggered workflow whose `if:` makes them unreachable from a PR
- * are listed in RELEASE_ONLY_JOBS; the test re-checks each `if:` so removing
- * the event guard turns the exemption into a failure.
+ * The release workflow is stricter. SignPath only signs the Windows installer
+ * when every job before the signing request ran on a GitHub-hosted runner, so
+ * there only a push to dev may reach a self-hosted runner.
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -42,22 +41,15 @@ const PR_EVENTS = new Set([
 const SELF_HOSTED = /self-hosted|pf-linux|pf-macos/;
 /** Any pull_request payload routes to a hosted runner — empty on issue_comment. */
 const EVENT_PR_GUARD =
-  /^\$\{\{\s*github\.event\.pull_request\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
+  /^\$\{\{\s*github\.(event\.pull_request|event_name\s*!=\s*'push')\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
+/** Only a push falls through to the rest of the expression. */
+const PUSH_ONLY_GUARD =
+  /^\$\{\{\s*github\.event_name\s*!=\s*'push'\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
 /** Reads "is this a PR?" from a checkout-free resolver job; fails closed. */
 const RESOLVED_PR_GUARD =
   /^\$\{\{\s*needs\.([\w-]+)\.outputs\.pr\s*!=\s*'false'\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
 
-/** `workflow:job` → why no pull_request-family event can start it. */
-const RELEASE_ONLY_JOBS: Record<string, string> = {
-  'optimized-unified-ci-cd.yml:release':
-    "if: requires event_name == 'release' or a workflow_dispatch with platform_build",
-  'optimized-unified-ci-cd.yml:release-extension':
-    "if: requires event_name == 'release'",
-  'optimized-unified-ci-cd.yml:release-notes':
-    "if: requires event_name == 'release'",
-  'optimized-unified-ci-cd.yml:release-promote':
-    "if: requires event_name == 'release'",
-};
+const RELEASE_WORKFLOW = 'optimized-unified-ci-cd.yml';
 
 interface Job {
   'runs-on'?: unknown;
@@ -86,11 +78,7 @@ function runsOnText(job: Job): string {
 }
 
 /** Returns `workflow:job` keys that a PR could run on a self-hosted runner. */
-export function findUnguardedJobs(
-  file: string,
-  source: string,
-  exempt: Record<string, string> = RELEASE_ONLY_JOBS
-): string[] {
+export function findUnguardedJobs(file: string, source: string): string[] {
   const workflow = load(source) as Workflow;
   const triggers = triggerNames(workflow);
   if (!triggers.some((t) => PR_EVENTS.has(t))) return [];
@@ -118,10 +106,25 @@ export function findUnguardedJobs(
     .filter(([name, job]) => {
       const runsOn = runsOnText(job).trim();
       if (!SELF_HOSTED.test(runsOn) || isGuarded(runsOn)) return false;
-      if (resolvers.has(name)) return false;
-      return !(`${file}:${name}` in exempt);
+      return !resolvers.has(name);
     })
     .map(([name]) => `${file}:${name}`);
+}
+
+/**
+ * Jobs that a release or a manual dispatch could run on a self-hosted runner.
+ * A repository variable counts: its value can be a self-hosted label.
+ */
+export function findJobsNotHostedOnRelease(source: string): string[] {
+  const jobs = (load(source) as Workflow).jobs ?? {};
+  return Object.entries(jobs)
+    .filter(([, job]) => {
+      const runsOn = runsOnText(job).trim();
+      const mayBeSelfHosted =
+        SELF_HOSTED.test(runsOn) || runsOn.includes('vars.');
+      return mayBeSelfHosted && !PUSH_ONLY_GUARD.test(runsOn);
+    })
+    .map(([name]) => name);
 }
 
 function workflowFiles(): string[] {
@@ -143,19 +146,35 @@ describe('PR runner CI gate', () => {
     ).toEqual([]);
   });
 
-  it.each(Object.keys(RELEASE_ONLY_JOBS))(
-    '%s stays unreachable from pull_request events',
-    (key) => {
-      const [file, jobName] = key.split(':');
-      const workflow = load(readWorkflow(file)) as Workflow;
-      const job = workflow.jobs?.[jobName];
-      expect(job, `${key} no longer exists — drop the exemption`).toBeDefined();
+  it('a release runs every job on a GitHub-hosted runner', () => {
+    expect(
+      findJobsNotHostedOnRelease(readWorkflow(RELEASE_WORKFLOW)),
+      "SignPath refuses the build: use a hosted label, or start runs-on with `github.event_name != 'push' && 'ubuntu-latest' ||`"
+    ).toEqual([]);
+  });
 
-      const condition = String(job?.if ?? '');
-      expect(condition).toMatch(/github\.event_name == 'release'/);
-      expect(condition).not.toMatch(/pull_request/);
-    }
-  );
+  it('flags release jobs that could reach a self-hosted runner', () => {
+    const fixture = `
+on:
+  release:
+jobs:
+  hosted:
+    runs-on: \${{ matrix.os }}
+  pushOnly:
+    runs-on: \${{ github.event_name != 'push' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+  prGuardOnly:
+    runs-on: \${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+  variableOnly:
+    runs-on: \${{ fromJSON(vars.PF_MACOS_RUNS_ON) }}
+  literal:
+    runs-on: [self-hosted, pf-macos]
+`;
+    expect(findJobsNotHostedOnRelease(fixture)).toEqual([
+      'prGuardOnly',
+      'variableOnly',
+      'literal',
+    ]);
+  });
 
   it('flags an unguarded self-hosted job in a PR-triggered workflow', () => {
     const fixture = `
@@ -175,7 +194,7 @@ jobs:
 `;
     // forkOnly: the old fork-only guard sent same-repo PRs (Dependabot, a PR
     // approved too fast) to the self-hosted runner.
-    expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([
+    expect(findUnguardedJobs('fixture.yml', fixture)).toEqual([
       'fixture.yml:unguarded',
       'fixture.yml:literal',
       'fixture.yml:forkOnly',
@@ -190,7 +209,7 @@ jobs:
   claude:
     runs-on: \${{ github.event.pull_request && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 `;
-    expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([
+    expect(findUnguardedJobs('fixture.yml', fixture)).toEqual([
       'fixture.yml:claude',
     ]);
   });
@@ -209,13 +228,12 @@ ${resolverSteps}
     runs-on: \${{ needs.pr-origin.outputs.pr != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
 `;
     expect(
-      findUnguardedJobs('ok.yml', resolved('      - run: echo pr=true'), {})
+      findUnguardedJobs('ok.yml', resolved('      - run: echo pr=true'))
     ).toEqual([]);
     expect(
       findUnguardedJobs(
         'bad.yml',
-        resolved('      - uses: actions/checkout@v5'),
-        {}
+        resolved('      - uses: actions/checkout@v5')
       )
     ).toEqual(['bad.yml:pr-origin', 'bad.yml:claude']);
   });
@@ -229,6 +247,6 @@ jobs:
   nightly:
     runs-on: [self-hosted, pf-linux]
 `;
-    expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([]);
+    expect(findUnguardedJobs('fixture.yml', fixture)).toEqual([]);
   });
 });

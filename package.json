@@ -177,7 +177,7 @@
     "test:release-gate": "vitest run --project node-db tests/integration/kg/ContactLookupService.release-gate.test.ts tests/integration/kg/ContactLookupService.phone.test.ts",
     "build:cli": "tsc -p tsconfig.cli.json && echo '{\"type\":\"commonjs\"}' > dist-cli/package.json",
     "test:changed": "vitest run --changed HEAD",
-    "test:affected": "vitest run --changed origin/dev...HEAD",
+    "test:affected": "vitest run --changed origin/dev",
     "test:quick": "npm run test:unit",
     "test:full": "npm run test:coverage && npm run test:e2e",
     "db:simple-fix": "node --loader ts-node/esm src/utils/db-fix.ts",

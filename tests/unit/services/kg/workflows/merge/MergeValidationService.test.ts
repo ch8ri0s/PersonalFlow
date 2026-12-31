@@ -72,6 +72,7 @@ describe('MergeValidationService', () => {
 
     mockMergeHistoryRepo = {
       findById: vi.fn(),
+      findLaterActiveMergesInvolving: vi.fn().mockResolvedValue([]),
     };
 
     service = new MergeValidationService(
@@ -330,6 +331,39 @@ describe('MergeValidationService', () => {
   // ── validateMergeHistoryForUndo ────────────────────────────────────────────
 
   describe('validateMergeHistoryForUndo', () => {
+    describe('DW-1315: a later merge involving the contacts blocks the undo', () => {
+      it('throws and names the later merges', async () => {
+        const history = createTestMergeHistory();
+        mockMergeHistoryRepo.findById.mockResolvedValue(history);
+        mockMergeHistoryRepo.findLaterActiveMergesInvolving.mockResolvedValue([
+          createTestMergeHistory({ id: 'merge-later' }),
+        ]);
+
+        const error = await service
+          .validateMergeHistoryForUndo(history.id)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).message).toBe(
+          'A later merge involves these contacts; undo that merge first'
+        );
+        expect(
+          mockMergeHistoryRepo.findLaterActiveMergesInvolving
+        ).toHaveBeenCalledWith(history.id, [
+          history.target_entity_id,
+          ...history.source_entity_ids,
+        ]);
+      });
+
+      it('passes when no later merge involves them', async () => {
+        const history = createTestMergeHistory();
+        mockMergeHistoryRepo.findById.mockResolvedValue(history);
+        await expect(
+          service.validateMergeHistoryForUndo(history.id)
+        ).resolves.toBe(history);
+      });
+    });
+
     describe('merge history not found', () => {
       it('should throw ValidationError when merge history does not exist', async () => {
         mockMergeHistoryRepo.findById.mockResolvedValue(null);

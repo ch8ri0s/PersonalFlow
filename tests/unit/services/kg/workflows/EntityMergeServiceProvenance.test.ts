@@ -692,6 +692,8 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           is_undone: false,
         }),
         markAsUndone: vi.fn().mockResolvedValue({ id: 'mh-undo' }),
+        // DW-1315: no later merge blocks this undo.
+        findLaterActiveMergesInvolving: vi.fn().mockResolvedValue([]),
       };
       const snapshotRepo = {
         create: vi.fn().mockResolvedValue({}),

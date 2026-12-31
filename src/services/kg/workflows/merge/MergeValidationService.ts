@@ -120,6 +120,25 @@ export class MergeValidationService {
       );
     }
 
+    // DW-1315: undo reverts the survivor to its snapshot of THIS merge, so
+    // a later merge still in place would lose what it brought (or get the
+    // restored loser's values back). Undo the later merge first.
+    const later = await this.mergeHistoryRepo.findLaterActiveMergesInvolving(
+      mergeHistoryId,
+      [mergeHistory.target_entity_id, ...mergeHistory.source_entity_ids]
+    );
+    if (later.length > 0) {
+      throw new ValidationError(LATER_MERGE_BLOCKS_UNDO, {
+        mergeHistoryId,
+        laterMergeHistoryIds: later.map((m) => m.id),
+        operation: 'undoMerge',
+      });
+    }
+
     return mergeHistory;
   }
 }
+
+/** DW-1315: why an older merge cannot be undone while a later one stands. */
+export const LATER_MERGE_BLOCKS_UNDO =
+  'A later merge involves these contacts; undo that merge first';

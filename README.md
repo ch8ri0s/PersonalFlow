@@ -5,7 +5,8 @@
 A private contact graph for Mac and Windows. Import your contacts, merge
 duplicates and see how people and organisations connect, all on your machine.
 
-PersonalFLOW is free and open source. It is in alpha: expect rough edges.
+PersonalFLOW is free and open source, and in active development: keep a backup of
+your contacts.
 
 Website: [personalflow.ai/crm](https://www.personalflow.ai/crm)
 

@@ -5721,7 +5721,7 @@ source_spec: n/a
 severity: low
 reason: Both Apple Contacts flows send `x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts` through `systemClient.openExternal`. The schema accepts only `https`, `http`, `mailto` and `tel`, so the call always fails with VALIDATION_ERROR and System Settings never opens: onboarding logs a warning and the Settings panel ignores the result. Unit tests mock the client, so nothing catches it. Kept out of DW-1282, because the owner decision there keeps every other scheme blocked. Fix direction (owner call): allow this one exact URL (scheme plus pane) in the schema or in a dedicated `system:openPrivacySettings` channel, or drop the button and show the path to the setting as text.
 
-### DW-1314: `kg:relation:end`'s local end date is only tested through its helper
+### DW-1327: `kg:relation:end`'s local end date is only tested through its helper
 
 origin: Story 95.2 review, 2026-12-27
 location: src/electron/handlers/migrated/relationHandlers.ts (`kg:relation:end` → `todayLocalIsoDate()`), tests/unit/handlers/relationHandlers.test.ts
@@ -5730,7 +5730,7 @@ severity: medium
 reason: The handler test computes the expected date with the same clock, and no test pins a non-UTC time zone. Swapping the helper for `toISOString().slice(0, 10)` would pass under UTC CI while ending relations on the wrong day near midnight. Settle with one handler test under a pinned `TZ` and `vi.setSystemTime` near midnight.
 status: open
 
-### DW-1315: Merging contacts drops the duplicate's ended person relations
+### DW-1328: Merging contacts drops the duplicate's ended person relations
 
 origin: Story 95.2 review, 2026-12-27
 location: src/services/kg/workflows/merge/MergeOperationsService.ts (`transferEntityRelations` reads the duplicate's relations through `getEntityRelations`, current rows only)
@@ -5739,7 +5739,7 @@ severity: medium
 reason: Relations the user ended on the duplicate ("Past") are not re-pointed to the survivor. After the merge they sit on the deleted contact, so the other contacts' Past groups lose them. This was already true before 95.2; the Past group now makes it visible. A fix transfers ended person rows too (deduped with `holdsEndedPersonFact`) and needs a merge-undo check.
 status: open
 
-### DW-1316: The app's network expansion walks through the User entity once contacts are marked
+### DW-1329: The app's network expansion walks through the User entity once contacts are marked
 
 origin: Story 95.3 build, 2026-12-28 (narrowed by Story 95.4, 2026-12-30)
 location: src/services/kg/search/NetworkSearchService.ts (`fetchEntityRelations` behind `getEntityNetwork` / `traverseNetwork`: `getEntityRelationsByDirection(id, 'both')` over every visible relation type)
@@ -5748,7 +5748,7 @@ severity: low
 reason: The "I know them" marker is a `knows` row from the User to each marked contact. Path finding no longer has this problem: 95.4 deleted `findPath` / `findAllPaths` and the path cache, and `kg:search:findPath` / `findAllPaths` now use `IntroPathService`, which never walks the marker. The network expansion in `getEntityNetwork` / `traverseNetwork` still reads every visible relation both ways, so a marked contact's network includes the User and, through it, the other marked contacts. Filter out rows whose endpoint is the User, as `RelationshipNetworkService.traverseRelations` does since 95.3.
 status: open
 
-### DW-1317: Contacts-list filters are ignored while a text search or records filter is active
+### DW-1330: Contacts-list filters are ignored while a text search or records filter is active
 
 origin: Story 95.3 review, 2026-12-28
 location: src/renderer/src/pages/contacts/index.tsx (`displayContacts`: records and search results are returned unfiltered), resolveExportContactIds / filteredScopeHint
@@ -5757,7 +5757,7 @@ severity: medium
 reason: With "People I know" (95.3) or "unverified" (55.3) pressed, typing a search shows contacts the filter excludes, and the "filtered" export scope exports them. The search and typed-records paths never receive the list filters. Pre-existing for the unverified filter.
 status: open
 
-### DW-1318: 2nd/3rd-degree Connections list any entity type, not only people and companies
+### DW-1331: 2nd/3rd-degree Connections list any entity type, not only people and companies
 
 origin: Story 95.3 review, 2026-12-28
 location: src/repositories/GraphConnectionRepository.ts (degree CTEs, counts and rows), src/renderer/src/hooks/domain/useConnectionDegrees.ts
@@ -5766,7 +5766,7 @@ severity: low
 reason: The degree traversals filter only by relation type, so Email, Phone, Tag and Note entities count and show as 2nd/3rd-degree "connections" (two contacts sharing an email entity reach each other through it). Before 95.3 the row queries threw on a real database (nonexistent `entities.entity_type`), so only the inflated counts were visible; 95.3 fixed the rows, so the junk rows now show too. Decide whether degrees walk only Contact and Company nodes, then apply the same rule to counts and rows.
 status: open
 
-### DW-1319: Intro-path search reports "no path" when its step guard cuts the search short
+### DW-1332: Intro-path search reports "no path" when its step guard cuts the search short
 
 origin: Story 95.4 review, 2026-12-30
 location: src/services/kg/search/IntroPathService.ts (`MAX_SEARCH_STEPS`, one counter across all budgets and origins)
@@ -5775,7 +5775,7 @@ severity: medium (unverified)
 reason: After 200,000 depth-first steps every later walk returns at once, and the result looks complete: `found: false` (the card says "No path within 4 introductions") or a partial list. No test reaches the guard, so it is unknown whether real graphs do. Settle it by timing a dense hub graph; if it trips, add a `truncated` flag to the result and word it in the card.
 status: open
 
-### DW-1320: Agent find-path runs synchronously on main (Story 70.4's yields are gone)
+### DW-1333: Agent find-path runs synchronously on main (Story 70.4's yields are gone)
 
 origin: Story 95.6 review, 2026-12-30
 location: src/services/kg/search/IntroPathService.ts (`findPaths`), src/services/kg/agentSurface/AgentReadService.ts (`findPath`)
@@ -5784,7 +5784,7 @@ severity: low
 reason: The retired BFS yielded the event loop every 64 nodes (Story 70.4). The intro-path search does one edge read plus an in-memory search with no yield, so on a 10,000-contact graph each agent `find-path` call holds main for roughly the app's `kg:search` time, and an agent burst queues them. Chunk the walk with yields, or run it off main, if burst lag shows up in `agentBurst.perf`.
 status: open
 
-### DW-1321: A relation proposal whose endpoint is gone fails at accept with raw validator text
+### DW-1334: A relation proposal whose endpoint is gone fails at accept with raw validator text
 
 origin: Story 95.7 review, 2026-12-30
 location: src/services/kg/workflows/suggestionApproval/relationProposalApproval.ts, src/renderer/src/hooks/ai/useSuggestions.ts (`toast.error(result.error)`)
@@ -5793,7 +5793,7 @@ severity: medium
 reason: When a proposed contact is deleted or merged before Accept, `createRelation` refuses and the toast shows untranslated text with a raw id; the card stays pending until dismissed by hand. Every suggestion kind surfaces `result.error` raw today. Return a coded outcome (endpoint gone), translate it, and resolve merge survivors or offer to dismiss.
 status: open
 
-### DW-1322: Bulk approve does not report relation proposals accepted as duplicates
+### DW-1335: Bulk approve does not report relation proposals accepted as duplicates
 
 origin: Story 95.7 review, 2026-12-30
 location: src/renderer/src/hooks/ai/useSuggestions.ts (bulk approve), SuggestionWorkflowService bulk path

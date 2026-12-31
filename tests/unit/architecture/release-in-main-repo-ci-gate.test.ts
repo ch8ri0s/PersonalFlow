@@ -11,8 +11,9 @@ vi.unmock('fs');
 vi.unmock('child_process');
 
 import { execFileSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'path';
 import { load } from 'js-yaml';
 
@@ -83,10 +84,18 @@ function decideFor(eventName: string): Record<string, string> {
       return /\|\| '([^']*)'$/.exec(expression)?.[1] ?? '';
     }
   );
-  const output = execFileSync('bash', ['-e', '-c', script], {
-    encoding: 'utf-8',
-    env: { ...process.env, GITHUB_OUTPUT: '/dev/stdout' },
-  });
+  // A real file, as on GitHub: Linux cannot reopen /dev/stdout when it is a socket.
+  const dir = mkdtempSync(join(tmpdir(), 'pf-decide-'));
+  const outputFile = join(dir, 'output');
+  let output: string;
+  try {
+    execFileSync('bash', ['-e', '-c', script], {
+      env: { ...process.env, GITHUB_OUTPUT: outputFile },
+    });
+    output = readFileSync(outputFile, 'utf-8');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   return Object.fromEntries(
     output
       .trim()

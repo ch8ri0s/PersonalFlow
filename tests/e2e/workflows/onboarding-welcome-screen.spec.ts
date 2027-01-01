@@ -42,6 +42,19 @@ async function openStep1(mainWindow: Page): Promise<void> {
   ).toBeVisible({ timeout: 15_000 });
 }
 
+/**
+ * Whether local AI cannot run on this machine, asked from the main process.
+ * Not read from the row: it is idle (enabled) until the status answers, each
+ * time step 2 mounts, so a single early read says "available" on any machine.
+ */
+async function isLocalAiUnavailable(mainWindow: Page): Promise<boolean> {
+  const result = await mainWindow.evaluate(() =>
+    globalThis.kg.invoke('ai:getLocalAIStatus', {})
+  );
+  expect(result.success).toBe(true);
+  return ['os_unsupported', 'below_memory_floor'].includes(result.data.state);
+}
+
 test.describe('Onboarding Welcome screen @regression @workflows @onboarding', () => {
   test('step 1 offers only the supported ways in and names no hidden source (Story 93.3)', async ({
     mainWindow,
@@ -188,9 +201,8 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     const localAi = list.getByRole('button', {
       name: 'Fully local with Ollama',
     });
-    const localAiUnavailable =
-      (await localAi.getAttribute('aria-disabled')) === 'true';
-    if (localAiUnavailable) {
+    if (await isLocalAiUnavailable(mainWindow)) {
+      await expect(localAi).toHaveAttribute('aria-disabled', 'true');
       await expect(
         list.getByText(
           /Local AI (is not available on this operating system|needs more memory than this computer has)\./

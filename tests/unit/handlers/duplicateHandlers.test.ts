@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerDuplicateHandlers } from '../../../src/electron/handlers/migrated/duplicateHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { CreateManualGroupRequestSchema as SrcCreateManualGroupRequestSchema } from '../../../src/contracts/dedup/duplicate-detection.contract';
 // serviceManager's Services (db: IDatabaseAccess + full facade interfaces incl.
 // review.createManualGroup and detect.runHistoricalSweep), not the narrow
 // aggregate `types/services` Services — matching what registerHandlers.ts
@@ -462,6 +463,27 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'Entity not found: e2',
       });
+    });
+
+    // Spec 002 FR-034: at least 2 records, no maximum. The handler validates
+    // with the specs/002 contract; src/contracts/dedup re-exports it.
+    it.each([
+      [
+        'the schema the handler is registered with',
+        () => registeredHandlers.get('duplicate:create-manual-group').schema,
+      ],
+      ['the src/contracts export', () => SrcCreateManualGroupRequestSchema],
+    ])('%s accepts more than 10 ids and still needs 2', (_name, getSchema) => {
+      const accepts = (count: number) =>
+        getSchema().safeParse({
+          entity_ids: Array.from({ length: count }, (_, i) => `e${i}`),
+          entity_type: 'Contact',
+        }).success;
+
+      expect(accepts(1)).toBe(false);
+      expect(accepts(2)).toBe(true);
+      expect(accepts(11)).toBe(true);
+      expect(accepts(50)).toBe(true);
     });
   });
 

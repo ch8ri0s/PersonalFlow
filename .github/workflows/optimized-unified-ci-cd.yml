@@ -217,7 +217,17 @@ jobs:
       - run: npm ci --prefer-offline --ignore-scripts --silent
 
       - name: TypeScript
-        run: npm run typecheck:main & npm run typecheck:renderer & wait
+        # Wait for each PID: a bare `wait` exits 0 even when a check failed.
+        # typecheck:mcp covers the MCP server build, which only packaging runs.
+        run: |
+          pids=()
+          for project in main renderer mcp; do
+            npm run "typecheck:$project" &
+            pids+=($!)
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          exit $status
 
       - name: ESLint
         run: npm run lint

@@ -5,6 +5,8 @@
  */
 
 import { z } from 'zod';
+// Defined in src/: the packaged MCP server build only accepts files under src/.
+import { CreateManualGroupRequestSchema } from '../../../src/contracts/dedup/duplicate-detection.contract';
 
 // ============================================================================
 // Schemas
@@ -280,10 +282,7 @@ export const DismissDuplicateResponseSchema = z.object({
  * created group with hydrated members, or the existing pending group when
  * one already covers exactly the selected entities.
  */
-export const CreateManualGroupRequestSchema = z.object({
-  entity_ids: z.array(z.string()).min(2),
-  entity_type: z.enum(['Contact', 'Company']),
-});
+export { CreateManualGroupRequestSchema };
 
 export const CreateManualGroupResponseSchema = z.object({
   success: z.boolean(),

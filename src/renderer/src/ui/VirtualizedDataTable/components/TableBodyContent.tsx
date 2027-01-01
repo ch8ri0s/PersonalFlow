@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { flexRender } from '@tanstack/react-table';
 import type { RowData } from '@tanstack/react-table';
 import { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
 import { TableCell, TableRow } from '../../Table';
 import type { DataTableRow } from '../tableFeatures';
+import { TableCellContent } from './TableCellContent';
 
 interface TableBodyContentProps<TData extends RowData> {
   virtualized: boolean;
@@ -46,7 +46,7 @@ export const TableBodyContent = <TData extends RowData>({
             >
               {row.getVisibleCells().map((cell) => (
                 <TableCell key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  <TableCellContent cell={cell} />
                 </TableCell>
               ))}
             </TableRow>
@@ -67,7 +67,7 @@ export const TableBodyContent = <TData extends RowData>({
         <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
           {row.getVisibleCells().map((cell) => (
             <TableCell key={cell.id}>
-              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              <TableCellContent cell={cell} />
             </TableCell>
           ))}
         </TableRow>

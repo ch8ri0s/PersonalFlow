@@ -281,7 +281,7 @@ export const DismissDuplicateResponseSchema = z.object({
  * one already covers exactly the selected entities.
  */
 export const CreateManualGroupRequestSchema = z.object({
-  entity_ids: z.array(z.string()).min(2).max(10),
+  entity_ids: z.array(z.string()).min(2),
   entity_type: z.enum(['Contact', 'Company']),
 });
 

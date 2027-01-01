@@ -274,7 +274,7 @@ Undo Available for 90 days (snapshot retention)
 4. Merge error → Rollback with snapshot restoration
 
 ### Validation
-- A duplicate group needs at least 2 records. Detected groups and merges have no maximum; `duplicate:create-manual-group` still accepts at most 10 ids (see DW-1316)
+- A duplicate group needs at least 2 records; detected groups, manual groups and merges have no maximum
 - Invalid entity data skipped with warning
 - Merge conflicts logged for debugging
 

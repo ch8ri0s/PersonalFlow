@@ -466,13 +466,13 @@ describe('Duplicate IPC Handlers', () => {
     });
 
     // Spec 002 FR-034: at least 2 records, no maximum. The handler validates
-    // with the specs/002 contract; src/contracts/dedup holds a copy.
+    // with the specs/002 contract; src/contracts/dedup re-exports it.
     it.each([
       [
         'the schema the handler is registered with',
         () => registeredHandlers.get('duplicate:create-manual-group').schema,
       ],
-      ['the src/contracts copy', () => SrcCreateManualGroupRequestSchema],
+      ['the src/contracts export', () => SrcCreateManualGroupRequestSchema],
     ])('%s accepts more than 10 ids and still needs 2', (_name, getSchema) => {
       const accepts = (count: number) =>
         getSchema().safeParse({

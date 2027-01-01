@@ -10,6 +10,7 @@ story_key: '95-1-one-person-to-person-vocabulary'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-95-context.md'
   - '{project-root}/src/database/CLAUDE.md'
+final_revision: 'b9187439e95be4e9b9c8417a691da82653ccb30c'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

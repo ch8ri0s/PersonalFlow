@@ -10,6 +10,7 @@ story_key: '95-6-assistants-find-the-same-intro-paths'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-95-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-95-5-how-can-i-reach-someone-at-this-organisation.md'
+final_revision: '46e8030aab8d5393ec2e96a53cc3ee4e25da06ec'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

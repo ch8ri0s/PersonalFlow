@@ -295,7 +295,7 @@ As a CRM user, I want the system to automatically check for duplicates when I cr
 - **FR-034**: System MUST use Union-Find (disjoint set) algorithm for transitive duplicate clustering:
   - If A matches B, and B matches C, then {A, B, C} form a single cluster
   - Clusters MUST be processed together in merge workflow
-  - Cluster size limits MUST be enforced (max 10 records per cluster)
+  - Cluster size MUST NOT be limited: detection proposes the whole cluster as one group, and a group of any size can be merged (spec 004 FR-016; owner decision 2026-12-31, replacing the earlier maximum of 10 records)
 
 ### Merge Strategy (Golden Record)
 
@@ -458,7 +458,7 @@ The following capabilities are explicitly NOT included in this feature:
 
 - Merge history must be retained for at least 90 days to support undo operations
 - Confidence scores must be calculated using at least 4 field comparisons (name, email, phone, company)
-- Duplicate groups can contain a maximum of 10 contacts per group
+- Duplicate groups contain at least 2 contacts, with no maximum (FR-034)
 - Field-level merge selections must preserve original data types and validation rules
 
 ### User Experience Constraints

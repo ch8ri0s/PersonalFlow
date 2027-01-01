@@ -91,7 +91,7 @@ Most older dedup suites (`dedup-suggestions-conflicts`, `deduplication-merge`, `
 
 ## Update 2026-12-30: the six bugs are fixed
 
-The owner chose to fix DW-24 and DW-1314 to DW-1318. Every known-failure test above is now a plain passing test, with the same or stricter assertions; the ledger entries carry the resolution. Open decisions left: spec 002 FR-034 (should detection cap groups at 10?), and DW-1319 to DW-1322, which are unchanged.
+The owner chose to fix DW-24 and DW-1314 to DW-1318. Every known-failure test above is now a plain passing test, with the same or stricter assertions; the ledger entries carry the resolution. Spec 002 FR-034 was settled on 2026-12-31: the owner decided there is no limit on group size, so detection stays uncapped. Open decisions left: DW-1319 to DW-1322, which are unchanged.
 
 ## Summary (as first mapped)
 

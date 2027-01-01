@@ -125,7 +125,7 @@ The UnionFind data structure groups transitively related duplicates:
 
 - If A matches B (score > threshold) and B matches C, then {A, B, C} form a cluster
 - Efficient union-find with path compression
-- Maximum cluster size enforced (default: 10)
+- No maximum cluster size: the whole cluster becomes one group, and a group of any size can be merged (spec 002 FR-034, spec 004 FR-016)
 
 ### Stage 6: Merge
 
@@ -163,7 +163,7 @@ const DEFAULT_DEDUP_CONFIG = {
     sourcePriority: ['manual', 'import', 'api', 'sync']
   },
   clustering: {
-    maxClusterSize: 10
+    maxClusterSize: 10           // GoldenRecordBuilder default only; detection ignores it, merges override it
   }
 };
 ```
@@ -274,7 +274,7 @@ Undo Available for 90 days (snapshot retention)
 4. Merge error → Rollback with snapshot restoration
 
 ### Validation
-- Maximum cluster size enforced
+- A duplicate group needs at least 2 records. Detected groups and merges have no maximum; `duplicate:create-manual-group` still accepts at most 10 ids (see DW-1316)
 - Invalid entity data skipped with warning
 - Merge conflicts logged for debugging
 

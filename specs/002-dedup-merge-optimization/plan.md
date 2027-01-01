@@ -13,28 +13,29 @@ Optimize the existing deduplication and merge system with enhanced AI-powered du
 
 **Language/Version**: TypeScript 5.9+ (strict mode enabled)
 **Primary Dependencies**:
+
 - Backend: better-sqlite3, @xenova/transformers (all-MiniLM-L6-v2), fuzzball (Jaro-Winkler), libphonenumber-js, zod
 - Frontend: React 19, @tanstack/react-virtual, @tanstack/react-table, framer-motion, shadcn/ui (radix-ui), zustand
-**Storage**: SQLite via better-sqlite3-multiple-ciphers with Knowledge Graph schema (entities, relations, observations) + workflow metadata tables (duplicate_groups, merge_history, contact_snapshots)
-**Testing**: Vitest (unit/integration), Playwright (E2E), happy-dom (components), node environment (services)
-**Target Platform**: Electron desktop (macOS, Windows, Linux) with local-first architecture
-**Project Type**: Electron (React renderer + Node.js main process)
-**Performance Goals**:
+  **Storage**: SQLite via better-sqlite3-multiple-ciphers with Knowledge Graph schema (entities, relations, observations) + workflow metadata tables (duplicate_groups, merge_history, contact_snapshots)
+  **Testing**: Vitest (unit/integration), Playwright (E2E), happy-dom (components), node environment (services)
+  **Target Platform**: Electron desktop (macOS, Windows, Linux) with local-first architecture
+  **Project Type**: Electron (React renderer + Node.js main process)
+  **Performance Goals**:
 - Duplicate detection: <30 seconds for 10,000 contacts
 - Side-by-side comparison load: <2 seconds
 - Merge operation: <5 seconds
 - Batch review navigation: <1 second
-**Constraints**:
+  **Constraints**:
 - All AI processing must be local (Transformers.js, no external APIs required)
 - Merge history retained 90+ days for undo operations
-- Maximum 10 contacts per duplicate group
+- No maximum number of contacts per duplicate group (spec FR-034)
 - Side-by-side comparison must fit standard desktop viewport without horizontal scrolling
 - Accessible to colorblind users (patterns/icons in addition to color)
-**Scale/Scope**: Up to 10,000 contacts, 100+ duplicate groups, field-by-field merge selection
+  **Scale/Scope**: Up to 10,000 contacts, 100+ duplicate groups, field-by-field merge selection
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
 **Knowledge Graph First**: ✅ Core data (contacts, companies) stored as entities in KG. Workflow metadata tables (duplicate_groups, merge_history, contact_snapshots) approved per Constitution v1.1.0 exception for workflow orchestration.
 **Privacy by Design**: ✅ All duplicate detection and merging occurs locally. No contact data sent to external services.
@@ -110,37 +111,37 @@ tests/
 
 > **Fill ONLY if Constitution Check has violations that must be justified**
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
+| Violation                                                                     | Why Needed                                                                                                                                                                             | Simpler Alternative Rejected Because                                                                                                                                                                              |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Workflow Metadata Tables (duplicate_groups, merge_history, contact_snapshots) | Transient/operational data for merge undo, batch review state, and audit trail. Relational queries (filtering by status, time-based expiration) would be inefficient via KG traversal. | KG-only storage rejected: Would require complex traversals for simple status filtering and time-based cleanup. Tables reference entities by ID, don't duplicate entity data. Pre-approved in Constitution v1.1.0. |
 
 ## Constitution Check: Post-Design Verification
 
-*Re-evaluated after Phase 1 design artifacts generated.*
+_Re-evaluated after Phase 1 design artifacts generated._
 
-| Principle | Pre-Design | Post-Design | Notes |
-|-----------|------------|-------------|-------|
-| **Knowledge Graph First** | ✅ | ✅ | Data model uses entities table for contacts/companies. Workflow tables store only IDs and operational state, not entity data. |
-| **Privacy by Design** | ✅ | ✅ | All processing local. Snapshots stored in local SQLite only. No data export to external services. |
-| **Repository Pattern** | ✅ | ✅ | DuplicateGroupRepository, MergeHistoryRepository, ContactSnapshotRepository defined with proper interfaces. |
-| **SOLID Principles** | ✅ | ✅ | Separate services for detection, comparison, merging, history. No service exceeds 500 lines. |
-| **Test-First Development** | ✅ | ✅ | Test strategy defined in research.md. Coverage targets: 90% dedup module, 80% UI. |
-| **Type Safety** | ✅ | ✅ | Zod schemas in contracts/. Full TypeScript interfaces in data-model.md. |
-| **Security First** | ✅ | ✅ | Input validation via Zod. PII in snapshots encrypted at rest via better-sqlite3-multiple-ciphers. |
-| **Local-First AI** | ✅ | ✅ | Transformers.js for embeddings. No external AI dependencies in design. |
+| Principle                  | Pre-Design | Post-Design | Notes                                                                                                                         |
+| -------------------------- | ---------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Knowledge Graph First**  | ✅         | ✅          | Data model uses entities table for contacts/companies. Workflow tables store only IDs and operational state, not entity data. |
+| **Privacy by Design**      | ✅         | ✅          | All processing local. Snapshots stored in local SQLite only. No data export to external services.                             |
+| **Repository Pattern**     | ✅         | ✅          | DuplicateGroupRepository, MergeHistoryRepository, ContactSnapshotRepository defined with proper interfaces.                   |
+| **SOLID Principles**       | ✅         | ✅          | Separate services for detection, comparison, merging, history. No service exceeds 500 lines.                                  |
+| **Test-First Development** | ✅         | ✅          | Test strategy defined in research.md. Coverage targets: 90% dedup module, 80% UI.                                             |
+| **Type Safety**            | ✅         | ✅          | Zod schemas in contracts/. Full TypeScript interfaces in data-model.md.                                                       |
+| **Security First**         | ✅         | ✅          | Input validation via Zod. PII in snapshots encrypted at rest via better-sqlite3-multiple-ciphers.                             |
+| **Local-First AI**         | ✅         | ✅          | Transformers.js for embeddings. No external AI dependencies in design.                                                        |
 
 **Post-Design Verdict**: ✅ All constitutional principles maintained. No new violations introduced.
 
 ## Generated Artifacts
 
-| Artifact | Location | Status |
-|----------|----------|--------|
-| Plan | `specs/002-dedup-merge-optimization/plan.md` | ✅ Complete |
-| Research | `specs/002-dedup-merge-optimization/research.md` | ✅ Complete |
-| Data Model | `specs/002-dedup-merge-optimization/data-model.md` | ✅ Complete |
-| API Contracts | `specs/002-dedup-merge-optimization/contracts/` | ✅ Complete |
-| Quickstart | `specs/002-dedup-merge-optimization/quickstart.md` | ✅ Complete |
-| Tasks | `specs/002-dedup-merge-optimization/tasks.md` | ✅ Already exists |
+| Artifact      | Location                                           | Status            |
+| ------------- | -------------------------------------------------- | ----------------- |
+| Plan          | `specs/002-dedup-merge-optimization/plan.md`       | ✅ Complete       |
+| Research      | `specs/002-dedup-merge-optimization/research.md`   | ✅ Complete       |
+| Data Model    | `specs/002-dedup-merge-optimization/data-model.md` | ✅ Complete       |
+| API Contracts | `specs/002-dedup-merge-optimization/contracts/`    | ✅ Complete       |
+| Quickstart    | `specs/002-dedup-merge-optimization/quickstart.md` | ✅ Complete       |
+| Tasks         | `specs/002-dedup-merge-optimization/tasks.md`      | ✅ Already exists |
 
 ## Behavioral Updates (2025-12-08)
 

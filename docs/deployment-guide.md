@@ -212,7 +212,7 @@ npm run build:mac
 |----------------------|-----------------------------------------------------------|
 | **Identity**         | Apple Developer ID certificate (SHA1 fingerprint in config)|
 | **Hardened runtime** | Enabled (required for notarization)                       |
-| **Entitlements**     | `assets/entitlements.plist`                                |
+| **Entitlements**     | `assets/entitlements.plist` (app), `assets/entitlements.helper.plist` (helper apps) |
 | **Signature type**   | `distribution`                                            |
 | **Hash algorithm**   | SHA-256                                                   |
 | **Timestamp server** | `http://timestamp.apple.com/ts01` (with fallbacks)        |
@@ -232,7 +232,9 @@ CSC_KEY_PASSWORD=<certificate-password>
 
 #### Entitlements
 
-The entitlements file (`assets/entitlements.plist`) grants the following capabilities:
+Entitlements apply per executable, so the helper apps (window, GPU, utility processes) have their own file, `assets/entitlements.helper.plist`, with only the three `com.apple.security.cs.*` entries below. Without `allow-jit` there, the app opens on a white window. Signing starts each helper once and fails the build if one crashes.
+
+The app's entitlements file (`assets/entitlements.plist`) grants the following capabilities:
 
 | Entitlement                                            | Purpose                                    |
 |--------------------------------------------------------|--------------------------------------------|

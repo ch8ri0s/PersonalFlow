@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!--
+      Entitlements for the "PersonalFLOW Helper*.app" processes (window, GPU,
+      utility). Entitlements are per executable: helpers do not inherit
+      assets/entitlements.plist. Without allow-jit the hardened runtime blocks
+      V8, the window process crashes at start and the app shows a white window
+      (v2.1.1).
+    -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <!-- The AI utility process loads native addons -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

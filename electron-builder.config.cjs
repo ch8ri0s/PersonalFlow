@@ -158,7 +158,7 @@ const config = {
 
     // Entitlements (only for signed builds)
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
-    entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
+    entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.helper.plist',
 
     // Notarization is handled by the afterAllArtifactBuild hook, not here.
     // electron-builder skips its own notarization anyway while identity is null,

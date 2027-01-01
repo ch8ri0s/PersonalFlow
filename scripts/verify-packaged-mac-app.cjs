@@ -17,6 +17,9 @@
 // the library and runs a vec0 KNN query. Without it, vector search silently
 // degrades to "unavailable" for every user of the build.
 //
+// Helper apps: each one is started in Node mode, so a build whose window process
+// would crash at start (white window) fails here (mac-helper-start-check.cjs).
+//
 // Exit codes:
 //   0  all bundles verified, OR no bundle found and not in strict mode
 //   1  a bundle exists but is missing required files, OR strict mode and no bundle found
@@ -25,6 +28,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('node:child_process');
+const { checkHelpersStart } = require('./mac-helper-start-check.cjs');
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
@@ -146,6 +150,23 @@ function probeVecLoad(bundlePath, vecRel) {
   }
 }
 
+function verifyHelpersStart(appPath) {
+  const helpers = checkHelpersStart(appPath);
+  if (helpers.length === 0) {
+    console.error('  ✗ MISSING: Contents/Frameworks/*Helper*.app');
+    return false;
+  }
+  for (const { name, error } of helpers) {
+    if (error) {
+      console.error(`  ✗ ${name} cannot start: ${error}`);
+      console.error('    → the app opens on a white window; check assets/entitlements.helper.plist');
+    } else {
+      console.log(`  ✓ ${name} starts`);
+    }
+  }
+  return helpers.every(({ error }) => !error);
+}
+
 function verifyBundle(appPath) {
   console.log(`\nVerifying: ${appPath}`);
   let bundleFailed = false;
@@ -169,6 +190,7 @@ function verifyBundle(appPath) {
     console.log(`  ✓ ${vecRel}`);
     if (!skipLoadProbe && !probeVecLoad(appPath, vecRel)) bundleFailed = true;
   }
+  if (!skipLoadProbe && !verifyHelpersStart(appPath)) bundleFailed = true;
   return !bundleFailed;
 }
 

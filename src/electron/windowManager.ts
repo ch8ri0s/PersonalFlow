@@ -192,6 +192,16 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
       mainWindow.loadFile(htmlPath);
     }
 
+    // A crashed renderer leaves a white window; without this the log of such a
+    // start looks healthy.
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      if (details.reason === 'clean-exit') return;
+      logger.error('Main window process stopped unexpectedly', {
+        reason: details.reason,
+        exitCode: details.exitCode,
+      });
+    });
+
     // SECURITY: Prevent navigation to external URLs
     mainWindow.webContents.on('will-navigate', (event, url) => {
       const allowedOrigins = isDev ? ['localhost', '127.0.0.1'] : [];

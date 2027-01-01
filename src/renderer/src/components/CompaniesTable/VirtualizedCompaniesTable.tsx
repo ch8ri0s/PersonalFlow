@@ -193,6 +193,9 @@ export const VirtualizedCompaniesTable = forwardRef<
         <VirtualizedDataTable
           columns={columns}
           data={companies}
+          // By id, not index: an open row menu must follow its company when a
+          // refresh adds or removes rows above it.
+          getRowId={(company) => company.id}
           searchColumn="name"
           searchPlaceholder={tCompanies('searchCompanies')}
           pagination={true}

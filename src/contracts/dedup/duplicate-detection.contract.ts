@@ -6,7 +6,6 @@
  */
 
 import { z } from 'zod';
-import { CreateManualGroupRequestSchema } from '../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 
 // ============================================================================
 // Schemas
@@ -303,7 +302,10 @@ export const DismissDuplicateResponseSchema = z.object({
  * created group with hydrated members, or the existing pending group when
  * one already covers exactly the selected entities.
  */
-export { CreateManualGroupRequestSchema };
+export const CreateManualGroupRequestSchema = z.object({
+  entity_ids: z.array(z.string()).min(2),
+  entity_type: z.enum(['Contact', 'Company']),
+});
 
 export const CreateManualGroupResponseSchema = z.object({
   success: z.boolean(),

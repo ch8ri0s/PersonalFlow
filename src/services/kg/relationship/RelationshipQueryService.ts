@@ -353,7 +353,7 @@ export class RelationshipQueryService extends BaseService {
     contactId: string
   ): Promise<ServiceResult<ContactPersonRelation[]>> {
     return safeExecute(
-      async () => this.relationRepo.listPersonRelationsForContact(contactId),
+      () => this.relationRepo.listPersonRelationsForContact(contactId),
       {
         service: this.serviceName,
         operation: 'listPersonRelationsForContact',

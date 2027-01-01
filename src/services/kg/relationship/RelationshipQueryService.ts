@@ -349,7 +349,7 @@ export class RelationshipQueryService extends BaseService {
    * Story 95.2 — the contact profile's person relations, both directions,
    * current and ended. See `RelationQueryRepository.listPersonRelationsForContact`.
    */
-  async listPersonRelationsForContact(
+  listPersonRelationsForContact(
     contactId: string
   ): Promise<ServiceResult<ContactPersonRelation[]>> {
     return safeExecute(

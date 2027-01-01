@@ -1481,11 +1481,6 @@
       "count": 2
     }
   },
-  "src/renderer/src/components/shared/ConnectionPath.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
   "src/renderer/src/config/toastConfig.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

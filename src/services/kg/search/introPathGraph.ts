@@ -86,7 +86,9 @@ export function compareRecency(a: string | null, b: string | null): number {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  return compareStrings(b, a);
+  // Newer first: the later timestamp sorts before the earlier one.
+  const [newer, older] = [b, a];
+  return compareStrings(newer, older);
 }
 
 /** Keep one step per neighbour: the lowest weight, then the lowest id. */
@@ -169,8 +171,8 @@ export function distancesToTargets(
     dist.get(v) === d && (targets.has(v) || !blocked.has(v));
   for (let d = 0; d <= maxDepth; d++) {
     const bucket = buckets[d] ?? [];
-    for (let i = 0; i < bucket.length; i++) {
-      const v = bucket[i];
+    // for...of also visits nodes a 0-cost step pushes onto this bucket.
+    for (const v of bucket) {
       if (!expandable(v, d)) continue;
       // A predecessor u steps into v: cost 0 when v is a company.
       const next = d + (graph.companies.has(v) ? 0 : 1);
@@ -192,7 +194,9 @@ function relaxPredecessors(
     const known = dist.get(step.to);
     if (known !== undefined && known <= next) continue;
     dist.set(step.to, next);
-    (buckets[next] ??= []).push(step.to);
+    const bucket = buckets[next] ?? [];
+    bucket.push(step.to);
+    buckets[next] = bucket;
   }
 }
 

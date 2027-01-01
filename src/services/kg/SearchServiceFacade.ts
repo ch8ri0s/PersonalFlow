@@ -12,6 +12,8 @@ import type {
   EntityQuery,
   HybridSearchOptions,
   HybridSearchResult,
+  IntroPathQuery,
+  IntroPathsResult,
   SearchService,
   SemanticSearchServiceResult,
 } from './SearchService.types';
@@ -30,7 +32,6 @@ import {
 } from './search/ContactLookupService';
 import { IntroPathService } from './search/IntroPathService';
 import { IntroPathRepository } from '../../repositories/relation/IntroPathRepository';
-import type { IntroPathQuery, IntroPathsResult } from './SearchService.types';
 
 // Import specialized services
 import {

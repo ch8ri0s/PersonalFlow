@@ -103,7 +103,8 @@ class BestPerTarget implements CandidateSink {
   }
 
   offer(candidate: Candidate): void {
-    const target = candidate.path[candidate.path.length - 1];
+    const target = candidate.path.at(-1);
+    if (target === undefined) return;
     const kept = this.best.get(target);
     if (!kept || compareIntroPaths(candidate, kept) < 0) {
       this.best.set(target, candidate);

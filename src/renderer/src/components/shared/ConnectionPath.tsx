@@ -148,7 +148,7 @@ const EntityCardBody = ({
   isTarget,
 }: Omit<EntityCardProps, 'onClick' | 'href' | 'label'>): React.ReactElement => (
   <>
-    <div
+    <span
       className={cn(
         'flex items-center justify-center w-12 h-12 rounded-full bg-muted',
         isSource && 'bg-primary/10 text-primary',
@@ -157,7 +157,7 @@ const EntityCardBody = ({
       aria-hidden="true"
     >
       {getEntityIcon(entity.type)}
-    </div>
+    </span>
     <span
       className="mt-2 text-sm font-medium text-center truncate w-full"
       title={entity.name}
@@ -199,24 +199,29 @@ const EntityCard = ({
     );
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onClick?.(entity);
-    }
-  };
-
-  return (
-    <div
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      className={cn(cardClass(isSource, isTarget), onClick && interactiveClass)}
-      onClick={() => onClick?.(entity)}
-      onKeyDown={handleKeyDown}
-      aria-label={label}
-    >
+  const body = (
+    <>
       <EntityCardBody entity={entity} isSource={isSource} isTarget={isTarget} />
       <span className="text-xs text-muted-foreground">{entity.type}</span>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={cn(cardClass(isSource, isTarget), interactiveClass)}
+        onClick={() => onClick(entity)}
+        aria-label={label}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <div className={cardClass(isSource, isTarget)} aria-label={label}>
+      {body}
     </div>
   );
 };
@@ -246,6 +251,21 @@ const RelationArrow = ({
   );
 };
 
+/** Spinner while saving, then filled or empty bookmark. */
+const BookmarkIcon = ({
+  bookmarked,
+  isSaving,
+}: {
+  bookmarked: boolean;
+  isSaving: boolean;
+}): React.ReactElement => {
+  if (isSaving) {
+    return <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />;
+  }
+  if (bookmarked) return <BookmarkCheck className="h-4 w-4" />;
+  return <Bookmark className="h-4 w-4" />;
+};
+
 /** Story 3.9 — save the path as a bookmark. */
 const BookmarkButton = ({
   bookmarked,
@@ -273,13 +293,7 @@ const BookmarkButton = ({
             }
             className={cn('gap-2', bookmarked && 'text-primary')}
           >
-            {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : bookmarked ? (
-              <BookmarkCheck className="h-4 w-4" />
-            ) : (
-              <Bookmark className="h-4 w-4" />
-            )}
+            <BookmarkIcon bookmarked={bookmarked} isSaving={isSaving} />
             <span className="hidden sm:inline">
               {bookmarked
                 ? t('connectionPath.saved')

@@ -560,7 +560,7 @@ describe('company targets on a migrated database (Story 95.5)', () => {
 
     expect(data.target_kind).toBe('company');
     expect(data.found).toBe(true);
-    expect(data.paths.length).toBe(5);
+    expect(data.paths).toHaveLength(5);
     const reached = data.paths.map((p) => p.path.at(-1));
     expect(new Set(reached).size).toBe(5);
     expect(data.paths.every((p) => !p.path.includes('mega'))).toBe(true);

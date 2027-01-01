@@ -68,7 +68,7 @@ function companyFound(
   org: string
 ): string {
   const first = paths.entities[0];
-  const reached = paths.entities[paths.entities.length - 1];
+  const reached = paths.entities.at(-1);
   const parts = [
     knownSentence(t, paths, org),
     paths.found && first && reached && first.id !== reached.id

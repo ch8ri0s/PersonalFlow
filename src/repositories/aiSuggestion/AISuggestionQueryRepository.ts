@@ -163,11 +163,11 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
    * pair filter runs in SQL (`json_extract` on `from_id` / `to_id`); the
    * caller decides which of these hold the same fact (type, direction).
    */
-  async findNewRelationsBetween(
+  findNewRelationsBetween(
     ids: readonly [string, string],
     statuses: readonly SuggestionStatus[]
   ): Promise<AISuggestion[]> {
-    if (statuses.length === 0) return [];
+    if (statuses.length === 0) return Promise.resolve([]);
     const placeholders = statuses.map(() => '?').join(', ');
     const sql = `
       SELECT * FROM ai_suggestions
@@ -182,7 +182,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
       ...ids,
       ...ids,
     ]);
-    return rows.map(aiSuggestionRowToEntity);
+    return Promise.resolve(rows.map(aiSuggestionRowToEntity));
   }
 
   /**

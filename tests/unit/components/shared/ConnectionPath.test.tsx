@@ -15,6 +15,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import {
   ConnectionPath,
@@ -319,7 +320,7 @@ describe('ConnectionPath', () => {
       expect(buttons.length).toBe(3); // All 3 entities
     });
 
-    it('should handle keyboard navigation (Enter key)', () => {
+    it('should handle keyboard navigation (Enter key)', async () => {
       const handleEntityClick = vi.fn();
 
       render(
@@ -332,15 +333,14 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen
-        .getByText('John Doe')
-        .closest('[role="button"]');
-      fireEvent.keyDown(firstEntity!, { key: 'Enter' });
+      const firstEntity = screen.getByText('John Doe').closest('button');
+      (firstEntity as HTMLButtonElement).focus();
+      await userEvent.keyboard('{Enter}');
 
       expect(handleEntityClick).toHaveBeenCalledWith(mockEntities[0]);
     });
 
-    it('should handle keyboard navigation (Space key)', () => {
+    it('should handle keyboard navigation (Space key)', async () => {
       const handleEntityClick = vi.fn();
 
       render(
@@ -353,10 +353,9 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen
-        .getByText('John Doe')
-        .closest('[role="button"]');
-      fireEvent.keyDown(firstEntity!, { key: ' ' });
+      const firstEntity = screen.getByText('John Doe').closest('button');
+      (firstEntity as HTMLButtonElement).focus();
+      await userEvent.keyboard(' ');
 
       expect(handleEntityClick).toHaveBeenCalledWith(mockEntities[0]);
     });
@@ -477,9 +476,7 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen
-        .getByText('John Doe')
-        .closest('[role="button"]');
+      const firstEntity = screen.getByText('John Doe').closest('button');
       expect(firstEntity).toHaveAttribute('aria-label', 'John Doe (Contact)');
     });
 
@@ -496,10 +493,10 @@ describe('ConnectionPath', () => {
         />
       );
 
-      const firstEntity = screen
-        .getByText('John Doe')
-        .closest('[role="button"]');
-      expect(firstEntity).toHaveAttribute('tabIndex', '0');
+      const firstEntity = screen.getByText('John Doe').closest('button');
+      // A native button is in the tab order without a tabindex attribute.
+      expect(firstEntity).toBeInstanceOf(HTMLButtonElement);
+      expect((firstEntity as HTMLButtonElement).tabIndex).toBe(0);
     });
   });
 

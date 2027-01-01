@@ -67,6 +67,30 @@ export const relationGraphEdgesSchema = z.object({
   limit: z.number().int().positive().max(20000).optional(),
 });
 
+// ── Contact profile relations (Story 95.2) ─────────────────────────────────
+
+/** End a relation: `valid_to` is today's local date, computed in main. */
+export const relationEndSchema = z.object({ id: uuidSchema });
+
+/** Soft-delete a relation, current or ended. */
+export const relationDeleteSchema = z.object({ id: uuidSchema });
+
+/** The person relations of one contact, both directions, current and ended. */
+export const relationListForContactSchema = z.object({
+  contact_id: uuidSchema,
+});
+
+/** Story 95.3 — whether the user knows a contact personally. */
+export const relationGetKnownPersonallySchema = z.object({
+  contact_id: uuidSchema,
+});
+
+/** Story 95.3 — switch "I know them" on or off for a contact. */
+export const relationSetKnownPersonallySchema = z.object({
+  contact_id: uuidSchema,
+  known: z.boolean(),
+});
+
 // ── Point-in-time employment queries (Story 56.2) ──────────────────────────
 
 /**
@@ -182,6 +206,11 @@ export const dismissInferredSchema = z.object({
 
 export const relationSchemas = {
   create: relationCreateSchema,
+  end: relationEndSchema,
+  delete: relationDeleteSchema,
+  listForContact: relationListForContactSchema,
+  getKnownPersonally: relationGetKnownPersonallySchema,
+  setKnownPersonally: relationSetKnownPersonallySchema,
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,

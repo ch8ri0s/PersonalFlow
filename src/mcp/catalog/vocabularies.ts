@@ -5,7 +5,6 @@
  */
 
 import { isHiddenSource } from '../../shared/hiddenSources';
-import { PERSON_RELATION_TYPES } from '../../shared/relations/personRelationTypes';
 
 export const INTERACTION_TYPES = [
   'email',
@@ -45,18 +44,15 @@ export function hiddenSourceAsAgent(value: unknown): unknown {
   return legacy ? 'agent' : value;
 }
 
-/**
- * `link-contacts` types: the shared person-to-person list (Story 95.1) plus
- * the contact-to-organisation/meeting links the tool also writes.
- */
-export const LINK_RELATION_TYPES = [
-  ...PERSON_RELATION_TYPES,
-  'met_at',
-  'works_at',
-  'formerly_at',
-] as const;
-
 export const FIND_PATH_MAX_DEPTH = 4;
+
+/**
+ * Story 95.7: most characters of a `link-contacts` context. It is shown on
+ * the card, kept on the relation and read back by every assistant, so it is
+ * capped like the app's other short free text (a chat message, a task:
+ * `CHAT_QUERY_MAX_CHARS`, `MAX_TASK_CONTENT_LENGTH`).
+ */
+export const LINK_CONTEXT_MAX_CHARS = 2000;
 
 /** MCP pages are smaller than the app's 50 by default, for response size. */
 export const GAP_ANALYSIS_DEFAULT_PAGE_SIZE = 25;

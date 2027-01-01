@@ -347,6 +347,81 @@ describe('SuggestionApprovalService', () => {
     });
   });
 
+  // Story 95.7: an assistant's relation proposal, accepted by the user.
+  describe('approveSuggestion (new_relation)', () => {
+    const proposeRelation = () =>
+      service.createSuggestion({
+        suggestionType: 'new_relation',
+        payload: {
+          from_id: 'contact-a',
+          to_id: 'contact-b',
+          relation_type: 'reports_to',
+          context: 'Same team page',
+          provenance: { host_id: 'claude-desktop' },
+        },
+        confidence: 0.7,
+        sourceContext: 'agent:claude-desktop',
+      });
+
+    it('creates the relation as the proposing assistant, with the context', async () => {
+      const created = await proposeRelation();
+
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-123'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.suggestion.status).toBe('approved');
+      expect(result.data?.relation?.relation_type).toBe('reports_to');
+      expect(result.data?.duplicate).toBeUndefined();
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-a',
+          to: 'contact-b',
+          type: 'reports_to',
+          properties: { context: 'Same team page' },
+          userId: 'agent:claude-desktop',
+        })
+      );
+    });
+
+    it('approves an already-recorded fact with nothing written and keeps it on the row', async () => {
+      const stored = {
+        from_entity_id: 'contact-b',
+        from_name: null,
+        to_entity_id: 'contact-a',
+        to_name: null,
+        relation_type: 'manages',
+        is_ended: true,
+      };
+      mockRelationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'already recorded',
+        code: 'DUPLICATE_RELATION',
+        details: stored,
+      });
+      const created = await proposeRelation();
+
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-123'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data?.suggestion.status).toBe('approved');
+      expect(result.data?.relation).toBeUndefined();
+      expect(result.data?.duplicate).toEqual(stored);
+      const row = await service.getSuggestion(created.data!.id);
+      expect(row.data?.payload).toEqual(
+        expect.objectContaining({
+          from_id: 'contact-a',
+          accepted_as_duplicate: stored,
+        })
+      );
+    });
+  });
+
   describe('dismissSuggestion', () => {
     it('should dismiss suggestion', async () => {
       const createResult = await service.createSuggestion({

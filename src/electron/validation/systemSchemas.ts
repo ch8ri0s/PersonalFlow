@@ -19,6 +19,8 @@ export const entityGetByTypeSchema = z.object({
     .object({
       verification_stale: z.boolean().optional(),
       verification_stale_before: z.string().datetime().optional(),
+      // Story 95.3: the "People I know" filter.
+      known_personally: z.boolean().optional(),
     })
     .passthrough()
     .optional(),

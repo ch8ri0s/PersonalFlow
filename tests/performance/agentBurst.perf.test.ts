@@ -9,7 +9,8 @@
  *   many small blocks, as on a real base (the 70.2 benchmark's `Last<i>`
  *   seed would put all 10k contacts in one block, about 50M pairs).
  * - The burst cycles through every read tool the ledger serves, the heavy
- *   ones (`find-duplicates`, `crm-summary`, deep `find-path`) included. A
+ *   ones (`find-duplicates`, `crm-summary`, and `find-path`, an intro-path
+ *   search that reads every walkable edge from `from_id`) included. A
  *   served tool without an argument builder here fails the run.
  * - The in-process client keeps at most 32 calls in flight (the queue's
  *   bound) and sends the next one when a reply arrives, so all 60 complete.
@@ -163,6 +164,7 @@ function argsFor(
     case 'get-relations':
       return { entity_id: ids.a };
     case 'find-path':
+      // Story 95.6: from a given contact, so the search runs (no marks here).
       return { from_id: ids.a, to_id: ids.far, max_depth: 4 };
     case 'common-connections':
       return { entity_id_a: ids.a, entity_id_b: ids.b };

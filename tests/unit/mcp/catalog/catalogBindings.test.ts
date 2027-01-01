@@ -3,11 +3,14 @@
  * What each agent tool's handler reaches (Story 69.3).
  *
  * - The reaches past the service layer (`services.db`,
- *   `services.repositoryManager`, `services.aiSuggestionRepository`) under
- *   `src/mcp/plugins/** /tools` equal exactly the two allowlisted pairs. The
- *   allowlist may only shrink; a new reach fails here.
- * - Every service a tool file reads is declared in its entry's `requires`, and
- *   vice versa; no entry requires a raw read service (Story 72.5).
+ *   `services.repositoryManager`, `services.aiSuggestionRepository`) in any
+ *   `.ts` file under `src/mcp/plugins` equal exactly the two allowlisted
+ *   pairs. A tool's own file and the helper files mapped to it in
+ *   {@link HELPER_FILES} count for that tool; a reach in any other file fails
+ *   under its path. The allowlist may only shrink; a new reach fails here.
+ * - Every service a tool file (or its helper files) reads is declared in its
+ *   entry's `requires`, and vice versa; no entry requires a raw read service
+ *   (Story 72.5).
  * - No tool reaches `entityMergeService`, `deleteEntity`, `deleteRelation` or
  *   `mergeEntities`.
  * - No plugin calls `registerTool` itself: registration goes through the
@@ -37,6 +40,16 @@ const NON_SERVICE_ALLOWLIST: ReadonlyArray<[string, string, string]> = [
   ['propose-contact', 'aiSuggestionRepository', '77.6'],
   ['record-interaction', 'repositoryManager', '78.1'],
 ];
+
+/**
+ * Helper files outside `tools/` (path under `src/mcp/plugins`) → the one
+ * tool whose handler runs them. Their reads count for that tool, in the
+ * allowlist and in `requires`. A helper with a reach past the services that
+ * is not listed here fails the allowlist test under its own path. None
+ * today: Story 95.7's `relationships/relationProposal.ts` moved behind
+ * `relationProposalService`. The scan stays for the next helper.
+ */
+const HELPER_FILES: Readonly<Record<string, string>> = {};
 const NON_SERVICE_MEMBERS = new Set([
   ...NON_SERVICE_ALLOWLIST.map((p) => p[1]),
   // Story 70.2 removed every `db` reach; a new one must still fail here.
@@ -88,23 +101,45 @@ function membersRead(source: string): Set<string> {
   );
 }
 
-const TOOL_FILES = walk(PLUGINS_DIR).filter((f) => f.includes('/tools/'));
+const PLUGIN_FILES = walk(PLUGINS_DIR);
+const TOOL_FILES = PLUGIN_FILES.filter((f) => f.includes('/tools/'));
+
+/** The helper files mapped to `tool`, as absolute paths. */
+function helperFilesFor(tool: string): string[] {
+  return Object.entries(HELPER_FILES)
+    .filter(([, owner]) => owner === tool)
+    .map(([file]) => join(PLUGINS_DIR, file));
+}
 
 describe('agent tool bindings', () => {
   it('scans a real tree (guard against a vacuous pass)', () => {
     expect(TOOL_FILES.length).toBeGreaterThanOrEqual(AGENT_CATALOG.length);
   });
 
+  it('maps every helper file to a real file and a catalog tool', () => {
+    const names = new Set(AGENT_CATALOG.map((e) => e.name));
+    for (const [file, tool] of Object.entries(HELPER_FILES)) {
+      expect(PLUGIN_FILES, file).toContain(join(PLUGINS_DIR, file));
+      expect(names.has(tool), `${file} → ${tool}`).toBe(true);
+    }
+  });
+
   it('reaches past the services only through the two allowlisted pairs', () => {
     const found: Array<[string, string]> = [];
     for (const entry of AGENT_CATALOG) {
-      for (const member of membersRead(code(toolFileFor(entry.name)))) {
+      const files = [toolFileFor(entry.name), ...helperFilesFor(entry.name)];
+      const members = new Set(files.flatMap((f) => [...membersRead(code(f))]));
+      for (const member of members) {
         if (NON_SERVICE_MEMBERS.has(member)) found.push([entry.name, member]);
       }
     }
-    // Also any tool-dir file that is not a catalog tool's own file.
-    const own = new Set(AGENT_CATALOG.map((e) => toolFileFor(e.name)));
-    for (const file of TOOL_FILES.filter((f) => !own.has(f))) {
+    // Also any other plugin file: not a catalog tool's own file, not a
+    // mapped helper. Its reach fails under its own path.
+    const counted = new Set([
+      ...AGENT_CATALOG.map((e) => toolFileFor(e.name)),
+      ...Object.keys(HELPER_FILES).map((f) => join(PLUGINS_DIR, f)),
+    ]);
+    for (const file of PLUGIN_FILES.filter((f) => !counted.has(f))) {
       for (const member of membersRead(code(file))) {
         if (NON_SERVICE_MEMBERS.has(member)) {
           found.push([relative(REPO_ROOT, file), member]);
@@ -119,9 +154,11 @@ describe('agent tool bindings', () => {
 
   it('declares in `requires` exactly the services each tool reads', () => {
     for (const entry of AGENT_CATALOG) {
-      const files = [entry.name, ...(DELEGATES_TO[entry.name] ?? [])].map(
-        toolFileFor
-      );
+      const tools = [entry.name, ...(DELEGATES_TO[entry.name] ?? [])];
+      const files = tools.flatMap((tool) => [
+        toolFileFor(tool),
+        ...helperFilesFor(tool),
+      ]);
       const read = [...new Set(files.flatMap((f) => [...membersRead(code(f))]))]
         .filter((m) => !NON_SERVICE_MEMBERS.has(m))
         .sort();

@@ -5,13 +5,21 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  notKnownPersonallyMarkerSql,
+  visibleRelationTypeSql,
+} from '../../types/kg/hiddenKinds';
 import {
   agentScopedRelationSql,
   type AgentReadScope,
 } from '../../types/kg/agentReadScope';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
+import {
+  PERSON_RELATION_TYPES,
+  isPersonRelationType,
+} from '../../shared/relations/personRelationTypes';
 import type {
+  ContactPersonRelation,
   Relation,
   RelationEdge,
   RelationSearchOptions,
@@ -279,6 +287,118 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
   }
 
   /**
+   * Story 95.3 — the id of the single `User` entity (the origin of the "I
+   * know them" marker), or null before one exists. PersonalFLOW holds one
+   * User by construction; the oldest wins should a second ever appear.
+   */
+  findUserEntityId(): string | null {
+    const row = this.executeQueryOne<{ id: string }>(
+      `SELECT id FROM entities
+       WHERE type = 'User' AND is_current = 1 AND deleted_at IS NULL
+       ORDER BY created_at, id
+       LIMIT 1`,
+      []
+    );
+    return row?.id ?? null;
+  }
+
+  /**
+   * Story 95.3 — the undeleted `knows` row from a `User` entity to this
+   * contact ("I know them"), current or ended, or null. The unique active
+   * index allows at most one undeleted row per user; a current row wins.
+   */
+  findKnownPersonallyMarker(
+    contactId: string
+  ): { id: string; from_entity_id: string; is_current: boolean } | null {
+    const row = this.executeQueryOne<{
+      id: string;
+      from_entity_id: string;
+      is_current: number;
+    }>(
+      `SELECT r.id, r.from_entity_id, r.is_current FROM relations r
+       JOIN entities u ON u.id = r.from_entity_id AND u.type = 'User'
+         AND u.is_current = 1 AND u.deleted_at IS NULL
+       WHERE r.to_entity_id = ? AND r.relation_type = 'knows'
+         AND r.deleted_at IS NULL
+       ORDER BY r.is_current DESC, r.created_at
+       LIMIT 1`,
+      [contactId]
+    );
+    return row
+      ? {
+          id: row.id,
+          from_entity_id: row.from_entity_id,
+          is_current: Number(row.is_current) === 1,
+        }
+      : null;
+  }
+
+  /**
+   * Story 95.2 — the person relations of one contact, both directions,
+   * current and ended, newest first. Only Contact↔Contact rows of the shared
+   * person types are returned: the User→contact `knows` row ("I know them")
+   * and non-person types (`works_at`, `met_at`, …) are not. Soft-deleted
+   * relations and relations whose other contact is soft-deleted are omitted.
+   * Rows are not filtered by `properties.source`: a relation from a hidden
+   * source is listed like any other (FR-L10).
+   *
+   * Two index-friendly legs (one per endpoint column) instead of an OR across
+   * columns.
+   */
+  listPersonRelationsForContact(contactId: string): ContactPersonRelation[] {
+    const typeList = PERSON_RELATION_TYPES.map(() => '?').join(',');
+    const leg = (side: 'from' | 'to'): string => {
+      const self = side === 'from' ? 'from_entity_id' : 'to_entity_id';
+      const other = side === 'from' ? 'to_entity_id' : 'from_entity_id';
+      return `
+        SELECT r.id AS relation_id, r.relation_type, '${side}' AS side,
+          o.id AS other_contact_id, o.name AS other_name,
+          o.properties AS other_properties, r.is_current, r.created_at,
+          r.valid_to
+        FROM relations r
+        JOIN entities o ON o.id = r.${other}
+          AND o.type = 'Contact' AND o.is_current = 1 AND o.deleted_at IS NULL
+        WHERE r.${self} = ? AND r.${other} <> r.${self}
+          AND r.deleted_at IS NULL
+          AND r.relation_type IN (${typeList})`;
+    };
+    const sql = `
+      SELECT * FROM (${leg('from')} UNION ALL ${leg('to')})
+      WHERE EXISTS (
+        SELECT 1 FROM entities self WHERE self.id = ?
+          AND self.type = 'Contact' AND self.is_current = 1
+          AND self.deleted_at IS NULL
+      )
+      ORDER BY created_at DESC, relation_id`;
+    const rows = this.executeQuery<PersonRelationRow>(sql, [
+      contactId,
+      ...PERSON_RELATION_TYPES,
+      contactId,
+      ...PERSON_RELATION_TYPES,
+      contactId,
+    ]);
+    return rows.flatMap((row) =>
+      isPersonRelationType(row.relation_type)
+        ? [
+            {
+              relation_id: row.relation_id,
+              relation_type: row.relation_type,
+              side: row.side,
+              other_contact_id: row.other_contact_id,
+              other_contact_name: contactDisplayName(
+                row.other_name,
+                row.other_properties
+              ),
+              is_current: Number(row.is_current) === 1,
+              created_at: String(row.created_at),
+              valid_to: row.valid_to == null ? null : String(row.valid_to),
+            },
+          ]
+        : []
+    );
+  }
+
+  /**
    * Lean edge-list query for graph-rendering consumers: returns active
    * relations touching ANY of the given entity ids (either direction),
    * projected down to only the fields a graph renderer consumes (id,
@@ -320,6 +440,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
           AND is_current = 1
           AND ${visibleRelationTypeSql()}
+          AND ${notKnownPersonallyMarkerSql()}
         ORDER BY created_at DESC
       `;
 
@@ -346,4 +467,35 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
 
     return edges;
   }
+}
+
+interface PersonRelationRow {
+  relation_id: string;
+  relation_type: string;
+  side: 'from' | 'to';
+  other_contact_id: string;
+  other_name: string | null;
+  other_properties: string | null;
+  is_current: number;
+  created_at: string;
+  valid_to: string | null;
+}
+
+/** Stored name, else first + last name from properties, else null. */
+function contactDisplayName(
+  name: string | null,
+  properties: string | null
+): string | null {
+  if (name) return name;
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = properties
+      ? (JSON.parse(properties) as Record<string, unknown>)
+      : {};
+  } catch {
+    return null;
+  }
+  const first = typeof parsed.first_name === 'string' ? parsed.first_name : '';
+  const last = typeof parsed.last_name === 'string' ? parsed.last_name : '';
+  return `${first} ${last}`.trim() || null;
 }

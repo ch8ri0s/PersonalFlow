@@ -22,6 +22,57 @@ export interface PathResult {
   found: boolean;
 }
 
+/**
+ * Story 95.4 — a "How can I reach this person?" query. Without
+ * `from_entity_id` the origins are the contacts marked "I know them".
+ */
+export interface IntroPathQuery {
+  to_entity_id: string;
+  from_entity_id?: string;
+  /** Most introductions per path (1–4, default 4). */
+  max_depth?: number;
+  /** Most paths returned (1–5, default 5). */
+  max_paths?: number;
+}
+
+/** One ranked intro path, origin first, target last. */
+export interface IntroPath {
+  /** Entity ids; a shared-employer hop lists the company between two people. */
+  path: string[];
+  /** One relation per step: a shared-employer hop is two `works_at` rows. */
+  relations: Relation[];
+  /** Introductions on the path (a shared-employer hop counts once). */
+  introductions: number;
+  /** Sum of relation-type weights (lower is stronger). */
+  weight: number;
+}
+
+export interface IntroPathsResult {
+  paths: IntroPath[];
+  found: boolean;
+  /**
+   * Candidates ranked before the top paths were kept. For a company: the
+   * employees reached when the search stopped (one path each), capped at
+   * 500 — not every reachable employee.
+   */
+  totalPathsFound: number;
+  /** The person to ask first (origin of the best path), or null. */
+  ask_first_id: string | null;
+  /** The target is already known personally (or is the given origin). */
+  already_known: boolean;
+  /** Nobody is marked "I know them" (and no origin was given). */
+  no_origins: boolean;
+  /** Story 95.5 — what `to_entity_id` is: a contact or a company. */
+  target_kind: 'contact' | 'company';
+  /**
+   * Company target: its current employees the user already knows, most
+   * recently contacted first (empty last), then id. Empty for a contact.
+   */
+  known_employee_ids: string[];
+  /** Company target with no current employee. */
+  no_employees: boolean;
+}
+
 export interface ConnectionDegreeStats {
   degree1: number;
   degree2: number;
@@ -257,28 +308,8 @@ export interface SearchService {
     props2: Record<string, any>
   ): string[];
   vectorSemanticSearch(options: SemanticSearchOptions): Promise<SearchResult[]>;
-  clearPathCache(): void;
-  invalidatePathCacheForEntity(entityId: string): void;
-  getPathCacheStats(): { size: number; maxSize: number };
-  findAllPaths(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth?: number,
-    maxPaths?: number,
-    timeoutMs?: number
-  ): Promise<
-    ServiceResult<{
-      paths: Array<{ path: string[]; relations: Relation[] }>;
-      found: boolean;
-      totalPathsFound: number;
-    }>
-  >;
-  findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth?: number,
-    timeoutMs?: number
-  ): Promise<ServiceResult<PathResult>>;
+  findAllPaths(query: IntroPathQuery): Promise<ServiceResult<IntroPathsResult>>;
+  findPath(query: IntroPathQuery): Promise<ServiceResult<PathResult>>;
   getConnectionDegrees(
     entityId: string
   ): Promise<ServiceResult<ConnectionDegreeStats>>;

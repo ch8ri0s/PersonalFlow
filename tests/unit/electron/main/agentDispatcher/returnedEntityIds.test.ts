@@ -94,14 +94,24 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
   'find-path': [
     {
       paths: [
-        [
-          { type: 'knows', from: A, to: B },
-          { type: 'works_at', from: B, to: C },
-        ],
+        {
+          entities: [A, C, B],
+          hops: [
+            { type: 'works_at', from: A, to: C },
+            { type: 'works_at', from: B, to: C },
+          ],
+          introductions: 1,
+        },
       ],
+      ask_first: A,
       found: true,
+      already_known: false,
+      no_origins: false,
+      target_kind: 'company',
+      known_employee_ids: [REL],
+      no_employees: false,
     },
-    [A, B, C],
+    [A, REL, C, B],
   ],
   'common-connections': [
     { connections: [{ type: 'Contact', ...contact(B) }], total: 1 },
@@ -183,6 +193,15 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
     { result: 'proposed', suggestion_id: A, possible_duplicate_of: B },
     [B],
   ],
+  // Story 95.7: the proposal's two contacts.
+  'link-contacts': [
+    {
+      result: 'proposed',
+      suggestion_id: REL,
+      proposal: { type: 'knows', from: contact(A), to: contact(B) },
+    },
+    [A, B],
+  ],
   // Story 77.3: every item's existing contact and duplicate flag.
   'propose-batch': [
     {
@@ -245,7 +264,8 @@ describe('returned entity ids', () => {
       (e) =>
         e.class !== 'read' &&
         e.name !== 'propose-contact' &&
-        e.name !== 'add-contact'
+        e.name !== 'add-contact' &&
+        e.name !== 'link-contacts'
     ).map((e) => e.name)
   )('%s returns [] until it proposes', (name) => {
     expect(
@@ -283,6 +303,35 @@ describe('returned entity ids', () => {
         })
       )
     ).toEqual([B]);
+  });
+
+  it('link-contacts records the two contacts of a proposal or of the relation already recorded (Story 95.7)', () => {
+    expect(
+      extractReturnedEntityIds(
+        'link-contacts',
+        result({
+          result: 'proposed',
+          suggestion_id: 'sug-1',
+          proposal: { type: 'knows', from: contact(A), to: contact(B) },
+        })
+      )
+    ).toEqual([A, B]);
+    expect(
+      extractReturnedEntityIds(
+        'link-contacts',
+        result({
+          result: 'refused',
+          reason: 'already_recorded',
+          existing: { type: 'manages', from: contact(C), to: contact(A) },
+        })
+      )
+    ).toEqual([C, A]);
+    expect(
+      extractReturnedEntityIds(
+        'link-contacts',
+        result({ result: 'refused', reason: 'invalid' })
+      )
+    ).toEqual([]);
   });
 
   it('keeps only uuid-shaped values, never echoed caller text', () => {

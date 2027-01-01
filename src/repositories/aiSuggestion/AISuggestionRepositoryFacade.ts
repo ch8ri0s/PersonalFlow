@@ -194,6 +194,14 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
     return this.query.findWithOptions(options);
   }
 
+  /** Story 95.7: queued / dismissed `new_relation` rows joining two contacts. */
+  async findNewRelationsBetween(
+    ids: readonly [string, string],
+    statuses: readonly SuggestionStatus[]
+  ): Promise<AISuggestion[]> {
+    return this.query.findNewRelationsBetween(ids, statuses);
+  }
+
   async getCountByStatus(): Promise<Record<SuggestionStatus, number>> {
     return this.query.getCountByStatus();
   }

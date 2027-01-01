@@ -158,6 +158,34 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
   }
 
   /**
+   * Story 95.7: the `new_relation` suggestions in `statuses` whose payload
+   * joins the two contacts `ids`, in either direction, newest first. The
+   * pair filter runs in SQL (`json_extract` on `from_id` / `to_id`); the
+   * caller decides which of these hold the same fact (type, direction).
+   */
+  findNewRelationsBetween(
+    ids: readonly [string, string],
+    statuses: readonly SuggestionStatus[]
+  ): Promise<AISuggestion[]> {
+    if (statuses.length === 0) return Promise.resolve([]);
+    const placeholders = statuses.map(() => '?').join(', ');
+    const sql = `
+      SELECT * FROM ai_suggestions
+      WHERE suggestion_type = 'new_relation'
+      AND status IN (${placeholders})
+      AND json_extract(payload, '$.from_id') IN (?, ?)
+      AND json_extract(payload, '$.to_id') IN (?, ?)
+      ORDER BY created_at DESC
+    `;
+    const rows = this.executeQuery<AISuggestionRow>(sql, [
+      ...statuses,
+      ...ids,
+      ...ids,
+    ]);
+    return Promise.resolve(rows.map(aiSuggestionRowToEntity));
+  }
+
+  /**
    * Get count by status
    */
   async getCountByStatus(): Promise<Record<SuggestionStatus, number>> {

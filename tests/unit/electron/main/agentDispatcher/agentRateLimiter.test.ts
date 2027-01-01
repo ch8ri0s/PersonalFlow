@@ -336,7 +336,10 @@ describe('createAgentRateLimiter', () => {
           'find-duplicates': {
             pairs: [{ contacts: [{ id: uuid(1) }, { id: uuid(2) }] }],
           },
-          'find-path': { paths: [[{ from: uuid(1), to: uuid(2) }]] },
+          'find-path': {
+            paths: [{ entities: [uuid(1), uuid(2)] }],
+            ask_first: uuid(1),
+          },
           'crm-summary': {
             recent_contacts: [{ id: uuid(1) }, { id: uuid(2) }],
           },

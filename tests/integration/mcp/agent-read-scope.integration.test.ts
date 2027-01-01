@@ -97,6 +97,8 @@ interface Seeded {
   auditLog: string;
   setting: string;
   adaCarl: string;
+  /** The User entity: the "I know them" origin (Story 95.3). */
+  user: string;
 }
 
 /**
@@ -204,6 +206,12 @@ async function seed(dbPath: string): Promise<Seeded> {
   await link(carl, sharedNote, 'has_note');
   await link(ada, sharedNote, 'has_note');
   await link(carl, carlEmail, 'has_email');
+  // Story 95.3: the user knows Dora personally (User → Dora `knows`).
+  const marked = await relations.setKnownPersonally(dora, true, '2026-12-28');
+  expect(marked.success, marked.error).toBe(true);
+  const user = (
+    await shared.kgCore.entityService.queryEntities({ type: 'User', limit: 1 })
+  ).data!.entities[0].id;
 
   const sensitivity =
     shared.infrastructure.repositoryManager.getEntitySensitivityRepository();
@@ -233,6 +241,7 @@ async function seed(dbPath: string): Promise<Seeded> {
     auditLog,
     setting,
     adaCarl,
+    user,
   };
 }
 
@@ -425,23 +434,42 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
     expectNoHiddenId(ada);
   });
 
-  it('find-path never routes through a private node', async () => {
-    const toEve = await bothJson('find-path', {
-      from_id: ids.ada,
-      to_id: ids.eve,
-      max_depth: 4,
-    });
-    expect(toEve).toEqual({ paths: [], found: false });
+  it('get-contact reports "I know them" as a flag, never the User (Story 95.3)', async () => {
+    const dora = await bothJson('get-contact', { id: ids.dora });
+    expect(dora.known_personally).toBe(true);
+    expect(dora.relationships.map((r: any) => r.contact.id).sort()).toEqual(
+      [ids.ada, ids.bob].sort()
+    );
+    expect(JSON.stringify(dora)).not.toContain(ids.user);
 
-    const toBob = await bothJson('find-path', {
+    const ada = await bothJson('get-contact', { id: ids.ada });
+    expect(ada.known_personally).toBe(false);
+  });
+
+  it('find-path never routes through a private node (Story 95.6: intro paths)', async () => {
+    // Eve is reachable only through the private Carl.
+    const toEve = await bothJson('find-path', { to_id: ids.eve, max_depth: 4 });
+    expect(toEve).toMatchObject({ paths: [], found: false, no_origins: false });
+    expect(toEve.ask_first).toBeNull();
+    expectNoHiddenId(toEve);
+
+    // From the marked Dora (the only origin), never via Carl.
+    const toBob = await bothJson('find-path', { to_id: ids.bob });
+    expect(toBob.found).toBe(true);
+    expect(toBob.ask_first).toBe(ids.dora);
+    expect(toBob.paths.map((p: any) => p.entities)).toEqual([
+      [ids.dora, ids.bob],
+    ]);
+    expectNoHiddenId(toBob);
+    expect(JSON.stringify(toBob)).not.toContain(ids.user);
+
+    // From Ada: Dora is marked (the user would ask her), Carl is private.
+    const fromAda = await bothJson('find-path', {
       from_id: ids.ada,
       to_id: ids.bob,
     });
-    expect(toBob.found).toBe(true);
-    for (const pathSteps of toBob.paths) {
-      expect(pathSteps.map((s: any) => s.to)).not.toContain(ids.carl);
-    }
-    expect(toBob.paths[0].map((s: any) => s.to)).toEqual([ids.dora, ids.bob]);
+    expect(fromAda).toMatchObject({ paths: [], found: false });
+    expectNoHiddenId(fromAda);
   });
 
   it('get-network at depth 2 never passes through a private node', async () => {

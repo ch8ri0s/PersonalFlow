@@ -12,6 +12,8 @@ import type {
   EntityQuery,
   HybridSearchOptions,
   HybridSearchResult,
+  IntroPathQuery,
+  IntroPathsResult,
   SearchService,
   SemanticSearchServiceResult,
 } from './SearchService.types';
@@ -28,6 +30,8 @@ import {
   type FindContactsByPhoneOptions,
   type SearchContactsOptions,
 } from './search/ContactLookupService';
+import { IntroPathService } from './search/IntroPathService';
+import { IntroPathRepository } from '../../repositories/relation/IntroPathRepository';
 
 // Import specialized services
 import {
@@ -102,6 +106,7 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   private readonly entitySearchService: EntitySearchService;
   private readonly hybridSearchService: HybridSearchService;
   private readonly contactLookupService: ContactLookupService;
+  private readonly introPathService: IntroPathService;
 
   constructor(
     db: IDatabaseAccess,
@@ -137,6 +142,7 @@ export class SearchServiceFacade extends BaseService implements SearchService {
       emails: new ContactEmailRepository(db),
       textSearch: this.fullTextSearchService,
     });
+    this.introPathService = new IntroPathService(new IntroPathRepository(db));
   }
 
   protected async initializeService(): Promise<void> {
@@ -432,98 +438,27 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   }
 
   /**
-   * Find shortest path between two entities in the Knowledge Graph
-   * Delegates to NetworkSearchService
-   *
-   * Story 3-5: Traverse Knowledge Graph for Connections
-   * - Supports bidirectional traversal (finds paths through both incoming and outgoing relations)
-   * - Returns path as entity IDs with relation details for each step
-   * - BFS algorithm ensures shortest path is found
-   * - 3-second timeout by default (configurable)
-   * - LRU cache for frequently accessed paths
-   *
-   * @param fromEntityId - Starting entity UUID
-   * @param toEntityId - Target entity UUID
-   * @param maxDepth - Maximum path length (default: 3, max: 6)
-   * @param timeoutMs - Timeout in milliseconds (default: 3000)
-   * @returns Path with entity IDs and relation details, or found=false if no path exists
+   * Story 95.4 — the best intro path to `to_entity_id` (`IntroPathService`),
+   * in the `PathResult` shape.
    */
-  async findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth: number = 3,
-    timeoutMs?: number
-  ): Promise<ServiceResult<PathResult>> {
-    return this.networkSearchService.findPath(
-      fromEntityId,
-      toEntityId,
-      maxDepth,
-      timeoutMs
-    );
+  async findPath(query: IntroPathQuery): Promise<ServiceResult<PathResult>> {
+    return safeExecute(() => this.introPathService.findBestPath(query), {
+      service: this.serviceName,
+      operation: 'findPath',
+    });
   }
 
   /**
-   * Clear the path cache (useful when relations are modified)
-   */
-  clearPathCache(): void {
-    this.networkSearchService.clearPathCache();
-  }
-
-  /**
-   * Invalidate path cache entries for a specific entity
-   * Call when entity relations change
-   */
-  invalidatePathCacheForEntity(entityId: string): void {
-    this.networkSearchService.invalidatePathCacheForEntity(entityId);
-  }
-
-  /**
-   * Get path cache statistics
-   */
-  getPathCacheStats(): { size: number; maxSize: number } {
-    return this.networkSearchService.getPathCacheStats();
-  }
-
-  /**
-   * Find all paths between two entities in the Knowledge Graph
-   * Delegates to NetworkSearchService
-   *
-   * Story 3-7: View Relationship Chain Between Entities (AC #3)
-   * - Returns multiple paths sorted by length (shortest first)
-   * - Useful for showing alternate connection routes
-   * - DFS algorithm finds all paths up to maxDepth
-   * - 3-second timeout by default (configurable)
-   *
-   * @param fromEntityId - Starting entity UUID
-   * @param toEntityId - Target entity UUID
-   * @param maxDepth - Maximum path length (default: 6)
-   * @param maxPaths - Maximum number of paths to return (default: 5)
-   * @param timeoutMs - Timeout in milliseconds (default: 3000)
-   * @returns Array of paths with relations, sorted by length
+   * Story 95.4 — up to 5 ranked intro paths to `to_entity_id` from the
+   * contacts marked "I know them" (or from `from_entity_id`).
    */
   async findAllPaths(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth: number = 6,
-    maxPaths: number = 5,
-    timeoutMs?: number
-  ): Promise<
-    ServiceResult<{
-      paths: Array<{
-        path: string[];
-        relations: import('./RelationshipService.types').Relation[];
-      }>;
-      found: boolean;
-      totalPathsFound: number;
-    }>
-  > {
-    return this.networkSearchService.findAllPaths(
-      fromEntityId,
-      toEntityId,
-      maxDepth,
-      maxPaths,
-      timeoutMs
-    );
+    query: IntroPathQuery
+  ): Promise<ServiceResult<IntroPathsResult>> {
+    return safeExecute(() => this.introPathService.findPaths(query), {
+      service: this.serviceName,
+      operation: 'findAllPaths',
+    });
   }
 
   /**

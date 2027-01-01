@@ -10,6 +10,8 @@ import type { Services } from '../../../src/types/serviceManager';
 import {
   CONTACT_SEARCH_QUERY_MAX,
   searchContactsSchema,
+  searchFindAllPathsSchema,
+  searchFindPathSchema,
 } from '../../../src/electron/validation/searchSchemas';
 import {
   makeMockFactory,
@@ -268,106 +270,121 @@ describe('Search IPC Handlers', () => {
   // `quickSearch` method (call would have thrown at runtime), the channel
   // was never exposed in preload, and no renderer code invoked it.
 
-  describe('kg:search:findPath Handler (Story 3-5)', () => {
-    it('should find path between two entities', async () => {
+  describe('intro path schemas (Story 95.4)', () => {
+    const TO = '22222222-2222-4222-8222-222222222222';
+    const FROM = '11111111-1111-4111-8111-111111111111';
+
+    it.each([
+      ['findPath', searchFindPathSchema],
+      ['findAllPaths', searchFindAllPathsSchema],
+    ] as const)(
+      '%s: from_entity_id is optional, max_depth 1-4 (default 4)',
+      (_name, schema) => {
+        expect(schema.parse({ to_entity_id: TO })).toMatchObject({
+          to_entity_id: TO,
+          max_depth: 4,
+        });
+        expect(
+          schema.parse({ to_entity_id: TO }).from_entity_id
+        ).toBeUndefined();
+        expect(
+          schema.parse({ to_entity_id: TO, from_entity_id: FROM })
+            .from_entity_id
+        ).toBe(FROM);
+        expect(
+          schema.safeParse({ to_entity_id: TO, max_depth: 1 }).success
+        ).toBe(true);
+        expect(
+          schema.safeParse({ to_entity_id: TO, max_depth: 4 }).success
+        ).toBe(true);
+        expect(
+          schema.safeParse({ to_entity_id: TO, max_depth: 0 }).success
+        ).toBe(false);
+        expect(
+          schema.safeParse({ to_entity_id: TO, max_depth: 5 }).success
+        ).toBe(false);
+        expect(schema.safeParse({}).success).toBe(false);
+        expect(schema.safeParse({ to_entity_id: 'not-a-uuid' }).success).toBe(
+          false
+        );
+      }
+    );
+
+    it('findAllPaths: max_paths 1-5 (default 5)', () => {
+      expect(
+        searchFindAllPathsSchema.parse({ to_entity_id: TO }).max_paths
+      ).toBe(5);
+      const ok = (max_paths: number) =>
+        searchFindAllPathsSchema.safeParse({ to_entity_id: TO, max_paths })
+          .success;
+      expect(ok(1)).toBe(true);
+      expect(ok(5)).toBe(true);
+      expect(ok(0)).toBe(false);
+      expect(ok(6)).toBe(false);
+    });
+  });
+
+  describe('kg:search:findPath Handler (Story 95.4)', () => {
+    it('delegates the query to the search service', async () => {
       const mockResult = {
         success: true,
         data: {
           found: true,
-          path: ['contact-1', 'company-1', 'contact-2'],
+          path: ['contact-1', 'contact-2'],
           relations: [
             {
               id: 'rel-1',
               from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
-            },
-            {
-              id: 'rel-2',
-              from_entity_id: 'contact-2',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              to_entity_id: 'contact-2',
+              relation_type: 'knows',
             },
           ],
         },
       };
-
       mockServices.kgSearchService!.findPath = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:search:findPath');
       const result = await handler.handler({
-        from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 3,
+        max_depth: 4,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findPath).toHaveBeenCalledWith(
-        'contact-1',
-        'contact-2',
-        3
-      );
+      expect(mockServices.kgSearchService!.findPath).toHaveBeenCalledWith({
+        from_entity_id: undefined,
+        to_entity_id: 'contact-2',
+        max_depth: 4,
+      });
     });
 
-    it('should pass max_depth to service (validation default handled by Zod)', async () => {
-      const mockResult = {
-        success: true,
-        data: { found: false, path: [], relations: [] },
-      };
-
+    it('passes a given origin through', async () => {
       mockServices.kgSearchService!.findPath = vi
         .fn()
-        .mockResolvedValue(mockResult);
+        .mockResolvedValue({ success: true, data: { found: false } });
 
       const handler = registeredHandlers.get('kg:search:findPath');
-      // Note: In production, Zod validation adds default(3) before handler
-      // In unit tests, we call handler directly, so we pass the value
       await handler.handler({
         from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 3, // Simulate Zod default
+        max_depth: 2,
       });
 
-      expect(mockServices.kgSearchService!.findPath).toHaveBeenCalledWith(
-        'contact-1',
-        'contact-2',
-        3
-      );
-    });
-
-    it('should return not found when no path exists', async () => {
-      const mockResult = {
-        success: true,
-        data: { found: false, path: [], relations: [] },
-      };
-
-      mockServices.kgSearchService!.findPath = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:findPath');
-      const result = await handler.handler({
+      expect(mockServices.kgSearchService!.findPath).toHaveBeenCalledWith({
         from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 3,
+        max_depth: 2,
       });
-
-      expect(result).toEqual(mockResult);
-      expect(result.data.found).toBe(false);
     });
 
     it('should return error when service not available', async () => {
-      // Re-register handlers with no search service
-      const servicesWithoutSearch = {} as Services;
-      registerSearchHandlers(factory, servicesWithoutSearch);
+      registerSearchHandlers(factory, {} as Services);
 
       const handler = registeredHandlers.get('kg:search:findPath');
       const result = await handler.handler({
-        from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 3,
+        max_depth: 4,
       });
 
       expect(result.success).toBe(false);
@@ -375,8 +392,8 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:findAllPaths Handler (Story 3-7)', () => {
-    it('should find all paths between two entities', async () => {
+  describe('kg:search:findAllPaths Handler (Story 95.4)', () => {
+    it('delegates the query and returns the ranked result', async () => {
       const mockResult = {
         success: true,
         data: {
@@ -384,129 +401,44 @@ describe('Search IPC Handlers', () => {
           paths: [
             {
               path: ['contact-1', 'company-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
-                },
-                {
-                  id: 'rel-2',
-                  from_entity_id: 'contact-2',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
-                },
-              ],
-            },
-            {
-              path: ['contact-1', 'company-2', 'contact-3', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-3',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-2',
-                  relation_type: 'works_at',
-                },
-                {
-                  id: 'rel-4',
-                  from_entity_id: 'contact-3',
-                  to_entity_id: 'company-2',
-                  relation_type: 'works_at',
-                },
-                {
-                  id: 'rel-5',
-                  from_entity_id: 'contact-3',
-                  to_entity_id: 'contact-2',
-                  relation_type: 'knows',
-                },
-              ],
+              relations: [],
+              introductions: 1,
+              weight: 3,
             },
           ],
-          totalPathsFound: 2,
+          totalPathsFound: 1,
+          ask_first_id: 'contact-1',
+          already_known: false,
+          no_origins: false,
         },
       };
-
       mockServices.kgSearchService!.findAllPaths = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       const result = await handler.handler({
-        from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 6,
+        max_depth: 4,
         max_paths: 5,
       });
 
       expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.findAllPaths).toHaveBeenCalledWith(
-        'contact-1',
-        'contact-2',
-        6,
-        5
-      );
-    });
-
-    it('should use default max_depth and max_paths (Zod defaults)', async () => {
-      const mockResult = {
-        success: true,
-        data: { found: false, paths: [], totalPathsFound: 0 },
-      };
-
-      mockServices.kgSearchService!.findAllPaths = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:findAllPaths');
-      // In production, Zod validation adds defaults before handler
-      await handler.handler({
-        from_entity_id: 'contact-1',
+      expect(mockServices.kgSearchService!.findAllPaths).toHaveBeenCalledWith({
+        from_entity_id: undefined,
         to_entity_id: 'contact-2',
-        max_depth: 6, // Simulating Zod default
-        max_paths: 5, // Simulating Zod default
-      });
-
-      expect(mockServices.kgSearchService!.findAllPaths).toHaveBeenCalledWith(
-        'contact-1',
-        'contact-2',
-        6,
-        5
-      );
-    });
-
-    it('should return not found when no paths exist', async () => {
-      const mockResult = {
-        success: true,
-        data: { found: false, paths: [], totalPathsFound: 0 },
-      };
-
-      mockServices.kgSearchService!.findAllPaths = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:findAllPaths');
-      const result = await handler.handler({
-        from_entity_id: 'contact-1',
-        to_entity_id: 'contact-2',
-        max_depth: 6,
+        max_depth: 4,
         max_paths: 5,
       });
-
-      expect(result).toEqual(mockResult);
-      expect(result.data.found).toBe(false);
-      expect(result.data.totalPathsFound).toBe(0);
     });
 
     it('should return error when service not available', async () => {
-      const servicesWithoutSearch = {} as Services;
-      registerSearchHandlers(factory, servicesWithoutSearch);
+      registerSearchHandlers(factory, {} as Services);
 
       const handler = registeredHandlers.get('kg:search:findAllPaths');
       const result = await handler.handler({
-        from_entity_id: 'contact-1',
         to_entity_id: 'contact-2',
-        max_depth: 6,
+        max_depth: 4,
         max_paths: 5,
       });
 

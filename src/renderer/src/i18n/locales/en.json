@@ -353,7 +353,7 @@
         "legacy-unnamed": "an unnamed assistant"
       },
       "emptyTitle": "No suggestions from assistants",
-      "emptyDescription": "Contacts an assistant proposes will appear here. Switch to All sources to see the rest."
+      "emptyDescription": "Contacts and links an assistant proposes will appear here. Switch to All sources to see the rest."
     },
     "duplicate": {
       "flag": "Possible duplicate of {{name}}",
@@ -409,6 +409,17 @@
       "tags": "Tags: {{tags}}",
       "linkedin": "LinkedIn: {{url}}",
       "note": "Note: {{excerpt}}"
+    },
+    "relation": {
+      "type": "Proposed link",
+      "title": "Proposed relationship",
+      "context": "Context: {{context}}",
+      "accepted": "Accepted: the relationship is on both profiles.",
+      "acceptedNoop": "Accepted, nothing added.",
+      "dismissed": "Dismissed: no relationship was added.",
+      "acceptSuccess": "Relationship added",
+      "acceptDescription": "It now shows on both contacts' profiles.",
+      "acceptedDuplicate": "Nothing added"
     }
   },
   "contacts": {
@@ -749,6 +760,52 @@
       "merge": "Merged {{count}} records: {{names}}",
       "mergeUnnamed": "Merged {{count}} records",
       "undone": "Undone"
+    },
+    "relationships": {
+      "title": "Relationships",
+      "empty": "No relationships yet",
+      "loading": "Loading relationships…",
+      "loadError": "Could not load relationships",
+      "add": "Add relationship",
+      "currentList": "Current relationships",
+      "pastList": "Past relationships",
+      "past": "Past ({{count}})",
+      "added": "Added {{date}}",
+      "ended": "Ended {{date}}",
+      "end": "End",
+      "endLabel": "End relationship: {{relation}} {{name}}",
+      "endError": "Could not end the relationship",
+      "delete": "Delete",
+      "deleteLabel": "Delete relationship: {{relation}} {{name}}",
+      "deleteError": "Could not delete the relationship",
+      "confirmDeleteTitle": "Delete this relationship?",
+      "confirmDeleteMessage": "\"{{relation}} {{name}}\" will be removed from both profiles. To keep it in the history, end it instead.",
+      "unnamed": "Unnamed contact",
+      "dialogTitle": "Add a relationship",
+      "dialogDescription": "Choose a contact and how {{name}} is related to them.",
+      "pickerLabel": "Contact",
+      "pickerPlaceholder": "Search contacts…",
+      "pickerResults": "Matching contacts",
+      "pickerNoMatches": "No matching contacts",
+      "pickerChange": "Change",
+      "pickerChangeLabel": "Change contact (now {{name}})",
+      "typeLabel": "Relationship type",
+      "typePlaceholder": "Choose a type",
+      "save": "Add",
+      "saving": "Adding…",
+      "saveError": "Could not add the relationship",
+      "noCurrent": "No current relationships",
+      "confirmDeletePastMessage": "\"{{relation}} {{name}}\" will be removed from both profiles, including its history under Past.",
+      "duplicate": "Already recorded: {{from}} {{relation}} {{to}}.",
+      "duplicateEnded": "It has ended and is listed under Past; delete it there to add it again."
+    },
+    "knowPersonally": {
+      "label": "I know them",
+      "saveError": "Could not update \"I know them\"",
+      "loadError": "Could not load \"I know them\""
+    },
+    "filters": {
+      "knownPersonally": "People I know"
     }
   },
   "companies": {
@@ -1558,7 +1615,7 @@
             "search-graph": "Search the network",
             "query-entities": "List records",
             "get-relations": "Read relationships",
-            "find-path": "Find a path between contacts",
+            "find-path": "Find intro paths to a person or organisation",
             "common-connections": "Find common connections",
             "find-duplicates": "Find duplicates",
             "crm-summary": "Summarise the CRM",
@@ -4937,7 +4994,7 @@
       "query-entities_other": "{{host}} listed {{count}} records.",
       "get-relations_one": "{{host}} read relationships involving {{count}} record.",
       "get-relations_other": "{{host}} read relationships involving {{count}} records.",
-      "find-path": "{{host}} looked for a path between two contacts.",
+      "find-path": "{{host}} looked for an intro path.",
       "common-connections_one": "{{host}} found {{count}} common connection.",
       "common-connections_other": "{{host}} found {{count}} common connections.",
       "find-duplicates_one": "{{host}} looked for duplicates and read {{count}} record.",
@@ -5038,6 +5095,81 @@
     "introduced_by": {
       "from": "introduced by",
       "to": "introduced"
+    }
+  },
+  "introPaths": {
+    "title": "How can I reach {{name}}?",
+    "find": "Find a way",
+    "retry": "Try again",
+    "askFirst": "Ask {{name}} first",
+    "askFirstDescription": "Ask {{name}} first. {{name}} {{relation}} {{next}}.",
+    "personStep": "Open {{name}}",
+    "companyStep": "Open {{name}}, shared employer",
+    "worksAt": "works at",
+    "employs": "employs",
+    "alreadyKnown": "You already know {{name}}.",
+    "noOrigins": "Mark the people you know to find who could introduce you.",
+    "markPeople": "Mark people you know",
+    "noPath_one": "No path within {{count}} introduction.",
+    "noPath_other": "No path within {{count}} introductions.",
+    "unnamed": "Unnamed",
+    "errors": {
+      "targetRequired": "Choose a contact to reach.",
+      "sameEntity": "The start and the contact to reach must differ.",
+      "searchFailed": "Could not find a way. Try again."
+    },
+    "relationSentence": {
+      "knows": {
+        "from": "knows",
+        "to": "knows"
+      },
+      "colleague_of": {
+        "from": "is a colleague of",
+        "to": "is a colleague of"
+      },
+      "classmate_of": {
+        "from": "is a classmate of",
+        "to": "is a classmate of"
+      },
+      "neighbor_of": {
+        "from": "is a neighbor of",
+        "to": "is a neighbor of"
+      },
+      "family_of": {
+        "from": "is family of",
+        "to": "is family of"
+      },
+      "reports_to": {
+        "from": "reports to",
+        "to": "manages"
+      },
+      "manages": {
+        "from": "manages",
+        "to": "reports to"
+      },
+      "mentored_by": {
+        "from": "is mentored by",
+        "to": "mentors"
+      },
+      "referred_by": {
+        "from": "was referred by",
+        "to": "referred"
+      },
+      "introduced_by": {
+        "from": "was introduced by",
+        "to": "introduced"
+      }
+    },
+    "company": {
+      "title": "How can I reach someone at {{name}}?",
+      "toReach": "to reach {{name}}",
+      "askFirstToReach": "Ask {{name}} first to reach {{employee}}.",
+      "knownEmployee": "You already know {{name}} there",
+      "noEmployees": "{{name}} has no current employees.",
+      "knownCount_one": "You already know {{count}} person at {{org}}.",
+      "knownCount_other": "You already know {{count}} people at {{org}}.",
+      "moreKnown_one": "and {{count}} more",
+      "moreKnown_other": "and {{count}} more"
     }
   }
 }

@@ -34,6 +34,8 @@ import type {
 import type {
   HybridSearchOptions,
   HybridSearchResult,
+  IntroPathQuery,
+  IntroPathsResult,
   SearchService,
 } from '../SearchService.types';
 import type {
@@ -56,9 +58,16 @@ import {
   type AgentReadScope,
 } from '../../../types/kg/agentReadScope';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
+import { RelationRepository } from '../../../repositories/RelationRepository';
+import { IntroPathRepository } from '../../../repositories/relation/IntroPathRepository';
+import { IntroPathService } from '../search/IntroPathService';
+import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
 import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
 import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
+import { createPersonDuplicateRule } from '../validation/personRelationRules';
+import type { PersonDuplicateRefusal } from '../validation/RelationshipValidator.types';
+import type { PersonRelationType } from '../../../shared/relations/personRelationTypes';
 
 /** The services an `AgentReadService` delegates to, narrowed to their reads. */
 export interface AgentReadServiceDeps {
@@ -68,10 +77,7 @@ export interface AgentReadServiceDeps {
   entityService: Pick<EntityService, 'queryEntities'>;
   relationshipService: Pick<
     RelationshipService,
-    | 'getEntityRelations'
-    | 'findPath'
-    | 'findCommonConnections'
-    | 'queryRelations'
+    'getEntityRelations' | 'findCommonConnections' | 'queryRelations'
   >;
   searchService: Pick<
     SearchService,
@@ -131,10 +137,15 @@ function isCompanyReason(reason: { type?: string; field?: string }): boolean {
 
 export class AgentReadService {
   private readonly entityQueryRepo: EntityQueryRepository;
+  private readonly relationRepo: RelationRepository;
   private readonly scopeRepo: AgentScopeRepository;
+  /** Story 95.6: the app's intro-path finder, read through the scope. */
+  private readonly introPaths: IntroPathService;
 
   constructor(private readonly deps: AgentReadServiceDeps) {
     this.entityQueryRepo = new EntityQueryRepository(deps.db);
+    this.relationRepo = new RelationRepository(deps.db);
+    this.introPaths = new IntroPathService(new IntroPathRepository(deps.db));
     this.scopeRepo = deps.scopeRepository;
   }
 
@@ -295,14 +306,70 @@ export class AgentReadService {
     );
   }
 
-  /** `find-path`: a hidden node is never expanded. */
+  /**
+   * Story 95.3 — `get-contact`'s `known_personally`: whether the user marked
+   * this contact "I know them" (a current `knows` row from the User). Only
+   * the boolean leaves: the User entity stays hidden to agents, and a contact
+   * outside the scope reads as false.
+   */
+  async isKnownPersonally(
+    scope: AgentReadScope,
+    contactId: string
+  ): Promise<boolean> {
+    if (!(await this.getEntity(scope, contactId))) return false;
+    return (
+      this.relationRepo.findKnownPersonallyMarker(contactId)?.is_current ===
+      true
+    );
+  }
+
+  /**
+   * Story 95.7 — `link-contacts`' duplicate check, before it proposes: the
+   * stored relation that already holds the fact `from -[type]-> to` (same
+   * direction, or the reverse / inverse; current or ended), as the one 95.1
+   * rule (`createPersonDuplicateRule`) finds it, or null when none does.
+   * Read-only. An endpoint that is not (or no longer) in scope answers
+   * `{ missing: id }`, never null: a fact must not read as "not recorded"
+   * because an endpoint vanished between the caller's load and this read.
+   */
+  async findRecordedPersonFact(
+    scope: AgentReadScope,
+    request: { from_id: string; to_id: string; type: PersonRelationType }
+  ): Promise<
+    { existing: PersonDuplicateRefusal } | { missing: string } | null
+  > {
+    const [from, to] = await Promise.all([
+      this.getEntity(scope, request.from_id),
+      this.getEntity(scope, request.to_id),
+    ]);
+    if (!from) return { missing: request.from_id };
+    if (!to) return { missing: request.to_id };
+    const verdict = await createPersonDuplicateRule(
+      this.deps.db,
+      request.type
+    ).validate({
+      from_entity_id: request.from_id,
+      to_entity_id: request.to_id,
+      relation_type: request.type,
+      from_entity: from,
+      to_entity: to,
+    });
+    return verdict.duplicate ? { existing: verdict.duplicate } : null;
+  }
+
+  /**
+   * `find-path` (Story 95.6): the app's intro paths (`IntroPathService`, the
+   * one behind `kg:search:findAllPaths`) over the in-scope graph — an entity
+   * outside the scope is never walked, an origin, a target or returned.
+   */
   findPath(
     scope: AgentReadScope,
-    from: string,
-    to: string,
-    maxDepth: number
-  ): Promise<ServiceResult<Relation[][]>> {
-    return this.deps.relationshipService.findPath(from, to, maxDepth, scope);
+    query: IntroPathQuery
+  ): Promise<ServiceResult<IntroPathsResult>> {
+    return safeExecute(() => this.introPaths.findPaths(query, scope), {
+      service: 'AgentReadService',
+      operation: 'findPath',
+    });
   }
 
   /** `common-connections`: shared entities in scope. */

@@ -48,6 +48,7 @@ export const TOOL_PROJECTIONS: {
   'find-contacts': obj({ contacts: arr(contact), total: v }),
   'get-contact': obj({
     contact,
+    known_personally: v,
     relationships: arr(
       obj({
         type: v,
@@ -81,8 +82,20 @@ export const TOOL_PROJECTIONS: {
     truncated: v,
   }),
   'find-path': obj({
-    paths: arr(arr(obj({ type: v, from: ref(), to: ref() }))),
+    paths: arr(
+      obj({
+        entities: arr(ref()),
+        hops: arr(obj({ type: v, from: ref(), to: ref() })),
+        introductions: v,
+      })
+    ),
+    ask_first: ref('Contact'),
     found: v,
+    already_known: v,
+    no_origins: v,
+    target_kind: v,
+    known_employee_ids: arr(ref('Contact')),
+    no_employees: v,
   }),
   'common-connections': obj({
     connections: arr(entity),
@@ -186,15 +199,19 @@ export const TOOL_PROJECTIONS: {
     reason: v,
     message: v,
   }),
+  // Story 95.7: a proposal (or the relation already recorded), never a
+  // created relation.
   'link-contacts': obj({
     ...WRITE_RESULT,
-    relation: obj({
-      id: v,
+    suggestion_id: v,
+    proposal: obj({
       type: v,
       from: contact,
       to: contact,
       context: freeText(),
     }),
+    existing: obj({ type: v, from: contact, to: contact, ended: v }),
+    message: v,
   }),
   'remove-relation': obj({
     ...WRITE_RESULT,

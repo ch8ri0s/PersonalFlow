@@ -87,11 +87,11 @@ describe('RelationStatsRepository network stats', () => {
     }
   });
 
-  const createEntity = (id: string): void => {
+  const createEntity = (id: string, type = 'Contact'): void => {
     db.prepare(
       `INSERT INTO entities (id, type, name, created_at, updated_at)
-       VALUES (?, 'Contact', ?, datetime('now'), datetime('now'))`
-    ).run(id, id);
+       VALUES (?, ?, ?, datetime('now'), datetime('now'))`
+    ).run(id, type, id);
   };
 
   const createRelation = (
@@ -169,6 +169,46 @@ describe('RelationStatsRepository network stats', () => {
     it('normalizes to 0 for an isolated entity', () => {
       createEntity('lonely');
       expect(repository.getSecondDegreeConnectionCount('lonely')).toBe(0);
+    });
+  });
+
+  describe('"I know them" marker (Story 95.3)', () => {
+    // a–b real edge; the user marked b (me → b knows) and a (me → a knows).
+    const seedMarked = (): void => {
+      createEntity('me', 'User');
+      createEntity('a');
+      createEntity('b');
+      createRelation('r1', 'a', 'b', 'knows');
+      createRelation('m1', 'me', 'b', 'knows');
+      createRelation('m2', 'me', 'a', 'knows');
+    };
+
+    it('getBidirectionalCountByType ignores the marker on the subject', () => {
+      seedMarked();
+      expect(repository.getBidirectionalCountByType('a')).toEqual([
+        { relation_type: 'knows', count: 1 },
+      ]);
+    });
+
+    it('getSecondDegreeConnectionCount never reaches the user through a marked neighbour', () => {
+      seedMarked();
+      expect(repository.getSecondDegreeConnectionCount('a')).toBe(0);
+    });
+
+    it('getRelationshipStats leaves the marker out of incoming and total', () => {
+      seedMarked();
+      expect(repository.getRelationshipStats('b')).toEqual({
+        total: 1,
+        byType: {},
+        incoming: 1,
+        outgoing: 0,
+      });
+      expect(repository.getRelationshipStats('me')).toEqual({
+        total: 0,
+        byType: {},
+        incoming: 0,
+        outgoing: 0,
+      });
     });
   });
 });

@@ -20,6 +20,7 @@ import type {
   RelationUpdateData,
   RelationSearchOptions,
   RelationEdge,
+  ContactPersonRelation,
   EntityWithRelations,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -147,6 +148,17 @@ export class RelationRepositoryFacade
     limit?: number
   ): RelationEdge[] {
     return this.queryRepo.getGraphEdgesForEntities(entityIds, limit);
+  }
+  listPersonRelationsForContact(contactId: string): ContactPersonRelation[] {
+    return this.queryRepo.listPersonRelationsForContact(contactId);
+  }
+  findUserEntityId(): string | null {
+    return this.queryRepo.findUserEntityId();
+  }
+  findKnownPersonallyMarker(
+    contactId: string
+  ): { id: string; from_entity_id: string; is_current: boolean } | null {
+    return this.queryRepo.findKnownPersonallyMarker(contactId);
   }
 
   // ────── Graph (RelationGraphRepository) ──────

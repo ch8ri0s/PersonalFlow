@@ -21,6 +21,19 @@ vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
+// Stable spies: the hook keeps the toast service in a ref.
+const { toastSpy } = vi.hoisted(() => ({
+  toastSpy: {
+    success: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+  },
+}));
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => toastSpy,
+}));
+
 vi.mock('../../../../src/renderer/src/services/UnifiedDataService', () => ({
   dataService: {
     notifyExternalChange: vi.fn(),
@@ -126,6 +139,34 @@ describe('useSuggestions', () => {
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ operation: 'created', entityId: 'entity-1' })
     );
+  });
+
+  it('approveSuggestion: a new_relation already recorded shows "Already recorded" from result.data, not the generic toast (Story 95.7)', async () => {
+    const hook = await mountWithList(['a', 'b']);
+    client.approve.mockResolvedValue({
+      success: true,
+      data: {
+        suggestion: { ...makeSuggestion('a'), suggestionType: 'new_relation' },
+        // camelCase, as the typed client delivers it.
+        duplicate: {
+          fromEntityId: 'ben',
+          fromName: 'Ben Ortiz',
+          toEntityId: 'ana',
+          toName: 'Ana Ruiz',
+          relationType: 'manages',
+          isEnded: false,
+        },
+      },
+    });
+
+    await act(async () => {
+      await hook.result.current.approveSuggestion('a');
+    });
+
+    expect(toastSpy.info).toHaveBeenCalledWith('Nothing added', {
+      description: 'Already recorded: Ben Ortiz manages Ana Ruiz.',
+    });
+    expect(toastSpy.success).not.toHaveBeenCalled();
   });
 
   it('approveSuggestion returns null and does not mutate the list on failure', async () => {

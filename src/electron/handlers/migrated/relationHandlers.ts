@@ -34,6 +34,71 @@ export function registerRelationHandlers(
     },
   });
 
+  // End a relation (Story 95.2): valid_to = today's local date in main,
+  // is_current = 0. The facade announces both endpoints on kg:change.
+  factory.register({
+    channel: 'kg:relation:end',
+    schema: schemas.relation.end,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.endRelation(
+        params.id,
+        todayLocalIsoDate()
+      );
+    },
+  });
+
+  // Soft-delete a relation, current or ended (Story 95.2).
+  factory.register({
+    channel: 'kg:relation:delete',
+    schema: schemas.relation.delete,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.deleteRelation(params.id);
+    },
+  });
+
+  // The contact profile's person relations, both directions (Story 95.2).
+  factory.register({
+    channel: 'kg:relation:listForContact',
+    schema: schemas.relation.listForContact,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.listPersonRelationsForContact(
+        params.contact_id
+      );
+    },
+  });
+
+  // "I know them" (Story 95.3): a knows relation from the User to the contact.
+  factory.register({
+    channel: 'kg:relation:getKnownPersonally',
+    schema: schemas.relation.getKnownPersonally,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.getKnownPersonally(params.contact_id);
+    },
+  });
+
+  // On creates or reopens the marker; off ends it as of today's local date.
+  factory.register({
+    channel: 'kg:relation:setKnownPersonally',
+    schema: schemas.relation.setKnownPersonally,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.setKnownPersonally(
+        params.contact_id,
+        params.known,
+        todayLocalIsoDate()
+      );
+    },
+  });
+
   // Relation Traverse
   factory.register({
     channel: 'kg:relation:traverse',
@@ -192,4 +257,11 @@ export function registerRelationHandlers(
   });
 
   logger.info('Relationship handlers registered with factory');
+}
+
+/** Today's date in the machine's local time zone, as `YYYY-MM-DD`. */
+export function todayLocalIsoDate(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
 }

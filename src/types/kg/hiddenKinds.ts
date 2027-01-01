@@ -22,6 +22,19 @@ export function visibleRelationTypeSql(column = 'relation_type'): string {
   return `${column} NOT IN (${quoted(HIDDEN_RELATION_TYPES)})`;
 }
 
+/**
+ * Story 95.3 — `NOT (…)` predicate excluding the "I know them" marker: a
+ * `knows` row whose `from` is the `User` entity. It records the user's own
+ * acquaintance, not an edge between two records, so generic traversals
+ * (degree connections, network CTEs, graph edges) must not walk it. `alias`
+ * is the relations table reference (alias or `relations`).
+ */
+export function notKnownPersonallyMarkerSql(alias = 'relations'): string {
+  return `NOT (${alias}.relation_type = 'knows' AND EXISTS (
+    SELECT 1 FROM entities kpm_user
+    WHERE kpm_user.id = ${alias}.from_entity_id AND kpm_user.type = 'User'))`;
+}
+
 /** `col NOT IN ('Task')` for an entities.type column reference. */
 export function visibleEntityTypeSql(column = 'type'): string {
   return `${column} NOT IN (${quoted(HIDDEN_ENTITY_TYPES)})`;

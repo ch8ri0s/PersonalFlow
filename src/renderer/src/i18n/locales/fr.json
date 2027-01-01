@@ -353,7 +353,7 @@
         "legacy-unnamed": "un assistant sans nom"
       },
       "emptyTitle": "Aucune suggestion des assistants",
-      "emptyDescription": "Les contacts proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
+      "emptyDescription": "Les contacts et les liens proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
     },
     "duplicate": {
       "flag": "Doublon possible de {{name}}",
@@ -409,6 +409,17 @@
       "tags": "Tags : {{tags}}",
       "linkedin": "LinkedIn : {{url}}",
       "note": "Note : {{excerpt}}"
+    },
+    "relation": {
+      "type": "Lien proposé",
+      "title": "Relation proposée",
+      "context": "Contexte : {{context}}",
+      "accepted": "Acceptée : la relation figure sur les deux profils.",
+      "acceptedNoop": "Acceptée, rien n'a été ajouté.",
+      "dismissed": "Rejetée : aucune relation n'a été ajoutée.",
+      "acceptSuccess": "Relation ajoutée",
+      "acceptDescription": "Elle figure désormais sur le profil des deux contacts.",
+      "acceptedDuplicate": "Rien n'a été ajouté"
     }
   },
   "contacts": {
@@ -749,6 +760,52 @@
       "merge": "{{count}} fiches fusionnées : {{names}}",
       "mergeUnnamed": "{{count}} fiches fusionnées",
       "undone": "Annulée"
+    },
+    "relationships": {
+      "title": "Relations",
+      "empty": "Aucune relation pour l’instant",
+      "loading": "Chargement des relations…",
+      "loadError": "Impossible de charger les relations",
+      "add": "Ajouter une relation",
+      "currentList": "Relations actuelles",
+      "pastList": "Relations passées",
+      "past": "Passées ({{count}})",
+      "added": "Ajoutée le {{date}}",
+      "ended": "Terminée le {{date}}",
+      "end": "Terminer",
+      "endLabel": "Terminer la relation : {{relation}} {{name}}",
+      "endError": "Impossible de terminer la relation",
+      "delete": "Supprimer",
+      "deleteLabel": "Supprimer la relation : {{relation}} {{name}}",
+      "deleteError": "Impossible de supprimer la relation",
+      "confirmDeleteTitle": "Supprimer cette relation ?",
+      "confirmDeleteMessage": "« {{relation}} {{name}} » sera retirée des deux profils. Pour la garder dans l’historique, terminez-la plutôt.",
+      "unnamed": "Contact sans nom",
+      "dialogTitle": "Ajouter une relation",
+      "dialogDescription": "Choisissez un contact et la relation de {{name}} avec ce contact.",
+      "pickerLabel": "Contact",
+      "pickerPlaceholder": "Rechercher des contacts…",
+      "pickerResults": "Contacts correspondants",
+      "pickerNoMatches": "Aucun contact correspondant",
+      "pickerChange": "Changer",
+      "pickerChangeLabel": "Changer de contact (actuellement {{name}})",
+      "typeLabel": "Type de relation",
+      "typePlaceholder": "Choisir un type",
+      "save": "Ajouter",
+      "saving": "Ajout…",
+      "saveError": "Impossible d’ajouter la relation",
+      "noCurrent": "Aucune relation actuelle",
+      "confirmDeletePastMessage": "« {{relation}} {{name}} » sera retirée des deux profils, historique sous Passées compris.",
+      "duplicate": "Déjà enregistrée : {{from}} {{relation}} {{to}}.",
+      "duplicateEnded": "Elle est terminée et figure sous Passées ; supprimez-la là pour pouvoir l’ajouter à nouveau."
+    },
+    "knowPersonally": {
+      "label": "Je connais cette personne",
+      "saveError": "Impossible de mettre à jour « Je connais cette personne »",
+      "loadError": "Impossible de charger « Je connais cette personne »"
+    },
+    "filters": {
+      "knownPersonally": "Personnes que je connais"
     }
   },
   "settings": {
@@ -1234,7 +1291,7 @@
             "search-graph": "Rechercher dans le réseau",
             "query-entities": "Lister des fiches",
             "get-relations": "Lire les relations",
-            "find-path": "Trouver un chemin entre contacts",
+            "find-path": "Trouver des chemins d’introduction vers une personne ou une organisation",
             "common-connections": "Trouver des relations communes",
             "find-duplicates": "Trouver des doublons",
             "crm-summary": "Résumer le CRM",
@@ -4937,7 +4994,7 @@
       "query-entities_other": "{{host}} a listé {{count}} fiches.",
       "get-relations_one": "{{host}} a lu les relations de {{count}} fiche.",
       "get-relations_other": "{{host}} a lu les relations de {{count}} fiches.",
-      "find-path": "{{host}} a cherché un chemin entre deux contacts.",
+      "find-path": "{{host}} a cherché un chemin d’introduction.",
       "common-connections_one": "{{host}} a trouvé {{count}} relation commune.",
       "common-connections_other": "{{host}} a trouvé {{count}} relations communes.",
       "find-duplicates_one": "{{host}} a cherché des doublons et lu {{count}} fiche.",
@@ -5038,6 +5095,81 @@
     "introduced_by": {
       "from": "présenté par",
       "to": "a présenté"
+    }
+  },
+  "introPaths": {
+    "title": "Comment joindre {{name}} ?",
+    "find": "Trouver un chemin",
+    "retry": "Réessayer",
+    "askFirst": "Demandez d'abord à {{name}}",
+    "askFirstDescription": "Demandez d'abord à {{name}}. {{name}} {{relation}} {{next}}.",
+    "personStep": "Ouvrir {{name}}",
+    "companyStep": "Ouvrir {{name}}, employeur commun",
+    "worksAt": "travaille chez",
+    "employs": "emploie",
+    "alreadyKnown": "Vous connaissez déjà {{name}}.",
+    "noOrigins": "Indiquez les personnes que vous connaissez pour trouver qui pourrait vous présenter.",
+    "markPeople": "Indiquer les personnes que je connais",
+    "noPath_one": "Aucun chemin en {{count}} présentation au plus.",
+    "noPath_other": "Aucun chemin en {{count}} présentations au plus.",
+    "unnamed": "Sans nom",
+    "errors": {
+      "targetRequired": "Choisissez un contact à joindre.",
+      "sameEntity": "Le point de départ et le contact à joindre doivent être différents.",
+      "searchFailed": "Impossible de trouver un chemin. Réessayez."
+    },
+    "relationSentence": {
+      "knows": {
+        "from": "connaît",
+        "to": "connaît"
+      },
+      "colleague_of": {
+        "from": "est collègue de",
+        "to": "est collègue de"
+      },
+      "classmate_of": {
+        "from": "est camarade de classe de",
+        "to": "est camarade de classe de"
+      },
+      "neighbor_of": {
+        "from": "est voisin·e de",
+        "to": "est voisin·e de"
+      },
+      "family_of": {
+        "from": "est de la famille de",
+        "to": "est de la famille de"
+      },
+      "reports_to": {
+        "from": "rend compte à",
+        "to": "encadre"
+      },
+      "manages": {
+        "from": "encadre",
+        "to": "rend compte à"
+      },
+      "mentored_by": {
+        "from": "a pour mentor",
+        "to": "est le mentor de"
+      },
+      "referred_by": {
+        "from": "a été recommandé·e par",
+        "to": "a recommandé"
+      },
+      "introduced_by": {
+        "from": "a été présenté·e par",
+        "to": "a présenté"
+      }
+    },
+    "company": {
+      "title": "Comment joindre quelqu'un chez {{name}} ?",
+      "toReach": "pour joindre {{name}}",
+      "askFirstToReach": "Demandez d'abord à {{name}} pour joindre {{employee}}.",
+      "knownEmployee": "Vous connaissez déjà {{name}} chez {{org}}",
+      "noEmployees": "{{name}} n'a aucun employé actuel.",
+      "knownCount_one": "Vous connaissez déjà {{count}} personne chez {{org}}.",
+      "knownCount_other": "Vous connaissez déjà {{count}} personnes chez {{org}}.",
+      "moreKnown_one": "et {{count}} autre",
+      "moreKnown_other": "et {{count}} autres"
     }
   }
 }

@@ -35,7 +35,7 @@
       {
         "name": "get-contact",
         "title": "Get Contact",
-        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.",
+        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. `known_personally` is true when the user marked the contact as someone they know personally (\"I know them\").",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -54,7 +54,7 @@
       {
         "name": "add-contact",
         "title": "Add Contact",
-        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, a link to another person, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app.",
+        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app. A link between two existing contacts is proposed with link-contacts.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -336,25 +336,27 @@
       {
         "name": "find-path",
         "title": "Find Path",
-        "description": "Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).",
+        "description": "Find how the user can get introduced to a PersonalFLOW contact, or to someone at an organisation — the same ranked intro paths as the app. Paths start from the people the user marked \"I know them\" (or from from_id), use person relations and shared current employers in both directions, and name the person to ask first (ask_first). For an organisation, paths end at its current employees, and the employees the user already knows are listed in known_employee_ids. no_origins means no path can start yet: none of the contacts you can see is marked \"I know them\" — suggest the user mark the people they know. With from_id, paths never pass through people the user marked \"I know them\": the user can ask them directly. Read the walk order from each path's entities; each hop's from/to keeps the stored relation direction.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "from_id": {
-              "type": "string",
-              "description": "Start entity ID"
+              "description": "Optional start contact ID",
+              "type": "string"
             },
             "to_id": {
               "type": "string",
-              "description": "Target entity ID"
+              "description": "Target contact or organisation ID"
             },
             "max_depth": {
-              "description": "Maximum path length (default 3, max 4)",
-              "type": "number"
+              "description": "Most introductions per path (1–4, default 4)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
             }
           },
-          "required": ["from_id", "to_id"]
+          "required": ["to_id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -487,12 +489,62 @@
         "annotations": {
           "readOnlyHint": true
         }
+      },
+      {
+        "name": "link-contacts",
+        "title": "Link Contacts",
+        "description": "Propose how two PersonalFLOW contacts are related, with optional context. Nothing is linked until the user accepts the proposal in PersonalFLOW's Suggestions view, where it reads \"{from} {type} {to}\": the answer is `proposed` with a suggestion_id, or `refused` with a reason: `already_recorded` when the two are already linked this way, current or ended (`existing` names that relation); `already_pending` when the same link already waits for the user (its suggestion_id); `dismissed` when the user dismissed it before; `invalid` for a contact linked to itself; `pending_cap`. Directed types read from `from_id`: `reports_to` (from reports to to; the same fact as `manages` the other way), `manages`, `mentored_by`, `referred_by`, `introduced_by`. `mentored_by`, `referred_by` and `introduced_by` only match a link in the same direction; the other types also match the link read the other way. It only proposes: it never links the contacts directly, and it cannot end or delete a relation.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "from_id": {
+              "type": "string",
+              "description": "Contact entity ID the type is read from"
+            },
+            "to_id": {
+              "type": "string",
+              "description": "The other contact entity ID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "knows",
+                "colleague_of",
+                "classmate_of",
+                "neighbor_of",
+                "family_of",
+                "reports_to",
+                "manages",
+                "mentored_by",
+                "referred_by",
+                "introduced_by"
+              ],
+              "description": "How from_id is related to to_id"
+            },
+            "context": {
+              "description": "Why you think so, shown to the user (e.g., \"Both on the 2024 Web Summit panel\"; at most 2000 characters)",
+              "type": "string",
+              "maxLength": 2000
+            },
+            "origin": {
+              "description": "Where you learned of this link: 'user_request' (the user told you), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
+              "type": "string",
+              "enum": ["user_request", "pasted_content", "host_connector"]
+            }
+          },
+          "required": ["from_id", "to_id", "type"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
       }
     ],
-    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nRead tools: find-contacts, get-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network.\nProposing a contact: add-contact.\nQueueing suggestions: propose-contact, propose-batch.\n\nAssistants are not given Update Contact, Add Note, Record Interaction, Link Contacts or End Relation, and never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact or a link is waiting for their approval, never that it was added.\n\nRead tools: find-contacts, get-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network.\nProposing contacts and links: add-contact, link-contacts.\nQueueing suggestions: propose-contact, propose-batch.\n\nAssistants are not given Update Contact, Add Note, Record Interaction or End Relation, and never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
   },
   "slim": {
     "tools": [],
-    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact is waiting for their approval, never that it was added.\n\nAssistants never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
+    "instructions": "PersonalFLOW is the user's private CRM, on their own computer. This server's tool list, its tool descriptions and these instructions come from the PersonalFLOW app installed now, so they are current. A PersonalFLOW skill may be older: where it disagrees with them, follow the server.\n\nWrites only propose: nothing is saved until the user approves it in PersonalFLOW. Say a contact or a link is waiting for their approval, never that it was added.\n\nAssistants never merge or delete. When a change needs a tool this server does not list, say what should change; the user makes it in the PersonalFLOW app. No setting turns on a tool the server does not list.\n\nWhen PersonalFLOW is closed, start-personalflow opens it. When a call fails, relay its message in your own words and do not retry in a loop."
   }
 }

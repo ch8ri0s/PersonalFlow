@@ -188,6 +188,13 @@ export class SuggestionWorkflowService {
       db: this.db,
     });
 
+    if (outcome.payload_patch) {
+      await this.suggestionRepo.updatePayload(suggestionId, {
+        ...suggestion.payload,
+        ...outcome.payload_patch,
+      });
+    }
+
     const approvedSuggestion = await this.suggestionRepo.approve(
       suggestionId,
       userId

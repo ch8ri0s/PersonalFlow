@@ -127,20 +127,23 @@ describe('Task exclusion from graph, paths, dedup and search (AC-208)', () => {
   });
 
   describe('path finding', () => {
-    it('RelationshipService.findPath finds no route out of a Task', async () => {
-      const result = await rel.findPath(T, A, 3);
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual([]);
-    });
-
     it('SearchService.findPath finds no A-B route via the Task', async () => {
-      const result = await search.findPath(A, B, 4);
+      const result = await search.findPath({
+        from_entity_id: A,
+        to_entity_id: B,
+        max_depth: 4,
+      });
       expect(result.success).toBe(true);
       expect(result.data!.found).toBe(false);
     });
 
     it('SearchService.findAllPaths finds no A-B route via the Task', async () => {
-      const result = await search.findAllPaths(A, B, 4, 5);
+      const result = await search.findAllPaths({
+        from_entity_id: A,
+        to_entity_id: B,
+        max_depth: 4,
+        max_paths: 5,
+      });
       expect(result.success).toBe(true);
       expect(result.data!.found).toBe(false);
     });

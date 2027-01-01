@@ -19,6 +19,8 @@ import { dataService } from '../../services/UnifiedDataService';
 import { suggestionClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import type { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
+import type { DuplicateRelationRefusal } from '../../ipc/operations/relationOperations';
+import { showApprovalToast } from './approvalToast';
 
 /**
  * Suggestion types that can be extracted by AI
@@ -30,7 +32,9 @@ export type SuggestionType =
   | 'email'
   | 'phone'
   // Story 55.6 — "possible job change — verify on LinkedIn" hint.
-  | 'job_change';
+  | 'job_change'
+  // Story 95.7 — a person relation an assistant proposed.
+  | 'new_relation';
 
 /**
  * Status of a suggestion in the approval workflow
@@ -64,6 +68,8 @@ export interface ApprovalResult {
     id: string;
     [key: string]: unknown;
   };
+  /** Story 95.7: a relation proposal accepted while already recorded. */
+  duplicate?: DuplicateRelationRefusal;
 }
 
 /**
@@ -141,13 +147,15 @@ export function useSuggestions(
     useState<SuggestionQueryOptions>(initialQueryOptions);
 
   const toastService = useToast();
-  const { tSuggestions } = useTranslation();
+  const { t, tSuggestions } = useTranslation();
 
   // Refs to break dependency cycles — callbacks read latest values without re-creating
   const queryOptionsRef = useRef(queryOptions);
   queryOptionsRef.current = queryOptions;
   const tSuggestionsRef = useRef(tSuggestions);
   tSuggestionsRef.current = tSuggestions;
+  const tRef = useRef(t);
+  tRef.current = t;
   const toastRef = useRef(toastService);
   toastRef.current = toastService;
   // Latest-wins guards: only the newest list / counts request may write state.
@@ -268,9 +276,7 @@ export function useSuggestions(
             entityId,
           });
 
-          toast.success(ts('approveSuccess'), {
-            description: ts('approveDescription'),
-          });
+          showApprovalToast(toast, { t: tRef.current, ts }, result.data);
 
           return result.data;
         } else {

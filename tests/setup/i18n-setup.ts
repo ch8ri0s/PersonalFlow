@@ -38,6 +38,10 @@ i18n.use(initReactI18next).init({
         import: enLocale.import,
         // Story 95.1: person-to-person relation wording — the real catalog
         relationTypes: enLocale.relationTypes,
+        // Story 95.4: "How can I reach {name}?" — the real catalog
+        introPaths: enLocale.introPaths,
+        alternatePaths: enLocale.alternatePaths,
+        connectionPath: enLocale.connectionPath,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -75,6 +79,11 @@ i18n.use(initReactI18next).init({
         },
         contacts: {
           title: 'Contacts',
+          // Story 95.2: the profile's Relationships card — the real catalog
+          relationships: enLocale.contacts.relationships,
+          // Story 95.3: "I know them" and the "People I know" filter
+          knowPersonally: enLocale.contacts.knowPersonally,
+          filters: enLocale.contacts.filters,
           activity: {
             tabLabel: 'Activity',
             filterLabel: 'Activity types',
@@ -230,6 +239,8 @@ i18n.use(initReactI18next).init({
           duplicate: enLocale.suggestions.duplicate,
           // Story 77.4: an add-contact proposal's phones, job title, note.
           proposalFields: enLocale.suggestions.proposalFields,
+          // Story 95.7: a relation an assistant proposed.
+          relation: enLocale.suggestions.relation,
         },
         intelligence: {
           confidence: 'confidence',

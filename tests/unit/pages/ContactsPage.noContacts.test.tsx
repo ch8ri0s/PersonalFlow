@@ -7,7 +7,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -74,6 +74,8 @@ function makeLogic(overrides: Record<string, unknown> = {}) {
     handleCompanyFilterChange: vi.fn(),
     verificationStale: false,
     toggleVerificationStale: vi.fn(),
+    knownPersonally: false,
+    toggleKnownPersonally: vi.fn(),
     handleAddContact: vi.fn(),
     handleEditContact: vi.fn(),
     handleDeleteContact: vi.fn(),
@@ -96,7 +98,7 @@ function makeLogic(overrides: Record<string, unknown> = {}) {
 }
 
 function renderPage() {
-  render(
+  return render(
     <MemoryRouter initialEntries={['/contacts']}>
       <ContactsPage />
     </MemoryRouter>
@@ -165,6 +167,40 @@ describe('ContactsPage — no contacts (Story 90.8)', () => {
     expect(screen.queryByTestId('empty-choices')).not.toBeInTheDocument();
   });
 
+  it('the "People I know" filter with no rows keeps the table (Story 95.3)', () => {
+    logic.value = makeLogic({ knownPersonally: true });
+    renderPage();
+
+    expect(screen.getByTestId('table')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-choices')).not.toBeInTheDocument();
+  });
+
+  it('the "People I know" button shows its pressed state and toggles (Story 95.3)', () => {
+    const toggleKnownPersonally = vi.fn();
+    logic.value = makeLogic({
+      contacts: [{ id: 'p1' }],
+      totalContacts: 1,
+      toggleKnownPersonally,
+    });
+    const { unmount } = renderPage();
+
+    const button = screen.getByRole('button', { name: 'People I know' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    expect(toggleKnownPersonally).toHaveBeenCalledTimes(1);
+    unmount();
+
+    logic.value = makeLogic({
+      contacts: [{ id: 'p1' }],
+      totalContacts: 1,
+      knownPersonally: true,
+    });
+    renderPage();
+    expect(
+      screen.getByRole('button', { name: 'People I know' })
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('a typed-records filter with no rows keeps the table', () => {
     recordsState.filterActive = true;
     renderPage();
@@ -197,6 +233,7 @@ describe('isNoContactsState', () => {
     searchQuery: '',
     companyFilter: null,
     verificationStale: false,
+    knownPersonally: false,
     recordsFilterActive: false,
     contactCount: 0,
     totalContacts: 0,
@@ -212,6 +249,7 @@ describe('isNoContactsState', () => {
     ['a search', { searchQuery: 'a' }],
     ['a company filter', { companyFilter: 'co-1' }],
     ['the stale filter', { verificationStale: true }],
+    ['the "People I know" filter', { knownPersonally: true }],
     ['a typed-records filter', { recordsFilterActive: true }],
     ['contacts on the page', { contactCount: 1 }],
     ['contacts in total', { totalContacts: 3 }],

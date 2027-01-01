@@ -120,4 +120,39 @@ describe('merge: person relations held in reverse (real services, Story 95.1)', 
       relation_type: 'reports_to',
     });
   });
+  it('does not roll back when the survivor holds the fact as an ended row (95.2)', async () => {
+    const a = await contact('Ana Ruiz');
+    const b = await contact('A. Ruiz');
+    const c = await contact('Cleo Diaz');
+    await relate(c, a, 'knows');
+    const ended = rawDb
+      .prepare(
+        `SELECT id FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'knows'`
+      )
+      .get(c, a) as { id: string };
+    const endResult = await relationshipService.endRelation(
+      ended.id,
+      '2026-12-01'
+    );
+    expect(endResult.success).toBe(true);
+    await relate(b, c, 'knows');
+
+    const transferred = await mergeOps.transferEntityRelations(b, a);
+
+    expect(transferred).toBe(0);
+    const undeleted = rawDb
+      .prepare(
+        `SELECT from_entity_id, to_entity_id, is_current FROM relations
+         WHERE relation_type = 'knows' AND deleted_at IS NULL`
+      )
+      .all() as Array<{
+      from_entity_id: string;
+      to_entity_id: string;
+      is_current: number;
+    }>;
+    // One row per fact: the survivor's ended row stays; the duplicate's edge is gone.
+    expect(undeleted).toEqual([
+      { from_entity_id: c, to_entity_id: a, is_current: 0 },
+    ]);
+  });
 });

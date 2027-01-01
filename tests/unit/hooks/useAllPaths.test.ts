@@ -1,13 +1,14 @@
 /**
  * Tests for useAllPaths hook
  *
- * Story 3.7: View Relationship Chain Between Entities (AC #3)
+ * Story 3.7 (alternate paths), reworked by Story 95.4: the search starts at
+ * the target, origins are optional, and the hook carries the ask-first,
+ * already-known and no-origin answers.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
-// Mock IPC clients
 const mockFindAllPaths = vi.fn();
 const mockGetBatch = vi.fn();
 
@@ -21,498 +22,460 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 }));
 
 import { useAllPaths } from '../../../src/renderer/src/hooks/domain/useAllPaths';
+import { deepTransformKeysToCamel } from '../../../src/renderer/src/ipc/transforms';
+import type {
+  IntroPath,
+  IntroPathsResult,
+} from '../../../src/services/kg/SearchService.types';
+
+// Fixtures are typed as the main-side result and go through the same
+// snake→camel transform the typed client applies, so a renamed backend key
+// fails here.
+const employerPath: IntroPath = {
+  path: ['contact-1', 'company-1', 'contact-2'],
+  relations: [
+    {
+      id: 'rel-1',
+      from_entity_id: 'contact-1',
+      to_entity_id: 'company-1',
+      relation_type: 'works_at',
+    },
+    {
+      id: 'rel-2',
+      from_entity_id: 'contact-2',
+      to_entity_id: 'company-1',
+      relation_type: 'works_at',
+    },
+  ],
+  introductions: 1,
+  weight: 3,
+};
+
+const directPath: IntroPath = {
+  path: ['contact-3', 'contact-2'],
+  relations: [
+    {
+      id: 'rel-3',
+      from_entity_id: 'contact-3',
+      to_entity_id: 'contact-2',
+      relation_type: 'knows',
+    },
+  ],
+  introductions: 1,
+  weight: 2,
+};
+
+const answer = (overrides: Partial<IntroPathsResult> = {}) => {
+  const result: IntroPathsResult = {
+    found: true,
+    paths: [employerPath, directPath],
+    totalPathsFound: 2,
+    ask_first_id: 'contact-1',
+    already_known: false,
+    no_origins: false,
+    target_kind: 'contact',
+    known_employee_ids: [],
+    no_employees: false,
+    ...overrides,
+  };
+  return { success: true, data: deepTransformKeysToCamel(result) };
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
-
-  // Default mock responses
-  mockGetBatch.mockResolvedValue({
-    success: true,
-    data: [
-      {
-        id: 'contact-1',
-        entityType: 'Contact',
-        properties: { first_name: 'John', last_name: 'Doe' },
-      },
-      {
-        id: 'company-1',
-        entityType: 'Company',
-        properties: { name: 'Acme Corp' },
-      },
-      {
-        id: 'contact-2',
-        entityType: 'Contact',
-        properties: { first_name: 'Jane', last_name: 'Smith' },
-      },
-    ],
-  });
+  // `kg:entity:getBatch` projects contacts (displayName, firstName) and
+  // companies (name), without an entity type.
+  mockGetBatch.mockImplementation(({ ids }: { ids: string[] }) =>
+    Promise.resolve({
+      success: true,
+      data: ids
+        .map(
+          (id) =>
+            ({
+              'contact-1': {
+                id,
+                displayName: 'John Doe',
+                firstName: 'John',
+                lastName: 'Doe',
+              },
+              'company-1': { id, name: 'Acme Corp' },
+              'contact-2': { id, firstName: 'Jane', lastName: 'Smith' },
+              'contact-3': { id, displayName: 'Cleo Park', firstName: 'Cleo' },
+            })[id]
+        )
+        .filter(Boolean),
+    })
+  );
 });
 
 describe('useAllPaths', () => {
-  describe('initial state', () => {
-    it('should initialize with default values', () => {
-      const { result } = renderHook(() => useAllPaths());
+  it('initializes empty', () => {
+    const { result } = renderHook(() => useAllPaths());
 
-      expect(result.current.allPaths).toEqual([]);
-      expect(result.current.selectedPathIndex).toBe(0);
-      expect(result.current.totalPathsFound).toBe(0);
-      expect(result.current.found).toBe(false);
-      expect(result.current.isLoading).toBe(false);
-      expect(result.current.error).toBeNull();
-      expect(result.current.entities).toEqual([]);
-      expect(result.current.relations).toEqual([]);
-      expect(result.current.degreeOfSeparation).toBe(0);
+    expect(result.current).toMatchObject({
+      allPaths: [],
+      selectedPathIndex: 0,
+      totalPathsFound: 0,
+      found: false,
+      askFirstId: null,
+      alreadyKnown: false,
+      noOrigins: false,
+      targetKind: 'contact',
+      knownEmployees: [],
+      noEmployees: false,
+      searched: false,
+      isLoading: false,
+      error: null,
+      entities: [],
+      relations: [],
+      degreeOfSeparation: 0,
+      pathLengths: [],
     });
   });
 
-  describe('searchPaths', () => {
-    it('should find all paths between two entities', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'company-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-                {
-                  id: 'rel-2',
-                  fromEntityId: 'contact-2',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 1,
-        },
-      });
+  it('searches from the target with depth 4 and 5 paths by default', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
 
-      const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
 
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.found).toBe(true);
-      expect(result.current.totalPathsFound).toBe(1);
-      expect(result.current.allPaths).toHaveLength(1);
-      expect(result.current.degreeOfSeparation).toBe(2);
-      expect(mockFindAllPaths).toHaveBeenCalledWith({
-        from_entity_id: 'contact-1',
-        to_entity_id: 'contact-2',
-        max_depth: 6,
-        max_paths: 5,
-      });
+    expect(mockFindAllPaths).toHaveBeenCalledWith({
+      from_entity_id: undefined,
+      to_entity_id: 'contact-2',
+      max_depth: 4,
+      max_paths: 5,
     });
-
-    it('should find multiple paths and resolve entities', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'company-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-                {
-                  id: 'rel-2',
-                  fromEntityId: 'contact-2',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-              ],
-            },
-            {
-              path: ['contact-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-3',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'contact-2',
-                  relationType: 'knows',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 2,
-        },
-      });
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.found).toBe(true);
-      expect(result.current.totalPathsFound).toBe(2);
-      expect(result.current.allPaths).toHaveLength(2);
-
-      // First path should have entities resolved
-      await waitFor(() => {
-        expect(result.current.entities.length).toBeGreaterThan(0);
-      });
-
-      expect(result.current.entities[0].name).toBe('John Doe');
-      expect(result.current.entities[1].name).toBe('Acme Corp');
-      expect(result.current.entities[2].name).toBe('Jane Smith');
-    });
-
-    it('should use custom maxDepth and maxPaths', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: { found: false, paths: [], totalPathsFound: 0 },
-      });
-
-      const { result } = renderHook(() =>
-        useAllPaths({ maxDepth: 4, maxPaths: 3 })
-      );
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(mockFindAllPaths).toHaveBeenCalledWith({
-        from_entity_id: 'contact-1',
-        to_entity_id: 'contact-2',
-        max_depth: 4,
-        max_paths: 3,
-      });
-    });
-
-    it('should handle no paths found', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: { found: false, paths: [], totalPathsFound: 0 },
-      });
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.found).toBe(false);
-      expect(result.current.totalPathsFound).toBe(0);
-      expect(result.current.allPaths).toEqual([]);
-    });
-
-    it('should set error for empty entity IDs', async () => {
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('', 'contact-2');
-      });
-
-      expect(result.current.error).toBe('Both entity IDs are required');
-      expect(mockFindAllPaths).not.toHaveBeenCalled();
-    });
-
-    it('should set error for same entity IDs', async () => {
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-1');
-      });
-
-      expect(result.current.error).toBe(
-        'Source and target entities must be different'
-      );
-      expect(mockFindAllPaths).not.toHaveBeenCalled();
-    });
-
-    it('should handle API errors', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: false,
-        error: 'Service unavailable',
-      });
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.error).toBe('Service unavailable');
-      expect(result.current.found).toBe(false);
-    });
-
-    it('should handle thrown errors', async () => {
-      mockFindAllPaths.mockRejectedValue(new Error('Network error'));
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.error).toBe('Network error');
-      expect(result.current.found).toBe(false);
-    });
-
-    it('should show loading state during search', async () => {
-      // Create a promise that we can resolve manually
-      let resolvePromise: (value: any) => void;
-      const pendingPromise = new Promise((resolve) => {
-        resolvePromise = resolve;
-      });
-      mockFindAllPaths.mockReturnValue(pendingPromise);
-
-      const { result } = renderHook(() => useAllPaths());
-
-      // Start search but don't await
-      act(() => {
-        result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      // Should be loading
-      expect(result.current.isLoading).toBe(true);
-
-      // Resolve the promise
-      await act(async () => {
-        resolvePromise!({
-          success: true,
-          data: { found: false, paths: [], totalPathsFound: 0 },
-        });
-      });
-
-      // Should no longer be loading
-      expect(result.current.isLoading).toBe(false);
+    expect(result.current).toMatchObject({
+      found: true,
+      searched: true,
+      askFirstId: 'contact-1',
+      totalPathsFound: 2,
+      pathLengths: [1, 1],
+      degreeOfSeparation: 1,
     });
   });
 
-  describe('selectPath', () => {
-    it('should select a specific path and resolve its entities', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'company-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-                {
-                  id: 'rel-2',
-                  fromEntityId: 'contact-2',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-              ],
-            },
-            {
-              path: ['contact-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-3',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'contact-2',
-                  relationType: 'knows',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 2,
-        },
-      });
+  it('passes a given origin', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() =>
+      useAllPaths({ maxDepth: 2, maxPaths: 3 })
+    );
 
-      mockGetBatch
-        .mockResolvedValueOnce({
-          success: true,
-          data: [
-            {
-              id: 'contact-1',
-              entityType: 'Contact',
-              properties: { first_name: 'John', last_name: 'Doe' },
-            },
-            {
-              id: 'company-1',
-              entityType: 'Company',
-              properties: { name: 'Acme Corp' },
-            },
-            {
-              id: 'contact-2',
-              entityType: 'Contact',
-              properties: { first_name: 'Jane', last_name: 'Smith' },
-            },
-          ],
+    await act(() => result.current.searchPaths('contact-2', 'contact-1'));
+
+    expect(mockFindAllPaths).toHaveBeenCalledWith({
+      from_entity_id: 'contact-1',
+      to_entity_id: 'contact-2',
+      max_depth: 2,
+      max_paths: 3,
+    });
+  });
+
+  it('resolves the first path, companies from works_at, given names kept', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+
+    await act(() => result.current.searchPaths('contact-2'));
+
+    expect(result.current.entities).toEqual([
+      { id: 'contact-1', type: 'Contact', name: 'John Doe', firstName: 'John' },
+      {
+        id: 'company-1',
+        type: 'Company',
+        name: 'Acme Corp',
+        firstName: undefined,
+      },
+      {
+        id: 'contact-2',
+        type: 'Contact',
+        name: 'Jane Smith',
+        firstName: 'Jane',
+      },
+    ]);
+    expect(result.current.relations.map((r) => r.id)).toEqual([
+      'rel-1',
+      'rel-2',
+    ]);
+  });
+
+  it('switches to an alternative and resolves it once', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
+
+    await act(() => result.current.selectPath(1));
+
+    expect(result.current.selectedPathIndex).toBe(1);
+    expect(result.current.entities.map((e) => e.name)).toEqual([
+      'Cleo Park',
+      'Jane Smith',
+    ]);
+    expect(mockGetBatch).toHaveBeenCalledTimes(2);
+
+    await act(() => result.current.selectPath(0));
+    await act(() => result.current.selectPath(9));
+    expect(mockGetBatch).toHaveBeenCalledTimes(2);
+    expect(result.current.selectedPathIndex).toBe(0);
+  });
+
+  it('uses placeholders when the batch read fails', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    mockGetBatch.mockRejectedValue(new Error('boom'));
+    const { result } = renderHook(() => useAllPaths());
+
+    await act(() => result.current.searchPaths('contact-2'));
+
+    expect(result.current.entities.map((e) => [e.type, e.name])).toEqual([
+      ['Contact', 'Unnamed'],
+      ['Company', 'Unnamed'],
+      ['Contact', 'Unnamed'],
+    ]);
+  });
+
+  it('carries already-known and no-origin answers', async () => {
+    mockFindAllPaths.mockResolvedValueOnce(
+      answer({
+        found: false,
+        paths: [],
+        already_known: true,
+        ask_first_id: null,
+      })
+    );
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
+    expect(result.current).toMatchObject({ alreadyKnown: true, found: false });
+
+    mockFindAllPaths.mockResolvedValueOnce(
+      answer({
+        found: false,
+        paths: [],
+        no_origins: true,
+        ask_first_id: null,
+      })
+    );
+    await act(() => result.current.searchPaths('contact-2'));
+    expect(result.current).toMatchObject({
+      alreadyKnown: false,
+      noOrigins: true,
+      entities: [],
+    });
+  });
+
+  it('reports translated errors', async () => {
+    const { result } = renderHook(() => useAllPaths());
+
+    await act(() => result.current.searchPaths(''));
+    expect(result.current.error).toBe('Choose a contact to reach.');
+
+    await act(() => result.current.searchPaths('contact-2', 'contact-2'));
+    expect(result.current.error).toBe(
+      'The start and the contact to reach must differ.'
+    );
+    expect(mockFindAllPaths).not.toHaveBeenCalled();
+
+    mockFindAllPaths.mockResolvedValueOnce({ success: false, error: 'x' });
+    await act(() => result.current.searchPaths('contact-2'));
+    expect(result.current.error).toBe('Could not find a way. Try again.');
+    expect(result.current.searched).toBe(true);
+
+    mockFindAllPaths.mockRejectedValueOnce(new Error('ipc'));
+    await act(() => result.current.searchPaths('contact-2'));
+    expect(result.current.error).toBe('Could not find a way. Try again.');
+  });
+
+  it('keeps only the latest answer', async () => {
+    let resolveFirst: (value: unknown) => void = () => {};
+    mockFindAllPaths
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveFirst = resolve))
+      )
+      .mockResolvedValueOnce(
+        answer({ paths: [directPath], ask_first_id: 'contact-3' })
+      );
+    const { result } = renderHook(() => useAllPaths());
+
+    let first: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.searchPaths('contact-2');
+    });
+    await act(() => result.current.searchPaths('contact-2'));
+    await act(async () => {
+      resolveFirst(answer());
+      await first;
+    });
+
+    expect(result.current.askFirstId).toBe('contact-3');
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('drops a path resolve that settles after a newer search', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
+
+    let releaseResolve: (value: unknown) => void = () => {};
+    const realBatch = mockGetBatch.getMockImplementation()!;
+    mockGetBatch.mockImplementationOnce(
+      (args: { ids: string[] }) =>
+        new Promise((resolve) => {
+          releaseResolve = () => resolve(realBatch(args));
         })
-        .mockResolvedValueOnce({
-          success: true,
-          data: [
-            {
-              id: 'contact-1',
-              entityType: 'Contact',
-              properties: { first_name: 'John', last_name: 'Doe' },
-            },
-            {
-              id: 'contact-2',
-              entityType: 'Contact',
-              properties: { first_name: 'Jane', last_name: 'Smith' },
-            },
-          ],
-        });
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.selectedPathIndex).toBe(0);
-      expect(result.current.degreeOfSeparation).toBe(2);
-
-      // Select second path
-      await act(async () => {
-        await result.current.selectPath(1);
-      });
-
-      expect(result.current.selectedPathIndex).toBe(1);
-      expect(result.current.degreeOfSeparation).toBe(1); // Second path has 1 relation
+    );
+    let selecting: Promise<void> = Promise.resolve();
+    act(() => {
+      selecting = result.current.selectPath(1);
+    });
+    // A newer search lands with a different path at index 1.
+    mockFindAllPaths.mockResolvedValue(
+      answer({ paths: [directPath, employerPath], ask_first_id: 'contact-3' })
+    );
+    await act(() => result.current.searchPaths('contact-2'));
+    await act(async () => {
+      releaseResolve(undefined);
+      await selecting;
     });
 
-    it('should not select invalid path index', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'contact-2',
-                  relationType: 'knows',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 1,
-        },
-      });
-
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      await act(async () => {
-        await result.current.selectPath(5); // Invalid index
-      });
-
-      expect(result.current.selectedPathIndex).toBe(0); // Should remain at 0
-    });
+    expect(result.current.selectedPathIndex).toBe(0);
+    await act(() => result.current.selectPath(1));
+    // Index 1 is resolved from the new result, not the stale resolve.
+    expect(result.current.entities.map((e) => e.id)).toEqual([
+      'contact-1',
+      'company-1',
+      'contact-2',
+    ]);
   });
 
-  describe('clear', () => {
-    it('should clear all results', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'contact-2',
-                  relationType: 'knows',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 1,
-        },
-      });
+  it('drops a path resolve started while a kg:change refresh was in flight', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
 
-      const { result } = renderHook(() => useAllPaths());
-
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
-
-      expect(result.current.found).toBe(true);
-
-      act(() => {
-        result.current.clear();
-      });
-
-      expect(result.current.allPaths).toEqual([]);
-      expect(result.current.selectedPathIndex).toBe(0);
-      expect(result.current.totalPathsFound).toBe(0);
-      expect(result.current.found).toBe(false);
-      expect(result.current.error).toBeNull();
-      expect(result.current.entities).toEqual([]);
+    // The refresh starts first, so the switch below sees the refresh's seq.
+    let releaseRefresh: (value: unknown) => void = () => {};
+    mockFindAllPaths.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseRefresh = resolve))
+    );
+    let refreshing: Promise<void> = Promise.resolve();
+    act(() => {
+      refreshing = result.current.searchPaths('contact-2');
     });
+
+    let releaseResolve: (value: unknown) => void = () => {};
+    const realBatch = mockGetBatch.getMockImplementation()!;
+    mockGetBatch.mockImplementationOnce(
+      (args: { ids: string[] }) =>
+        new Promise((resolve) => {
+          releaseResolve = () => resolve(realBatch(args));
+        })
+    );
+    let selecting: Promise<void> = Promise.resolve();
+    act(() => {
+      // Picked from the old paths: index 1 is directPath.
+      selecting = result.current.selectPath(1);
+    });
+
+    // The refresh lands with another path at index 1.
+    const thirdPath: IntroPath = {
+      path: ['contact-1', 'contact-2'],
+      relations: [
+        {
+          id: 'rel-4',
+          from_entity_id: 'contact-1',
+          to_entity_id: 'contact-2',
+          relation_type: 'knows',
+        },
+      ],
+      introductions: 1,
+      weight: 1,
+    };
+    await act(async () => {
+      releaseRefresh(answer({ paths: [employerPath, thirdPath] }));
+      await refreshing;
+    });
+    await act(async () => {
+      releaseResolve(undefined);
+      await selecting;
+    });
+
+    await act(() => result.current.selectPath(1));
+    // Index 1 shows the new path, not the old path's late resolve.
+    expect(result.current.entities.map((e) => e.id)).toEqual([
+      'contact-1',
+      'contact-2',
+    ]);
   });
 
-  describe('relations transformation', () => {
-    it('should transform relations to display format', async () => {
-      mockFindAllPaths.mockResolvedValue({
-        success: true,
-        data: {
-          found: true,
-          paths: [
-            {
-              path: ['contact-1', 'company-1', 'contact-2'],
-              relations: [
-                {
-                  id: 'rel-1',
-                  fromEntityId: 'contact-1',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                  properties: { job_title: 'Engineer' },
-                },
-                {
-                  id: 'rel-2',
-                  fromEntityId: 'contact-2',
-                  toEntityId: 'company-1',
-                  relationType: 'works_at',
-                },
-              ],
-            },
-          ],
-          totalPathsFound: 1,
-        },
-      });
+  it('clears results', async () => {
+    mockFindAllPaths.mockResolvedValue(answer());
+    const { result } = renderHook(() => useAllPaths());
+    await act(() => result.current.searchPaths('contact-2'));
 
+    act(() => result.current.clear());
+
+    await waitFor(() =>
+      expect(result.current).toMatchObject({
+        allPaths: [],
+        found: false,
+        searched: false,
+        entities: [],
+      })
+    );
+  });
+
+  describe('company target (Story 95.5)', () => {
+    it('resolves known employees in the same batch read as the first path', async () => {
+      mockFindAllPaths.mockResolvedValue(
+        answer({
+          paths: [directPath],
+          target_kind: 'company',
+          known_employee_ids: ['contact-1'],
+        })
+      );
       const { result } = renderHook(() => useAllPaths());
 
-      await act(async () => {
-        await result.current.searchPaths('contact-1', 'contact-2');
-      });
+      await act(() => result.current.searchPaths('company-9'));
 
-      expect(result.current.relations).toHaveLength(2);
-      expect(result.current.relations[0]).toEqual({
-        id: 'rel-1',
-        fromEntityId: 'contact-1',
-        toEntityId: 'company-1',
-        relationType: 'works_at',
-        properties: { job_title: 'Engineer' },
+      expect(mockGetBatch).toHaveBeenCalledTimes(1);
+      expect(mockGetBatch).toHaveBeenCalledWith({
+        ids: ['contact-3', 'contact-2', 'contact-1'],
       });
+      expect(result.current.targetKind).toBe('company');
+      expect(result.current.knownEmployees).toEqual([
+        {
+          id: 'contact-1',
+          type: 'Contact',
+          name: 'John Doe',
+          firstName: 'John',
+        },
+      ]);
+      expect(result.current.entities.map((e) => e.id)).toEqual([
+        'contact-3',
+        'contact-2',
+      ]);
+    });
+
+    it('carries no_employees', async () => {
+      mockFindAllPaths.mockResolvedValue(
+        answer({
+          paths: [],
+          found: false,
+          totalPathsFound: 0,
+          ask_first_id: null,
+          target_kind: 'company',
+          no_employees: true,
+        })
+      );
+      const { result } = renderHook(() => useAllPaths());
+
+      await act(() => result.current.searchPaths('company-9'));
+
+      expect(result.current).toMatchObject({
+        targetKind: 'company',
+        noEmployees: true,
+        knownEmployees: [],
+        found: false,
+      });
+      expect(mockGetBatch).not.toHaveBeenCalled();
     });
   });
 });

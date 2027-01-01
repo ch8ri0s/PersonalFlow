@@ -2,7 +2,17 @@
 import type { EntityRepository } from '../../../../repositories/EntityRepository';
 import { RelationshipValidator } from '../../validation/RelationshipValidator';
 import type { CreateRelationOptions } from '../../RelationshipService.types';
+import type { PersonDuplicateRefusal } from '../../validation/RelationshipValidator.types';
 import { logger } from '../../../../utils/logger';
+
+/**
+ * A refused create: the message returned to IPC/MCP as is and, when the
+ * person duplicate rule refused it, the stored relation (Story 95.2).
+ */
+export interface ValidationRefusal {
+  message: string;
+  duplicate?: PersonDuplicateRefusal;
+}
 
 /**
  * Helper class for relationship validation operations.
@@ -15,8 +25,8 @@ export class RelationValidationHelper {
   ) {}
 
   /**
-   * The message refusing this create, or null when it may proceed (or
-   * validation is off). The caller returns the message to IPC/MCP as is.
+   * The refusal of this create, or null when it may proceed (or validation
+   * is off). The caller returns the message to IPC/MCP as is.
    *
    * A refusal is returned, not thrown: a thrown error reaches
    * `BaseService.handleError`, which logs `error.message`, and person-relation
@@ -25,7 +35,7 @@ export class RelationValidationHelper {
    */
   async findValidationRefusal(
     options: CreateRelationOptions
-  ): Promise<string | null> {
+  ): Promise<ValidationRefusal | null> {
     if (!this.validationEnabled) {
       return null;
     }
@@ -47,7 +57,9 @@ export class RelationValidationHelper {
         ...logContext,
         error: validationResult.error,
       });
-      return `Relationship validation failed: ${validationResult.error || 'Unknown error'}`;
+      return {
+        message: `Relationship validation failed: ${validationResult.error || 'Unknown error'}`,
+      };
     }
 
     const validation = validationResult.data;
@@ -57,7 +69,15 @@ export class RelationValidationHelper {
         ...logContext,
         error_count: validation.errors.length,
       });
-      return `Relationship validation failed:\n${validation.errors.join('\n')}`;
+      // The rule messages are written for people (Story 95.2 shows them in
+      // the add dialog, MCP returns them to the assistant): no generic prefix.
+      return {
+        message:
+          validation.errors.length > 0
+            ? validation.errors.join('\n')
+            : 'Relationship validation failed',
+        ...(validation.duplicate && { duplicate: validation.duplicate }),
+      };
     }
 
     if (validation.warnings && validation.warnings.length > 0) {

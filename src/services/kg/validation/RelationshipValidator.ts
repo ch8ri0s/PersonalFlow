@@ -114,6 +114,7 @@ export class RelationshipValidator extends BaseService {
           valid: errors.length === 0,
           errors,
           warnings: warnings.length > 0 ? warnings : undefined,
+          ...(customResult.duplicate && { duplicate: customResult.duplicate }),
         };
       },
       {
@@ -235,8 +236,10 @@ export class RelationshipValidator extends BaseService {
       return { valid: true, errors: [], warnings: [] };
     }
 
+    let duplicate: ValidationResult['duplicate'];
     for (const validator of validators) {
       const result = await validator.validate(context);
+      duplicate ??= result.duplicate;
 
       if (validator.severity === 'error') {
         errors.push(...result.errors);
@@ -249,7 +252,7 @@ export class RelationshipValidator extends BaseService {
       }
     }
 
-    return { valid: errors.length === 0, errors, warnings };
+    return { valid: errors.length === 0, errors, warnings, duplicate };
   }
 
   /**

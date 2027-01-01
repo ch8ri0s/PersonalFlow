@@ -5,7 +5,10 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  notKnownPersonallyMarkerSql,
+  visibleRelationTypeSql,
+} from '../../types/kg/hiddenKinds';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type { Relation } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -69,6 +72,7 @@ export class RelationStatsRepository extends BaseRelationSliceRepository {
        FROM relations
        WHERE from_entity_id = ? AND is_current = 1
          AND ${visibleRelationTypeSql()}
+         AND ${notKnownPersonallyMarkerSql()}
        GROUP BY relation_type`,
       [entityId]
     );
@@ -78,7 +82,8 @@ export class RelationStatsRepository extends BaseRelationSliceRepository {
       `SELECT COUNT(*) as count
        FROM relations
        WHERE to_entity_id = ? AND is_current = 1
-         AND ${visibleRelationTypeSql()}`,
+         AND ${visibleRelationTypeSql()}
+         AND ${notKnownPersonallyMarkerSql()}`,
       [entityId]
     );
 
@@ -114,6 +119,7 @@ export class RelationStatsRepository extends BaseRelationSliceRepository {
        WHERE (from_entity_id = ? OR to_entity_id = ?)
          AND is_current = 1
          AND ${visibleRelationTypeSql()}
+         AND ${notKnownPersonallyMarkerSql()}
        GROUP BY relation_type`,
       [entityId, entityId]
     );
@@ -143,6 +149,8 @@ export class RelationStatsRepository extends BaseRelationSliceRepository {
          AND r2.is_current = 1
          AND ${visibleRelationTypeSql('r1.relation_type')}
          AND ${visibleRelationTypeSql('r2.relation_type')}
+         AND ${notKnownPersonallyMarkerSql('r1')}
+         AND ${notKnownPersonallyMarkerSql('r2')}
          AND r2.from_entity_id != ?
          AND r2.to_entity_id != ?`,
       [entityId, entityId, entityId, entityId]

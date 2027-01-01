@@ -88,8 +88,18 @@ export function legacyAgentReads(
       direction === undefined
         ? m.relationshipService.getEntityRelations(id)
         : m.relationshipService.getEntityRelations(id, direction),
-    findPath: (_scope: unknown, a: string, b: string, depth: number) =>
-      m.relationshipService.findPath(a, b, depth),
+    // Story 95.3: over `relationshipService.getKnownPersonally` when mocked.
+    isKnownPersonally: async (_scope: unknown, id: string) => {
+      if (hidden.has(id)) return false;
+      if (typeof m.relationshipService?.getKnownPersonally !== 'function') {
+        return false;
+      }
+      const res = await m.relationshipService.getKnownPersonally(id);
+      return res?.success === true && res.data?.known_personally === true;
+    },
+    // Story 95.6: over `searchService.findAllPaths` (the app's intro paths).
+    findPath: (_scope: unknown, query: unknown) =>
+      m.searchService.findAllPaths(query),
     findCommonConnections: (_scope: unknown, a: string, b: string) =>
       m.relationshipService.findCommonConnections(a, b),
     runDuplicateScan: async (

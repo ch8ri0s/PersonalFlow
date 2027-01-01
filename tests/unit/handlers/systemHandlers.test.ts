@@ -37,6 +37,7 @@ import {
   execTestSql,
 } from '../../../src/electron/handlers/migrated/resetTestState';
 import { logger } from '../../../src/utils/logger';
+import { entityGetByTypeSchema } from '../../../src/electron/validation/systemSchemas';
 
 describe('System IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -599,6 +600,62 @@ describe('System IPC Handlers', () => {
         { type: 'Contact' },
         expect.anything()
       );
+    });
+
+    it('forwards known_personally (the "People I know" filter, Story 95.3) without a warning', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      try {
+        mockServices.kgEntityService!.queryEntities = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { entities: [], total: 0 },
+          });
+
+        const handler = registeredHandlers.get('kg:entity:getByType');
+        await handler.handler({
+          type: 'Contact',
+          filters: { known_personally: true },
+        });
+
+        expect(
+          mockServices.kgEntityService!.queryEntities
+        ).toHaveBeenCalledWith(
+          { type: 'Contact', known_personally: true },
+          expect.anything()
+        );
+        expect(warnSpy).not.toHaveBeenCalledWith(
+          expect.stringContaining('known_personally')
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('does not forward known_personally unless it is exactly true', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { known_personally: false },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact' },
+        expect.anything()
+      );
+    });
+
+    it('validates known_personally as a boolean', () => {
+      expect(
+        entityGetByTypeSchema.safeParse({
+          type: 'Contact',
+          filters: { known_personally: 'yes' },
+        }).success
+      ).toBe(false);
     });
 
     it('ignores unsupported filter keys (never widens the query) and logs a warning', async () => {

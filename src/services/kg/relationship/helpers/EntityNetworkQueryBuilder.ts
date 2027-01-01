@@ -6,6 +6,7 @@
 
 import type { NetworkTraversalOptions } from '../../RelationshipService.types';
 import {
+  notKnownPersonallyMarkerSql,
   visibleEntityTypeSql,
   visibleRelationTypeSql,
 } from '../../../../types/kg/hiddenKinds';
@@ -88,6 +89,7 @@ function buildBasePart(): string {
           AND r.is_current = 1
           AND e.is_current = 1
           AND ${visibleRelationTypeSql('r.relation_type')}
+          AND ${notKnownPersonallyMarkerSql('r')}
           AND ${visibleEntityTypeSql('e.type')}
           -- Cycle detection: prevent revisiting nodes in the current path
           AND NOT EXISTS (

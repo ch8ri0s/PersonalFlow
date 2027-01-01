@@ -230,9 +230,12 @@ describe('createAgentDispatcher', () => {
       expect(tools.length).toBeGreaterThan(0);
     });
 
-    it('serves read and propose-only, and add-contact by name (Story 77.4)', () => {
+    it('serves read and propose-only, and add-contact and link-contacts by name (Stories 77.4, 95.7)', () => {
       expect(LEDGER_SERVED_CLASSES).toEqual(['read', 'propose-only']);
-      expect(LEDGER_SERVED_WRITE_TOOLS).toEqual(['add-contact']);
+      expect(LEDGER_SERVED_WRITE_TOOLS).toEqual([
+        'add-contact',
+        'link-contacts',
+      ]);
     });
 
     it('lists propose-contact (Story 77.1)', async () => {

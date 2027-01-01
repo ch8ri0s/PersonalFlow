@@ -44,7 +44,12 @@ export function searchCases(): ContractCase[] {
       { query: text('q'), entityTypes: ['Contact', 'Company'], limit: 20 }
     ),
     viaClient(
-      s('findAllPaths', `${H}/useAllPaths.ts:201`),
+      s('findAllPaths', `${H}/useAllPaths.ts:287`),
+      searchClient.findAllPaths,
+      { to_entity_id: id(), max_depth: 4, max_paths: 5 }
+    ),
+    viaClient(
+      s('findAllPaths', `${H}/useAllPaths.ts:287`),
       searchClient.findAllPaths,
       { from_entity_id: id(), to_entity_id: id(), max_depth: 4, max_paths: 5 }
     ),

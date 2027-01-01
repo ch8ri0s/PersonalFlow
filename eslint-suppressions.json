@@ -1481,11 +1481,6 @@
       "count": 2
     }
   },
-  "src/renderer/src/components/shared/ConnectionPath.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
   "src/renderer/src/config/toastConfig.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -1587,11 +1582,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/hooks/domain/useAllPaths.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -1849,7 +1839,7 @@
   },
   "src/renderer/src/ipc/operations/contactOperations.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 18
+      "count": 17
     }
   },
   "src/renderer/src/ipc/operations/graphOperations.ts": {
@@ -2244,9 +2234,6 @@
   },
   "src/repositories/RepositoryManager.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
@@ -3156,9 +3143,6 @@
   "src/services/kg/search/NetworkSearchService.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
     }
   },
   "src/services/kg/search/SemanticSearchService.ts": {

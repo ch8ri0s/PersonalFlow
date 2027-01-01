@@ -6,6 +6,7 @@
  * re-exports them for existing importers.
  */
 import type { RelationType } from '../RelationshipService.types';
+import type { PersonRelationType } from '../../../shared/relations/personRelationTypes';
 
 export interface ValidationRule {
   name: string;
@@ -27,6 +28,23 @@ export interface ValidationResult {
   valid: boolean;
   errors: string[];
   warnings?: string[];
+  /** Set when the person duplicate rule refused the create (Story 95.2). */
+  duplicate?: PersonDuplicateRefusal;
+}
+
+/**
+ * Story 95.2 — the stored relation that refused a person-relation create, so
+ * the app can word the refusal itself (en/fr) and add the Past guidance when
+ * the stored row has ended.
+ */
+export interface PersonDuplicateRefusal {
+  from_entity_id: string;
+  /** Null when the contact has no name (the app words it as unnamed). */
+  from_name: string | null;
+  to_entity_id: string;
+  to_name: string | null;
+  relation_type: PersonRelationType;
+  is_ended: boolean;
 }
 
 export interface CardinalityRule {

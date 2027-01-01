@@ -620,6 +620,33 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('orphan');
   });
 
+  it('treats the "I know them" marker as no relation (orphan, Story 95.3)', async () => {
+    setup({
+      relations: [
+        rel('knows', CONTACT_ID, { from_entity_id: 'me' }),
+        rel('knows', CONTACT_ID, { from_entity_id: 'friend' }),
+      ],
+    });
+    const getEntity = mockEntityService.getEntity.getMockImplementation();
+    mockEntityService.getEntity.mockImplementation(async (id: string) =>
+      id === 'me'
+        ? { success: true, data: { id, type: 'User', properties: {} } }
+        : getEntity(id)
+    );
+    // An incoming knows from a non-User still counts as a relation.
+    expect(
+      (await service.analyze(CONTACT_ID)).map((g) => g.gap_type)
+    ).not.toContain('orphan');
+
+    mockRelationshipService.getEntityRelations.mockResolvedValue({
+      success: true,
+      data: [rel('knows', CONTACT_ID, { from_entity_id: 'me' })],
+    });
+    expect(
+      (await service.analyze(CONTACT_ID)).map((g) => g.gap_type)
+    ).toContain('orphan');
+  });
+
   it('treats a not-current relation as absent (orphan)', async () => {
     const types = await gapTypesFor({
       entity: makeContact({}),

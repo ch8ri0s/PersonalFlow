@@ -8,7 +8,10 @@
  * @module RelationshipService.types
  */
 
-import type { PersonRelationType } from '../../shared/relations/personRelationTypes';
+import type {
+  PersonRelationSide,
+  PersonRelationType,
+} from '../../shared/relations/personRelationTypes';
 
 // Common relationship types in the Knowledge Graph
 export type RelationType =
@@ -178,6 +181,34 @@ export interface GraphEdgeRelation {
   properties: Record<string, any>;
 }
 
+/**
+ * Story 95.2 — one person relation seen from one contact (the profile's
+ * Relationships card). Mirrors `ContactPersonRelation` from
+ * `repositories/interfaces/IRelationRepository` structurally — a separate
+ * declaration keeps this module a dependency leaf.
+ */
+export interface ContactPersonRelation {
+  relation_id: string;
+  relation_type: PersonRelationType;
+  /** The endpoint the listed contact is on. */
+  side: PersonRelationSide;
+  other_contact_id: string;
+  other_contact_name: string | null;
+  is_current: boolean;
+  created_at: string;
+  /** End date of an ended relation; null while current. */
+  valid_to: string | null;
+}
+
+/**
+ * Story 95.3 — whether the user knows a contact personally ("I know them"):
+ * a current `knows` relation from the single `User` entity to the contact.
+ */
+export interface KnownPersonallyState {
+  contact_id: string;
+  known_personally: boolean;
+}
+
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
@@ -276,6 +307,19 @@ export interface RelationshipService {
     asOfDate: string,
     userId?: string
   ): Promise<ServiceResult<Relation>>;
+  // Story 95.2 — the contact profile's person relations (both directions)
+  listPersonRelationsForContact(
+    contactId: string
+  ): Promise<ServiceResult<ContactPersonRelation[]>>;
+  // Story 95.3 — "I know them" (User → contact `knows`)
+  getKnownPersonally(
+    contactId: string
+  ): Promise<ServiceResult<KnownPersonallyState>>;
+  setKnownPersonally(
+    contactId: string,
+    known: boolean,
+    asOfDate: string
+  ): Promise<ServiceResult<KnownPersonallyState>>;
   queryRelations(
     options: QueryRelationOptions
   ): Promise<ServiceResult<Relation[]>>;
@@ -305,12 +349,6 @@ export interface RelationshipService {
     relationType?: string,
     direction?: 'incoming' | 'outgoing' | 'both'
   ): Promise<ServiceResult<any[]>>;
-  findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth?: number,
-    agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<Relation[][]>>;
   getNetwork(
     options: NetworkQueryOptions
   ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>>;

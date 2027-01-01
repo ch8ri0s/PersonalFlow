@@ -51,6 +51,7 @@ describe('resolveSuggestionKind', () => {
     ],
     ['job_change', { linkedin_dma: { new_company: '  ' } }, 'job_change_hint'],
     ['job_change', { contact_id: 'c1' }, 'job_change_hint'],
+    ['new_relation', { from_id: 'a', to_id: 'b' }, 'new_relation'],
   ])('%s %j → %s', (type, payload, expected) => {
     expect(resolveSuggestionKind(suggestion(type, payload))).toBe(expected);
   });
@@ -58,7 +59,6 @@ describe('resolveSuggestionKind', () => {
   it.each([
     'new_contact',
     'update_contact',
-    'new_relation',
     'add_observation',
     'end_relation',
     'interaction',
@@ -81,7 +81,7 @@ describe('resolveSuggestionKind', () => {
     );
   });
 
-  it.each(['contact', 'company', 'email', 'phone'])(
+  it.each(['contact', 'company', 'email', 'phone', 'new_relation'])(
     'throws for a %s row carrying an unknown payload kind instead of creating it',
     (type) => {
       expect(() =>
@@ -110,6 +110,12 @@ describe('agent proposals (strict side, AD-23)', () => {
     job_change_hint: {
       type: 'job_change',
       payload: { contact_id: 'c1' },
+      allowed: true,
+    },
+    // Story 95.7: `link-contacts` proposes person relations.
+    new_relation: {
+      type: 'new_relation',
+      payload: { from_id: 'a', to_id: 'b', relation_type: 'knows' },
       allowed: true,
     },
     company: { type: 'company', payload: {}, allowed: false },

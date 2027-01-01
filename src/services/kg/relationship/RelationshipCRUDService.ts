@@ -7,6 +7,7 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
 import { RelationshipValidator } from '../validation/RelationshipValidator';
+import { DUPLICATE_RELATION_CODE } from '../../../shared/relations/personRelationTypes';
 import { RelationshipEventEmitter } from '../events/RelationshipEventEmitter';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 import { EntityRepository } from '../../../repositories/EntityRepository';
@@ -146,6 +147,20 @@ export class RelationshipCRUDService extends BaseService {
   }
 
   /**
+   * Endpoints of a relation that is not soft-deleted, current or ended, or
+   * null. The facade reads them before a delete so the write can be
+   * announced on both endpoints (Story 95.2: ended rows can be deleted).
+   */
+  getUndeletedRelationEndpoints(
+    id: string
+  ): Pick<Relation, 'from_entity_id' | 'to_entity_id'> | null {
+    const row = this.prepare(
+      'SELECT from_entity_id, to_entity_id FROM relations WHERE id = ? AND deleted_at IS NULL'
+    ).get(id) as Pick<Relation, 'from_entity_id' | 'to_entity_id'> | undefined;
+    return row ?? null;
+  }
+
+  /**
    * Create a new relationship between entities
    */
   async createRelation(
@@ -159,7 +174,16 @@ export class RelationshipCRUDService extends BaseService {
     // name both contacts (PII). See findValidationRefusal.
     const refusal = await this.validationHelper.findValidationRefusal(options);
     if (refusal) {
-      return { success: false, error: refusal };
+      // A duplicate person fact also carries the stored relation, so the
+      // app words the refusal itself (Story 95.2); MCP reads `error`.
+      return refusal.duplicate
+        ? {
+            success: false,
+            error: refusal.message,
+            code: DUPLICATE_RELATION_CODE,
+            details: { ...refusal.duplicate },
+          }
+        : { success: false, error: refusal.message };
     }
 
     return this.withRetryAndContext(
@@ -260,17 +284,18 @@ export class RelationshipCRUDService extends BaseService {
         // WORKAROUND: better-sqlite3 bug - UPDATE queries ignore is_current in WHERE clause
         // Solution: Pre-validate with application-level filtering, then UPDATE without is_current
 
-        // 1. Validate relation exists and is_current with application-level filtering
+        // 1. Validate the relation exists and is not already soft-deleted.
+        // Ended rows (is_current = 0, deleted_at NULL) can be deleted too:
+        // the profile's "Past" group offers Delete (Story 95.2).
         const checkStmt = this.prepare('SELECT * FROM relations WHERE id = ?');
         const existingRow = checkStmt.get(id) as any;
 
-        // Application-level filtering for is_current
-        if (!existingRow || existingRow.is_current !== 1) {
+        if (!existingRow || existingRow.deleted_at != null) {
           throw new Error(`Relation ${id} not found`);
         }
 
-        // 2. Soft delete - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
-        // We already validated is_current in step 1 with application-level filtering
+        // 2. Soft delete. An ended row keeps its end date (valid_to); a
+        // current row is closed now.
         //
         // ✅ TOMBSTONE CONSISTENCY: is_current, deleted_at, and valid_to are
         // written atomically here so the idx_relations_unique_active partial
@@ -292,10 +317,12 @@ export class RelationshipCRUDService extends BaseService {
       `);
 
         const now = new Date().toISOString();
+        const validTo =
+          existingRow.is_current === 1 ? now : (existingRow.valid_to ?? now);
         const result = stmt.run(
           0, // is_current = 0
           now,
-          now,
+          validTo,
           now,
           userId,
           id
@@ -436,6 +463,49 @@ export class RelationshipCRUDService extends BaseService {
         operation: 'endRelation',
       }
     );
+  }
+
+  /**
+   * Story 95.3 — reopen an ended, undeleted relation (`is_current = 1`,
+   * `valid_to = NULL`). Used only for the "I know them" marker; emits
+   * `afterUpdate` like {@link endRelation}.
+   */
+  async reopenRelation(id: string): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        if (!this.dbHelper.reopenRelation(this.prepare.bind(this), id)) {
+          throw new Error(`Relation ${id} could not be reopened`);
+        }
+        const row: unknown = this.prepare(
+          'SELECT * FROM relations WHERE id = ?'
+        ).get(id);
+        const reopened = this.dbHelper.rowToRelation(row);
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterUpdate', {
+            relation: reopened,
+            timestamp: new Date(),
+          });
+        }
+        return reopened;
+      },
+      { service: this.serviceName, operation: 'reopenRelation' }
+    );
+  }
+
+  /**
+   * Story 95.3 — the single `User` entity's id, or null before one exists.
+   */
+  findUserEntityId(): string | null {
+    return this.relationRepo.findUserEntityId();
+  }
+
+  /**
+   * Story 95.3 — the undeleted User → contact `knows` marker, or null.
+   */
+  findKnownPersonallyMarker(
+    contactId: string
+  ): { id: string; from_entity_id: string; is_current: boolean } | null {
+    return this.relationRepo.findKnownPersonallyMarker(contactId);
   }
 
   /**

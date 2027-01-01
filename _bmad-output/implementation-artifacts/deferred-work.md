@@ -5582,7 +5582,7 @@ location: src/services/kg/validation/personRelationRules.ts (`registerPersonRela
 source_spec: `spec-95-1-one-person-to-person-vocabulary.md`
 severity: medium
 reason: Epic 95 stores "I know them" as a `knows` relation from the single `User` entity to the contact. 95.1's rule (spec: Contact↔Contact only) refuses it with "knows links two people". Fix direction: in 95.3, allow `User` as the `from` endpoint of `knows` only, and keep that edge out of the person-relation list.
-status: open
+status: resolved (Story 95.3: `knows` User → Contact allowed; the card never lists it)
 
 ### DW-1311: `createSymmetricRelation` cannot be used with symmetric person types
 
@@ -5728,3 +5728,183 @@ severity: low
 reason: Both Apple Contacts flows send `x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts` through `systemClient.openExternal`. The schema accepts only `https`, `http`, `mailto` and `tel`, so the call always fails with VALIDATION_ERROR and System Settings never opens: onboarding logs a warning and the Settings panel ignores the result. Unit tests mock the client, so nothing catches it. Kept out of DW-1282, because the owner decision there keeps every other scheme blocked. Fix direction (owner call): allow this one exact URL (scheme plus pane) in the schema or in a dedicated `system:openPrivacySettings` channel, or drop the button and show the path to the setting as text.
 status: done
 resolution: Owner decision 2026-12-30: a dedicated action. New channel `macContacts:openPrivacySettings` (`src/plugins/apple-contacts/handlers/openContactsPrivacySettings.ts`, registered by `registerMacContactHandlers`) takes no parameters (strict empty schema, so a renderer-sent `url` is rejected) and opens the address pinned in main, `x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts`, through the plugin context's `electron.openExternalUrl`. `system:openExternal` and the DW-1282 URL policy are unchanged. Off macOS neither button is shown (the onboarding and empty-list rows hide Apple Contacts, and the Settings panel renders nothing when Contacts is unavailable), and the plugin does not load, so the channel does not exist there; the handler still answers `UNSUPPORTED_PLATFORM` without opening anything as defence in depth, and a rejected invoke is toasted with the manual path. A refused open answers `OPEN_FAILED`. Both buttons (onboarding Apple Contacts row, Settings › Apple Contacts) go through `useOpenContactsPrivacySettings`, which toasts the manual path (System Settings › Privacy & Security › Contacts) on any failure instead of doing nothing; the onboarding row still skips focus-on-return when the pane did not open. Address checked against macOS 27.3 (26C62) bundles: System Settings registers the `x-apple.systempreferences` scheme, its Privacy & Security extension declares `com.apple.preference.security` as `legacyBundleIdentifier`, and `Privacy_Contacts` is the reveal anchor for kTCCServiceAddressBook. Not verified: actually opening the pane (Launch Services is blocked in the agent sandbox), and behaviour on macOS releases older than 27.3. A successful open means macOS accepted the URL, not that the Contacts list is on screen. Tests: `tests/unit/plugins/apple-contacts/handlers/openContactsPrivacySettings.test.ts`, `src/renderer/src/hooks/integrations/__tests__/useOpenContactsPrivacySettings.test.tsx`, the IPC contract case, `useAppleContactsRow.test.tsx`, `AppleContactsSyncPanel.test.tsx`.
+
+### DW-1327: `kg:relation:end`'s local end date is only tested through its helper
+
+origin: Story 95.2 review, 2026-12-27
+location: src/electron/handlers/migrated/relationHandlers.ts (`kg:relation:end` → `todayLocalIsoDate()`), tests/unit/handlers/relationHandlers.test.ts
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: medium
+reason: The handler test computes the expected date with the same clock, and no test pins a non-UTC time zone. Swapping the helper for `toISOString().slice(0, 10)` would pass under UTC CI while ending relations on the wrong day near midnight. Settle with one handler test under a pinned `TZ` and `vi.setSystemTime` near midnight.
+status: open
+
+### DW-1328: Merging contacts drops the duplicate's ended person relations
+
+origin: Story 95.2 review, 2026-12-27
+location: src/services/kg/workflows/merge/MergeOperationsService.ts (`transferEntityRelations` reads the duplicate's relations through `getEntityRelations`, current rows only)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: medium
+reason: Relations the user ended on the duplicate ("Past") are not re-pointed to the survivor. After the merge they sit on the deleted contact, so the other contacts' Past groups lose them. This was already true before 95.2; the Past group now makes it visible. A fix transfers ended person rows too (deduped with `holdsEndedPersonFact`) and needs a merge-undo check.
+status: open
+
+### DW-1329: The app's network expansion walks through the User entity once contacts are marked
+
+origin: Story 95.3 build, 2026-12-28 (narrowed by Story 95.4, 2026-12-30)
+location: src/services/kg/search/NetworkSearchService.ts (`fetchEntityRelations` behind `getEntityNetwork` / `traverseNetwork`: `getEntityRelationsByDirection(id, 'both')` over every visible relation type)
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: The "I know them" marker is a `knows` row from the User to each marked contact. Path finding no longer has this problem: 95.4 deleted `findPath` / `findAllPaths` and the path cache, and `kg:search:findPath` / `findAllPaths` now use `IntroPathService`, which never walks the marker. The network expansion in `getEntityNetwork` / `traverseNetwork` still reads every visible relation both ways, so a marked contact's network includes the User and, through it, the other marked contacts. Filter out rows whose endpoint is the User, as `RelationshipNetworkService.traverseRelations` does since 95.3.
+status: open
+
+### DW-1330: Contacts-list filters are ignored while a text search or records filter is active
+
+origin: Story 95.3 review, 2026-12-28
+location: src/renderer/src/pages/contacts/index.tsx (`displayContacts`: records and search results are returned unfiltered), resolveExportContactIds / filteredScopeHint
+source_spec: `spec-95-3-i-know-them.md`
+severity: medium
+reason: With "People I know" (95.3) or "unverified" (55.3) pressed, typing a search shows contacts the filter excludes, and the "filtered" export scope exports them. The search and typed-records paths never receive the list filters. Pre-existing for the unverified filter.
+status: open
+
+### DW-1331: 2nd/3rd-degree Connections list any entity type, not only people and companies
+
+origin: Story 95.3 review, 2026-12-28
+location: src/repositories/GraphConnectionRepository.ts (degree CTEs, counts and rows), src/renderer/src/hooks/domain/useConnectionDegrees.ts
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: The degree traversals filter only by relation type, so Email, Phone, Tag and Note entities count and show as 2nd/3rd-degree "connections" (two contacts sharing an email entity reach each other through it). Before 95.3 the row queries threw on a real database (nonexistent `entities.entity_type`), so only the inflated counts were visible; 95.3 fixed the rows, so the junk rows now show too. Decide whether degrees walk only Contact and Company nodes, then apply the same rule to counts and rows.
+status: open
+
+### DW-1332: Intro-path search reports "no path" when its step guard cuts the search short
+
+origin: Story 95.4 review, 2026-12-30
+location: src/services/kg/search/IntroPathService.ts (`MAX_SEARCH_STEPS`, one counter across all budgets and origins)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: medium (unverified)
+reason: After 200,000 depth-first steps every later walk returns at once, and the result looks complete: `found: false` (the card says "No path within 4 introductions") or a partial list. No test reaches the guard, so it is unknown whether real graphs do. Settle it by timing a dense hub graph; if it trips, add a `truncated` flag to the result and word it in the card.
+status: open
+
+### DW-1333: Agent find-path runs synchronously on main (Story 70.4's yields are gone)
+
+origin: Story 95.6 review, 2026-12-30
+location: src/services/kg/search/IntroPathService.ts (`findPaths`), src/services/kg/agentSurface/AgentReadService.ts (`findPath`)
+source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
+severity: low
+reason: The retired BFS yielded the event loop every 64 nodes (Story 70.4). The intro-path search does one edge read plus an in-memory search with no yield, so on a 10,000-contact graph each agent `find-path` call holds main for roughly the app's `kg:search` time, and an agent burst queues them. Chunk the walk with yields, or run it off main, if burst lag shows up in `agentBurst.perf`.
+status: open
+
+### DW-1334: A relation proposal whose endpoint is gone fails at accept with raw validator text
+
+origin: Story 95.7 review, 2026-12-30
+location: src/services/kg/workflows/suggestionApproval/relationProposalApproval.ts, src/renderer/src/hooks/ai/useSuggestions.ts (`toast.error(result.error)`)
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: medium
+reason: When a proposed contact is deleted or merged before Accept, `createRelation` refuses and the toast shows untranslated text with a raw id; the card stays pending until dismissed by hand. Every suggestion kind surfaces `result.error` raw today. Return a coded outcome (endpoint gone), translate it, and resolve merge survivors or offer to dismiss.
+status: open
+
+### DW-1335: Bulk approve does not report relation proposals accepted as duplicates
+
+origin: Story 95.7 review, 2026-12-30
+location: src/renderer/src/hooks/ai/useSuggestions.ts (bulk approve), SuggestionWorkflowService bulk path
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: Only single approve uses `showApprovalToast`; a bulk approve counts a duplicate no-op as approved in the generic success toast. Carry the duplicate count in the bulk result and word it.
+status: open
+
+### DW-1336: The `new_relation` applier would create the "I know them" marker from a User origin
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/workflows/suggestionApproval/relationProposalApproval.ts (only checks `relation_type` is a person type), src/services/kg/validation/personRelationRules.ts (allows User → Contact `knows` as the marker)
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: A stored `new_relation` payload with `from_id` = the User entity and `knows` would, on Accept, create the 95.3 marker with `created_by = agent:<host>`, though only the user may set it. Unreachable through MCP today (`link-contacts` refuses non-Contacts and scope-checks both ids); the applier is the last gate for any other writer of `ai_suggestions`. Refuse unless both endpoints are Contacts, and add a unit case with a User origin.
+status: open
+
+### DW-1337: `getUndeletedRelationEndpoints` runs SQL from the service
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/relationship/RelationshipCRUDService.ts:154 (`SELECT from_entity_id, to_entity_id FROM relations WHERE id = ? AND deleted_at IS NULL`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: Data access goes through repositories (src/services/CLAUDE.md); the two marker reads added beside it already use `RelationQueryRepository`. Move the read into `RelationQueryRepository.findUndeletedEndpoints(id)` and delegate.
+status: open
+
+### DW-1338: The "I know them" marker predicate is hand-written in five places
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/query/EntityQueryBuilder.ts, src/repositories/relation/IntroPathRepository.ts:125, src/repositories/relation/RelationQueryRepository.ts:321, src/types/kg/hiddenKinds.ts:33, the TS filters in GapAnalysisService.ts:490 and RelationshipNetworkService.ts:140
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: `type = 'User'` + `relation_type = 'knows'` is spelled out by hand because `USER_ENTITY_TYPE` / `KNOWN_PERSONALLY_RELATION_TYPE` live in `services/kg/validation`, which repositories and `types/` cannot import. The copies already differ (some require a live User, `notKnownPersonallyMarkerSql` does not). Move the constants to `src/shared/relations/personRelationTypes.ts` and add one SQL helper in `hiddenKinds.ts` used by every SQL site.
+status: open
+
+### DW-1339: Gap analysis reads one entity per incoming `knows` row
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/intelligence/GapAnalysisService.ts:490-509 (`withoutKnownPersonallyMarker` awaits `entityService.getEntity` per row)
+source_spec: `spec-95-3-i-know-them.md`
+severity: low
+reason: N+1 on the app path: each contact→contact `knows` costs a sequential read. Batch-resolve the source types once, as `RelationshipNetworkService.withoutKnownPersonallyMarkers` already does with `batchGetEntities`.
+status: open
+
+### DW-1340: `IntroPathRepository` is not registered in `RepositoryManager`
+
+origin: PR #1298 review, 2026-12-31
+location: src/repositories/RepositoryManager.ts, src/services/kg/SearchServiceFacade.ts:144 and src/services/kg/agentSurface/AgentReadService.ts:148 (each `new IntroPathRepository(db)`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: low
+reason: New repositories register in `RepositoryManager` (src/repositories/CLAUDE.md); the app and agent paths each build their own copy. Add `getIntroPathRepository()` and inject it into both services.
+status: open
+
+### DW-1341: Epic 95 type hygiene: a camelCase key, a non-null assertion and two casts
+
+origin: PR #1298 review, 2026-12-31
+location: src/services/kg/SearchService.types.ts (`IntroPathsResult.totalPathsFound` among snake_case keys), src/services/kg/relationship/KnownPersonallyService.ts:104 (`marker!.id`), src/mcp/plugins/relationships/tools/linkContacts.ts:125 (`from as LoadedContact, to as LoadedContact`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-3-i-know-them.md, spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: `totalPathsFound` is carried over from the old shape: rename to `total_paths_found` (the typed client converts) or comment why it stays. Pass the narrowed marker instead of `marker!`. Narrow the loaded endpoints with a type guard rather than casting after the refusal loop.
+status: open
+
+### DW-1342: `find-path` accepts a Company as `from_id`
+
+origin: PR #1298 review, 2026-12-31
+location: src/mcp/catalog/entries.ts:418 (`from_id` described as a contact), src/services/kg/search/IntroPathService.ts
+source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
+severity: low
+reason: The description says a start contact, but a Company id is accepted and walked. Refuse a non-Contact `from_id` (answer like a missing contact) or document that an organisation can be the start.
+status: open
+
+### DW-1343: Relationships card: late toasts after navigation, End can be sent twice, no `key`
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/relationships/useContactRelationships.ts (end/delete handlers), ContactRelationshipsCard.tsx, src/renderer/src/components/ContactDetail/tabs/ContactInfoTab.tsx:190 (`<ContactRelationshipsCard>` has no `key`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: A failed End or Delete that settles after navigating shows its toast on the next contact (`KnowPersonallySwitch` guards this with `shownRef`). End has no in-flight guard, so a double-click sends a second `kg:relation:end`. Add `key={contactId}` (as `IntroPathCard` has), track an `endingId` that disables that row's End, and skip the toast when the shown contact changed.
+status: open
+
+### DW-1344: Relation "Added" date reads a SQLite timestamp as local time
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/relationships/formatRelationDate.ts (non-date-only values go straight to `formatShortDate`)
+source_spec: `spec-95-2-relations-on-the-contact-profile.md`
+severity: low
+reason: `RelationCRUDRepository` writes ISO with `Z`, but rows written through the column default (`CURRENT_TIMESTAMP`: `YYYY-MM-DD HH:MM:SS`, UTC, no zone) are parsed as local time and can show the wrong day near midnight. Traced, not reproduced. Treat that form as UTC (`value.replace(' ', 'T') + 'Z'`).
+status: open
+
+### DW-1345: Renderer reads snake_case keys from already-camelCased properties
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/hooks/domain/useConnectionDegrees.ts:124 (`properties.first_name` / `last_name`), src/renderer/src/hooks/domain/useAllPaths.ts:134-135 (`prop('first_name')`, `prop('last_name')`)
+source_spec: `spec-95-4-how-can-i-reach-this-person.md`
+severity: low
+reason: The typed IPC clients run `deepTransformKeysToCamel`, which also renames keys inside `properties`, so these branches never match; the `name` fallback does the work. Read `firstName` / `lastName` or delete the property-bag branch.
+status: open
+
+### DW-1346: Intro-path and proposal UI leftovers
+
+origin: PR #1298 review, 2026-12-31
+location: src/renderer/src/components/ContactDetail/introPaths/IntroPathCard.tsx:56,103, IntroPathBody.tsx:80, src/renderer/src/hooks/domain/useAllPaths.ts:260, src/renderer/src/components/suggestions/RelationProposalLine.tsx:112, src/renderer/src/types/kg-api-core.d.ts:222
+source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-5-how-can-i-reach-someone-at-this-organisation.md, spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it.
+status: open

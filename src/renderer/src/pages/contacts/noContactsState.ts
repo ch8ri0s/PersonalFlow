@@ -5,6 +5,8 @@ export interface NoContactsStateInput {
   searchQuery: string;
   companyFilter: string | null;
   verificationStale: boolean;
+  /** Story 95.3: the "People I know" filter is on. */
+  knownPersonally: boolean;
   recordsFilterActive: boolean;
   contactCount: number;
   totalContacts: number;
@@ -19,6 +21,7 @@ export function isNoContactsState(input: NoContactsStateInput): boolean {
   if (input.loading || input.hasError) return false;
   if (input.searchQuery.length > 0) return false;
   if (input.companyFilter || input.verificationStale) return false;
+  if (input.knownPersonally) return false;
   if (input.recordsFilterActive) return false;
   return input.contactCount === 0 && input.totalContacts === 0;
 }

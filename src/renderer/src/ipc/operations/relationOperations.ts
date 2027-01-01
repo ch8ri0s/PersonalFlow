@@ -7,6 +7,10 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type {
+  PersonRelationSide,
+  PersonRelationType,
+} from '../../../../shared/relations/personRelationTypes';
 
 /** Single inference signal in slice 1. */
 export type InferenceSignalType = 'co_attendance';
@@ -46,10 +50,105 @@ export interface RelationQueryRow {
 }
 
 /**
+ * Story 95.2 — renderer-side (camelCase) shape of one person relation as the
+ * contact profile lists it. `side` is the listed contact's endpoint: word the
+ * type with `relationTypes.<type>.<side>`.
+ */
+export interface ContactPersonRelation {
+  relationId: string;
+  relationType: PersonRelationType;
+  side: PersonRelationSide;
+  otherContactId: string;
+  otherContactName: string | null;
+  isCurrent: boolean;
+  /** When the relation was added (the row's `created_at`). */
+  createdAt: string;
+  /** End date of an ended relation; null while current. */
+  validTo: string | null;
+}
+
+/** Story 95.2 — the stored relation that refused a create (camelCase). */
+export interface DuplicateRelationRefusal {
+  fromEntityId: string;
+  /** Null when the contact has no name (word it as "unnamed"). */
+  fromName: string | null;
+  toEntityId: string;
+  toName: string | null;
+  relationType: PersonRelationType;
+  /** The stored row has ended: it is listed under Past. */
+  isEnded: boolean;
+}
+
+/** Story 95.3 — whether the user knows a contact personally (camelCase). */
+export interface KnownPersonallyState {
+  contactId: string;
+  knownPersonally: boolean;
+}
+
+/** The relation row a `create` returns (camelCase). */
+export interface CreatedRelation {
+  id: string;
+  fromEntityId: string;
+  toEntityId: string;
+  relationType: string;
+}
+
+/**
  * Relation operations available through IPC.
  * Channel pattern: kg:relation:${methodName}
  */
 export interface RelationOperations {
+  /**
+   * Create a relation. A person relation refused by the duplicate rule fails
+   * with `code: 'DUPLICATE_RELATION'` (`DUPLICATE_RELATION_CODE`) and
+   * `details`: a {@link DuplicateRelationRefusal} naming the stored relation;
+   * `error` holds the service's English text (what MCP assistants read).
+   * Channel: kg:relation:create
+   */
+  create: (params: {
+    fromEntityId: string;
+    toEntityId: string;
+    relationType: PersonRelationType;
+  }) => Promise<ServiceResult<CreatedRelation>>;
+
+  /**
+   * End a relation as of today (local date, computed in main).
+   * Channel: kg:relation:end
+   */
+  end: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Soft-delete a relation, current or ended.
+   * Channel: kg:relation:delete
+   */
+  delete: (params: { id: string }) => Promise<ServiceResult<void>>;
+
+  /**
+   * A contact's person relations, both directions, current and ended.
+   * Channel: kg:relation:listForContact
+   */
+  listForContact: (params: {
+    contactId: string;
+  }) => Promise<ServiceResult<ContactPersonRelation[]>>;
+
+  /**
+   * Story 95.3 — whether the contact is marked "I know them".
+   * Channel: kg:relation:getKnownPersonally
+   */
+  getKnownPersonally: (params: {
+    contactId: string;
+  }) => Promise<ServiceResult<KnownPersonallyState>>;
+
+  /**
+   * Story 95.3 — switch "I know them" on or off. On while on / off while off
+   * succeeds without a write. Off ends the marker as of today (local date).
+   * Channel: kg:relation:setKnownPersonally
+   */
+  setKnownPersonally: (params: {
+    contactId: string;
+    known: boolean;
+  }) => Promise<ServiceResult<KnownPersonallyState>>;
+
   /**
    * Traverse relations from a given entity
    * Channel: kg:relation:traverse

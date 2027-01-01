@@ -12,6 +12,9 @@
  * Story 72.5: every read goes through `agentReadService` with the call's
  * scope, so relations to hidden entities, their notes and their contact
  * methods are absent, and `stats` count only what is shown.
+ *
+ * Story 95.3: `known_personally` is true when the user marked the contact
+ * "I know them".
  */
 
 import { GET_CONTACT } from '../../../catalog/entries';
@@ -130,6 +133,19 @@ async function fetchNotes(
   }
 }
 
+/** Whether the user marked this contact "I know them". False on failure. */
+async function fetchKnownPersonally(
+  reads: Reads,
+  scope: AgentReadScope,
+  id: string
+): Promise<boolean> {
+  try {
+    return await reads.isKnownPersonally(scope, id);
+  } catch {
+    return false;
+  }
+}
+
 export function createGetContactHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof GET_CONTACT> {
@@ -173,9 +189,13 @@ export function createGetContactHandler(
       });
       contact.emails = methods.emails;
       contact.phones = methods.phones;
+      // Story 95.3: "I know them", read as a flag — the User → contact
+      // `knows` row itself is never in `relationships` (User is hidden).
+      const known_personally = await fetchKnownPersonally(reads, scope, id);
 
       return textResponse({
         contact,
+        known_personally,
         relationships,
         notes,
         stats: {

@@ -57,3 +57,42 @@ describe('preload search.hybrid translator', () => {
     ]);
   });
 });
+
+describe('preload intro-path helpers (Story 95.4)', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue({ success: true, data: {} });
+  });
+
+  it('findPath starts from the target, depth 4 by default', async () => {
+    await searchAPI.findPath('to-id');
+    expect(invokeMock).toHaveBeenCalledWith('kg:search:findPath', {
+      from_entity_id: undefined,
+      to_entity_id: 'to-id',
+      max_depth: 4,
+    });
+    await searchAPI.findPath('to-id', 'from-id', 2);
+    expect(invokeMock).toHaveBeenLastCalledWith('kg:search:findPath', {
+      from_entity_id: 'from-id',
+      to_entity_id: 'to-id',
+      max_depth: 2,
+    });
+  });
+
+  it('findAllPaths defaults to depth 4 and 5 paths', async () => {
+    await searchAPI.findAllPaths('to-id');
+    expect(invokeMock).toHaveBeenCalledWith('kg:search:findAllPaths', {
+      from_entity_id: undefined,
+      to_entity_id: 'to-id',
+      max_depth: 4,
+      max_paths: 5,
+    });
+    await searchAPI.findAllPaths('to-id', 'from-id', 3, 2);
+    expect(invokeMock).toHaveBeenLastCalledWith('kg:search:findAllPaths', {
+      from_entity_id: 'from-id',
+      to_entity_id: 'to-id',
+      max_depth: 3,
+      max_paths: 2,
+    });
+  });
+});

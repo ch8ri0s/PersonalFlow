@@ -253,6 +253,12 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.relationships[0].context).toBe('Met at the conference');
   });
 
+  it('get-contact: known_personally survives the defaults and Summaries Only (Story 95.3)', () => {
+    for (const settings of [DEFAULTS, { ...DEFAULTS, summaries_only: true }]) {
+      expect(run('get-contact', settings).body.known_personally).toBe(true);
+    }
+  });
+
   it('get-contact, phone kind only: notes and emails stay', () => {
     const { body } = run('get-contact', {
       redacted_fields: ['phone'],
@@ -290,14 +296,64 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.notes).toBeUndefined();
   });
 
+  it('find-path: ask_first is declared as a Contact ref', () => {
+    const { body } = run('find-path', SUMMARIES);
+    expect(body.ask_first).toBe(IDS.alex);
+    expect(body.entity_refs).toContainEqual({ id: IDS.alex, type: 'Contact' });
+  });
+
   it('link-contacts: from / to are declared as Contact refs', () => {
     const { body } = run('link-contacts', SUMMARIES);
     expect(body.entity_refs).toEqual([
       { id: IDS.alex, type: 'Contact' },
       { id: IDS.sam, type: 'Contact' },
     ]);
-    expect(body.relation.from.summary).toBe('Contact');
+    expect(body.proposal.from.summary).toBe('Contact');
   });
+
+  it.each([
+    ['NOTHING', NOTHING],
+    ['SUMMARIES', SUMMARIES],
+  ] as const)(
+    'link-contacts already_recorded (%s): `existing` survives, its from / to filtered like proposal.from',
+    (_label, settings) => {
+      const extra = { foo: 'undeclared', created_by: 'claude-code' };
+      const refusal = {
+        result: 'refused',
+        reason: 'already_recorded',
+        existing: {
+          type: 'manages',
+          from: { id: IDS.sam, name: 'Sam Okonkwo', ...extra },
+          to: { id: IDS.alex, name: 'Alex Rivera', ...extra },
+          ended: true,
+          foo: 'undeclared',
+        },
+        message: 'Already recorded: these two contacts are already linked.',
+      };
+      const { body } = run('link-contacts', settings, refusal);
+      // The same Contact through the proposal path, for the expected shape.
+      const proposed = run('link-contacts', settings).body.proposal;
+
+      expect(Object.keys(body.existing).sort()).toEqual([
+        'ended',
+        'from',
+        'to',
+        'type',
+      ]);
+      expect(body.existing.type).toBe('manages');
+      expect(body.existing.ended).toBe(true);
+      expect(body.existing.to).toEqual(proposed.from); // both Alex
+      expect(body.existing.from).toEqual(proposed.to); // both Sam
+      expect(body.existing.from).not.toHaveProperty('foo');
+      expect(body.existing.from).not.toHaveProperty('created_by');
+      expect(body.entity_refs).toEqual(
+        expect.arrayContaining([
+          { id: IDS.alex, type: 'Contact' },
+          { id: IDS.sam, type: 'Contact' },
+        ])
+      );
+    }
+  );
 
   it('Summaries Only still drops the name of a redacted Email record', () => {
     const { body } = run('search-graph', { ...DEFAULTS, summaries_only: true });

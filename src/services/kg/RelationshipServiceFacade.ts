@@ -18,6 +18,7 @@ import { RelationshipCRUDService } from './relationship/RelationshipCRUDService'
 import { RelationshipHelperService } from './relationship/RelationshipHelperService';
 import { RelationshipNetworkService } from './relationship/RelationshipNetworkService';
 import { RelationshipQueryService } from './relationship/RelationshipQueryService';
+import { KnownPersonallyService } from './relationship/KnownPersonallyService';
 
 // Import types from RelationshipService.types
 import type {
@@ -30,6 +31,8 @@ import type {
   RelationType,
   RelationshipService,
   GraphEdgeRelation,
+  ContactPersonRelation,
+  KnownPersonallyState,
   EmploymentAsOf,
   ContactAtCompany,
   OnboardingGraphSnapshot,
@@ -59,6 +62,7 @@ export class RelationshipServiceFacade
   private readonly helperService: RelationshipHelperService;
   private readonly networkService: RelationshipNetworkService;
   private readonly queryService: RelationshipQueryService;
+  private readonly knownPersonally: KnownPersonallyService;
   private readonly graphChangePort: GraphChangePort;
 
   constructor(
@@ -73,6 +77,7 @@ export class RelationshipServiceFacade
     this.helperService = new RelationshipHelperService(db);
     this.networkService = new RelationshipNetworkService(db);
     this.queryService = new RelationshipQueryService(db);
+    this.knownPersonally = new KnownPersonallyService(this.crudService);
   }
 
   protected async initializeService(): Promise<void> {
@@ -234,10 +239,11 @@ export class RelationshipServiceFacade
     userId?: string,
     context?: RequestContext
   ): Promise<ServiceResult<void>> {
-    // Endpoints are read before the soft-delete hides the row.
-    const before = await this.crudService.getRelation(id, context);
+    // Endpoints are read before the soft-delete hides the row. The read
+    // includes ended rows: an ended relation can be deleted too (Story 95.2).
+    const before = this.crudService.getUndeletedRelationEndpoints(id);
     const result = await this.crudService.deleteRelation(id, userId, context);
-    if (result.success) this.announceEndpoints(before.data);
+    if (result.success) this.announceEndpoints(before);
     return result;
   }
 
@@ -269,6 +275,39 @@ export class RelationshipServiceFacade
     const result = await this.crudService.endRelation(id, asOfDate, userId);
     if (result.success) this.announceEndpoints(result.data);
     return result;
+  }
+
+  /**
+   * Story 95.2 — person relations of one contact, both directions, current
+   * and ended, for the profile's Relationships card.
+   */
+  async listPersonRelationsForContact(
+    contactId: string
+  ): Promise<ServiceResult<ContactPersonRelation[]>> {
+    return this.queryService.listPersonRelationsForContact(contactId);
+  }
+
+  /** Story 95.3 — whether the user knows this contact ("I know them"). */
+  async getKnownPersonally(
+    contactId: string
+  ): Promise<ServiceResult<KnownPersonallyState>> {
+    return this.knownPersonally.get(contactId);
+  }
+
+  /**
+   * Story 95.3 — switch "I know them" on (create or reopen the User →
+   * contact `knows` row) or off (end it as of `asOfDate`). A no-op writes and
+   * announces nothing; a write announces both endpoints.
+   */
+  async setKnownPersonally(
+    contactId: string,
+    known: boolean,
+    asOfDate: string
+  ): Promise<ServiceResult<KnownPersonallyState>> {
+    const result = await this.knownPersonally.set(contactId, known, asOfDate);
+    if (!result.success || !result.data) return { ...result, data: undefined };
+    this.announceEndpoints(result.data.written);
+    return { success: true, data: result.data.state };
   }
 
   async queryRelations(
@@ -326,20 +365,6 @@ export class RelationshipServiceFacade
       depth,
       relationType,
       direction
-    );
-  }
-
-  async findPath(
-    fromEntityId: string,
-    toEntityId: string,
-    maxDepth: number = 3,
-    agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<Relation[][]>> {
-    return this.networkService.findPath(
-      fromEntityId,
-      toEntityId,
-      maxDepth,
-      agent_scope
     );
   }
 

@@ -15,7 +15,10 @@
  * which this repository does not use — it is a harmless anchor.
  */
 
-import { visibleRelationTypeSql } from '../types/kg/hiddenKinds';
+import {
+  notKnownPersonallyMarkerSql,
+  visibleRelationTypeSql,
+} from '../types/kg/hiddenKinds';
 import { BaseRepository } from './BaseRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
@@ -41,8 +44,10 @@ interface SecondDegreeRow {
   via_id: string;
   via_relation: string;
   target_type: string;
+  target_name: string | null;
   target_properties: string;
   via_type: string;
+  via_name: string | null;
   via_properties: string;
 }
 
@@ -53,10 +58,13 @@ interface ThirdDegreeRow {
   rel1_type: string;
   rel2_type: string;
   target_type: string;
+  target_name: string | null;
   target_properties: string;
   via1_type: string;
+  via1_name: string | null;
   via1_properties: string;
   via2_type: string;
+  via2_name: string | null;
   via2_properties: string;
 }
 
@@ -72,7 +80,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
   private static readonly FIRST_DEGREE_CTE = `
     first_degree AS (
       SELECT DISTINCT CASE WHEN from_entity_id = ? THEN to_entity_id ELSE from_entity_id END as entity_id
-      FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1 AND ${visibleRelationTypeSql()}
+      FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1 AND ${visibleRelationTypeSql()} AND ${notKnownPersonallyMarkerSql()}
     )`;
 
   /** Shared CTE fragment for second-degree connections (requires first_degree CTE) */
@@ -82,7 +90,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
         CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END as entity_id
       FROM first_degree fd
       JOIN relations r2 ON (r2.from_entity_id = fd.entity_id OR r2.to_entity_id = fd.entity_id)
-      WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')}
+      WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')} AND ${notKnownPersonallyMarkerSql('r2')}
         AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END != ?
         AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
     )`;
@@ -91,7 +99,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
   getFirstDegreeCount(entityId: string): number {
     const sql = `
       SELECT COUNT(DISTINCT CASE WHEN from_entity_id = ? THEN to_entity_id ELSE from_entity_id END) as count
-      FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1 AND ${visibleRelationTypeSql()}
+      FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1 AND ${visibleRelationTypeSql()} AND ${notKnownPersonallyMarkerSql()}
     `;
     const result = this.executeQueryOne<{ count: number }>(sql, [
       entityId,
@@ -151,7 +159,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
         SELECT DISTINCT CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END as target_id
         FROM first_degree fd
         JOIN relations r2 ON (r2.from_entity_id = fd.entity_id OR r2.to_entity_id = fd.entity_id)
-        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')}
+        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')} AND ${notKnownPersonallyMarkerSql('r2')}
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END != ?
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
       )
@@ -179,13 +187,13 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
           fd.entity_id as via_id, r2.relation_type as via_relation
         FROM first_degree fd
         JOIN relations r2 ON (r2.from_entity_id = fd.entity_id OR r2.to_entity_id = fd.entity_id)
-        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')}
+        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')} AND ${notKnownPersonallyMarkerSql('r2')}
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END != ?
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
       )
       SELECT sd.target_id, sd.via_id, sd.via_relation,
-        e_target.entity_type as target_type, e_target.properties as target_properties,
-        e_via.entity_type as via_type, e_via.properties as via_properties
+        e_target.type as target_type, e_target.name as target_name, e_target.properties as target_properties,
+        e_via.type as via_type, e_via.name as via_name, e_via.properties as via_properties
       FROM second_degree sd
       JOIN entities e_target ON e_target.id = sd.target_id AND e_target.is_current = 1
       JOIN entities e_via ON e_via.id = sd.via_id AND e_via.is_current = 1
@@ -207,7 +215,8 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
     return rows.map((row) => ({
       entity: RowTransformers.rowToEntity({
         id: row.target_id,
-        entity_type: row.target_type,
+        type: row.target_type,
+        name: row.target_name,
         properties: row.target_properties,
         is_current: 1,
       }),
@@ -215,7 +224,8 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
       viaEntities: [
         RowTransformers.rowToEntity({
           id: row.via_id,
-          entity_type: row.via_type,
+          type: row.via_type,
+          name: row.via_name,
           properties: row.via_properties,
           is_current: 1,
         }),
@@ -232,7 +242,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
         SELECT DISTINCT CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END as target_id
         FROM second_degree sd
         JOIN relations r3 ON (r3.from_entity_id = sd.entity_id OR r3.to_entity_id = sd.entity_id)
-        WHERE r3.is_current = 1 AND ${visibleRelationTypeSql('r3.relation_type')}
+        WHERE r3.is_current = 1 AND ${visibleRelationTypeSql('r3.relation_type')} AND ${notKnownPersonallyMarkerSql('r3')}
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END != ?
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END NOT IN (SELECT entity_id FROM second_degree)
@@ -263,7 +273,7 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
           fd.entity_id as via1_id, r2.relation_type as rel1_type
         FROM first_degree fd
         JOIN relations r2 ON (r2.from_entity_id = fd.entity_id OR r2.to_entity_id = fd.entity_id)
-        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')}
+        WHERE r2.is_current = 1 AND ${visibleRelationTypeSql('r2.relation_type')} AND ${notKnownPersonallyMarkerSql('r2')}
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END != ?
           AND CASE WHEN r2.from_entity_id = fd.entity_id THEN r2.to_entity_id ELSE r2.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
       ),
@@ -273,15 +283,15 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
           sd.via1_id, sd.entity_id as via2_id, sd.rel1_type, r3.relation_type as rel2_type
         FROM second_degree sd
         JOIN relations r3 ON (r3.from_entity_id = sd.entity_id OR r3.to_entity_id = sd.entity_id)
-        WHERE r3.is_current = 1 AND ${visibleRelationTypeSql('r3.relation_type')}
+        WHERE r3.is_current = 1 AND ${visibleRelationTypeSql('r3.relation_type')} AND ${notKnownPersonallyMarkerSql('r3')}
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END != ?
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END NOT IN (SELECT entity_id FROM first_degree)
           AND CASE WHEN r3.from_entity_id = sd.entity_id THEN r3.to_entity_id ELSE r3.from_entity_id END NOT IN (SELECT entity_id FROM second_degree)
       )
       SELECT td.target_id, td.via1_id, td.via2_id, td.rel1_type, td.rel2_type,
-        e_target.entity_type as target_type, e_target.properties as target_properties,
-        e_via1.entity_type as via1_type, e_via1.properties as via1_properties,
-        e_via2.entity_type as via2_type, e_via2.properties as via2_properties
+        e_target.type as target_type, e_target.name as target_name, e_target.properties as target_properties,
+        e_via1.type as via1_type, e_via1.name as via1_name, e_via1.properties as via1_properties,
+        e_via2.type as via2_type, e_via2.name as via2_name, e_via2.properties as via2_properties
       FROM third_degree td
       JOIN entities e_target ON e_target.id = td.target_id AND e_target.is_current = 1
       JOIN entities e_via1 ON e_via1.id = td.via1_id AND e_via1.is_current = 1
@@ -303,7 +313,8 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
     return rows.map((row) => ({
       entity: RowTransformers.rowToEntity({
         id: row.target_id,
-        entity_type: row.target_type,
+        type: row.target_type,
+        name: row.target_name,
         properties: row.target_properties,
         is_current: 1,
       }),
@@ -311,13 +322,15 @@ export class GraphConnectionRepository extends BaseRepository<Entity> {
       viaEntities: [
         RowTransformers.rowToEntity({
           id: row.via1_id,
-          entity_type: row.via1_type,
+          type: row.via1_type,
+          name: row.via1_name,
           properties: row.via1_properties,
           is_current: 1,
         }),
         RowTransformers.rowToEntity({
           id: row.via2_id,
-          entity_type: row.via2_type,
+          type: row.via2_type,
+          name: row.via2_name,
           properties: row.via2_properties,
           is_current: 1,
         }),

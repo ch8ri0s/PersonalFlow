@@ -52,24 +52,24 @@ export const searchAPI = {
       payload.similarity_threshold = options.similarityThreshold;
     return ipcRenderer.invoke('kg:search:hybrid', payload);
   },
-  // Story 3-5: Find path between two entities in Knowledge Graph
-  findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) =>
+  // Story 95.4: intro paths to a contact (IntroPathService); without an
+  // origin they start from the contacts marked "I know them".
+  findPath: (toEntityId: string, fromEntityId?: string, maxDepth?: number) =>
     ipcRenderer.invoke('kg:search:findPath', {
       from_entity_id: fromEntityId,
       to_entity_id: toEntityId,
-      max_depth: maxDepth ?? 3,
+      max_depth: maxDepth ?? 4,
     }),
-  // Story 3-7: Find all paths between two entities (alternate paths)
   findAllPaths: (
-    fromEntityId: string,
     toEntityId: string,
+    fromEntityId?: string,
     maxDepth?: number,
     maxPaths?: number
   ) =>
     ipcRenderer.invoke('kg:search:findAllPaths', {
       from_entity_id: fromEntityId,
       to_entity_id: toEntityId,
-      max_depth: maxDepth ?? 6,
+      max_depth: maxDepth ?? 4,
       max_paths: maxPaths ?? 5,
     }),
   // Story 3-6: Get connection degree counts (1st, 2nd, 3rd degree)

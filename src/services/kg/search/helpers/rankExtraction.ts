@@ -9,8 +9,7 @@ import type { RankedCandidate } from './rrfFusion';
  * lib types.
  */
 type SettledResult<T> =
-  | { status: 'fulfilled'; value: T }
-  | { status: 'rejected'; reason: unknown };
+  { status: 'fulfilled'; value: T } | { status: 'rejected'; reason: unknown };
 
 /**
  * Project a settled retriever promise into a `RankedCandidate[]`.

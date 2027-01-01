@@ -38,7 +38,9 @@ describe('GraphConnectionRepository', () => {
     db.exec(`
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
-        entity_type TEXT NOT NULL,
+        -- The real schema's columns: no entity_type (Story 95.3).
+        type TEXT NOT NULL,
+        name TEXT,
         properties TEXT NOT NULL DEFAULT '{}',
         is_current INTEGER NOT NULL DEFAULT 1
       );
@@ -84,10 +86,10 @@ describe('GraphConnectionRepository', () => {
   // Seeding helpers
   // ---------------------------------------------------------------------------
 
-  function seedEntity(id: string, type = 'contact', name = id): void {
+  function seedEntity(id: string, type = 'Contact', name = id): void {
     db.prepare(
-      'INSERT INTO entities (id, entity_type, properties, is_current) VALUES (?, ?, ?, 1)'
-    ).run(id, type, JSON.stringify({ name }));
+      'INSERT INTO entities (id, type, name, properties, is_current) VALUES (?, ?, ?, ?, 1)'
+    ).run(id, type, name, JSON.stringify({ name }));
   }
 
   function seedRelation(r: RelationSeed): void {
@@ -163,6 +165,9 @@ describe('GraphConnectionRepository', () => {
       expect(conn.viaEntities).toHaveLength(1);
       expect(conn.viaEntities[0].id).toBe('B');
       expect(conn.viaRelations).toEqual(['works_with']);
+      // The real columns come through: `type` and `name`, not entity_type.
+      expect(conn.entity).toMatchObject({ type: 'Contact', name: 'C' });
+      expect(conn.viaEntities[0]).toMatchObject({ type: 'Contact', name: 'B' });
     });
 
     it('reports hasMore correctly when total exceeds offset+limit', () => {
@@ -220,6 +225,9 @@ describe('GraphConnectionRepository', () => {
       expect(conn.degree).toBe(3);
       expect(conn.viaEntities.map((e) => e.id)).toEqual(['B', 'C']);
       expect(conn.viaRelations).toEqual(['works_with', 'reports_to']);
+      expect(conn.entity).toMatchObject({ type: 'Contact', name: 'D' });
+      expect(conn.viaEntities[0]).toMatchObject({ type: 'Contact', name: 'B' });
+      expect(conn.viaEntities[1]).toMatchObject({ type: 'Contact', name: 'C' });
     });
 
     it('does not double-count a node reachable at both 2nd and 3rd degree', () => {
@@ -262,6 +270,73 @@ describe('GraphConnectionRepository', () => {
   // ---------------------------------------------------------------------------
   // Empty / zero paths (executeQueryOne null return + nullish coalescing)
   // ---------------------------------------------------------------------------
+
+  describe('"I know them" marker (Story 95.3)', () => {
+    function seedUserWithMarkers(): void {
+      seedEntity('me', 'User', 'Me');
+      seedEntity('me-email', 'Email');
+      seedRelation({
+        id: 'r_me_mail',
+        from: 'me',
+        to: 'me-email',
+        type: 'has_email',
+      });
+      seedRelation({ id: 'k_a', from: 'me', to: 'A', type: 'knows' });
+      seedRelation({ id: 'k_z', from: 'me', to: 'Z', type: 'knows' });
+    }
+
+    it('two marked contacts keep their unmarked stats and rows; the User never appears', () => {
+      seedChain();
+      const before = {
+        stats: repo.getDegreeStats('A'),
+        second: repo.getSecondDegreeConnections('A', 50, 0),
+        third: repo.getThirdDegreeConnections('A', 50, 0),
+        isolated: repo.getDegreeStats('Z'),
+      };
+
+      seedUserWithMarkers();
+
+      const after = {
+        stats: repo.getDegreeStats('A'),
+        second: repo.getSecondDegreeConnections('A', 50, 0),
+        third: repo.getThirdDegreeConnections('A', 50, 0),
+        isolated: repo.getDegreeStats('Z'),
+      };
+      expect(after).toEqual(before);
+      const ids = [
+        ...after.second.connections,
+        ...after.third.connections,
+      ].flatMap((c) => [c.entity.id, ...c.viaEntities.map((v) => v.id)]);
+      expect(ids).not.toContain('me');
+      expect(ids).not.toContain('me-email');
+      expect(ids).not.toContain('Z');
+    });
+  });
+
+  describe('"I know them" on a neighbour (Story 95.3)', () => {
+    it('marking the 1st- and 2nd-degree neighbours changes no count or row', () => {
+      // A — B — C — D; the user marks B (A's neighbour) and C (the 3rd-degree leg).
+      seedChain();
+      const read = () => ({
+        stats: repo.getDegreeStats('A'),
+        second: repo.getSecondDegreeConnections('A', 50, 0),
+        third: repo.getThirdDegreeConnections('A', 50, 0),
+      });
+      const before = read();
+
+      seedEntity('me', 'User', 'Me');
+      seedRelation({ id: 'k_b', from: 'me', to: 'B', type: 'knows' });
+      seedRelation({ id: 'k_c', from: 'me', to: 'C', type: 'knows' });
+
+      const after = read();
+      expect(after).toEqual(before);
+      const ids = [
+        ...after.second.connections,
+        ...after.third.connections,
+      ].flatMap((c) => [c.entity.id, ...c.viaEntities.map((v) => v.id)]);
+      expect(ids).not.toContain('me');
+    });
+  });
 
   describe('isolated entity', () => {
     it('returns zero counts and empty connections for a node with no edges', () => {

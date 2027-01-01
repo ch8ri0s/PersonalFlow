@@ -12,6 +12,8 @@ export const suggestionTypeSchema = z.enum([
   'relationship',
   'email',
   'phone',
+  // Story 95.7: a person relation an assistant proposed (`link-contacts`).
+  'new_relation',
 ]);
 
 export const suggestionStatusSchema = z.enum([

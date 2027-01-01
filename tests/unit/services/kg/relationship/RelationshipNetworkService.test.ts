@@ -22,26 +22,8 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const yields = vi.hoisted(() => ({ count: 0, real: true }));
-
-vi.mock('../../../../../src/utils/yieldToEventLoop', async (importActual) => {
-  const actual =
-    await importActual<
-      typeof import('../../../../../src/utils/yieldToEventLoop')
-    >();
-  return {
-    yieldToEventLoop: async () => {
-      yields.count += 1;
-      if (yields.real) await actual.yieldToEventLoop();
-    },
-  };
-});
-
 import Database from 'better-sqlite3';
-import {
-  FIND_PATH_YIELD_CHUNK_NODES,
-  RelationshipNetworkService,
-} from '../../../../../src/services/kg/relationship/RelationshipNetworkService';
+import { RelationshipNetworkService } from '../../../../../src/services/kg/relationship/RelationshipNetworkService';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -359,6 +341,20 @@ describe('RelationshipNetworkService', () => {
       expect(result.data).toEqual([]);
     });
 
+    it('never walks the User → contact "I know them" marker (95.3)', async () => {
+      const ME = '66666666-6666-4666-8666-666666666666';
+      seedEntity(db, ME, 'User', 'Me');
+      seedRelation(db, ME, ALICE, 'knows');
+      seedRelation(db, ME, BOB, 'knows');
+      seedRelation(db, BOB, ALICE, 'knows');
+
+      const fromAlice = await service.traverseRelations(ALICE, 1, 'knows');
+      expect(fromAlice.data!.map((e: any) => e.id)).toEqual([BOB]);
+
+      const fromMe = await service.traverseRelations(ME, 1, undefined, 'both');
+      expect(fromMe.data).toEqual([]);
+    });
+
     it('filters by relation type', async () => {
       const tagsOnly = await service.traverseRelations(
         ALICE,
@@ -367,65 +363,6 @@ describe('RelationshipNetworkService', () => {
         'both'
       );
       expect(tagsOnly.data!.map((e: any) => e.id)).toEqual([TAG_VIP]);
-    });
-  });
-
-  describe('findPath', () => {
-    it('finds a directed path along stored edge orientation', async () => {
-      const result = await service.findPath(ALICE, ACME, 3);
-
-      expect(result.success).toBe(true);
-      expect(result.data!.length).toBeGreaterThanOrEqual(1);
-      const path = result.data![0];
-      expect(path).toHaveLength(1);
-      expect(path[0].from_entity_id).toBe(ALICE);
-      expect(path[0].to_entity_id).toBe(ACME);
-    });
-
-    it('returns no path when only reverse edges exist (documents outgoing-only BFS)', async () => {
-      // findPath explores 'outgoing' only: Acme→Alice has no stored edge.
-      const result = await service.findPath(ACME, ALICE, 3);
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual([]);
-    });
-
-    describe('chunked yields (Story 70.4)', () => {
-      const ROOT = 'fan-root';
-      const TARGET = 'fan-target';
-
-      /** ROOT → 150 children; with `withTarget`, every 20th child → TARGET. */
-      function seedFan(withTarget: boolean): void {
-        for (let i = 0; i < 150; i++) {
-          const child = `fan-${String(i).padStart(3, '0')}`;
-          seedRelation(db, ROOT, child, 'knows');
-          if (withTarget && i % 20 === 0) {
-            seedRelation(db, child, TARGET, 'knows');
-          }
-        }
-      }
-
-      beforeEach(() => {
-        yields.count = 0;
-        yields.real = true;
-      });
-
-      it('yields every 64 dequeued nodes', async () => {
-        expect(FIND_PATH_YIELD_CHUNK_NODES).toBe(64);
-        seedFan(false);
-        // Unreachable target: the root and its 150 children are dequeued.
-        await service.findPath(ROOT, 'nowhere', 3);
-        expect(yields.count).toBe(Math.floor(151 / 64));
-      });
-
-      it('finds the same paths with and without yielding', async () => {
-        seedFan(true);
-        yields.real = false;
-        const without = await service.findPath(ROOT, TARGET, 3);
-        yields.real = true;
-        const withYields = await service.findPath(ROOT, TARGET, 3);
-        expect(without.data!.length).toBeGreaterThan(0);
-        expect(withYields).toEqual(without);
-      });
     });
   });
 });

@@ -105,6 +105,93 @@ describe('AgentReadService (Story 72.5)', () => {
 
   afterEach(() => raw.close());
 
+  describe('isKnownPersonally (Story 95.3)', () => {
+    function insertMarker(id: string, to: string, is_current: number): void {
+      raw.exec(
+        `INSERT OR IGNORE INTO entities (id, type, name, properties, is_current)
+         VALUES ('me', 'User', 'Me', '{}', 1)`
+      );
+      raw
+        .prepare(
+          `INSERT INTO relations (id, from_entity_id, to_entity_id,
+             relation_type, properties, is_current)
+           VALUES (?, 'me', ?, 'knows', '{}', ?)`
+        )
+        .run(id, to, is_current);
+    }
+
+    it('is true for a marked visible contact', async () => {
+      insertMarker('k-ada', 'ada', 1);
+      expect(await service.isKnownPersonally(scope, 'ada')).toBe(true);
+    });
+
+    it('is false for an unmarked contact or an ended marker', async () => {
+      insertMarker('k-bob', 'bob', 0);
+      expect(await service.isKnownPersonally(scope, 'bob')).toBe(false);
+      expect(await service.isKnownPersonally(scope, 'dora')).toBe(false);
+    });
+
+    it('is false for a marked contact outside the scope', async () => {
+      insertMarker('k-carl', 'carl', 1);
+      expect(await service.isKnownPersonally(scope, 'carl')).toBe(false);
+    });
+
+    it('never lists the User among the relations it reads', async () => {
+      insertMarker('k-ada', 'ada', 1);
+      const result = await service.getEntityRelations(scope, 'ada', 'both');
+      const ends = (result.data ?? []).flatMap((r) => [
+        r.from_entity_id,
+        r.to_entity_id,
+      ]);
+      expect(ends).not.toContain('me');
+    });
+  });
+
+  describe('findRecordedPersonFact (Story 95.7)', () => {
+    it('finds an ended relation recorded the other way round', async () => {
+      const found = await service.findRecordedPersonFact(scope, {
+        from_id: 'bob',
+        to_id: 'ada',
+        type: 'knows',
+      });
+      expect(found?.existing).toEqual(
+        expect.objectContaining({
+          from_entity_id: 'ada',
+          to_entity_id: 'bob',
+          relation_type: 'knows',
+          is_ended: true,
+        })
+      );
+    });
+
+    it('is null for a fact not yet recorded', async () => {
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'ada',
+          to_id: 'bob',
+          type: 'mentored_by',
+        })
+      ).toBeNull();
+    });
+
+    it('answers the endpoint missing (never "not recorded") when it is outside the scope or gone', async () => {
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'ada',
+          to_id: 'carl',
+          type: 'knows',
+        })
+      ).toEqual({ missing: 'carl' });
+      expect(
+        await service.findRecordedPersonFact(scope, {
+          from_id: 'gone',
+          to_id: 'ada',
+          type: 'knows',
+        })
+      ).toEqual({ missing: 'gone' });
+    });
+  });
+
   describe('scope', () => {
     it('carries the hidden Company keys and the D7 legacy-text contacts', () => {
       expect([...scope.hidden_company_keys].sort()).toEqual([
@@ -368,13 +455,21 @@ describe('AgentReadService (Story 72.5)', () => {
     expect(incoming.data?.map((r) => r.id)).toEqual(['r-dora-bob']);
   });
 
-  it('findPath routes around a private node', async () => {
-    const toEve = await service.findPath(scope, 'ada', 'eve', 4);
-    expect(toEve.data).toEqual([]);
-    const toBob = await service.findPath(scope, 'ada', 'bob', 3);
-    expect(toBob.data?.map((p) => p.map((r) => r.id))).toEqual([
-      ['r-ada-dora', 'r-dora-bob'],
+  it('findPath routes around a private node (Story 95.6)', async () => {
+    const toEve = await service.findPath(scope, {
+      from_entity_id: 'ada',
+      to_entity_id: 'eve',
+    });
+    expect(toEve.data?.found).toBe(false);
+    expect(toEve.data?.paths).toEqual([]);
+    const toBob = await service.findPath(scope, {
+      from_entity_id: 'ada',
+      to_entity_id: 'bob',
+    });
+    expect(toBob.data?.paths.map((p) => p.path)).toEqual([
+      ['ada', 'dora', 'bob'],
     ]);
+    expect(toBob.data?.ask_first_id).toBe('ada');
   });
 
   it('findCommonConnections keeps only shared entities in scope', async () => {

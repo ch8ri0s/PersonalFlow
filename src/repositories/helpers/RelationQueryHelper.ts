@@ -4,7 +4,10 @@
  *
  * Extracted query building logic from RelationRepository to reduce complexity.
  * Handles depth-optimized network queries and recursive CTE generation.
+ * Every hop leaves out the User → contact "I know them" marker (Story 95.3).
  */
+
+import { notKnownPersonallyMarkerSql } from '../../types/kg/hiddenKinds';
 
 /**
  * Build SQL for depth-1 network query (single JOIN)
@@ -29,6 +32,7 @@ export function buildDepth1Query(
     WHERE r.from_entity_id = ?
       AND r.is_current = 1
       AND e.is_current = 1
+      AND ${notKnownPersonallyMarkerSql('r')}
   `;
 
   if (relationTypes && relationTypes.length > 0) {
@@ -69,6 +73,8 @@ export function buildDepth2Query(
       AND e1.is_current = 1
       AND r2.is_current = 1
       AND e2.is_current = 1
+      AND ${notKnownPersonallyMarkerSql('r1')}
+      AND ${notKnownPersonallyMarkerSql('r2')}
   `;
 
   if (relationTypes && relationTypes.length > 0) {
@@ -126,6 +132,7 @@ export function buildRecursiveCTEQuery(
       FROM relations r
       WHERE r.from_entity_id = ?
         AND r.is_current = 1
+        AND ${notKnownPersonallyMarkerSql('r')}
   `;
 
   if (relationTypes && relationTypes.length > 0) {
@@ -155,6 +162,7 @@ export function buildRecursiveCTEQuery(
       FROM relations r
       JOIN network n ON r.from_entity_id = n.to_id
       WHERE r.is_current = 1
+        AND ${notKnownPersonallyMarkerSql('r')}
         AND n.depth < ?
         /* Cycle detection: ensure we don't revisit nodes */
         AND NOT EXISTS (

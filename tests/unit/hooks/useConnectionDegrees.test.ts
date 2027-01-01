@@ -477,4 +477,60 @@ describe('useConnectionDegrees', () => {
       );
     });
   });
+  describe('backend entity shape (type, name)', () => {
+    it('reads `type` and falls back to `name` for 2nd/3rd degree rows', async () => {
+      mockGetConnectionsByDegree.mockResolvedValue({
+        success: true,
+        data: {
+          connections: [
+            {
+              entity: {
+                id: 'c-9',
+                type: 'Contact',
+                name: 'Nora Vale',
+                properties: {},
+              },
+              degree: 3,
+              viaEntities: [
+                {
+                  id: 'co-1',
+                  type: 'Company',
+                  name: 'Vale Works',
+                  properties: {},
+                },
+                {
+                  id: 'c-2',
+                  type: 'Contact',
+                  name: 'Ignored',
+                  properties: { first_name: 'Ada', last_name: 'Lind' },
+                },
+              ],
+              viaRelations: ['works_at', 'knows'],
+            },
+          ],
+          total: 1,
+          hasMore: false,
+        },
+      });
+
+      const { result } = renderHook(() => useConnectionDegrees());
+      await act(async () => {
+        await result.current.fetchConnections('contact-1', 3);
+      });
+
+      const [conn] = result.current.connections;
+      expect(conn.entity).toMatchObject({
+        entityType: 'Contact',
+        displayName: 'Nora Vale',
+      });
+      expect(conn.viaEntities[0]).toMatchObject({
+        entityType: 'Company',
+        displayName: 'Vale Works',
+      });
+      expect(conn.viaEntities[1]).toMatchObject({
+        entityType: 'Contact',
+        displayName: 'Ada Lind',
+      });
+    });
+  });
 });

@@ -62,6 +62,7 @@ function untouchedServices() {
     noteFileService: spyObject('noteFileService'),
     repositoryManager: spyObject('repositoryManager'),
     aiSuggestionRepository: spyObject('aiSuggestionRepository'),
+    relationProposalService: spyObject('relationProposalService'),
   };
   services.agentReadService = legacyAgentReads(services, { hidden: [HIDDEN] });
   return { services, calls };

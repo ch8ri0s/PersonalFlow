@@ -57,10 +57,17 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
     ...idsIn(p, 'relations', 'from'),
     ...idsIn(p, 'relations', 'to'),
   ],
-  'find-path': (p) =>
-    list(field(p, 'paths')).flatMap((path) =>
-      list(path).flatMap((hop) => [field(hop, 'from'), field(hop, 'to')])
-    ),
+  'find-path': (p) => [
+    field(p, 'ask_first'),
+    ...list(field(p, 'known_employee_ids')),
+    ...list(field(p, 'paths')).flatMap((path) => [
+      ...list(field(path, 'entities')),
+      ...list(field(path, 'hops')).flatMap((hop) => [
+        field(hop, 'from'),
+        field(hop, 'to'),
+      ]),
+    ]),
+  ],
   'common-connections': (p) => idsIn(p, 'connections'),
   'find-duplicates': (p) =>
     list(field(p, 'pairs')).flatMap((pair) =>
@@ -100,7 +107,13 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
       field(field(item, 'contact'), 'id'),
       field(item, 'possible_duplicate_of'),
     ]),
-  'link-contacts': none,
+  // Story 95.7: the two contacts of the proposal, or of the relation
+  // already recorded.
+  'link-contacts': (p) =>
+    ['proposal', 'existing'].flatMap((key) => [
+      field(field(field(p, key), 'from'), 'id'),
+      field(field(field(p, key), 'to'), 'id'),
+    ]),
   'remove-relation': none,
 };
 

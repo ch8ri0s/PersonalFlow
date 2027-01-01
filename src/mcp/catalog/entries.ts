@@ -21,10 +21,7 @@
 import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import type { AgentToolEntry } from './types';
-import {
-  AGENT_ORIGINS,
-  PROPOSE_BATCH_MAX_ITEMS,
-} from '../../shared/agentSurface/agentProposal';
+import { PROPOSE_BATCH_MAX_ITEMS } from '../../shared/agentSurface/agentProposal';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
@@ -39,6 +36,7 @@ export * from './vocabularies';
 
 import {
   ADDITIVE,
+  agentOriginArg,
   defineAgentTool,
   DESTRUCTIVE,
   FULL,
@@ -80,7 +78,7 @@ export const GET_CONTACT = defineAgentTool({
   name: 'get-contact',
   title: 'Get Contact',
   description:
-    'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.',
+    'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. `known_personally` is true when the user marked the contact as someone they know personally ("I know them").',
   input: z.object({
     id: z.string().describe('Contact entity ID'),
   }),
@@ -96,7 +94,7 @@ export const ADD_CONTACT = defineAgentTool({
   name: 'add-contact',
   title: 'Add Contact',
   description:
-    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, a link to another person, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app.",
+    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. It is for a new person only and never changes an existing contact: when no tool the server lists makes a change the user wants to an existing contact (its company, a note, an interaction, the end of a relation), say what should change and the user makes it in the PersonalFLOW app. A link between two existing contacts is proposed with link-contacts.",
   input: z.object({
     first_name: z.string().describe('First name of the contact'),
     last_name: z.string().optional().describe('Last name of the contact'),
@@ -235,19 +233,6 @@ export const RECORD_INTERACTION = defineAgentTool({
   requires: ['agentReadService'],
   entity_id_args: ['contact_id'],
 });
-
-/**
- * Story 77.1: hosts see the three values; an absent or unknown one is never
- * refused — it becomes undefined here and is stored as `pasted_content` (the
- * least trusted origin).
- */
-function agentOriginArg(description: string) {
-  return z
-    .enum(AGENT_ORIGINS)
-    .optional()
-    .catch(undefined)
-    .describe(description);
-}
 
 /** One proposed person: `propose-contact`'s input and each batch item. */
 const PROPOSE_ITEM_FIELDS = {
@@ -422,18 +407,23 @@ export const GET_RELATIONS = defineAgentTool({
   entity_id_args: ['entity_id'],
 });
 
+const INTRO_DEPTH_TEXT = `Most introductions per path (1–${FIND_PATH_MAX_DEPTH}, default ${FIND_PATH_MAX_DEPTH})`;
+
 export const FIND_PATH = defineAgentTool({
   name: 'find-path',
   title: 'Find Path',
   description:
-    'Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).',
+    'Find how the user can get introduced to a PersonalFLOW contact, or to someone at an organisation — the same ranked intro paths as the app. Paths start from the people the user marked "I know them" (or from from_id), use person relations and shared current employers in both directions, and name the person to ask first (ask_first). For an organisation, paths end at its current employees, and the employees the user already knows are listed in known_employee_ids. no_origins means no path can start yet: none of the contacts you can see is marked "I know them" — suggest the user mark the people they know. With from_id, paths never pass through people the user marked "I know them": the user can ask them directly. Read the walk order from each path\'s entities; each hop\'s from/to keeps the stored relation direction.',
   input: z.object({
-    from_id: z.string().describe('Start entity ID'),
-    to_id: z.string().describe('Target entity ID'),
+    from_id: z.string().optional().describe('Optional start contact ID'),
+    to_id: z.string().describe('Target contact or organisation ID'),
     max_depth: z
       .number()
+      .int()
+      .min(1)
+      .max(FIND_PATH_MAX_DEPTH)
       .optional()
-      .describe(`Maximum path length (default 3, max ${FIND_PATH_MAX_DEPTH})`),
+      .describe(INTRO_DEPTH_TEXT),
   }),
   class: 'read',
   profiles: FULL,

@@ -1,7 +1,7 @@
 ---
 epicNumber: 95
 title: 'Who knows whom, and who can introduce me'
-status: 'validated'
+status: 'done'
 program: 'contact-focused-release'
 programFile: './program-contact-focused-release.md'
 dependencies: []

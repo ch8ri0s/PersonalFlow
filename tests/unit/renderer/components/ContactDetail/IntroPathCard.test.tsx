@@ -241,7 +241,7 @@ describe('IntroPathCard', () => {
     );
   });
 
-  it('says there is no path within 4 introductions', async () => {
+  it('says there is no path within 4 introductions and offers "Mark people you know"', async () => {
     mocks.findAllPaths.mockResolvedValue(
       answer({ found: false, paths: [], ask_first_id: null })
     );
@@ -253,6 +253,9 @@ describe('IntroPathCard', () => {
         selector: 'p',
       })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Mark people you know' })
+    ).toHaveAttribute('href', '/contacts');
   });
 
   it('reports a failed search', async () => {
@@ -585,6 +588,9 @@ describe('IntroPathCard — company target (Story 95.5)', () => {
         selector: 'p',
       })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Mark people you know' })
+    ).toHaveAttribute('href', '/contacts');
     expect(screen.queryByTestId('intro-known-employees')).toBeNull();
   });
 

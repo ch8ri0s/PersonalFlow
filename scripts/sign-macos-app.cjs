@@ -15,6 +15,7 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { checkHelpersStart } = require('./mac-helper-start-check.cjs');
 
 const logger = {
   info: (msg) => console.log(`[SIGN] ℹ️  ${msg}`),
@@ -167,19 +168,25 @@ function signBinariesInDirectory(appPath, identity, timestamp) {
 }
 
 /**
- * Sign one bundle (framework, helper app) preserving its existing metadata.
+ * Sign one bundle (framework, helper app).
  * @param {string} bundlePath - Path to the bundle
  * @param {string} identity - Code signing identity
+ * @param {string} [entitlements] - Entitlements to grant. Without it, the
+ *   bundle keeps the ones it already has.
  * @returns {boolean} Whether signing succeeded
  */
-function signBundle(bundlePath, identity) {
+function signBundle(bundlePath, identity, entitlements) {
   const args = [
     '--sign', identity,
     '--force',
     '--options', 'runtime',
-    '--preserve-metadata=identifier,entitlements,requirements',
-    bundlePath,
   ];
+  if (entitlements) {
+    args.push('--preserve-metadata=identifier,requirements', '--entitlements', entitlements);
+  } else {
+    args.push('--preserve-metadata=identifier,entitlements,requirements');
+  }
+  args.push(bundlePath);
 
   try {
     execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -197,13 +204,14 @@ function signBundle(bundlePath, identity) {
  * Replaces --deep, which Apple does not support for distribution signing.
  * @param {string} appPath - Path to the .app bundle
  * @param {string} identity - Code signing identity
+ * @param {string} helperEntitlements - Entitlements for the helper apps
  * @returns {string[]} Bundles that could not be signed (empty when all signed)
  */
-function signNestedBundles(appPath, identity) {
+function signNestedBundles(appPath, identity, helperEntitlements) {
   const frameworksDir = path.join(appPath, 'Contents/Frameworks');
   const failures = [];
-  const signOrRecord = (bundlePath) => {
-    if (!signBundle(bundlePath, identity)) failures.push(bundlePath);
+  const signOrRecord = (bundlePath, entitlements) => {
+    if (!signBundle(bundlePath, identity, entitlements)) failures.push(bundlePath);
   };
 
   if (!fs.existsSync(frameworksDir)) {
@@ -234,9 +242,11 @@ function signNestedBundles(appPath, identity) {
     signOrRecord(fs.existsSync(versioned) ? versioned : path.join(frameworksDir, fw.name));
   }
 
-  // Then the helper .app bundles
+  // Then the helper .app bundles. Electron ships them without entitlements, so
+  // there is nothing to preserve: without an explicit file they get the
+  // hardened runtime and no allow-jit, and the window process crashes at start.
   for (const helperApp of helperApps) {
-    signOrRecord(path.join(frameworksDir, helperApp.name));
+    signOrRecord(path.join(frameworksDir, helperApp.name), helperEntitlements);
   }
 
   if (failures.length === 0) {
@@ -278,8 +288,44 @@ function assertIdentityAvailable(identity, securityBin = '/usr/bin/security') {
   logger.success(`Signing identity is available`);
 }
 
+/**
+ * Fail the build when a signed helper app cannot start. Runs here, before the
+ * DMG and ZIP exist: release builds publish before the post-pack verifier runs.
+ * @param {string} appPath - Path to the .app bundle
+ */
+function assertHelpersStart(appPath) {
+  const broken = checkHelpersStart(appPath).filter((helper) => helper.error);
+  if (broken.length > 0) {
+    const details = broken.map((h) => `  - ${h.name}: ${h.error}`).join('\n');
+    throw new Error(
+      `${broken.length} helper app(s) cannot start after signing. The app would open on a ` +
+        `white window; check assets/entitlements.helper.plist:\n${details}`
+    );
+  }
+  logger.success(`Helper apps start`);
+}
+
+/**
+ * Sign everything in the bundle inside-out, then check the helpers start.
+ * @param {string} appPath - Path to the .app bundle
+ * @param {{identity: string, entitlements: string, helperEntitlements: string,
+ *   timestamp: string}} options
+ */
 function resignApp(appPath, options) {
-  const { identity, entitlements, timestamp } = options;
+  signAppBundle(appPath, options);
+  assertHelpersStart(appPath);
+  return true;
+}
+
+function signAppBundle(appPath, options) {
+  const { identity, entitlements, helperEntitlements, timestamp } = options;
+
+  // Signing without these succeeds and produces an app that cannot start.
+  for (const file of [entitlements, helperEntitlements]) {
+    if (!file || !fs.existsSync(file)) {
+      throw new Error(`Entitlements file not found: ${file}`);
+    }
+  }
 
   // Pre-sign nested binaries first (before --force overwrites them)
   // Sign all binaries: executables, dylibs, node modules with hardened runtime and timestamps
@@ -290,7 +336,7 @@ function resignApp(appPath, options) {
   // frameworks, then helper .app bundles. Apple does not support --deep for
   // distribution signing — it produces signatures that notarize but fail to
   // staple, so each bundle is signed explicitly in dependency order.
-  failures.push(...signNestedBundles(appPath, identity));
+  failures.push(...signNestedBundles(appPath, identity, helperEntitlements));
 
   if (failures.length > 0) {
     const shown = failures.slice(0, 10).map((f) => `  - ${f}`).join('\n');
@@ -303,13 +349,9 @@ function resignApp(appPath, options) {
     '--sign', identity,
     '--force',
     '--options', 'runtime',
+    '--entitlements', entitlements,
+    appPath,
   ];
-
-  if (entitlements && fs.existsSync(entitlements)) {
-    args.push('--entitlements', entitlements);
-  }
-
-  args.push(appPath);
 
   logger.info(`Signing app bundle: ${appPath}`);
   logger.info(`Command: codesign --sign <identity> --force ... "${path.basename(appPath)}"`);
@@ -403,6 +445,11 @@ async function sign(context) {
     'assets/entitlements.plist'
   );
 
+  const helperEntitlements = path.join(
+    process.cwd(),
+    'assets/entitlements.helper.plist'
+  );
+
   const timestamp = process.env.TIMESTAMP_SERVER || 'https://timestamp.comodoca.com/rfc3161';
 
   logger.info(`Starting macOS code signing process`);
@@ -428,6 +475,7 @@ async function sign(context) {
     resignApp(appPath, {
       identity,
       entitlements,
+      helperEntitlements,
       timestamp,
     });
   } catch (error) {

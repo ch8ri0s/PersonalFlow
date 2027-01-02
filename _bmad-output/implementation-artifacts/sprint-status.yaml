@@ -1125,8 +1125,8 @@ action_items:
   - id: 'epic-95-retro-item-29-reconcile-the-epic-95-spec-and-epic-text'
     epic: 95
     action:
-      'Reconcile the Epic 95 spec and epic texts to the as-built (retro R2 to
-      R5) in the Spec Change Logs, without editing frozen intent'
+      'Bring the Epic 95 epic file in line with the decisions its story specs
+      recorded, and note the stale spec references (retro R2 to R5)'
     owner: 'Olivier / BMAD'
     status: open
     ref: '_bmad-output/implementation-artifacts/epic-95-retro-2027-01-02.md'

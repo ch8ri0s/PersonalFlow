@@ -5906,7 +5906,7 @@ origin: PR #1298 review, 2026-12-31
 location: src/renderer/src/components/ContactDetail/introPaths/IntroPathCard.tsx:56,103, IntroPathBody.tsx:80, src/renderer/src/hooks/domain/useAllPaths.ts:260, src/renderer/src/components/suggestions/RelationProposalLine.tsx:112, src/renderer/src/types/kg-api-core.d.ts:222
 source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-5-how-can-i-reach-someone-at-this-organisation.md, spec-95-7-assistants-propose-relations.md`
 severity: low
-reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it. Epic 95 retro (2027-01-02): (1) is six sites across four layers, not three: `IntroPathService.ts:81-82`, `vocabularies.ts:47`, `searchSchemas.ts:50,52,64`, `useAllPaths.ts:260`, `IntroPathBody.tsx:80`, `IntroPathCard.tsx:103`; the 5-path cap repeats at `IntroPathService.ts:82`, `searchSchemas.ts:64`, `useAllPaths.ts:260`. Also `IntroPathBody.tsx:111-114` joins `askFirst` and `company.toReach` with a space, fixing the French word order; use one sentence key.
+reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it. Epic 95 retro (2027-01-02): (1) is six sites across four layers, not three: `IntroPathService.ts:81-82`, `vocabularies.ts:47`, `searchSchemas.ts:50,52,64`, `useAllPaths.ts:260`, `IntroPathBody.tsx:86`, `IntroPathCard.tsx:103`; the 5-path cap repeats at `IntroPathService.ts:82`, `searchSchemas.ts:64`, `useAllPaths.ts:260`. Also `IntroPathBody.tsx:118-120` joins `askFirst` and `company.toReach` with a space, fixing the French word order; use one sentence key.
 status: open
 
 ### DW-1347: A contact's display name is built four ways
@@ -5921,17 +5921,8 @@ status: open
 ### DW-1348: `find-path` returns every known employee of a company
 
 origin: Epic 95 retrospective, 2027-01-02
-location: src/mcp/plugins/relationships/tools/findPath.ts:45, src/renderer/src/hooks/domain/useAllPaths.ts:183
+location: src/mcp/plugins/graph/tools/findPath.ts:45, src/services/kg/search/IntroPathService.ts:305, src/renderer/src/hooks/domain/useAllPaths.ts:183
 source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
 severity: low
 reason: The app shows at most 5 known employees with "and N more"; the MCP reply carries the whole `known_employee_ids` list, which has no upper bound for a large employer. Cap it like the app and add a `known_employee_count`.
-status: open
-
-### DW-1349: `RelationProposalService` is wired in two composition roots
-
-origin: Epic 95 retrospective, 2027-01-02
-location: src/core/composition/agentSurface/buildAgentSurfaceServices.ts, src/mcp/headlessInit.ts
-source_spec: `spec-95-7-assistants-propose-relations.md`
-severity: low
-reason: AD-7 names `buildAgentSurfaceServices` as the one agent-pack site, but `headlessInit.ts` builds the service again. Check whether `headlessInit` is still a live path; if it is, have it call the shared builder, if not, delete its copy.
 status: open

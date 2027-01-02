@@ -32,6 +32,16 @@ interface BodyProps {
   onSearchStart?: () => void;
 }
 
+/** "Mark people you know": the contacts list, where the switch lives. */
+const MarkPeopleLink: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <Link to="/contacts" className="font-medium text-primary hover:underline">
+      {t('introPaths.markPeople')}
+    </Link>
+  );
+};
+
 /** One of the shared states; `found` and company states are rendered apart. */
 export const IntroPathBody: React.FC<BodyProps> = ({
   view,
@@ -66,19 +76,16 @@ export const IntroPathBody: React.FC<BodyProps> = ({
       return (
         <div className="space-y-2 text-sm text-muted-foreground">
           <p>{t('introPaths.noOrigins')}</p>
-          <Link
-            to="/contacts"
-            className="font-medium text-primary hover:underline"
-          >
-            {t('introPaths.markPeople')}
-          </Link>
+          <MarkPeopleLink />
         </div>
       );
     case 'noPath':
+      // Marking more people is the way to open a path (Epic 95, 95.4 AC).
       return (
-        <p className="text-sm text-muted-foreground">
-          {t('introPaths.noPath', { count: 4 })}
-        </p>
+        <div className="space-y-2 text-sm text-muted-foreground">
+          <p>{t('introPaths.noPath', { count: 4 })}</p>
+          <MarkPeopleLink />
+        </div>
       );
     case 'error':
       return (

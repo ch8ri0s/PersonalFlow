@@ -5825,7 +5825,7 @@ origin: PR #1298 review, 2026-12-31
 location: src/services/kg/relationship/RelationshipCRUDService.ts:154 (`SELECT from_entity_id, to_entity_id FROM relations WHERE id = ? AND deleted_at IS NULL`)
 source_spec: `spec-95-2-relations-on-the-contact-profile.md`
 severity: low
-reason: Data access goes through repositories (src/services/CLAUDE.md); the two marker reads added beside it already use `RelationQueryRepository`. Move the read into `RelationQueryRepository.findUndeletedEndpoints(id)` and delegate.
+reason: Data access goes through repositories (src/services/CLAUDE.md); the two marker reads added beside it already use `RelationQueryRepository`. Move the read into `RelationQueryRepository.findUndeletedEndpoints(id)` and delegate. Epic 95 retro (2027-01-02) found more of the same: `RelationshipCRUDService.ts:479-481` (`reopenRelation`) runs `SELECT * FROM relations WHERE id = ?`, and `personRelationRules.ts:152` runs the duplicate query through `db.all`, reused by `AgentReadService.ts:347` with the raw `db`. Move all three behind `RelationQueryRepository`.
 status: open
 
 ### DW-1338: The "I know them" marker predicate is hand-written in five places
@@ -5852,7 +5852,7 @@ origin: PR #1298 review, 2026-12-31
 location: src/repositories/RepositoryManager.ts, src/services/kg/SearchServiceFacade.ts:144 and src/services/kg/agentSurface/AgentReadService.ts:148 (each `new IntroPathRepository(db)`)
 source_spec: `spec-95-4-how-can-i-reach-this-person.md`
 severity: low
-reason: New repositories register in `RepositoryManager` (src/repositories/CLAUDE.md); the app and agent paths each build their own copy. Add `getIntroPathRepository()` and inject it into both services.
+reason: New repositories register in `RepositoryManager` (src/repositories/CLAUDE.md); the app and agent paths each build their own copy. Add `getIntroPathRepository()` and inject it into both services. Epic 95 retro (2027-01-02): `AgentReadService.ts:147` also constructs `new RelationRepository(deps.db)`; inject it with the other repositories.
 status: open
 
 ### DW-1341: Epic 95 type hygiene: a camelCase key, a non-null assertion and two casts
@@ -5897,7 +5897,7 @@ origin: PR #1298 review, 2026-12-31
 location: src/renderer/src/hooks/domain/useConnectionDegrees.ts:124 (`properties.first_name` / `last_name`), src/renderer/src/hooks/domain/useAllPaths.ts:134-135 (`prop('first_name')`, `prop('last_name')`)
 source_spec: `spec-95-4-how-can-i-reach-this-person.md`
 severity: low
-reason: The typed IPC clients run `deepTransformKeysToCamel`, which also renames keys inside `properties`, so these branches never match; the `name` fallback does the work. Read `firstName` / `lastName` or delete the property-bag branch.
+reason: The typed IPC clients run `deepTransformKeysToCamel`, which also renames keys inside `properties`, so these branches never match; the `name` fallback does the work. Read `firstName` / `lastName` or delete the property-bag branch. Epic 95 retro (2027-01-02): `RelationProposalLine.tsx:30-36` `pick(camel, snake)` reads both cases although `suggestionClient` already camelCases the payload, while `duplicateRelation.ts:24-31` reads camelCase only. Drop the snake fallback.
 status: open
 
 ### DW-1346: Intro-path and proposal UI leftovers
@@ -5906,5 +5906,32 @@ origin: PR #1298 review, 2026-12-31
 location: src/renderer/src/components/ContactDetail/introPaths/IntroPathCard.tsx:56,103, IntroPathBody.tsx:80, src/renderer/src/hooks/domain/useAllPaths.ts:260, src/renderer/src/components/suggestions/RelationProposalLine.tsx:112, src/renderer/src/types/kg-api-core.d.ts:222
 source_spec: `spec-95-4-how-can-i-reach-this-person.md, spec-95-5-how-can-i-reach-someone-at-this-organisation.md, spec-95-7-assistants-propose-relations.md`
 severity: low
-reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it.
+reason: (1) The depth 4 is hard-coded in three places; export one `INTRO_MAX_DEPTH`. (2) `IntroPathCard` appends `.` to a translated phrase; add a full-sentence key in en and fr. (3) `RelationProposalLine` shows "Unnamed contact" while `useRecordLabels` is still loading; show a neutral placeholder until it settles. (4) `FindAllPathsResult` lacks the 95.5 fields and nothing in the renderer uses it; mark it `@deprecated` (point to `IntroPathsResponse`) or delete it. Epic 95 retro (2027-01-02): (1) is six sites across four layers, not three: `IntroPathService.ts:81-82`, `vocabularies.ts:47`, `searchSchemas.ts:50,52,64`, `useAllPaths.ts:260`, `IntroPathBody.tsx:80`, `IntroPathCard.tsx:103`; the 5-path cap repeats at `IntroPathService.ts:82`, `searchSchemas.ts:64`, `useAllPaths.ts:260`. Also `IntroPathBody.tsx:111-114` joins `askFirst` and `company.toReach` with a space, fixing the French word order; use one sentence key.
+status: open
+
+### DW-1347: A contact's display name is built four ways
+
+origin: Epic 95 retrospective, 2027-01-02
+location: src/repositories/relation/RelationQueryRepository.ts:485, src/services/kg/validation/personRelationRules.ts:215-225, src/mcp/plugins/relationships/tools/linkContacts.ts:67-68, src/renderer/src/hooks/domain/useAllPaths.ts:134-141
+source_spec: `spec-95-1-one-person-to-person-vocabulary.md, spec-95-2-relations-on-the-contact-profile.md, spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: Each site orders the fallbacks differently (stored name, first+last, id, "Unknown contact"), so one contact can carry different names in a link-contacts reply and in a duplicate-refusal message. Epic 95 also added two fallback keys (`introPaths.unnamed` "Unnamed", `contacts.relationships.unnamed` "Unnamed contact") beside the existing `contacts.unnamedContact`. Move the backend order into one helper in `src/shared/` and keep one renderer key.
+status: open
+
+### DW-1348: `find-path` returns every known employee of a company
+
+origin: Epic 95 retrospective, 2027-01-02
+location: src/mcp/plugins/relationships/tools/findPath.ts:45, src/renderer/src/hooks/domain/useAllPaths.ts:183
+source_spec: `spec-95-6-assistants-find-the-same-intro-paths.md`
+severity: low
+reason: The app shows at most 5 known employees with "and N more"; the MCP reply carries the whole `known_employee_ids` list, which has no upper bound for a large employer. Cap it like the app and add a `known_employee_count`.
+status: open
+
+### DW-1349: `RelationProposalService` is wired in two composition roots
+
+origin: Epic 95 retrospective, 2027-01-02
+location: src/core/composition/agentSurface/buildAgentSurfaceServices.ts, src/mcp/headlessInit.ts
+source_spec: `spec-95-7-assistants-propose-relations.md`
+severity: low
+reason: AD-7 names `buildAgentSurfaceServices` as the one agent-pack site, but `headlessInit.ts` builds the service again. Check whether `headlessInit` is still a live path; if it is, have it call the shared builder, if not, delete its copy.
 status: open
